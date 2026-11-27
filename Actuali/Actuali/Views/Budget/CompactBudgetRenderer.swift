@@ -7,7 +7,10 @@ import SwiftUI
 enum CompactBudgetCard {
     static let cornerRadius: CGFloat = 12
     static let morph = Animation.easeOut(duration: 0.15)
-    /// The white Compact backdrop makes the native secondary fill sufficient to show card corners.
+    /// The screen behind the cards: white in light mode, black in dark.
+    static let backdrop = UIColor.systemBackground
+    /// The backdrop is white, not grouped grey, so the standard secondary
+    /// fill is enough to show the card corners.
     static let fill = UIColor.secondarySystemBackground
 
     static func shape(topSquare: Bool = false, bottomSquare: Bool = false) -> UnevenRoundedRectangle {

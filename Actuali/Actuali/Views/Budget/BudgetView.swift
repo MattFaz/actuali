@@ -1,22 +1,5 @@
 import SwiftUI
 
-enum BudgetScreenAppearance {
-    private static let compactBackground = UIColor { $0.userInterfaceStyle == .dark ? .systemGroupedBackground : .white }
-
-    static func background(isCompact: Bool) -> UIColor {
-        isCompact ? compactBackground : .systemGroupedBackground
-    }
-
-    /// White header surfaces need a contrasting fill only on the Compact light backdrop.
-    static func headerFill(isCompact: Bool, defaultFill: UIColor) -> UIColor {
-        guard isCompact else { return defaultFill }
-        return UIColor { traits in
-            let fill = traits.userInterfaceStyle == .dark ? defaultFill : CompactBudgetCard.fill
-            return fill.resolvedColor(with: traits)
-        }
-    }
-}
-
 private let yearMonthFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM"
@@ -702,16 +685,16 @@ struct BudgetView: View {
     /// budget month has loaded. Extracted from `body` so the whole screen
     /// stays within the compiler's type-check budget.
     private func loadedBudgetContent(_ budget: BudgetMonth) -> some View {
-        let backdrop = Color(BudgetScreenAppearance.background(isCompact: isCompact))
+        let backdrop = Color(isCompact ? CompactBudgetCard.backdrop : .systemGroupedBackground)
+        // The Compact backdrop is white in light mode, so surfaces that sit
+        // directly on it take the card fill to stay visible.
+        let headerFill = Color(isCompact ? CompactBudgetCard.fill : .secondarySystemGroupedBackground)
         return VStack(spacing: 0) {
             if budgetStore.showBudgetCheckInStrip {
                 BudgetCheckInStrip(
                     budget: budget,
                     selection: $categoryFilter,
-                    unselectedFill: Color(BudgetScreenAppearance.headerFill(
-                        isCompact: isCompact,
-                        defaultFill: .secondarySystemGroupedBackground
-                    ))
+                    unselectedFill: headerFill
                 )
                 // Since GH #546 the strip is the top surface whenever it's
                 // shown, so it carries the standardized top gutter (GH #542).
@@ -743,13 +726,7 @@ struct BudgetView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        Color(BudgetScreenAppearance.headerFill(
-                            isCompact: isCompact,
-                            defaultFill: isCompact ? .systemBackground : .secondarySystemGroupedBackground
-                        )),
-                        in: uncategorizedShape
-                    )
+                    .background(headerFill, in: uncategorizedShape)
                 }
                 .accessibilityIdentifier("budgetUncategorized")
                 // With the strip hidden, clean style makes the bar the top
@@ -1361,7 +1338,7 @@ private struct TwoLineName: View {
 struct BudgetCheckInStrip: View {
     let budget: BudgetMonth
     @Binding var selection: BudgetCategoryFilter
-    var unselectedFill = Color(.secondarySystemGroupedBackground)
+    let unselectedFill: Color
     @Environment(\.locale) private var locale
 
     var body: some View {
