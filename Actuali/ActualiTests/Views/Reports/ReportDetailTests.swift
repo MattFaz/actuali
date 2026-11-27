@@ -311,6 +311,9 @@ struct ReportDetailTests {
         #expect(reordered.rankedSeries == [2, 0, 1])
         reordered.series[0].values = [0, 0, 100]
         #expect(reordered.rankedSeries == [2, 0, 1])
+        // A level is ranked where the page leads, not at an interval still to come.
+        reordered.currentInterval = 1
+        #expect(reordered.rankedSeries == [1, 0, 2])
 
         // A share is a part of the headline sum, so only sums have one.
         #expect(total.share(of: 1, at: 2) == 30.0 / 333)
@@ -495,6 +498,9 @@ struct ReportDetailTests {
         // Two series: their values sit beside the headline, not in a list.
         #expect(detail.showsInlineLegend)
         #expect(detail.stats.map(\.value) == [.amount(7400), .amount(5650), .amount(1750)])
+        // The headline and legend carry the totals until an interval is picked.
+        #expect(detail.stats(at: nil).isEmpty)
+        #expect(detail.stats(at: 0) == detail.stats)
         // One interval has no span to put a dash in.
         #expect(detail.rangeCaption == "Oct '26")
         #expect(CashFlowData(points: []).chartDetail(name: "", locale: locale) == nil)

@@ -176,7 +176,7 @@ struct ReportChartDetail: Equatable {
     /// for bars and at the latest interval for levels. Not by the selected
     /// interval, so the rows hold still while the chart is scrubbed.
     var rankedSeries: [Int] {
-        let size = series.indices.map { abs(value(of: $0, at: sumsOverRange ? nil : intervals.indices.last)) }
+        let size = series.indices.map { abs(value(of: $0, at: sumsOverRange ? nil : leadInterval)) }
         return series.indices.sorted { size[$0] != size[$1] ? size[$0] > size[$1] : $0 < $1 }
     }
 
@@ -346,10 +346,12 @@ extension CashFlowData {
                       values: points.map { Double($0.expenseCents) / 100 }),
             ],
             style: .groupedBars, readout: .difference, readoutLabel: ReportStrings.text("Net", locale: locale),
+            // With nothing picked, the headline and its legend already are
+            // these three.
             stats: [
-                .init(label: ReportStrings.text("Total income", locale: locale), value: .amount(income)),
-                .init(label: ReportStrings.text("Total expenses", locale: locale), value: .amount(expenses)),
-                .init(label: ReportStrings.text("Net", locale: locale), value: .amount(income - expenses)),
+                .init(label: ReportStrings.text("Total income", locale: locale), value: .amount(income), isRangeTotal: true),
+                .init(label: ReportStrings.text("Total expenses", locale: locale), value: .amount(expenses), isRangeTotal: true),
+                .init(label: ReportStrings.text("Net", locale: locale), value: .amount(income - expenses), isRangeTotal: true),
             ]
         ).chartable
     }
