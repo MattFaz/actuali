@@ -3,20 +3,6 @@ import Testing
 @testable import Actuali
 
 struct EnableBankingConnectViewTests {
-    @Test func banksLoadOnlyWhenTheCountryChangedOrNothingIsLoaded() {
-        #expect(EnableBankingConnectView.needsBankLoad(country: "NL", loadedCountry: nil))
-        #expect(EnableBankingConnectView.needsBankLoad(country: "DE", loadedCountry: "NL"))
-        #expect(!EnableBankingConnectView.needsBankLoad(country: "NL", loadedCountry: "NL"))
-    }
-
-    @Test func onlyAClosedSheetLeavesTheWaitRunning() {
-        #expect(EnableBankingConnectView.isSheetClosed(OpenIDAuthError.cancelled))
-        #expect(!EnableBankingConnectView.isSheetClosed(OpenIDAuthError.sessionFailed(URLError(.badURL))))
-        #expect(!EnableBankingConnectView.isSheetClosed(OpenIDAuthError.noWindow))
-        #expect(!EnableBankingConnectView.isSheetClosed(OpenIDAuthError.missingToken))
-        #expect(!EnableBankingConnectView.isSheetClosed(URLError(.cancelled)))
-    }
-
     @Test func noAccountsMessageOnlyForAnEmptyAuthorization() {
         let remote = BankSyncRemoteAccount(
             id: "r", name: "Current", institutionId: "i", institutionName: "Bank", balanceCents: nil, source: .enableBanking

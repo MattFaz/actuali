@@ -156,6 +156,7 @@ struct EnableBankingSyncView: View {
                     } label: {
                         Text("Unlink")
                     }
+                    .accessibilityIdentifier("enableBanking.unlinkSwipe.\(account.id)")
                 }
             }
             Button {

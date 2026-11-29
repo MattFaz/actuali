@@ -89,12 +89,6 @@ struct EnableBankingConnectView: View {
 
     // MARK: - Pure helpers
 
-    /// The Bank row pushes a screen; popping it re-runs the Country row's
-    /// task, which must not wipe the bank picked there.
-    nonisolated static func needsBankLoad(country: String, loadedCountry: String?) -> Bool {
-        loadedCountry != country
-    }
-
     nonisolated static func defaultCountry(region: String?) -> String {
         if let region, countries.contains(region) {
             return region
@@ -124,15 +118,6 @@ struct EnableBankingConnectView: View {
     /// shown just when there is a real choice.
     nonisolated static func psuType(for bank: EnableBankingBank, choice: String) -> String {
         bank.offersBothUsageTypes ? choice : bank.psuTypes?.first ?? choice
-    }
-
-    /// `cancelled` means the sheet was closed, by the person or by `cancel()`;
-    /// any other error means it never opened.
-    nonisolated static func isSheetClosed(_ error: any Error) -> Bool {
-        if case OpenIDAuthError.cancelled = error {
-            return true
-        }
-        return false
     }
 
     /// The bank a linked account was made through, by the name the link stored.
@@ -543,7 +528,9 @@ struct EnableBankingConnectView: View {
     }
 
     private func loadBanks() async {
-        guard Self.needsBankLoad(country: country, loadedCountry: loadedCountry) else { return }
+        // The Bank row pushes a screen; popping it re-runs the Country row's
+        // task, which must not wipe the bank picked there.
+        guard loadedCountry != country else { return }
         // Cleared with the list, so a pick cancelled mid-load and then undone
         // still loads again instead of leaving the list empty.
         loadedCountry = nil
@@ -685,8 +672,9 @@ struct EnableBankingConnectView: View {
             Task {
                 do {
                     _ = try await authenticator.open(start.url)
+                } catch OpenIDAuthError.cancelled {
+                    // Closed by the person or by `cancel()`: the wait goes on.
                 } catch {
-                    guard !Self.isSheetClosed(error) else { return }
                     errorMessage = error.localizedDescription
                     authorizationTask?.cancel()
                 }
