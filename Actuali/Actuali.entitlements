@@ -2,8 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   App entitlements. The app group is how the widget extension reads the
-  category-balance snapshot the app writes; the identifier must match
-  WidgetSnapshotStore.appGroupID and ActualiWidgets.entitlements.
+  category-balance snapshot the app writes. The identifier comes from the
+  project-level ACTUALI_APP_GROUP_ID build setting, which also fills the two
+  extensions' entitlements and every target's ActualiAppGroupID Info.plist key.
 
   FinanceKit (ongoing Wallet access for bank sync) is a managed entitlement:
   Apple grants it per-app on request, so device builds need a provisioning
