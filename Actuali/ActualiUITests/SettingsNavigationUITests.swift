@@ -105,11 +105,7 @@ final class SettingsNavigationUITests: XCTestCase {
                 )
                 let appVersion = app.staticTexts["settings.appVersion"]
                 // The footer may still be below the fold on smaller devices.
-                var swipes = 0
-                while !appVersion.exists, swipes < 8 {
-                    app.swipeUp()
-                    swipes += 1
-                }
+                scrollUntilHittable(appVersion, in: app, maxSwipes: 8)
                 XCTAssertTrue(
                     appVersion.waitForExistence(timeout: 5),
                     "App Version footer missing below the Information section"

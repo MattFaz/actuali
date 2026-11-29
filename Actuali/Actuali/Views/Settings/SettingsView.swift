@@ -157,7 +157,7 @@ struct SettingsView: View {
                 } header: {
                     Text(String(localized: "Information"))
                 } footer: {
-                    Text("Actuali • App Version \(appVersion)")
+                    Text(String(localized: "Actuali • App Version \(appVersion)"))
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("settings.appVersion")
