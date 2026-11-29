@@ -112,7 +112,7 @@ struct CategoryBalanceWidgetView: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .foregroundStyle(amountColor(for: category))
+                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
             Text(String(localized: "available"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
@@ -149,7 +149,7 @@ struct CategoryBalanceWidgetView: View {
                 .lineLimit(1)
                 // Truncate the name, never the balance, at large Dynamic Type sizes.
                 .layoutPriority(1)
-                .foregroundStyle(amountColor(for: category))
+                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
         }
     }
 
@@ -162,15 +162,5 @@ struct CategoryBalanceWidgetView: View {
             return "widgetExtraLarge.categoryRow"
         }
         return nil
-    }
-
-    /// Matches the Budget tab's row semantics: red when overspent, green
-    /// otherwise — muted to neutral when balances are hidden so the mask
-    /// doesn't leak the sign.
-    private func amountColor(for category: WidgetCategoryBalance) -> Color {
-        if entry.balancesHidden {
-            return .primary
-        }
-        return category.isOverspent ? .red : .green
     }
 }

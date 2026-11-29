@@ -117,7 +117,7 @@ struct LargestTransactionsWidgetView: View {
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 2) {
                 Text(transaction.formattedAmount)
-                    .foregroundStyle(amountColor(for: transaction))
+                    .foregroundStyle(transaction.amountColor(hidden: entry.balancesHidden))
                     .font(.title2.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -179,7 +179,7 @@ struct LargestTransactionsWidgetView: View {
                         .lineLimit(1)
                     // Truncate the payee and category, never the amount.
                     Text(transaction.formattedAmount)
-                        .foregroundStyle(amountColor(for: transaction))
+                        .foregroundStyle(transaction.amountColor(hidden: entry.balancesHidden))
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
                         .lineLimit(1)
@@ -250,7 +250,7 @@ struct LargestTransactionsWidgetView: View {
                         Spacer(minLength: 4)
                         // Truncate the payee, never the amount.
                         Text(transaction.formattedAmount)
-                            .foregroundStyle(amountColor(for: transaction))
+                            .foregroundStyle(transaction.amountColor(hidden: entry.balancesHidden))
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
                             .lineLimit(1)
@@ -266,15 +266,6 @@ struct LargestTransactionsWidgetView: View {
                 .accessibilityIdentifier("largestTransactionsWidget.transactionRow")
             }
         }
-    }
-
-    /// Outflow red, income green, as the widget design standard sets.
-    /// Hidden balances stay neutral so the sign does not leak.
-    private func amountColor(for transaction: WidgetTransaction) -> Color {
-        if entry.balancesHidden || transaction.amount == 0 {
-            return .primary
-        }
-        return transaction.amount > 0 ? .green : .red
     }
 
     /// Small drops "Transactions", which otherwise truncates at default text

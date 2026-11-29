@@ -211,15 +211,6 @@ struct RecentTransactionsWidgetView: View {
             .lineLimit(1)
             .fixedSize()
             .layoutPriority(1)
-            .foregroundStyle(amountColor(for: transaction))
-    }
-
-    /// Income green, outflow red, as the widget design standard sets.
-    /// Hidden balances stay neutral so the sign does not leak.
-    private func amountColor(for transaction: WidgetTransaction) -> Color {
-        if entry.balancesHidden || transaction.amount == 0 {
-            return .primary
-        }
-        return transaction.amount > 0 ? .green : .red
+            .foregroundStyle(transaction.amountColor(hidden: entry.balancesHidden))
     }
 }

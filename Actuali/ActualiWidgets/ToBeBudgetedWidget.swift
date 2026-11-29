@@ -207,19 +207,10 @@ struct ToBeBudgetedWidgetView: View {
                     .lineLimit(1)
                     // Truncate the name, never the balance, at large Dynamic Type sizes.
                     .layoutPriority(1)
-                    .foregroundStyle(availableColor(for: category))
+                    .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
             }
             .accessibilityIdentifier("toBeBudgetedWidget.categoryRow")
         }
-    }
-
-    /// Category Balances' colours: red when overspent, green otherwise, and
-    /// neutral when hidden so the mask doesn't leak the sign.
-    private func availableColor(for category: WidgetCategoryBalance) -> Color {
-        if entry.balancesHidden {
-            return .primary
-        }
-        return category.isOverspent ? .red : .green
     }
 
     private var label: String {

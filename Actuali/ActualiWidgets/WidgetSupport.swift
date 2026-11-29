@@ -42,6 +42,23 @@ extension WidgetRowLimits {
     }
 }
 
+extension WidgetCategoryBalance {
+    /// Matches the Budget tab's row semantics: red when overspent, green
+    /// otherwise, neutral when balances are hidden so the mask doesn't leak
+    /// the sign.
+    func availableColor(hidden: Bool) -> Color {
+        hidden ? .primary : isOverspent ? .red : .green
+    }
+}
+
+extension WidgetTransaction {
+    /// Income green, outflow red, as the widget design standard sets.
+    /// Hidden balances stay neutral so the sign does not leak.
+    func amountColor(hidden: Bool) -> Color {
+        hidden || amount == 0 ? .primary : amount > 0 ? .green : .red
+    }
+}
+
 /// The "Updated 5 minutes ago" line at the foot of every widget.
 struct WidgetUpdatedFooter: View {
     @Environment(\.locale) private var locale
