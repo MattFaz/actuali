@@ -730,6 +730,8 @@ final class BudgetStore: ObservableObject {
                 budgetDisplayStyle.rawValue,
                 forKey: "budgetDisplayStyle"
             )
+            // The style picks the zero-balance color the widgets show too.
+            publishWidgetSnapshot()
         }
     }
 
@@ -813,6 +815,8 @@ final class BudgetStore: ObservableObject {
                 showInverseBudgetProgressBars,
                 forKey: "showInverseBudgetProgressBars"
             )
+            // The Category Balances widget draws the same bars.
+            publishWidgetSnapshot()
         }
     }
 
@@ -911,6 +915,16 @@ final class BudgetStore: ObservableObject {
             return
         }
         categoryStatusDotColors[state.rawValue] = data
+    }
+
+    /// The Available amount's color in the Budget tab's current style. One
+    /// place for both row styles and the widgets, so they change together.
+    func categoryBalanceColor(_ category: CategoryBudget) -> Color {
+        balanceColor(
+            category,
+            goalsEnabled: goalTemplatesEnabled,
+            zero: budgetDisplayStyle == .compact ? .secondary : .green
+        )
     }
 
     func hasCustomCategoryStatusDotColor(for state: CategoryProgressState) -> Bool {

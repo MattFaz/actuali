@@ -12,6 +12,12 @@ extension BudgetStore {
         guard !isPublishingReload, let store = widgetSnapshotStore,
               let month = widgetBudgetMonth else { return }
         let previous = lastWidgetSnapshot.flatMap { $0.url == store.fileURL ? $0.snapshot : nil }
+        let amountColors = Dictionary(
+            month.categoryBudgets.compactMap { budget in
+                WidgetColor(categoryBalanceColor(budget)).map { (budget.categoryId, $0) }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
         let snapshot = WidgetSnapshot.make(
             from: month.categoryBudgets,
             month: month.month,
@@ -27,7 +33,9 @@ extension BudgetStore {
             monthToDateSpending: widgetMonthToDateSpending,
             statusColors: Dictionary(uniqueKeysWithValues: CategoryProgressState.allCases.compactMap { state in
                 WidgetColor(categoryStatusDotColor(for: state)).map { (state, $0) }
-            })
+            }),
+            amountColors: amountColors,
+            progressBarsInverted: showInverseBudgetProgressBars
         )
         // Keep the footer's refresh time current without reloading unchanged balances.
         var comparable = snapshot
@@ -82,7 +90,9 @@ extension WidgetSnapshot {
         payees: [Payee] = [],
         transactions: [Transaction] = [],
         monthToDateSpending: MonthToDateSpending? = nil,
-        statusColors: [CategoryProgressState: WidgetColor] = [:]
+        statusColors: [CategoryProgressState: WidgetColor] = [:],
+        amountColors: [String: WidgetColor] = [:],
+        progressBarsInverted: Bool = false
     ) -> WidgetSnapshot {
         let comparison = monthToDateSpending.flatMap { $0.lastMonth.isEmpty ? nil : $0 }
         let sortedCategories = budgets
@@ -103,7 +113,10 @@ extension WidgetSnapshot {
                     formattedBudgeted: format($0.budgeted),
                     spendingDifference: balancesHidden ? difference.map { _ in 0 } : difference,
                     formattedSpendingDifference: difference.map(format),
-                    status: $0.progressState
+                    status: $0.progressState,
+                    amountColor: amountColors[id],
+                    progress: $0.progressFraction(inverted: progressBarsInverted),
+                    statusText: balancesHidden ? nil : $0.progressState.statusText
                 )
             }
 
@@ -138,7 +151,8 @@ extension WidgetSnapshot {
             generatedAt: generatedAt,
             balancesHidden: balancesHidden,
             categories: sortedCategories,
-            categoryStatusColors: statusColors
+            categoryStatusColors: statusColors,
+            progressBarsInverted: progressBarsInverted
         )
         snapshot.accounts = widgetAccounts
         snapshot.netWorth = netWorth

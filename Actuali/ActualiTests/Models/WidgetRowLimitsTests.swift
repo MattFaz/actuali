@@ -16,7 +16,7 @@ struct WidgetRowLimitsTests {
     /// The gallery's rows per family: Small, Medium, Large, Extra Large Portrait.
     @Test func rowLimitsAreTheWidgetGallerysCounts() {
         let expected: [String: [Int]] = [
-            "categoryBalance": [1, 4, 8, 12],
+            "categoryBalance": [1, 3, 8, 12],
             "accountBalance": [1, 4, 8, 12],
             "netWorth": [0, 3, 6, 10],
             "toBeBudgeted": [0, 0, 5, 8],

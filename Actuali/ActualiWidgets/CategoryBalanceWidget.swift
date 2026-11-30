@@ -23,6 +23,7 @@ struct CategoryBalanceEntry: TimelineEntry {
     let categories: [WidgetCategoryBalance]
     let hasSnapshot: Bool
     var statusColors: [CategoryProgressState: WidgetColor] = [:]
+    var progressBarsInverted = false
 
     static let sample = CategoryBalanceEntry(
         date: .now,
@@ -66,7 +67,8 @@ struct CategoryBalanceProvider: AppIntentTimelineProvider {
             balancesHidden: snapshot.balancesHidden,
             categories: snapshot.categories(matching: chosenIds, limit: limit),
             hasSnapshot: true,
-            statusColors: snapshot.categoryStatusColors ?? [:]
+            statusColors: snapshot.categoryStatusColors ?? [:],
+            progressBarsInverted: snapshot.progressBarsInverted ?? false
         )
     }
 }
@@ -119,6 +121,8 @@ struct CategoryBalanceWidgetView: View {
             Text(String(localized: "available"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
+            progressBar(category)
+                .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -141,23 +145,46 @@ struct CategoryBalanceWidgetView: View {
     }
 
     private func categoryRow(_ category: WidgetCategoryBalance) -> some View {
-        HStack {
-            Text(category.name)
-                .font(.subheadline)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Text(category.formattedAvailable)
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                // Truncate the name, never the balance, at large Dynamic Type sizes.
-                .layoutPriority(1)
-                .foregroundStyle(amountColor(category))
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(category.name)
+                    .font(.subheadline)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(category.formattedAvailable)
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    // Truncate the name, never the balance, at large Dynamic Type sizes.
+                    .layoutPriority(1)
+                    .foregroundStyle(amountColor(category))
+            }
+            progressBar(category)
         }
     }
 
     private func amountColor(_ category: WidgetCategoryBalance) -> Color {
-        category.availableColor(hidden: entry.balancesHidden, statusColors: entry.statusColors, colorScheme: colorScheme)
+        category.availableColor(hidden: entry.balancesHidden, colorScheme: colorScheme)
+    }
+
+    /// The Budget tab's bar in the category's status color. A category with
+    /// no money assigned gets an empty track (the Budget tab hides it) so
+    /// every row has the same height. Hidden with the balances, since the
+    /// fill shows how much is spent.
+    @ViewBuilder
+    private func progressBar(_ category: WidgetCategoryBalance) -> some View {
+        if !entry.balancesHidden, let status = category.status, let progress = category.progress,
+           let color = entry.statusColors[status] {
+            CategoryProgressTrack(
+                fraction: progress,
+                color: color.color(for: colorScheme),
+                state: status,
+                inverted: entry.progressBarsInverted
+            )
+            .accessibilityElement()
+            .accessibilityLabel(category.statusText ?? "")
+            .accessibilityHidden(category.statusText == nil)
+        }
     }
 
     /// Medium rows stay untagged.

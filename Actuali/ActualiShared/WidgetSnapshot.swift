@@ -26,9 +26,19 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     /// Zeroed when hidden, like spent; nil without last month's data.
     var spendingDifference: Int?
     var formattedSpendingDifference: String?
-    /// Looks up the amount's color in WidgetSnapshot.categoryStatusColors.
-    /// nil in snapshots written before it existed.
+    /// Looks up the progress bar's color in WidgetSnapshot.categoryStatusColors.
+    /// nil in snapshots written before it existed, like the fields below.
     var status: CategoryProgressState?
+    /// The Budget tab's color for this Available amount
+    /// (BudgetStore.categoryBalanceColor), resolved by the app so the widget
+    /// follows the app rather than keeping its own copy of the rule.
+    var amountColor: WidgetColor?
+    /// The Budget tab's progress bar fill, 0...1, already inverted when the
+    /// user inverts their bars.
+    var progress: Double?
+    /// Localized status ("Fully spent") so VoiceOver can read what the bar
+    /// shows. nil when balances are hidden, like the bar itself.
+    var statusText: String?
 
     var isOverspent: Bool {
         available < 0
@@ -114,6 +124,9 @@ struct WidgetSnapshot: Codable, Equatable {
     /// Budget tab shows it. The widget can't read the app's settings, so it
     /// gets the resolved colors here. nil in snapshots written before it existed.
     var categoryStatusColors: [CategoryProgressState: WidgetColor]?
+    /// Mirrors the Budget tab's inverse progress bar setting, which also
+    /// decides the bar's track tint. nil in snapshots written before it existed.
+    var progressBarsInverted: Bool?
 
     // MARK: - Accounts
 

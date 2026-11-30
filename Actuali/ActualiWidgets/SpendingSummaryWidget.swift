@@ -26,7 +26,6 @@ struct SpendingSummaryEntry: TimelineEntry {
     /// The budget's first categories in budget order, capped per family.
     let categories: [WidgetCategoryBalance]
     let hasSnapshot: Bool
-    var statusColors: [CategoryProgressState: WidgetColor] = [:]
 
     static let sample = SpendingSummaryEntry(
         date: .now,
@@ -81,8 +80,7 @@ struct SpendingSummaryProvider: TimelineProvider {
             formattedTotalBudgeted: snapshot.formattedTotalBudgeted,
             formattedTotalIncome: snapshot.formattedTotalIncome,
             categories: snapshot.categories(matching: [], limit: limit),
-            hasSnapshot: true,
-            statusColors: snapshot.categoryStatusColors ?? [:]
+            hasSnapshot: true
         )
     }
 }
@@ -265,7 +263,7 @@ struct SpendingSummaryWidgetView: View {
                 .lineLimit(1)
                 // Truncate the name, never the balance, at large Dynamic Type sizes.
                 .layoutPriority(1)
-                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden, statusColors: entry.statusColors, colorScheme: colorScheme))
+                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden, colorScheme: colorScheme))
         }
     }
 

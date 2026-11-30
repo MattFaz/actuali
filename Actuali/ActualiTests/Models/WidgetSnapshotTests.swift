@@ -682,7 +682,12 @@ struct WidgetSnapshotTests {
 
     // MARK: - Status colors
 
-    @Test func makeCarriesEachCategoryStatusAndTheStatusColors() throws {
+    @Test func makeCarriesWhatTheBudgetTabDraws() throws {
+        let groceries = CategoryBudget(
+            month: "2026-08", categoryId: "g", categoryName: "Groceries",
+            groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
+            budgeted: 10000, spent: -7500, available: 2500, carryover: 0
+        )
         let overspent = CategoryBudget(
             month: "2026-08", categoryId: "o", categoryName: "Dining Out",
             groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 1,
@@ -692,19 +697,40 @@ struct WidgetSnapshotTests {
             light: CategoryStatusDotColorComponents(red: 0, green: 0, blue: 1, alpha: 1),
             dark: CategoryStatusDotColorComponents(red: 0.2, green: 0.2, blue: 1, alpha: 1)
         )
+        let red = WidgetColor(
+            light: CategoryStatusDotColorComponents(red: 1, green: 0, blue: 0, alpha: 1),
+            dark: CategoryStatusDotColorComponents(red: 1, green: 0.2, blue: 0.2, alpha: 1)
+        )
 
         let snapshot = WidgetSnapshot.make(
-            from: [overspent, makeBudget(id: "s", name: "Groceries", month: "2026-08")],
+            from: [overspent, groceries],
             month: "2026-08", balancesHidden: false, generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
-            format: { "$\($0)" }, statusColors: [.spending: blue]
+            format: { "$\($0)" }, statusColors: [.spending: blue], amountColors: ["o": red],
+            progressBarsInverted: true
         )
         let store = try makeStore()
         try store.write(snapshot)
 
         #expect(snapshot.categories.map(\.status) == [.spending, .overspent])
         #expect(snapshot.categoryStatusColors == [.spending: blue])
+        #expect(snapshot.categories.map(\.amountColor) == [nil, red])
+        // Inverted bars show what's left: a quarter of Groceries, none of Dining Out.
+        #expect(snapshot.categories.map(\.progress) == [0.25, 0])
+        #expect(snapshot.progressBarsInverted == true)
+        #expect(snapshot.categories.map(\.statusText) == [
+            CategoryProgressState.spending.statusText, CategoryProgressState.overspent.statusText,
+        ])
         // The widgets only see what survives the app group file.
         #expect(store.read() == snapshot)
+    }
+
+    @Test func hiddenBalancesLeaveOutTheStatusText() {
+        let snapshot = WidgetSnapshot.make(
+            from: [makeBudget(id: "s", name: "Groceries", month: "2026-08")],
+            month: "2026-08", balancesHidden: true, generatedAt: Date(), format: { _ in "•••" }
+        )
+
+        #expect(snapshot.categories.map(\.statusText) == [nil])
     }
 
     @Test func widgetColorResolvesLightAndDark() throws {

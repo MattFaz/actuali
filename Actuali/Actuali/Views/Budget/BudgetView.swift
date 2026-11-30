@@ -1523,7 +1523,7 @@ struct CleanCategoryBudgetRow: View {
     }
 
     private var balanceTint: Color {
-        balanceColor(category, goalsEnabled: budgetStore.goalTemplatesEnabled, zero: .green)
+        budgetStore.categoryBalanceColor(category)
     }
 }
 
@@ -2414,28 +2414,13 @@ struct CategoryProgressBar: View {
         category.progressFraction(inverted: budgetStore.showInverseBudgetProgressBars)
     }
 
-    private var statusColor: Color {
-        budgetStore.categoryStatusDotColor(for: category.progressState)
-    }
-
-    /// Inverse mode empties the fill as money runs out, so the status color
-    /// has to live in the track or an overspent row reads as a spent one.
-    private var trackTint: Color {
-        budgetStore.showInverseBudgetProgressBars || category.progressState == .funded
-            ? statusColor.opacity(0.25) : Color(.systemFill)
-    }
-
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(trackTint)
-                Capsule()
-                    .fill(statusColor)
-                    .frame(width: geometry.size.width * fraction)
-            }
-        }
-        .frame(height: 5)
+        CategoryProgressTrack(
+            fraction: fraction,
+            color: budgetStore.categoryStatusDotColor(for: category.progressState),
+            state: category.progressState,
+            inverted: budgetStore.showInverseBudgetProgressBars
+        )
         // Budgeting a category moves its bar as the money lands (shrinks it,
         // or fills it in inverse mode), so the edit is visible in the row
         // itself and not only in the pill.

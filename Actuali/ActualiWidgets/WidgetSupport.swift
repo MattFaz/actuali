@@ -42,23 +42,10 @@ extension WidgetRowLimits {
     }
 }
 
-extension WidgetCategoryBalance {
-    /// The app's color for this category's status, custom or default, as the
-    /// Budget tab shows it. Neutral when balances are hidden so the mask
-    /// doesn't leak the status. Placeholders and snapshots from before
-    /// statuses were carried fall back to red when overspent, green otherwise.
-    func availableColor(
-        hidden: Bool,
-        statusColors: [CategoryProgressState: WidgetColor],
-        colorScheme: ColorScheme
-    ) -> Color {
-        if hidden {
-            return .primary
-        }
-        guard let color = status.flatMap({ statusColors[$0] }) else {
-            return isOverspent ? .red : .green
-        }
-        let components = colorScheme == .dark ? color.dark : color.light
+extension WidgetColor {
+    /// The app resolved both appearances; pick the one the widget is in.
+    func color(for colorScheme: ColorScheme) -> Color {
+        let components = colorScheme == .dark ? dark : light
         return Color(
             .sRGB,
             red: components.red,
@@ -66,6 +53,19 @@ extension WidgetCategoryBalance {
             blue: components.blue,
             opacity: components.alpha
         )
+    }
+}
+
+extension WidgetCategoryBalance {
+    /// The Budget tab's color for the amount, as the app resolved it. Neutral
+    /// when balances are hidden so the mask doesn't leak the sign.
+    /// Placeholders and snapshots from before the app sent it fall back to
+    /// red when overspent, green otherwise.
+    func availableColor(hidden: Bool, colorScheme: ColorScheme) -> Color {
+        if hidden {
+            return .primary
+        }
+        return amountColor?.color(for: colorScheme) ?? (isOverspent ? .red : .green)
     }
 }
 

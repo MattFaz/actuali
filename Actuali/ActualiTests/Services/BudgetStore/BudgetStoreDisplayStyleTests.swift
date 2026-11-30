@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Actuali
 
@@ -176,6 +177,38 @@ struct BudgetStoreDisplayStyleTests {
 
             store.showInverseBudgetProgressBars = false
             #expect(UserDefaults.standard.object(forKey: key) as? Bool == false)
+        }
+    }
+
+    /// The widgets show the same amount color and bars as the Budget tab, so
+    /// changing either setting republishes their snapshot.
+    @Test func widgetSnapshotFollowsStyleAndInverseBars() {
+        withSavedDefaults(for: [styleKey, "showInverseBudgetProgressBars"]) {
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("BudgetStoreDisplayStyleTests-\(UUID().uuidString)", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let snapshots = WidgetSnapshotStore(containerURL: dir)
+            let store = BudgetStore.previewInstance()
+            store.widgetSnapshotStore = snapshots
+            let fullySpent = CategoryBudget(
+                month: "2026-08", categoryId: "fun", categoryName: "Fun Money",
+                groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
+                budgeted: 5000, spent: -5000, available: 0, carryover: 0
+            )
+            store.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [fullySpent])
+
+            // Compact mutes a zero balance where Clean keeps it green.
+            store.budgetDisplayStyle = .compact
+            #expect(store.categoryBalanceColor(fullySpent) == .secondary)
+            #expect(snapshots.read()?.categories.first?.amountColor == WidgetColor(.secondary))
+
+            store.budgetDisplayStyle = .clean
+            #expect(store.categoryBalanceColor(fullySpent) == .green)
+            #expect(snapshots.read()?.categories.first?.amountColor == WidgetColor(.green))
+
+            store.showInverseBudgetProgressBars = true
+            #expect(snapshots.read()?.progressBarsInverted == true)
+            #expect(snapshots.read()?.categories.first?.progress == 0)
         }
     }
 
