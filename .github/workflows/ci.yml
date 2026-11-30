@@ -148,7 +148,7 @@ jobs:
 
       # Package.resolved is gitignored and GRDB tracks a branch, so xcodebuild
       # still resolves to the latest commits; the cache only saves the clones.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/SourcePackages
           key: spm-${{ runner.os }}-${{ hashFiles('Actuali/Actuali.xcodeproj/project.pbxproj') }}
