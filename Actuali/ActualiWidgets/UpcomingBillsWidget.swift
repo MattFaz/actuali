@@ -116,7 +116,7 @@ struct UpcomingBillsWidgetView: View {
                 .font(.title2.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .foregroundStyle(amountColor(for: bill))
+                .foregroundStyle(bill.amountColor(hidden: entry.balancesHidden))
             HStack(spacing: 4) {
                 Text(dateString(for: bill))
                     .font(.caption2)
@@ -189,7 +189,7 @@ struct UpcomingBillsWidgetView: View {
             ForEach(bills) { bill in
                 HStack(spacing: 8) {
                     Circle()
-                        .fill(statusColor(bill.status))
+                        .fill(bill.statusColor)
                         .frame(width: 6, height: 6)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(bill.title)
@@ -206,7 +206,7 @@ struct UpcomingBillsWidgetView: View {
                         .lineLimit(1)
                         // Truncate the title, never the amount, at large Dynamic Type sizes.
                         .layoutPriority(1)
-                        .foregroundStyle(amountColor(for: bill))
+                        .foregroundStyle(bill.amountColor(hidden: entry.balancesHidden))
                 }
                 .accessibilityIdentifier("upcomingBillsWidget.billRow")
             }
@@ -216,22 +216,5 @@ struct UpcomingBillsWidgetView: View {
     private func dateString(for bill: WidgetBillItem) -> String {
         WidgetDateFormatting.shortDate(bill.dueYear * 10000 + bill.dueMonth * 100 + bill.dueDay, locale: locale)
             ?? "\(bill.dueMonth)/\(bill.dueDay)"
-    }
-
-    /// Income schedules read green, as in the Schedules list, so a paycheck
-    /// is not mistaken for a bill. Hidden balances stay neutral so the sign does not leak.
-    private func amountColor(for bill: WidgetBillItem) -> Color {
-        if entry.balancesHidden {
-            return .primary
-        }
-        return bill.amount > 0 ? .green : statusColor(bill.status)
-    }
-
-    private func statusColor(_ status: WidgetBillItem.Status) -> Color {
-        switch status {
-        case .overdue: .red
-        case .due: .orange
-        case .upcoming: .secondary
-        }
     }
 }
