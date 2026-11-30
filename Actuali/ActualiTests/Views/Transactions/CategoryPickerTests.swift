@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 @testable import Actuali
 
@@ -108,5 +109,18 @@ struct CategoryPickerTests {
 
     @Test func noBudgetMeansNoBalances() {
         #expect(CategoryPickerView.availableBalances(in: nil).isEmpty)
+    }
+
+    /// The category search bar wraps a UIKit field; it must lay out like the
+    /// SwiftUI `TextField` bar the payee and account pickers use.
+    @MainActor @Test func searchBarIsAsTallAsThePayeeAndAccountOnes() {
+        func height(_ field: some View) -> CGFloat {
+            let bar = PickerSearchBar(text: .constant(""), clearButtonIdentifier: "test.clear") { field }
+            return UIHostingController(rootView: bar).sizeThatFits(in: CGSize(width: 390, height: 844)).height
+        }
+        let swiftUIHeight = height(TextField("Search payees", text: .constant("")))
+        let categoryHeight = height(CategorySearchField(text: .constant(""), isFocused: .constant(false)))
+
+        #expect(abs(categoryHeight - swiftUIHeight) <= 2)
     }
 }
