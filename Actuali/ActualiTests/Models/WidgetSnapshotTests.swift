@@ -849,15 +849,18 @@ struct WidgetSnapshotTests {
         #expect(snapshot.categories == [
             WidgetCategoryBalance(
                 id: "rent", name: "Rent", available: 0, formattedAvailable: "<0>", budgeted: 100_000,
-                spent: -100_000, formattedSpent: "<100000>", formattedBudgeted: "<100000>"
+                spent: -100_000, formattedSpent: "<100000>", formattedBudgeted: "<100000>",
+                status: .spent, progress: 1, statusText: CategoryProgressState.spent.statusText
             ),
             WidgetCategoryBalance(
                 id: "dining", name: "Dining Out", available: 12345, formattedAvailable: "<12345>", budgeted: 30000,
-                spent: -17655, formattedSpent: "<17655>", formattedBudgeted: "<30000>"
+                spent: -17655, formattedSpent: "<17655>", formattedBudgeted: "<30000>",
+                status: .spending, progress: 17655.0 / 30000, statusText: CategoryProgressState.spending.statusText
             ),
             WidgetCategoryBalance(
                 id: "grocery", name: "Groceries", available: -2000, formattedAvailable: "<-2000>", budgeted: 40000,
-                spent: -42000, formattedSpent: "<42000>", formattedBudgeted: "<40000>"
+                spent: -42000, formattedSpent: "<42000>", formattedBudgeted: "<40000>",
+                status: .overspent, progress: 1, statusText: CategoryProgressState.overspent.statusText
             ),
         ])
     }
