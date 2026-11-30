@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// A custom report with no intervals to chart, as a list: what each row is
-/// worth and its share of the total. Donut and table reports map to this.
+/// worth and its share of the total. Donut, table and ranked bar reports map
+/// to this.
 struct ReportBreakdown: Equatable {
     struct Row: Equatable {
         var name: String
@@ -60,6 +61,12 @@ extension CustomReportData {
                 rows: rows.map { .init(name: $0.name, value: $0.totalUnits) },
                 total: totalUnits
             )
+        case .bars(let bars, _) where ranksRows && !bars.isEmpty:
+            return ReportBreakdown(
+                name: name, caption: rangeLabel,
+                rows: bars.map { .init(name: $0.label, value: $0.valueUnits) },
+                total: bars.reduce(0) { $0 + $1.valueUnits }
+            )
         default:
             return nil
         }
@@ -84,17 +91,20 @@ struct ReportBreakdownDetailView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 ReportRangePicker()
-                readout
+                readout.loadingPlaceholder()
                 if let donut = breakdown.donut {
                     ReportDonutChart(slices: donut.slices, groups: donut.groups, highlighted: selected)
                         .frame(height: 220)
+                        .loadingSkeleton(.donut)
+                        .loadingPlaceholder()
                         // The list below carries the same numbers as text.
                         .accessibilityHidden(true)
                 }
-                list
+                list.loadingPlaceholder()
             }
             .padding()
         }
+        .onReportRangeChange { selected = nil }
         .navigationTitle(breakdown.name)
         .navigationBarTitleDisplayMode(.large)
         .toolbar(.visible, for: .navigationBar)
@@ -117,6 +127,8 @@ struct ReportBreakdownDetailView: View {
                 ?? ReportStrings.text("Total", locale: locale))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                // A long row name must not wrap and push the donut down.
+                .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("reportDetail.readout")

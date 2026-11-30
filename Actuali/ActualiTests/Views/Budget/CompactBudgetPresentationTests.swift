@@ -402,12 +402,17 @@ struct CompactBudgetPresentationTests {
             == [radius, radius, radius, radius])
     }
 
+    @Test func compactBackdropIsWhiteInLightMode() {
+        let traits = UITraitCollection(userInterfaceStyle: .light)
+        #expect(CompactBudgetCard.backdrop.resolvedColor(with: traits) == UIColor.white)
+    }
+
     @Test func cardFillStandsOutFromTheBackdropInBothAppearances() {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let traits = UITraitCollection(userInterfaceStyle: style)
             #expect(
                 CompactBudgetCard.fill.resolvedColor(with: traits)
-                    != UIColor.systemGroupedBackground.resolvedColor(with: traits)
+                    != CompactBudgetCard.backdrop.resolvedColor(with: traits)
             )
         }
     }

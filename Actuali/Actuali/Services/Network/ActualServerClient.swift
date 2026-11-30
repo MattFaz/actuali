@@ -164,10 +164,11 @@ struct KeyInfoResponse: Codable, Sendable {
     }
 }
 
-// MARK: - Bank sync (server-hosted SimpleFIN)
+// MARK: - Bank sync (server-hosted)
 
-/// An error the `/simplefin/*` routes report. They answer HTTP 200 and put
-/// the failure in `data`, so a status-code check alone never sees these.
+/// An error the server's bank-sync routes (`/simplefin/*`,
+/// `/enablebanking/*`) report. They answer HTTP 200 and put the failure in
+/// `data`, so a status-code check alone never sees these.
 struct ServerBankSyncError: Decodable, Sendable, Equatable {
     let errorType: String?
     let errorCode: String?
@@ -183,6 +184,7 @@ struct ServerBankSyncError: Decodable, Sendable, Equatable {
         case "RATE_LIMIT_EXCEEDED": "rate-limit-exceeded"
         case "TIMED_OUT": "timed-out"
         case "ACCOUNT_MISSING": "account-missing"
+        case "NOT_CONFIGURED": "not-configured"
         default: "failed"
         }
     }
@@ -220,6 +222,25 @@ struct ServerBankSyncTransaction: Decodable, Sendable {
 
     struct Amount: Decodable, Sendable {
         let amount: String?
+    }
+}
+
+/// One account's answer from `/enablebanking/transactions` — the download, or
+/// the error the route put in `data` in its place; the route answers HTTP 200
+/// either way.
+enum EnableBankingDownload: Decodable, Sendable {
+    case account(ServerBankSyncAccountDownload)
+    case failure(ServerBankSyncError)
+
+    init(from decoder: any Decoder) throws {
+        // Error-first, as in `ServerBankSyncDownloads`: every field of the
+        // error is optional, so a success body decodes as one too and only
+        // counts as a failure when it names a code.
+        if let possibleFailure = try? ServerBankSyncError(from: decoder), possibleFailure.errorCode != nil {
+            self = .failure(possibleFailure)
+        } else {
+            self = try .account(ServerBankSyncAccountDownload(from: decoder))
+        }
     }
 }
 
@@ -435,9 +456,13 @@ actor ActualServerClient {
         return String(path.dropFirst(normalizedPrefix.count))
     }
 
+    /// `allowsFailover` is off for a request whose failure says nothing about
+    /// the address: it is then never replayed at the fallback, and the client
+    /// stays on the address it was using.
     private func send(
         _ request: URLRequest,
-        expectedStatusCodes: Set<Int> = [200]
+        expectedStatusCodes: Set<Int> = [200],
+        allowsFailover: Bool = true
     ) async throws -> (Data, URLResponse) {
         let requestServerURL = serverURL
         let requestFallbackURL = fallbackServerURL
@@ -474,7 +499,8 @@ actor ActualServerClient {
                 startedAt: startedAt
             )
 
-            if let requestFallbackURL,
+            if allowsFailover,
+               let requestFallbackURL,
                let requestURL = request.url,
                let primaryServerURL = requestServerURL,
                requestURL.host == primaryServerURL.host,
@@ -1142,7 +1168,7 @@ actor ActualServerClient {
     /// which is why a route that isn't there and a server that can't be
     /// reached must not look the same: the latter throws.
     func simpleFINStatus(fileId: String?) async throws -> Bool? {
-        let response: SimpleFINStatusResponse? = try await postBankSync(
+        let response: BankSyncStatusResponse? = try await postBankSync(
             path: "/simplefin/status", body: EmptyBody(), fileId: fileId
         )
         return response?.data?.configured
@@ -1187,14 +1213,201 @@ actor ActualServerClient {
         return data
     }
 
+    /// One account's transactions from the server's Enable Banking connection
+    /// (upstream `downloadEnableBankingTransactions` in
+    /// `packages/loot-core/src/server/accounts/sync.ts` — one account per
+    /// request). `aspspName` is the bank's name, which the server uses to drop
+    /// PSU headers for banks that reject them on data calls. Nil when the
+    /// server has no `/enablebanking` routes.
+    func enableBankingTransactions(
+        accountId: String,
+        startDate: String,
+        aspspName: String?
+    ) async throws -> EnableBankingDownload? {
+        // ponytail: no `importPending` — the server defaults to returning
+        // everything and `BudgetStore.importBankSync` already drops pending rows
+        // per the synced preference. Upgrade path: pass the preference through
+        // to save bandwidth.
+        let body = EnableBankingTransactionsRequest(
+            accountId: accountId, startDate: startDate, aspspName: aspspName
+        )
+        // 60 s like upstream; the session default (30 s) is short for slow banks.
+        guard let response: EnableBankingTransactionsResponse = try await postBankSync(
+            path: "/enablebanking/transactions", body: body, fileId: nil, timeout: 60
+        ) else { return nil }
+        guard let data = response.data else { throw ActualServerError.invalidResponse }
+        return data
+    }
+
+    /// Whether the server has Enable Banking credentials, or nil when it has
+    /// no `/enablebanking` routes (an Actual release that predates them).
+    func enableBankingStatus() async throws -> Bool? {
+        guard let response: BankSyncStatusResponse = try await postBankSync(
+            path: "/enablebanking/status", body: EmptyBody(), fileId: nil
+        ) else { return nil }
+        // An answer without the flag isn't a missing route: calling it one
+        // would tell the person to update a server that may be current.
+        guard let configured = response.data?.configured else { throw ActualServerError.invalidResponse }
+        return configured
+    }
+
+    /// The banks Enable Banking offers in a country (upper-case ISO code).
+    func enableBankingBanks(country: String) async throws -> [EnableBankingBank] {
+        guard let response: EnableBankingBanksResponse = try await postBankSync(
+            path: "/enablebanking/aspsps", body: EnableBankingBanksRequest(country: country), fileId: nil
+        ) else { throw ActualServerError.invalidResponse }
+        if let message = response.data?.error {
+            throw EnableBankingAuthError.bankListFailed(message)
+        }
+        return response.data?.banks ?? []
+    }
+
+    /// The address Enable Banking sends the person back to, which has to match
+    /// the one whitelisted in the Enable Banking application. Built from the
+    /// configured primary, not `serverURL`: after a failover `serverURL` may be
+    /// the fallback address, which is not the whitelisted one.
+    func enableBankingRedirectURL() -> URL? {
+        configuredPrimaryURL?.appendingPathComponent("enablebanking/auth_callback")
+    }
+
+    func enableBankingStartAuthorization(
+        bank: EnableBankingBank,
+        psuType: String
+    ) async throws -> EnableBankingAuthorization {
+        guard let redirectURL = enableBankingRedirectURL() else { throw ActualServerError.invalidURL }
+        // Enable Banking only redirects to https.
+        guard redirectURL.scheme == "https" else { throw EnableBankingAuthError.insecureServer }
+
+        // Upstream's loot-core only sends a validity inside this range.
+        let validity = bank.maximumConsentValidity.flatMap { (1...315_360_000).contains($0) ? $0 : nil }
+        let body = EnableBankingStartRequest(
+            aspsp: .init(name: bank.name, country: bank.country),
+            redirectUrl: redirectURL.absoluteString,
+            psuType: psuType,
+            maxConsentValidity: validity,
+            // False on purpose: with true the server's finish page tries to open
+            // `actualbudget://`, the official app's URL scheme. This app learns
+            // the outcome from `poll-auth` instead.
+            returnToApp: false
+        )
+        guard let response: EnableBankingAuthResponse = try await postBankSync(
+            path: "/enablebanking/start-auth", body: body, fileId: nil
+        ), let data = response.data else { throw ActualServerError.invalidResponse }
+        if let reason = data.failureReason {
+            throw EnableBankingAuthError.failed(reason)
+        }
+        guard let url = data.url, let state = data.state else { throw ActualServerError.invalidResponse }
+        return EnableBankingAuthorization(url: url, state: state)
+    }
+
+    /// Waits for the person to finish at their bank: the server holds this
+    /// request open for up to 300 s, so `timeout` has to stay under the
+    /// session's 300 s resource cap. No failover: a poll that dies while iOS
+    /// has the app suspended doesn't mean the server is unreachable, and the
+    /// caller asks again by itself.
+    func enableBankingPollAuthorization(
+        state: String,
+        timeout: TimeInterval
+    ) async throws -> [EnableBankingRemoteAccount] {
+        guard let response: EnableBankingAuthResponse = try await postBankSync(
+            path: "/enablebanking/poll-auth", body: EnableBankingPollRequest(state: state),
+            fileId: nil, timeout: timeout, allowsFailover: false
+        ), let result = response.data else { throw ActualServerError.invalidResponse }
+        if let reason = result.failureReason {
+            throw result.error == "Polling timed out"
+                ? EnableBankingAuthError.timedOut : EnableBankingAuthError.failed(reason)
+        }
+        return result.accounts ?? []
+    }
+
+    private struct EnableBankingBanksRequest: Encodable {
+        let country: String
+    }
+
+    /// `data` is a bare array of banks or `{aspsps: [...]}`, or `{error}`.
+    private struct EnableBankingBanksResponse: Decodable {
+        let data: BanksData?
+
+        struct BanksData: Decodable {
+            let banks: [EnableBankingBank]?
+            let error: String?
+
+            init(from decoder: any Decoder) throws {
+                if let array = try? [EnableBankingBank](from: decoder) {
+                    banks = array
+                    error = nil
+                    return
+                }
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                banks = try container.decodeIfPresent([EnableBankingBank].self, forKey: .aspsps)
+                error = try? container.decodeIfPresent(String.self, forKey: .error)
+            }
+
+            private enum CodingKeys: String, CodingKey { case aspsps, error }
+        }
+    }
+
+    private struct EnableBankingStartRequest: Encodable {
+        let aspsp: Bank
+        let redirectUrl: String
+        let psuType: String
+        let maxConsentValidity: Int?
+        let returnToApp: Bool
+
+        struct Bank: Encodable {
+            let name: String
+            let country: String
+        }
+    }
+
+    private struct EnableBankingPollRequest: Encodable {
+        let state: String
+    }
+
+    /// What `start-auth` and `poll-auth` answer: the first with where to send
+    /// the person, the second with the accounts the bank released, and either
+    /// with an error in place of those.
+    private struct EnableBankingAuthResponse: Decodable {
+        let data: AuthData?
+
+        struct AuthData: Decodable {
+            let url: URL?
+            let state: String?
+            let accounts: [EnableBankingRemoteAccount]?
+            let error: String?
+            let errorCode: String?
+            let errorType: String?
+
+            var failureReason: String? {
+                error ?? errorType ?? errorCode
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case url, state, accounts, error
+                case errorCode = "error_code"
+                case errorType = "error_type"
+            }
+        }
+    }
+
     private struct EmptyBody: Encodable {}
+
+    private struct EnableBankingTransactionsRequest: Encodable {
+        let accountId: String
+        let startDate: String
+        let aspspName: String?
+    }
+
+    private struct EnableBankingTransactionsResponse: Decodable {
+        let data: EnableBankingDownload?
+    }
 
     private struct SimpleFINTransactionsRequest: Encodable {
         let accountId: [String]
         let startDate: [String]
     }
 
-    private struct SimpleFINStatusResponse: Decodable {
+    private struct BankSyncStatusResponse: Decodable {
         let data: StatusData?
         struct StatusData: Decodable { let configured: Bool? }
     }
@@ -1221,20 +1434,26 @@ actor ActualServerClient {
         let data: ServerBankSyncDownloads?
     }
 
-    /// Shared plumbing for the `/simplefin` routes. Returns nil when the route
-    /// isn't there; throws for everything else. `fileId` is the budget's cloud
+    /// Shared plumbing for the bank-sync routes. Returns nil when the route
+    /// isn't there; throws for everything else. `timeout` overrides the
+    /// session default for slow upstream banks. `fileId` is the budget's cloud
     /// file id: since Actual 26.11 the server uses it to pick that budget's own
     /// SimpleFIN credentials over the global ones (upstream `app-simplefin.js`).
     private func postBankSync<Response: Decodable>(
         path: String,
         body: some Encodable,
-        fileId: String?
+        fileId: String?,
+        timeout: TimeInterval? = nil,
+        allowsFailover: Bool = true
     ) async throws -> Response? {
         guard let serverURL else { throw ActualServerError.invalidURL }
         guard let token else { throw ActualServerError.unauthorized }
 
         var request = makeRequest(serverURL.appendingPathComponent(path))
         request.httpMethod = "POST"
+        if let timeout {
+            request.timeoutInterval = timeout
+        }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(token, forHTTPHeaderField: "X-ACTUAL-TOKEN")
         request.setValue(fileId, forHTTPHeaderField: "X-ACTUAL-FILE-ID")
@@ -1242,12 +1461,14 @@ actor ActualServerClient {
 
         let (data, response) = try await send(
             request,
-            expectedStatusCodes: [200, 404, 405, 501]
+            expectedStatusCodes: [200, 404, 405, 501],
+            allowsFailover: allowsFailover
         )
         guard let httpResponse = response as? HTTPURLResponse else {
             throw ActualServerError.invalidResponse
         }
-        if httpResponse.statusCode == 403 {
+        // The server answers a session it doesn't know with 401.
+        if [401, 403].contains(httpResponse.statusCode) {
             throw ActualServerError.unauthorized
         }
         // The route genuinely isn't served here — not a failure, just an older

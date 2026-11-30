@@ -26,6 +26,9 @@ struct ReportChartDetail: Equatable {
 
         var label: String
         var value: Value
+        /// The sum over the range, which the headline already shows until
+        /// an interval is picked.
+        var isRangeTotal = false
     }
 
     struct Event: Equatable {
@@ -65,7 +68,15 @@ struct ReportChartDetail: Equatable {
     var events: [Event] = []
     /// Abbreviate amounts ("690K"): for figures too large to need their cents.
     var compact = false
+    /// The interval holding today, where the range runs past it; nil leads
+    /// with the last interval.
+    var currentInterval: Int?
     var card = Card()
+
+    /// The interval the card and page lead with.
+    var leadInterval: Int {
+        currentInterval ?? intervals.count - 1
+    }
 
     /// What the dashboard card leads with, where it isn't simply the readout
     /// at the latest interval.
@@ -94,9 +105,20 @@ struct ReportChartDetail: Equatable {
     /// What the page says above the headline: the report's own caption, or
     /// the dates the chart spans where the axis only names months.
     var rangeCaption: String {
-        guard caption.isEmpty, axisLabels != nil, let first = intervals.first, let last = intervals.last else { return caption }
-        // One interval has no span; "Oct '26 – Oct '26" reads as a bug.
-        return first == last ? first : first + " – " + last
+        caption.isEmpty ? span ?? "" : caption
+    }
+
+    /// What labels a headline that sums the whole range: the dates, where
+    /// the caption above names the range only in words ("Last 6 months").
+    /// nil where the caption already is the dates, or the axis isn't dates.
+    var spanLabel: String? {
+        caption.isEmpty ? nil : span
+    }
+
+    private var span: String? {
+        guard axisLabels != nil, let first = intervals.first, let last = intervals.last else { return nil }
+        // One interval has no span; "Oct '26 - Oct '26" reads as a bug.
+        return first == last ? first : first + " - " + last
     }
 
     /// Two or three series that can't be switched off read better beside the
@@ -133,10 +155,45 @@ struct ReportChartDetail: Equatable {
         }
     }
 
-    func readoutValue(at interval: Int, hiding hidden: Set<Int> = []) -> Double? {
+    /// Bars are amounts per interval, so they add up over the range; a line
+    /// or an area is a level at each interval and doesn't.
+    var sumsOverRange: Bool {
+        style == .stackedBars || style == .groupedBars
+    }
+
+    /// The figures listed under the chart, without the one the headline is
+    /// already showing.
+    func stats(at interval: Int?) -> [Stat] {
+        stats.filter { !($0.isRangeTotal && sumsOverRange && interval == nil) }
+    }
+
+    /// A series' figure at an interval, or over the whole range when nil.
+    func value(of series: Int, at interval: Int?) -> Double {
+        interval.map { self.series[series].values[$0] } ?? self.series[series].values.reduce(0, +)
+    }
+
+    /// The order of the list under the chart: largest first, over the range
+    /// for bars and at the latest interval for levels. Not by the selected
+    /// interval, so the rows hold still while the chart is scrubbed.
+    var rankedSeries: [Int] {
+        let size = series.indices.map { abs(value(of: $0, at: sumsOverRange ? nil : leadInterval)) }
+        return series.indices.sorted { size[$0] != size[$1] ? size[$0] > size[$1] : $0 < $1 }
+    }
+
+    /// A series' part of the headline sum; nil where there is no sum, or
+    /// mixed signs leave no whole to be a part of.
+    func share(of series: Int, at interval: Int?, hiding hidden: Set<Int> = []) -> Double? {
+        guard readout == .total, !hidden.contains(series),
+              let total = readoutValue(at: interval, hiding: hidden), total != 0 else { return nil }
+        let share = value(of: series, at: interval) / total
+        return (0...1).contains(share) ? share : nil
+    }
+
+    /// The headline at an interval, or over the whole range when nil.
+    func readoutValue(at interval: Int?, hiding hidden: Set<Int> = []) -> Double? {
         switch readout {
-        case .total: series.indices.filter { !hidden.contains($0) }.reduce(0) { $0 + series[$1].values[interval] }
-        case .difference: series.count > 1 ? series[0].values[interval] - series[1].values[interval] : nil
+        case .total: series.indices.filter { !hidden.contains($0) }.reduce(0) { $0 + value(of: $1, at: interval) }
+        case .difference: series.count > 1 ? value(of: 0, at: interval) - value(of: 1, at: interval) : nil
         case .none: nil
         }
     }
@@ -206,8 +263,9 @@ enum ReportDetailLabels {
 // MARK: - Widgets
 
 extension CustomReportData {
-    /// Donut and table reports have no intervals to chart: see `breakdown`.
-    func chartDetail(locale: Locale = .current) -> ReportChartDetail? {
+    /// Donut, table and ranked bar reports have no intervals to chart: see
+    /// `breakdown`.
+    func chartDetail(today: DayDate = .today(), locale: Locale = .current) -> ReportChartDetail? {
         func detail(
             _ table: Stacked, _ style: ReportChartDetail.Style, signed: Bool = false, trends: [Trend] = []
         ) -> ReportChartDetail? {
@@ -217,10 +275,16 @@ extension CustomReportData {
             // dates are read back from "Sep '26" (monthly) or "26-09-14"
             // (daily, weekly). Yearly labels are already short and stay.
             // Carry the dates on Stacked if this ever needs to be exact.
-            let dates = [CustomReportEngine.monthFormatter(locale: locale), CustomReportEngine.dayFormatter(locale: locale)]
-                .map { formatter in table.intervalLabels.compactMap(formatter.date(from:)) }
-                .first { $0.count == table.intervalLabels.count }
-            return ReportChartDetail(
+            // Each with the date it holds today at: a month label is the
+            // month the current period is anchored to, not today's month.
+            let parsed = [
+                (CustomReportEngine.monthFormatter(locale: locale), monthStartRule.anchor(containing: today.utcDate)),
+                (CustomReportEngine.dayFormatter(locale: locale), today.utcDate),
+            ]
+            .map { formatter, now in (dates: table.intervalLabels.compactMap(formatter.date(from:)), now: now) }
+            .first { $0.dates.count == table.intervalLabels.count }
+            let dates = parsed?.dates
+            var chart = ReportChartDetail(
                 name: name, caption: rangeLabel, intervals: table.intervalLabels,
                 axisLabels: dates.map { ReportDetailLabels.axis($0, locale: locale) },
                 series: table.seriesNames.indices.map {
@@ -233,8 +297,13 @@ extension CustomReportData {
                 // Bars are amounts per interval, so they add up; a line or an
                 // area is a level at each interval and doesn't.
                 stats: single && style == .stackedBars
-                    ? [.init(label: ReportStrings.text("Total", locale: locale), value: .amount(table.values[0].reduce(0, +)))] : []
-            ).chartable
+                    ? [.init(label: ReportStrings.text("Total", locale: locale), value: .amount(table.values[0].reduce(0, +)),
+                             isRangeTotal: true)] : []
+            )
+            // Lead with today, not a day or month still to come. The dates are
+            // UTC midnights, so compare the local day, not the instant.
+            chart.currentInterval = parsed.flatMap { parsed in parsed.dates.lastIndex { $0 <= parsed.now } }
+            return chart.chartable
         }
         func single(_ bars: [Bar]) -> Stacked {
             Stacked(intervalLabels: bars.map(\.label), seriesNames: [name], values: [bars.map(\.valueUnits)])
@@ -242,7 +311,7 @@ extension CustomReportData {
         return switch kind {
         case .stacked(let stacked): detail(stacked, .stackedBars)
         case .lines(let stacked, let trends): detail(stacked, .lines, trends: trends)
-        case .bars(let bars, let signed): detail(single(bars), .stackedBars, signed: signed)
+        case .bars(let bars, let signed): ranksRows ? nil : detail(single(bars), .stackedBars, signed: signed)
         case .area(let bars): detail(single(bars), .area)
         case .donut, .table, .unsupported: nil
         }
@@ -277,10 +346,12 @@ extension CashFlowData {
                       values: points.map { Double($0.expenseCents) / 100 }),
             ],
             style: .groupedBars, readout: .difference, readoutLabel: ReportStrings.text("Net", locale: locale),
+            // With nothing picked, the headline and its legend already are
+            // these three.
             stats: [
-                .init(label: ReportStrings.text("Total income", locale: locale), value: .amount(income)),
-                .init(label: ReportStrings.text("Total expenses", locale: locale), value: .amount(expenses)),
-                .init(label: ReportStrings.text("Net", locale: locale), value: .amount(income - expenses)),
+                .init(label: ReportStrings.text("Total income", locale: locale), value: .amount(income), isRangeTotal: true),
+                .init(label: ReportStrings.text("Total expenses", locale: locale), value: .amount(expenses), isRangeTotal: true),
+                .init(label: ReportStrings.text("Net", locale: locale), value: .amount(income - expenses), isRangeTotal: true),
             ]
         ).chartable
     }
