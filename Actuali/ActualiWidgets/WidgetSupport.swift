@@ -59,6 +59,23 @@ extension WidgetTransaction {
     }
 }
 
+extension WidgetBillItem {
+    /// The status dot: overdue red, due orange, upcoming secondary.
+    var statusColor: Color {
+        switch status {
+        case .overdue: .red
+        case .due: .orange
+        case .upcoming: .secondary
+        }
+    }
+
+    /// Income schedules read green, as in the Schedules list, so a paycheck
+    /// is not mistaken for a bill. Hidden balances stay neutral so the sign does not leak.
+    func amountColor(hidden: Bool) -> Color {
+        hidden ? .primary : amount > 0 ? .green : statusColor
+    }
+}
+
 /// The "Updated 5 minutes ago" line at the foot of every widget.
 struct WidgetUpdatedFooter: View {
     @Environment(\.locale) private var locale

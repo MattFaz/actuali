@@ -162,19 +162,19 @@ struct OverviewWidgetView: View {
                 .accessibilityIdentifier("overviewWidget.accountRow")
             }
             section(String(localized: "Categories"), icon: "chart.pie", empty: String(localized: "No categories to show"), rows: entry.categories, limit: rowLimit) { category in
-                row(category.name, amount: category.formattedAvailable, color: signColor(category.isOverspent ? .red : .green))
+                row(category.name, amount: category.formattedAvailable, color: category.availableColor(hidden: entry.balancesHidden))
                     .accessibilityIdentifier("overviewWidget.categoryRow")
             }
             section(String(localized: "Recent Transactions"), icon: "list.bullet.rectangle", empty: String(localized: "No transactions yet"), rows: entry.transactions, limit: rowLimit) { transaction in
                 row(transaction.payeeName ?? "", detail: WidgetDateFormatting.shortDate(transaction.date, locale: locale) ?? "",
-                    amount: transaction.formattedAmount, color: signColor(transactionColor(transaction.amount)))
+                    amount: transaction.formattedAmount, color: transaction.amountColor(hidden: entry.balancesHidden))
                     .accessibilityIdentifier("overviewWidget.transactionRow")
             }
             section(String(localized: "Upcoming Bills"), icon: "calendar.badge.clock", empty: String(localized: "No upcoming bills"), rows: entry.bills, limit: rowLimit) { bill in
                 row(bill.title, detail: WidgetDateFormatting.shortDate(bill.dueYear * 10000 + bill.dueMonth * 100 + bill.dueDay, locale: locale) ?? "",
-                    amount: bill.formattedAmount, color: signColor(billColor(bill))) {
+                    amount: bill.formattedAmount, color: bill.amountColor(hidden: entry.balancesHidden)) {
                         Circle()
-                            .fill(statusColor(bill.status))
+                            .fill(bill.statusColor)
                             .frame(width: 6, height: 6)
                             // Upcoming Bills' 8pt gap between dot and title.
                             .padding(.trailing, 2)
@@ -312,24 +312,6 @@ struct OverviewWidgetView: View {
                 .layoutPriority(1)
                 .foregroundStyle(color)
         }
-    }
-
-    /// Mirrors Upcoming Bills: income green, otherwise by due status.
-    private func billColor(_ bill: WidgetBillItem) -> Color {
-        bill.amount > 0 ? .green : statusColor(bill.status)
-    }
-
-    private func statusColor(_ status: WidgetBillItem.Status) -> Color {
-        switch status {
-        case .overdue: .red
-        case .due: .orange
-        case .upcoming: .secondary
-        }
-    }
-
-    /// Mirrors Recent Transactions: income green, outflow red.
-    private func transactionColor(_ amount: Int) -> Color {
-        amount == 0 ? .primary : amount > 0 ? .green : .red
     }
 
     /// Every colour goes neutral when hidden so the mask doesn't leak a sign.
