@@ -2150,6 +2150,10 @@ struct CategoryPickerView: View {
                     }
                 }
             }
+
+            if filteredGroups.isEmpty, !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ContentUnavailableView.search(text: searchText)
+            }
         }
         .navigationTitle("Category")
         .tint(.primary)

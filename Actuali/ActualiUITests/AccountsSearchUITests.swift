@@ -79,6 +79,14 @@ final class AccountsSearchUITests: XCTestCase {
         tapSearch(in: app, customButtonIdentifier: "accounts.search")
         let searchField = activeSearchField(in: app, customFieldIdentifier: "accounts.searchField")
         XCTAssertTrue(searchField.waitForExistence(timeout: 10))
+        // The fallback field is ours to place: on top, as on the transaction
+        // screens, not wedged under the pinned summary.
+        if searchField.elementType == .textField {
+            let summary = app.descendants(matching: .any)["accounts.topBox"]
+            XCTAssertTrue(summary.waitForExistence(timeout: 5))
+            XCTAssertLessThan(searchField.frame.minY, summary.frame.minY,
+                              "the fallback search field should sit above the All Accounts summary")
+        }
         typeSearchText("vanguard", in: searchField)
 
         let vanguard = app.staticTexts["Vanguard Brokerage"].firstMatch
