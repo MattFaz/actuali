@@ -600,7 +600,6 @@ struct TransactionRow: View {
         return Text(rawTag)
             .font(.system(size: 10, weight: .semibold))
             .lineLimit(1)
-            .truncationMode(.tail)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
             .background(tagColor.opacity(0.15), in: Capsule())
