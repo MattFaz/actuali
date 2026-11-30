@@ -22,29 +22,58 @@ struct CategoryBalanceEntry: TimelineEntry {
     let balancesHidden: Bool
     let categories: [WidgetCategoryBalance]
     let hasSnapshot: Bool
-    var statusColors: [CategoryProgressState: WidgetColor] = [:]
+    var customStatusColors: [CategoryProgressState: CategoryStatusDotColorComponents] = [:]
+    /// WidgetSnapshot.showsCategoryProgressBars: off when the user turned the
+    /// Budget tab's bars off, or hid their balances.
+    var showsProgressBars = false
     var progressBarsInverted = false
 
+    /// What the gallery and the placeholder show: the widget as it looks by
+    /// default, bars included.
     static let sample = CategoryBalanceEntry(
         date: .now,
         balancesHidden: false,
         categories: [
-            WidgetCategoryBalance(id: "dining", name: "Dining Out", available: 12350, formattedAvailable: "$123.50"),
-            WidgetCategoryBalance(id: "groceries", name: "Groceries", available: 8020, formattedAvailable: "$80.20"),
-            WidgetCategoryBalance(id: "fun", name: "Fun Money", available: -1550, formattedAvailable: "-$15.50"),
-            WidgetCategoryBalance(id: "transport", name: "Transport", available: 4000, formattedAvailable: "$40.00"),
+            WidgetCategoryBalance(
+                id: "dining", name: "Dining Out", available: 12350, formattedAvailable: "$123.50",
+                status: .spending, amountColor: .green, progress: 0.38
+            ),
+            WidgetCategoryBalance(
+                id: "groceries", name: "Groceries", available: 8020, formattedAvailable: "$80.20",
+                status: .spending, amountColor: .green, progress: 0.8
+            ),
+            WidgetCategoryBalance(
+                id: "fun", name: "Fun Money", available: -1550, formattedAvailable: "-$15.50",
+                status: .overspent, amountColor: .red, progress: 1
+            ),
+            WidgetCategoryBalance(
+                id: "transport", name: "Transport", available: 4000, formattedAvailable: "$40.00",
+                status: .funded, amountColor: .green, progress: 0
+            ),
         ],
-        hasSnapshot: true
+        hasSnapshot: true,
+        showsProgressBars: true
     )
+
+    /// The sample with the rows `family` fits.
+    static func sample(for family: WidgetFamily) -> CategoryBalanceEntry {
+        CategoryBalanceEntry(
+            date: sample.date,
+            balancesHidden: false,
+            categories: Array(sample.categories.prefix(WidgetRowLimits.categoryBalanceWithBars.rows(for: family))),
+            hasSnapshot: true,
+            showsProgressBars: true
+        )
+    }
 }
 
 struct CategoryBalanceProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> CategoryBalanceEntry {
-        .sample
+        .sample(for: context.family)
     }
 
     func snapshot(for configuration: SelectCategoriesIntent, in context: Context) async -> CategoryBalanceEntry {
-        context.isPreview ? .sample : entry(for: configuration, in: context)
+        context.isPreview ? .sample(for: context.family) : entry(for: configuration, in: context)
     }
 
     func timeline(for configuration: SelectCategoriesIntent, in context: Context) async -> Timeline<CategoryBalanceEntry> {
@@ -56,18 +85,19 @@ struct CategoryBalanceProvider: AppIntentTimelineProvider {
     }
 
     private func entry(for configuration: SelectCategoriesIntent, in context: Context) -> CategoryBalanceEntry {
-        let limit = WidgetRowLimits.categoryBalance.rows(for: context.family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {
             return CategoryBalanceEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
         }
+        let limit = snapshot.categoryBalanceRowLimits.rows(for: context.family)
         let chosenIds = (configuration.categories ?? []).map(\.id)
         return CategoryBalanceEntry(
             date: snapshot.generatedAt,
             balancesHidden: snapshot.balancesHidden,
             categories: snapshot.categories(matching: chosenIds, limit: limit),
             hasSnapshot: true,
-            statusColors: snapshot.categoryStatusColors ?? [:],
+            customStatusColors: snapshot.customStatusColors ?? [:],
+            showsProgressBars: snapshot.showsCategoryProgressBars,
             progressBarsInverted: snapshot.progressBarsInverted ?? false
         )
     }
@@ -75,7 +105,6 @@ struct CategoryBalanceProvider: AppIntentTimelineProvider {
 
 struct CategoryBalanceWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var colorScheme
 
     let entry: CategoryBalanceEntry
 
@@ -117,12 +146,15 @@ struct CategoryBalanceWidgetView: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .foregroundStyle(amountColor(category))
+                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
             Text(String(localized: "available"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
-            progressBar(category)
-                .padding(.top, 4)
+            // One category has no rows to line up, so a hidden bar leaves no gap.
+            if entry.showsProgressBars, category.progress != nil {
+                progressBar(category)
+                    .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -131,21 +163,39 @@ struct CategoryBalanceWidgetView: View {
     /// only the provider's row limit differs per family.
     private var listLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(entry.categories) { category in
-                if let rowIdentifier {
-                    categoryRow(category).accessibilityIdentifier(rowIdentifier)
-                } else {
-                    categoryRow(category)
+            // Drop trailing rows rather than clip them when Dynamic Type or a
+            // small phone leaves less height than the row limit needs. The
+            // first categories in the user's order win.
+            ViewThatFits(in: .vertical) {
+                ForEach((1...entry.categories.count).reversed(), id: \.self) { count in
+                    categoryRows(entry.categories.prefix(count))
                 }
             }
+            // Claim the height before the Spacer below, or the VStack splits
+            // it between them and drops a row that fits.
+            .layoutPriority(1)
             Spacer(minLength: 0)
             WidgetUpdatedFooter(date: entry.date)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    private func categoryRows(_ categories: ArraySlice<WidgetCategoryBalance>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(categories) { category in
+                if let rowIdentifier {
+                    categoryRow(category).accessibilityIdentifier(rowIdentifier)
+                } else {
+                    categoryRow(category)
+                }
+            }
+        }
+    }
+
     private func categoryRow(_ category: WidgetCategoryBalance) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        // 3pt to the bar: three rows with bars are then exactly as tall as the
+        // four without, which Medium is sized to fit on the smallest phone.
+        VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Text(category.name)
                     .font(.subheadline)
@@ -157,33 +207,35 @@ struct CategoryBalanceWidgetView: View {
                     .lineLimit(1)
                     // Truncate the name, never the balance, at large Dynamic Type sizes.
                     .layoutPriority(1)
-                    .foregroundStyle(amountColor(category))
+                    .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
             }
-            progressBar(category)
+            if entry.showsProgressBars {
+                progressBar(category)
+            }
         }
     }
 
-    private func amountColor(_ category: WidgetCategoryBalance) -> Color {
-        category.availableColor(hidden: entry.balancesHidden, colorScheme: colorScheme)
-    }
-
     /// The Budget tab's bar in the category's status color. A category with
-    /// no money assigned gets an empty track (the Budget tab hides it) so
-    /// every row has the same height. Hidden with the balances, since the
-    /// fill shows how much is spent.
+    /// no money assigned gets an empty track (the Budget tab hides it), and
+    /// one whose bar the user hid keeps the gap, so every row has the same
+    /// height. The status doesn't rest on color alone, which tinted and
+    /// clear modes flatten: the fill and the amount above it carry it too.
     @ViewBuilder
     private func progressBar(_ category: WidgetCategoryBalance) -> some View {
-        if !entry.balancesHidden, let status = category.status, let progress = category.progress,
-           let color = entry.statusColors[status] {
+        if let status = category.status, let progress = category.progress {
             CategoryProgressTrack(
                 fraction: progress,
-                color: color.color(for: colorScheme),
+                color: status.color(custom: entry.customStatusColors[status]),
                 state: status,
                 inverted: entry.progressBarsInverted
             )
             .accessibilityElement()
+            // The gallery's sample rows carry no status text to read out.
             .accessibilityLabel(category.statusText ?? "")
             .accessibilityHidden(category.statusText == nil)
+        } else {
+            Color.clear
+                .frame(height: CategoryProgressTrack.height)
         }
     }
 

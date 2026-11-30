@@ -90,7 +90,6 @@ struct ToBeBudgetedProvider: TimelineProvider {
 struct ToBeBudgetedWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.locale) private var locale
-    @Environment(\.colorScheme) private var colorScheme
 
     let entry: ToBeBudgetedEntry
 
@@ -208,7 +207,7 @@ struct ToBeBudgetedWidgetView: View {
                     .lineLimit(1)
                     // Truncate the name, never the balance, at large Dynamic Type sizes.
                     .layoutPriority(1)
-                    .foregroundStyle(category.availableColor(hidden: entry.balancesHidden, colorScheme: colorScheme))
+                    .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
             }
             .accessibilityIdentifier("toBeBudgetedWidget.categoryRow")
         }

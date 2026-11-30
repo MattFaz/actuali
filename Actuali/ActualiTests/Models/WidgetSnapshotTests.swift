@@ -680,68 +680,143 @@ struct WidgetSnapshotTests {
         ) == "now")
     }
 
-    // MARK: - Status colors
+    // MARK: - Status colors and progress bars
+
+    private func statusBudget(
+        id: String, sortOrder: Double, budgeted: Int, spent: Int, available: Int
+    ) -> CategoryBudget {
+        CategoryBudget(
+            month: "2026-08", categoryId: id, categoryName: id,
+            groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: sortOrder,
+            budgeted: budgeted, spent: spent, available: available, carryover: 0
+        )
+    }
+
+    private let partlySpent = "groceries"
+    private let overspent = "dining"
+
+    /// Groceries with a quarter left, then Dining Out 20 over.
+    private func statusSnapshot(
+        balancesHidden: Bool = false,
+        progressBarsShown: Bool = true,
+        progressBarsInverted: Bool = false,
+        hiddenProgressBarCategoryIDs: Set<String> = []
+    ) -> WidgetSnapshot {
+        WidgetSnapshot.make(
+            from: [
+                statusBudget(id: overspent, sortOrder: 1, budgeted: 10000, spent: -12000, available: -2000),
+                statusBudget(id: partlySpent, sortOrder: 0, budgeted: 10000, spent: -7500, available: 2500),
+            ],
+            month: "2026-08", balancesHidden: balancesHidden,
+            generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            format: { balancesHidden ? "•••" : "$\($0)" },
+            customStatusColors: [.spending: CategoryStatusDotColorComponents(red: 0, green: 0, blue: 1, alpha: 1)],
+            amountColor: { $0.isOverspent ? .red : .green },
+            progressBarsShown: progressBarsShown,
+            progressBarsInverted: progressBarsInverted,
+            hiddenProgressBarCategoryIDs: hiddenProgressBarCategoryIDs
+        )
+    }
 
     @Test func makeCarriesWhatTheBudgetTabDraws() throws {
-        let groceries = CategoryBudget(
-            month: "2026-08", categoryId: "g", categoryName: "Groceries",
-            groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
-            budgeted: 10000, spent: -7500, available: 2500, carryover: 0
-        )
-        let overspent = CategoryBudget(
-            month: "2026-08", categoryId: "o", categoryName: "Dining Out",
-            groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 1,
-            budgeted: 10000, spent: -12000, available: -2000, carryover: 0
-        )
-        let blue = WidgetColor(
-            light: CategoryStatusDotColorComponents(red: 0, green: 0, blue: 1, alpha: 1),
-            dark: CategoryStatusDotColorComponents(red: 0.2, green: 0.2, blue: 1, alpha: 1)
-        )
-        let red = WidgetColor(
-            light: CategoryStatusDotColorComponents(red: 1, green: 0, blue: 0, alpha: 1),
-            dark: CategoryStatusDotColorComponents(red: 1, green: 0.2, blue: 0.2, alpha: 1)
-        )
-
-        let snapshot = WidgetSnapshot.make(
-            from: [overspent, groceries],
-            month: "2026-08", balancesHidden: false, generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
-            format: { "$\($0)" }, statusColors: [.spending: blue], amountColors: ["o": red],
-            progressBarsInverted: true
-        )
+        let snapshot = statusSnapshot()
         let store = try makeStore()
         try store.write(snapshot)
 
         #expect(snapshot.categories.map(\.status) == [.spending, .overspent])
-        #expect(snapshot.categoryStatusColors == [.spending: blue])
-        #expect(snapshot.categories.map(\.amountColor) == [nil, red])
-        // Inverted bars show what's left: a quarter of Groceries, none of Dining Out.
-        #expect(snapshot.categories.map(\.progress) == [0.25, 0])
-        #expect(snapshot.progressBarsInverted == true)
+        #expect(snapshot.categories.map(\.amountColor) == [.green, .red])
+        #expect(snapshot.categories.map(\.progress) == [0.75, 1])
         #expect(snapshot.categories.map(\.statusText) == [
             CategoryProgressState.spending.statusText, CategoryProgressState.overspent.statusText,
         ])
+        #expect(snapshot.customStatusColors == [
+            .spending: CategoryStatusDotColorComponents(red: 0, green: 0, blue: 1, alpha: 1),
+        ])
+        #expect(snapshot.progressBarsShown == true)
+        #expect(snapshot.progressBarsInverted == false)
         // The widgets only see what survives the app group file.
         #expect(store.read() == snapshot)
     }
 
-    @Test func hiddenBalancesLeaveOutTheStatusText() {
-        let snapshot = WidgetSnapshot.make(
-            from: [makeBudget(id: "s", name: "Groceries", month: "2026-08")],
-            month: "2026-08", balancesHidden: true, generatedAt: Date(), format: { _ in "•••" }
-        )
+    @Test func invertedBarsCarryWhatIsLeft() {
+        let snapshot = statusSnapshot(progressBarsInverted: true)
 
-        #expect(snapshot.categories.map(\.statusText) == [nil])
+        // A quarter of Groceries is left, none of Dining Out.
+        #expect(snapshot.categories.map(\.progress) == [0.25, 0])
+        #expect(snapshot.progressBarsInverted == true)
     }
 
-    @Test func widgetColorResolvesLightAndDark() throws {
-        let picked = try #require(WidgetColor(Color(red: 1, green: 0.25, blue: 0.5)))
-        let unassigned = try #require(WidgetColor(CategoryProgressState.unassigned.tint))
+    @Test func barsTurnedOffInTheBudgetTabCarryNoProgress() {
+        let allOff = statusSnapshot(progressBarsShown: false)
+        let oneHidden = statusSnapshot(hiddenProgressBarCategoryIDs: [overspent])
 
-        // A picked color reads the same in both; the default gray must not,
-        // or a dark home screen would get light mode's dark gray.
-        #expect(picked.light == picked.dark)
-        #expect(abs(picked.light.green - 0.25) < 0.01)
-        #expect(unassigned.light != unassigned.dark)
+        #expect(allOff.categories.map(\.progress) == [nil, nil])
+        #expect(allOff.progressBarsShown == false)
+        // The amount's color and the status behind it don't depend on the bars.
+        #expect(allOff.categories.map(\.amountColor) == [.green, .red])
+        #expect(oneHidden.categories.map(\.progress) == [0.75, nil])
+        #expect(oneHidden.progressBarsShown == true)
+    }
+
+    /// Each of these gives the balance away, so the mask covers all of them
+    /// in the file, not only on screen.
+    @Test func hiddenBalancesLeaveOutStatusColorAndBar() {
+        let snapshot = statusSnapshot(balancesHidden: true)
+
+        #expect(snapshot.categories.map(\.status) == [nil, nil])
+        #expect(snapshot.categories.map(\.amountColor) == [nil, nil])
+        #expect(snapshot.categories.map(\.progress) == [nil, nil])
+        #expect(snapshot.categories.map(\.statusText) == [nil, nil])
+    }
+
+    /// Rows with a bar are taller, so Medium lists 3 of them; without bars
+    /// it keeps its 4.
+    @Test func categoryBalanceRowsFollowWhetherBarsShow() {
+        let withBars = statusSnapshot()
+        let barsOff = statusSnapshot(progressBarsShown: false)
+        let hidden = statusSnapshot(balancesHidden: true)
+
+        #expect(withBars.showsCategoryProgressBars)
+        #expect(withBars.categoryBalanceRowLimits == .categoryBalanceWithBars)
+        #expect(!barsOff.showsCategoryProgressBars)
+        #expect(barsOff.categoryBalanceRowLimits == .categoryBalance)
+        #expect(!hidden.showsCategoryProgressBars)
+        #expect(hidden.categoryBalanceRowLimits == .categoryBalance)
+    }
+
+    /// A snapshot written before the app sent any of this draws as the
+    /// widget did then: no bars, red when overspent and green otherwise.
+    @Test func snapshotWithoutStatusFieldsFallsBackToRedAndGreen() {
+        let old = sampleSnapshot()
+
+        #expect(!old.showsCategoryProgressBars)
+        #expect(old.categoryBalanceRowLimits == .categoryBalance)
+        #expect(old.categories.map { $0.availableColor(hidden: false) } == [.green, .red, .green])
+    }
+
+    @Test func availableColorIsTheAppsColorAndNeutralWhenHidden() {
+        func balance(_ color: CategoryBalanceColor?) -> WidgetCategoryBalance {
+            WidgetCategoryBalance(
+                id: "a", name: "Fun Money", available: 0, formattedAvailable: "$0.00", amountColor: color
+            )
+        }
+
+        #expect(balance(.red).availableColor(hidden: false) == .red)
+        #expect(balance(.orange).availableColor(hidden: false) == .orange)
+        #expect(balance(.green).availableColor(hidden: false) == .green)
+        #expect(balance(.secondary).availableColor(hidden: false) == .secondary)
+        // Hidden balances stay neutral so the mask doesn't leak the sign.
+        #expect(balance(.red).availableColor(hidden: true) == .primary)
+        #expect(balance(nil).availableColor(hidden: true) == .primary)
+    }
+
+    @Test func statusColorIsTheUsersPickOrTheSystemTint() {
+        let pick = CategoryStatusDotColorComponents(red: 1, green: 0.25, blue: 0.5, alpha: 1)
+
+        #expect(CategoryProgressState.spent.color(custom: pick) == Color(.sRGB, red: 1, green: 0.25, blue: 0.5, opacity: 1))
+        // Unpicked statuses keep the system colors, which follow dark mode
+        // and Increase Contrast where fixed numbers could not.
+        #expect(CategoryProgressState.allCases.map { $0.color(custom: nil) } == [.secondary, .green, .blue, .orange, .red])
     }
 
     // MARK: - BudgetStore publishing

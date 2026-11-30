@@ -6,7 +6,8 @@ import Testing
 /// table itself: changing a widget's row count has to happen here too.
 struct WidgetRowLimitsTests {
     private static let table: [(name: String, limits: WidgetRowLimits)] = [
-        ("categoryBalance", .categoryBalance), ("accountBalance", .accountBalance),
+        ("categoryBalance", .categoryBalance), ("categoryBalanceWithBars", .categoryBalanceWithBars),
+        ("accountBalance", .accountBalance),
         ("netWorth", .netWorth), ("toBeBudgeted", .toBeBudgeted), ("spendingSummary", .spendingSummary),
         ("upcomingBills", .upcomingBills), ("recentTransactions", .recentTransactions),
         ("largestTransactions", .largestTransactions), ("topSpending", .topSpending),
@@ -16,7 +17,8 @@ struct WidgetRowLimitsTests {
     /// The gallery's rows per family: Small, Medium, Large, Extra Large Portrait.
     @Test func rowLimitsAreTheWidgetGallerysCounts() {
         let expected: [String: [Int]] = [
-            "categoryBalance": [1, 3, 8, 12],
+            "categoryBalance": [1, 4, 8, 12],
+            "categoryBalanceWithBars": [1, 3, 8, 12],
             "accountBalance": [1, 4, 8, 12],
             "netWorth": [0, 3, 6, 10],
             "toBeBudgeted": [0, 0, 5, 8],

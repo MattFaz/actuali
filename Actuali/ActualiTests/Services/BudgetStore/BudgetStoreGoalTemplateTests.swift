@@ -113,6 +113,35 @@ struct BudgetStoreGoalTemplateTests {
         #expect(stored == "true")
     }
 
+    /// With goals on, an underfunded goal turns its Available amount orange.
+    /// The widgets show that color too, so the switch republishes their
+    /// snapshot rather than leaving it for the next data refresh.
+    @Test func switchingGoalTemplatesRecolorsTheWidgetAmounts() async throws {
+        let (database, url) = try await makeTestDatabase(
+            TestSchema.preferences, TestSchema.messagesCrdt, TestSchema.messagesClock
+        )
+        defer { cleanup(url) }
+        let store = try await makeTestStore(database: database)
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("BudgetStoreGoalTemplateTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let snapshots = WidgetSnapshotStore(containerURL: dir)
+        store.widgetSnapshotStore = snapshots
+        var underfunded = CategoryBudget(
+            month: "2026-08", categoryId: "rent", categoryName: "Rent",
+            groupId: "g1", groupName: "Bills", groupSortOrder: 0, categorySortOrder: 0,
+            budgeted: 5000, spent: 0, available: 5000, carryover: 0
+        )
+        underfunded.goal = 10000
+        store.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [underfunded])
+
+        await store.setGoalTemplatesEnabled(true)
+        #expect(snapshots.read()?.categories.first?.amountColor == .orange)
+
+        await store.setGoalTemplatesEnabled(false)
+        #expect(snapshots.read()?.categories.first?.amountColor == .green)
+    }
+
     /// A flag the budget gained behind the store's back — a sync pull writes
     /// the row — still reaches the switch. The refresh guard may only skip a
     /// row that a local toggle is about to replace.

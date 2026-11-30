@@ -20,27 +20,35 @@ private extension WidgetFamily {
 
 private extension CategoryBalanceEntry {
     /// Preview-only: 12 rows so Large (8) and Extra Large Portrait (12) are
-    /// filled to their provider limits, with one overspent category.
+    /// filled to their provider limits, with every status the bars can show.
     static func previewSample(count: Int, balancesHidden: Bool = false) -> CategoryBalanceEntry {
-        let rows: [(String, Int)] = [
-            ("Groceries", 34218), ("Dining Out", 12350), ("Rent", 0), ("Utilities", 8742),
-            ("Fun Money", -4275), ("Transport", 6000), ("Health & Fitness", 2599),
-            ("Subscriptions", 1497), ("Clothing", 15000), ("Gifts & Donations", 7525),
-            ("Home Maintenance", 22010), ("Emergency Fund", 450_000),
+        let rows: [(name: String, available: Int, status: CategoryProgressState, progress: Double)] = [
+            ("Groceries", 34218, .spending, 0.43), ("Dining Out", 12350, .spending, 0.59),
+            ("Rent", 0, .spent, 1), ("Utilities", 8742, .spending, 0.27),
+            ("Fun Money", -4275, .overspent, 1), ("Transport", 6000, .funded, 0),
+            ("Health & Fitness", 2599, .spending, 0.74), ("Subscriptions", 1497, .spending, 0.85),
+            ("Clothing", 0, .unassigned, 0), ("Gifts & Donations", 7525, .spending, 0.25),
+            ("Home Maintenance", 22010, .spending, 0.12), ("Emergency Fund", 450_000, .funded, 0),
         ]
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))
         return CategoryBalanceEntry(
             date: .now.addingTimeInterval(-300),
             balancesHidden: balancesHidden,
             categories: rows.prefix(count).enumerated().map { index, row in
+                // Behind the mask the app sends no status, color or bar.
                 WidgetCategoryBalance(
                     id: "preview-\(index)",
-                    name: row.0,
-                    available: row.1,
-                    formattedAvailable: balancesHidden ? "\u{2022}\u{2022}\u{2022}\u{2022}" : (Double(row.1) / 100).formatted(format)
+                    name: row.name,
+                    available: row.available,
+                    formattedAvailable: balancesHidden
+                        ? "\u{2022}\u{2022}\u{2022}\u{2022}" : (Double(row.available) / 100).formatted(format),
+                    status: balancesHidden ? nil : row.status,
+                    amountColor: balancesHidden ? nil : row.available < 0 ? .red : .green,
+                    progress: balancesHidden ? nil : row.progress
                 )
             },
-            hasSnapshot: true
+            hasSnapshot: true,
+            showsProgressBars: !balancesHidden
         )
     }
 }
@@ -57,7 +65,7 @@ private extension CategoryBalanceEntry {
 #Preview("Medium", as: .systemMedium) {
     CategoryBalanceWidget()
 } timeline: {
-    CategoryBalanceEntry.previewSample(count: 4)
+    CategoryBalanceEntry.previewSample(count: 3)
     CategoryBalanceEntry.previewSample(count: 4, balancesHidden: true)
 }
 

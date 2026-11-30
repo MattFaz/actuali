@@ -1,6 +1,4 @@
 import Foundation
-import SwiftUI
-import UIKit
 import WidgetKit
 
 extension BudgetStore {
@@ -12,12 +10,6 @@ extension BudgetStore {
         guard !isPublishingReload, let store = widgetSnapshotStore,
               let month = widgetBudgetMonth else { return }
         let previous = lastWidgetSnapshot.flatMap { $0.url == store.fileURL ? $0.snapshot : nil }
-        let amountColors = Dictionary(
-            month.categoryBudgets.compactMap { budget in
-                WidgetColor(categoryBalanceColor(budget)).map { (budget.categoryId, $0) }
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
         let snapshot = WidgetSnapshot.make(
             from: month.categoryBudgets,
             month: month.month,
@@ -31,11 +23,11 @@ extension BudgetStore {
             payees: payees,
             transactions: transactions,
             monthToDateSpending: widgetMonthToDateSpending,
-            statusColors: Dictionary(uniqueKeysWithValues: CategoryProgressState.allCases.compactMap { state in
-                WidgetColor(categoryStatusDotColor(for: state)).map { (state, $0) }
-            }),
-            amountColors: amountColors,
-            progressBarsInverted: showInverseBudgetProgressBars
+            customStatusColors: customCategoryStatusColors,
+            amountColor: categoryBalanceColor,
+            progressBarsShown: showBudgetProgressBars,
+            progressBarsInverted: showInverseBudgetProgressBars,
+            hiddenProgressBarCategoryIDs: hiddenBudgetProgressCategoryIDs
         )
         // Keep the footer's refresh time current without reloading unchanged balances.
         var comparable = snapshot
@@ -90,9 +82,11 @@ extension WidgetSnapshot {
         payees: [Payee] = [],
         transactions: [Transaction] = [],
         monthToDateSpending: MonthToDateSpending? = nil,
-        statusColors: [CategoryProgressState: WidgetColor] = [:],
-        amountColors: [String: WidgetColor] = [:],
-        progressBarsInverted: Bool = false
+        customStatusColors: [CategoryProgressState: CategoryStatusDotColorComponents] = [:],
+        amountColor: (CategoryBudget) -> CategoryBalanceColor? = { _ in nil },
+        progressBarsShown: Bool = true,
+        progressBarsInverted: Bool = false,
+        hiddenProgressBarCategoryIDs: Set<String> = []
     ) -> WidgetSnapshot {
         let comparison = monthToDateSpending.flatMap { $0.lastMonth.isEmpty ? nil : $0 }
         let sortedCategories = budgets
@@ -102,7 +96,7 @@ extension WidgetSnapshot {
                 // a category quiet in either window compares against nothing spent.
                 let id = $0.categoryId
                 let difference = comparison.map { $0.lastMonth[id, default: 0] - $0.thisMonth[id, default: 0] }
-                return WidgetCategoryBalance(
+                var balance = WidgetCategoryBalance(
                     id: $0.categoryId,
                     name: $0.categoryName,
                     available: $0.available,
@@ -112,12 +106,19 @@ extension WidgetSnapshot {
                     formattedSpent: format(-$0.spent),
                     formattedBudgeted: format($0.budgeted),
                     spendingDifference: balancesHidden ? difference.map { _ in 0 } : difference,
-                    formattedSpendingDifference: difference.map(format),
-                    status: $0.progressState,
-                    amountColor: amountColors[id],
-                    progress: $0.progressFraction(inverted: progressBarsInverted),
-                    statusText: balancesHidden ? nil : $0.progressState.statusText
+                    formattedSpendingDifference: difference.map(format)
                 )
+                // The status, the amount's color and the bar's fill each give
+                // the balance away, so none of them sits behind the mask.
+                if !balancesHidden {
+                    balance.status = $0.progressState
+                    balance.amountColor = amountColor($0)
+                    balance.statusText = $0.progressState.statusText
+                    if progressBarsShown, !hiddenProgressBarCategoryIDs.contains(id) {
+                        balance.progress = $0.progressFraction(inverted: progressBarsInverted)
+                    }
+                }
+                return balance
             }
 
         let openAccounts = accounts.filter { !$0.closed }
@@ -151,7 +152,8 @@ extension WidgetSnapshot {
             generatedAt: generatedAt,
             balancesHidden: balancesHidden,
             categories: sortedCategories,
-            categoryStatusColors: statusColors,
+            customStatusColors: customStatusColors,
+            progressBarsShown: progressBarsShown,
             progressBarsInverted: progressBarsInverted
         )
         snapshot.accounts = widgetAccounts
@@ -338,30 +340,5 @@ extension WidgetSnapshot {
                     status: status
                 )
             }
-    }
-}
-
-extension CategoryStatusDotColorComponents {
-    /// nil when UIKit can't express the color as RGBA.
-    init?(_ color: UIColor) {
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-        guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
-        self.init(red: Double(red), green: Double(green), blue: Double(blue), alpha: Double(alpha))
-    }
-}
-
-extension WidgetColor {
-    /// Resolves both appearances up front: the default status colors are
-    /// dynamic, and the widget only gets the numbers.
-    init?(_ color: Color) {
-        let color = UIColor(color)
-        guard let light = CategoryStatusDotColorComponents(color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))),
-              let dark = CategoryStatusDotColorComponents(color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))) else {
-            return nil
-        }
-        self.init(light: light, dark: dark)
     }
 }

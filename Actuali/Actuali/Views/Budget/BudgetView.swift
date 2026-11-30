@@ -1523,7 +1523,7 @@ struct CleanCategoryBudgetRow: View {
     }
 
     private var balanceTint: Color {
-        budgetStore.categoryBalanceColor(category)
+        budgetStore.categoryBalanceColor(category).color
     }
 }
 
@@ -1605,8 +1605,13 @@ struct CategoryRowContextMenu: ViewModifier {
 /// Balance color with goal awareness — port of the web's
 /// `makeBalanceAmountStyle`: negative is always red; with goal templates
 /// enabled and a goal on the row, orange marks an underfunded goal and green
-/// a funded one; otherwise the caller's zero-balance color applies.
-func balanceColor(_ category: CategoryBudget, goalsEnabled: Bool, zero: Color) -> Color {
+/// a funded one; otherwise the caller's zero-balance color applies. Returns
+/// the color by name so the widgets can draw the same system color.
+func balanceColor(
+    _ category: CategoryBudget,
+    goalsEnabled: Bool,
+    zero: CategoryBalanceColor
+) -> CategoryBalanceColor {
     if category.isOverspent {
         return .red
     }
@@ -2372,21 +2377,11 @@ struct CategoryBudgetDetailSheet: View {
     }
 }
 
-/// One place for the status color and mode-neutral wording, shared by the
-/// bar, the dot, and the detail sheet — so VoiceOver says the same thing for
-/// the same category everywhere. The detail sheet keeps its own
-/// envelope/tracking titles on top of this.
+/// One place for the mode-neutral wording, shared by the bar, the dot, and
+/// the detail sheet — so VoiceOver says the same thing for the same category
+/// everywhere. The detail sheet keeps its own envelope/tracking titles on
+/// top of this. The status color sits with the type, in ActualiShared.
 extension CategoryProgressState {
-    var tint: Color {
-        switch self {
-        case .overspent: .red
-        case .spent: .orange
-        case .spending: .blue
-        case .funded: .green
-        case .unassigned: .secondary
-        }
-    }
-
     var statusText: String {
         statusText(locale: .autoupdatingCurrent)
     }

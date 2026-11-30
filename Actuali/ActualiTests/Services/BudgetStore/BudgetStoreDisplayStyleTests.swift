@@ -181,9 +181,11 @@ struct BudgetStoreDisplayStyleTests {
     }
 
     /// The widgets show the same amount color and bars as the Budget tab, so
-    /// changing either setting republishes their snapshot.
-    @Test func widgetSnapshotFollowsStyleAndInverseBars() {
-        withSavedDefaults(for: [styleKey, "showInverseBudgetProgressBars"]) {
+    /// changing any of these settings republishes their snapshot.
+    @Test func widgetSnapshotFollowsStyleAndProgressBarSettings() {
+        withSavedDefaults(for: [
+            styleKey, "showBudgetProgressBars", "showInverseBudgetProgressBars", "hiddenBudgetProgressCategoryIDs",
+        ]) {
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("BudgetStoreDisplayStyleTests-\(UUID().uuidString)", isDirectory: true)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -200,15 +202,28 @@ struct BudgetStoreDisplayStyleTests {
             // Compact mutes a zero balance where Clean keeps it green.
             store.budgetDisplayStyle = .compact
             #expect(store.categoryBalanceColor(fullySpent) == .secondary)
-            #expect(snapshots.read()?.categories.first?.amountColor == WidgetColor(.secondary))
+            #expect(snapshots.read()?.categories.first?.amountColor == .secondary)
 
             store.budgetDisplayStyle = .clean
             #expect(store.categoryBalanceColor(fullySpent) == .green)
-            #expect(snapshots.read()?.categories.first?.amountColor == WidgetColor(.green))
+            #expect(snapshots.read()?.categories.first?.amountColor == .green)
+            #expect(snapshots.read()?.categories.first?.progress == 1)
 
             store.showInverseBudgetProgressBars = true
             #expect(snapshots.read()?.progressBarsInverted == true)
             #expect(snapshots.read()?.categories.first?.progress == 0)
+
+            // A bar the user hid in the Budget tab is gone from the widget too.
+            store.setBudgetProgressBarHidden(true, for: "fun")
+            #expect(snapshots.read()?.categories.first?.progress == nil)
+            #expect(snapshots.read()?.progressBarsShown == true)
+
+            store.setBudgetProgressBarHidden(false, for: "fun")
+            #expect(snapshots.read()?.categories.first?.progress == 0)
+
+            store.showBudgetProgressBars = false
+            #expect(snapshots.read()?.progressBarsShown == false)
+            #expect(snapshots.read()?.categories.first?.progress == nil)
         }
     }
 

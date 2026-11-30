@@ -26,23 +26,35 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     /// Zeroed when hidden, like spent; nil without last month's data.
     var spendingDifference: Int?
     var formattedSpendingDifference: String?
-    /// Looks up the progress bar's color in WidgetSnapshot.categoryStatusColors.
-    /// nil in snapshots written before it existed, like the fields below.
+    /// Picks the progress bar's color. This and the three fields below are
+    /// nil when balances are hidden, since each gives the balance away, and
+    /// in snapshots written before they existed.
     var status: CategoryProgressState?
     /// The Budget tab's color for this Available amount
-    /// (BudgetStore.categoryBalanceColor), resolved by the app so the widget
-    /// follows the app rather than keeping its own copy of the rule.
-    var amountColor: WidgetColor?
+    /// (BudgetStore.categoryBalanceColor), so the widget follows the app
+    /// rather than keeping its own copy of the rule.
+    var amountColor: CategoryBalanceColor?
     /// The Budget tab's progress bar fill, 0...1, already inverted when the
-    /// user inverts their bars.
+    /// user inverts their bars. nil when the user turned the Budget tab's
+    /// bars off, for every category or for this one.
     var progress: Double?
     /// Localized status ("Fully spent") so VoiceOver can read what the bar
-    /// shows. nil when balances are hidden, like the bar itself.
+    /// shows.
     var statusText: String?
 
     var isOverspent: Bool {
         available < 0
     }
+}
+
+/// The Budget tab's color for an Available amount, by name. Naming it keeps
+/// the widget on the same system color as the app, with its dark and
+/// Increase Contrast variants, where fixed numbers would freeze one of them.
+enum CategoryBalanceColor: String, Codable {
+    case red
+    case orange
+    case green
+    case secondary
 }
 
 /// Colors persist as JSON RGBA components in extended sRGB — exactly what
@@ -57,13 +69,6 @@ struct CategoryStatusDotColorComponents: Codable, Equatable {
     var isFinite: Bool {
         [red, green, blue, alpha].allSatisfy(\.isFinite)
     }
-}
-
-/// A color as the app resolved it for each appearance. The widget gets only
-/// numbers, and the default status colors differ between light and dark.
-struct WidgetColor: Codable, Equatable {
-    let light: CategoryStatusDotColorComponents
-    let dark: CategoryStatusDotColorComponents
 }
 
 /// One account's balance as the widget shows it.
@@ -120,12 +125,15 @@ struct WidgetSnapshot: Codable, Equatable {
     /// coloring so the sign doesn't leak through the mask.
     let balancesHidden: Bool
     let categories: [WidgetCategoryBalance]
-    /// The app's color for every category status, custom or default, as the
-    /// Budget tab shows it. The widget can't read the app's settings, so it
-    /// gets the resolved colors here. nil in snapshots written before it existed.
-    var categoryStatusColors: [CategoryProgressState: WidgetColor]?
+    /// The status colors the user picked in the app. A status without an
+    /// entry keeps its system tint (CategoryProgressState.tint). nil in
+    /// snapshots written before it existed, like the two fields below.
+    var customStatusColors: [CategoryProgressState: CategoryStatusDotColorComponents]?
+    /// Mirrors the Budget tab's progress bar setting: off there, the Category
+    /// Balances widget draws none either.
+    var progressBarsShown: Bool?
     /// Mirrors the Budget tab's inverse progress bar setting, which also
-    /// decides the bar's track tint. nil in snapshots written before it existed.
+    /// decides the bar's track tint.
     var progressBarsInverted: Bool?
 
     // MARK: - Accounts
@@ -219,6 +227,18 @@ struct WidgetSnapshot: Codable, Equatable {
     /// balances as current.
     func isForMonth(containing date: Date) -> Bool {
         month == Self.yearMonthFormatter.string(from: date)
+    }
+
+    /// Whether Category Balances rows carry the Budget tab's progress bar:
+    /// not when the user turned the bars off there, and not behind hidden
+    /// balances, since the fill shows how much is spent.
+    var showsCategoryProgressBars: Bool {
+        progressBarsShown == true && !balancesHidden
+    }
+
+    /// Rows with a bar are taller, so fewer fit.
+    var categoryBalanceRowLimits: WidgetRowLimits {
+        showsCategoryProgressBars ? .categoryBalanceWithBars : .categoryBalance
     }
 
     /// The user's chosen categories in their chosen order, capped at what the

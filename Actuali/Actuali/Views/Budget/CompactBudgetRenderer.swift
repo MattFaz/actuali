@@ -626,7 +626,7 @@ struct CompactCategoryBudgetRow: View {
     }
 
     private var categoryBalanceColor: Color {
-        budgetStore.categoryBalanceColor(category)
+        budgetStore.categoryBalanceColor(category).color
     }
 
     private var monthTransactionsLabel: String {

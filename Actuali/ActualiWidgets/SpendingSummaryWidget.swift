@@ -88,7 +88,6 @@ struct SpendingSummaryProvider: TimelineProvider {
 struct SpendingSummaryWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.locale) private var locale
-    @Environment(\.colorScheme) private var colorScheme
 
     let entry: SpendingSummaryEntry
 
@@ -263,7 +262,7 @@ struct SpendingSummaryWidgetView: View {
                 .lineLimit(1)
                 // Truncate the name, never the balance, at large Dynamic Type sizes.
                 .layoutPriority(1)
-                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden, colorScheme: colorScheme))
+                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
         }
     }
 

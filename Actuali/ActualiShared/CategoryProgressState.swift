@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// Where a category stands this month (CategoryBudget.progressState). Shared
-/// so the widgets can look up the app's color for each category's status.
+/// so the widgets can color each category by its status, as the app does.
 enum CategoryProgressState: String, CaseIterable, Hashable, Codable {
     case unassigned
     case funded
@@ -12,9 +12,59 @@ enum CategoryProgressState: String, CaseIterable, Hashable, Codable {
     case overspent
 }
 
+extension CategoryProgressState {
+    /// The status color until the user picks their own.
+    var tint: Color {
+        switch self {
+        case .overspent: .red
+        case .spent: .orange
+        case .spending: .blue
+        case .funded: .green
+        case .unassigned: .secondary
+        }
+    }
+
+    /// The color the user picked for this status, or its system tint.
+    func color(custom: CategoryStatusDotColorComponents?) -> Color {
+        custom?.color ?? tint
+    }
+}
+
+extension CategoryStatusDotColorComponents {
+    var color: Color {
+        Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha)
+    }
+}
+
+extension CategoryBalanceColor {
+    var color: Color {
+        switch self {
+        case .red: .red
+        case .orange: .orange
+        case .green: .green
+        case .secondary: .secondary
+        }
+    }
+}
+
+extension WidgetCategoryBalance {
+    /// The Budget tab's color for the amount. Neutral when balances are
+    /// hidden so the mask doesn't leak the sign. Placeholders and snapshots
+    /// from before the app sent the color fall back to red when overspent,
+    /// green otherwise.
+    func availableColor(hidden: Bool) -> Color {
+        if hidden {
+            return .primary
+        }
+        return amountColor?.color ?? (isOverspent ? .red : .green)
+    }
+}
+
 /// The Budget tab's progress bar drawing, shared so the Category Balances
 /// widget draws exactly the same bar.
 struct CategoryProgressTrack: View {
+    static let height: CGFloat = 5
+
     /// Filled share, 0...1, already inverted in inverse mode.
     let fraction: Double
     let color: Color
@@ -37,6 +87,6 @@ struct CategoryProgressTrack: View {
                     .frame(width: geometry.size.width * fraction)
             }
         }
-        .frame(height: 5)
+        .frame(height: Self.height)
     }
 }

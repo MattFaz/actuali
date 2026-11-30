@@ -44,7 +44,9 @@ struct BudgetStoreCategoryStatusDotsTests {
         #expect(abs(Double(alpha) - 1.0) < 0.01)
     }
 
-    @Test func changingAColorRepublishesTheWidgetSnapshot() throws {
+    /// A color picker sets a color on every step of a drag, so the widgets
+    /// get one publish once the color settles, not one per step.
+    @Test func changingAColorRepublishesTheWidgetSnapshotOnceItSettles() async throws {
         let key = "categoryStatusDotColors"
         let saved = UserDefaults.standard.object(forKey: key)
         defer {
@@ -54,6 +56,7 @@ struct BudgetStoreCategoryStatusDotsTests {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }
+        UserDefaults.standard.removeObject(forKey: key)
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BudgetStoreCategoryStatusDotsTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -62,18 +65,24 @@ struct BudgetStoreCategoryStatusDotsTests {
         store.widgetSnapshotStore = snapshots
         store.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [])
 
+        store.setCategoryStatusDotColor(Color(red: 0, green: 0.5, blue: 1), for: .spending)
         store.setCategoryStatusDotColor(Color(red: 1, green: 0.25, blue: 0.5), for: .spending)
 
-        let colors = try #require(snapshots.read()?.categoryStatusColors)
-        #expect(Set(colors.keys) == Set(CategoryProgressState.allCases))
+        #expect(snapshots.read() == nil)
+        await store.statusColorWidgetPublish?.value
+
+        // Only picked colors travel; the other statuses keep their system tint.
+        let colors = try #require(snapshots.read()?.customStatusColors)
+        #expect(Array(colors.keys) == [.spending])
         let custom = try #require(colors[.spending])
-        #expect(abs(custom.dark.red - 1) < 0.01)
-        #expect(abs(custom.dark.green - 0.25) < 0.01)
-        #expect(abs(custom.dark.blue - 0.5) < 0.01)
+        #expect(abs(custom.red - 1) < 0.01)
+        #expect(abs(custom.green - 0.25) < 0.01)
+        #expect(abs(custom.blue - 0.5) < 0.01)
 
         store.resetCategoryStatusDotColor(for: .spending)
+        await store.statusColorWidgetPublish?.value
 
-        #expect(snapshots.read()?.categoryStatusColors?[.spending] == WidgetColor(CategoryProgressState.spending.tint))
+        #expect(snapshots.read()?.customStatusColors == [:])
     }
 
     @Test func unrecognizedRGBColorSpaceDoesNotBecomeGrayscale() {

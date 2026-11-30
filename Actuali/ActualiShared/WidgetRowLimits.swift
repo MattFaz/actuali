@@ -11,8 +11,10 @@ struct WidgetRowLimits: Equatable {
     let large: Int
     let extraLargePortrait: Int
 
-    /// Each row carries a progress bar, so Medium fits 3 rather than 4.
-    static let categoryBalance = WidgetRowLimits(small: 1, medium: 3, large: 8, extraLargePortrait: 12)
+    static let categoryBalance = WidgetRowLimits(small: 1, medium: 4, large: 8, extraLargePortrait: 12)
+    /// With the Budget tab's progress bar under each row, Medium fits 3
+    /// rather than 4.
+    static let categoryBalanceWithBars = WidgetRowLimits(small: 1, medium: 3, large: 8, extraLargePortrait: 12)
     static let accountBalance = WidgetRowLimits(small: 1, medium: 4, large: 8, extraLargePortrait: 12)
     static let netWorth = WidgetRowLimits(small: 0, medium: 3, large: 6, extraLargePortrait: 10)
     static let toBeBudgeted = WidgetRowLimits(small: 0, medium: 0, large: 5, extraLargePortrait: 8)

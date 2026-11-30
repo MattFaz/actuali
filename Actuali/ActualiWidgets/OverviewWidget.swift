@@ -109,7 +109,6 @@ struct OverviewProvider: AppIntentTimelineProvider {
 
 struct OverviewWidgetView: View {
     @Environment(\.locale) private var locale
-    @Environment(\.colorScheme) private var colorScheme
 
     let entry: OverviewEntry
 
@@ -163,7 +162,7 @@ struct OverviewWidgetView: View {
                 .accessibilityIdentifier("overviewWidget.accountRow")
             }
             section(String(localized: "Categories"), icon: "chart.pie", empty: String(localized: "No categories to show"), rows: entry.categories, limit: rowLimit) { category in
-                row(category.name, amount: category.formattedAvailable, color: category.availableColor(hidden: entry.balancesHidden, colorScheme: colorScheme))
+                row(category.name, amount: category.formattedAvailable, color: category.availableColor(hidden: entry.balancesHidden))
                     .accessibilityIdentifier("overviewWidget.categoryRow")
             }
             section(String(localized: "Recent Transactions"), icon: "list.bullet.rectangle", empty: String(localized: "No transactions yet"), rows: entry.transactions, limit: rowLimit) { transaction in

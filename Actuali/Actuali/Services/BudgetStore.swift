@@ -803,6 +803,8 @@ final class BudgetStore: ObservableObject {
     @Published var showBudgetProgressBars: Bool = true {
         didSet {
             UserDefaults.standard.set(showBudgetProgressBars, forKey: "showBudgetProgressBars")
+            // The Category Balances widget draws the same bars, or none.
+            publishWidgetSnapshot()
         }
     }
 
@@ -828,6 +830,8 @@ final class BudgetStore: ObservableObject {
                 hiddenBudgetProgressCategoryIDs.sorted(),
                 forKey: "hiddenBudgetProgressCategoryIDs"
             )
+            // A bar hidden here is hidden on the Category Balances widget too.
+            publishWidgetSnapshot()
         }
     }
 
@@ -894,32 +898,72 @@ final class BudgetStore: ObservableObject {
     @Published private var categoryStatusDotColors: [String: Data] = [:] {
         didSet {
             persistCategoryStatusDotColors()
-            // The widgets show these colors too.
-            publishWidgetSnapshot()
+            scheduleStatusColorWidgetPublish()
         }
+    }
+
+    /// How long the status colors must sit still before the widgets redraw.
+    static let statusColorWidgetPublishDelay: Duration = .milliseconds(300)
+
+    /// The widget publish waiting on the status colors to settle. A color
+    /// picker sets a color on every step of a drag, and each publish rebuilds
+    /// the snapshot and reloads every widget, so a drag collapses into one.
+    private(set) var statusColorWidgetPublish: Task<Void, Never>?
+
+    private func scheduleStatusColorWidgetPublish() {
+        statusColorWidgetPublish?.cancel()
+        statusColorWidgetPublish = Task { [weak self] in
+            try? await Task.sleep(for: Self.statusColorWidgetPublishDelay)
+            guard !Task.isCancelled else { return }
+            self?.publishWidgetSnapshot()
+        }
+    }
+
+    /// The color the user picked for `state`, if any.
+    private func customCategoryStatusColor(for state: CategoryProgressState) -> CategoryStatusDotColorComponents? {
+        guard let data = categoryStatusDotColors[state.rawValue] else { return nil }
+        guard let components = Self.colorComponents(from: data) else {
+            logger.debug("Invalid persisted category status color for \(state.rawValue, privacy: .public)")
+            return nil
+        }
+        return components
+    }
+
+    /// Every picked color by status, as the widget snapshot carries them.
+    var customCategoryStatusColors: [CategoryProgressState: CategoryStatusDotColorComponents] {
+        Dictionary(uniqueKeysWithValues: CategoryProgressState.allCases.compactMap { state in
+            customCategoryStatusColor(for: state).map { (state, $0) }
+        })
     }
 
     func categoryStatusDotColor(for state: CategoryProgressState) -> Color {
-        guard let data = categoryStatusDotColors[state.rawValue],
-              let components = Self.colorComponents(from: data) else {
-            logger.debug("Invalid persisted category status color for \(state.rawValue, privacy: .public)")
-            return state.tint
-        }
-        return Color(.sRGB, red: components.red, green: components.green, blue: components.blue, opacity: components.alpha)
+        state.color(custom: customCategoryStatusColor(for: state))
     }
 
     func setCategoryStatusDotColor(_ color: Color, for state: CategoryProgressState) {
-        guard let components = CategoryStatusDotColorComponents(UIColor(color)),
-              let data = try? JSONEncoder().encode(components) else {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha),
+              let data = try? JSONEncoder().encode(
+                  CategoryStatusDotColorComponents(
+                      red: Double(red),
+                      green: Double(green),
+                      blue: Double(blue),
+                      alpha: Double(alpha)
+                  )
+              ) else {
             logger.warning("Unable to persist category status color for \(state.rawValue, privacy: .public)")
             return
         }
         categoryStatusDotColors[state.rawValue] = data
     }
 
-    /// The Available amount's color in the Budget tab's current style. One
-    /// place for both row styles and the widgets, so they change together.
-    func categoryBalanceColor(_ category: CategoryBudget) -> Color {
+    /// The Available amount's color in the Budget tab's current style, by
+    /// name. One place for both row styles and the widgets, so they change
+    /// together.
+    func categoryBalanceColor(_ category: CategoryBudget) -> CategoryBalanceColor {
         balanceColor(
             category,
             goalsEnabled: goalTemplatesEnabled,
@@ -9666,7 +9710,14 @@ final class BudgetStore: ObservableObject {
 
     /// Mirror of the web's `flags.goalTemplatesEnabled` synced preference.
     /// Gates all goal UI, exactly as the web's feature flag does.
-    @Published private(set) var goalTemplatesEnabled = false
+    @Published private(set) var goalTemplatesEnabled = false {
+        didSet {
+            // With goals on, the Available color the widgets mirror follows
+            // each category's goal.
+            guard oldValue != goalTemplatesEnabled else { return }
+            publishWidgetSnapshot()
+        }
+    }
 
     enum GoalTemplateAction {
         case check

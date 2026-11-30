@@ -42,33 +42,6 @@ extension WidgetRowLimits {
     }
 }
 
-extension WidgetColor {
-    /// The app resolved both appearances; pick the one the widget is in.
-    func color(for colorScheme: ColorScheme) -> Color {
-        let components = colorScheme == .dark ? dark : light
-        return Color(
-            .sRGB,
-            red: components.red,
-            green: components.green,
-            blue: components.blue,
-            opacity: components.alpha
-        )
-    }
-}
-
-extension WidgetCategoryBalance {
-    /// The Budget tab's color for the amount, as the app resolved it. Neutral
-    /// when balances are hidden so the mask doesn't leak the sign.
-    /// Placeholders and snapshots from before the app sent it fall back to
-    /// red when overspent, green otherwise.
-    func availableColor(hidden: Bool, colorScheme: ColorScheme) -> Color {
-        if hidden {
-            return .primary
-        }
-        return amountColor?.color(for: colorScheme) ?? (isOverspent ? .red : .green)
-    }
-}
-
 extension WidgetTransaction {
     /// Income green, outflow red, as the widget design standard sets.
     /// Hidden balances stay neutral so the sign does not leak.
