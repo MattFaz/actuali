@@ -120,8 +120,11 @@ jobs:
       # only runs iPhone Duo.
       # The boot runs in the background while the app builds (data migration
       # alone takes ~2 min on this image); "Wait for the simulator" collects
-      # its result before any test runs. Background processes outlive the
-      # step, and bootstatus.done marks the end.
+      # its result before any test runs. bootstatus has to watch from the
+      # start: on a device that already finished booting it prints only
+      # "Device already booted, nothing to do", without the Finished status
+      # the wait step requires. The runner reaps background processes only at
+      # the end of the job.
       - name: Start booting iOS ${{ matrix.runtime }} simulator
         id: sim
         timeout-minutes: 5
@@ -140,17 +143,18 @@ jobs:
           DEVICE_TYPE=$(xcrun simctl list runtimes --json \
             | jq -r --arg rt "$RT" '[.runtimes[] | select(.identifier == $rt) | .supportedDeviceTypes[] | select(.productFamily == "iPhone")][0].identifier')
           SIM_ID=$(xcrun simctl create "ci-ios$IOS" "$DEVICE_TYPE" "$RT")
-          nohup sh -c 'xcrun simctl bootstatus "$1" -b > "$2/bootstatus.log" 2>&1; touch "$2/bootstatus.done"' \
-            _ "$SIM_ID" "$RUNNER_TEMP" > /dev/null 2>&1 &
+          nohup xcrun simctl bootstatus "$SIM_ID" -b > "$RUNNER_TEMP/bootstatus.log" 2>&1 &
           echo "::notice::Booting $SIM_ID ($DEVICE_TYPE, $RT)"
           echo "id=$SIM_ID" >> "$GITHUB_OUTPUT"
           echo "rt=$RT" >> "$GITHUB_OUTPUT"
+          echo "boot_pid=$!" >> "$GITHUB_OUTPUT"
 
-      # Package.resolved is gitignored and GRDB tracks a branch, so xcodebuild
-      # still resolves to the latest commits; the cache only saves the clones.
+      # Only the bare clones in repositories/: checkouts/ and
+      # workspace-state.json would pin GRDB (which tracks a branch, with
+      # Package.resolved gitignored) to whatever commit the cache last saw.
       - uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/SourcePackages
+          path: ${{ runner.temp }}/SourcePackages/repositories
           key: spm-${{ runner.os }}-${{ hashFiles('Actuali/Actuali.xcodeproj/project.pbxproj') }}
           restore-keys: spm-${{ runner.os }}-
 
@@ -180,8 +184,11 @@ jobs:
         env:
           SIM_ID: ${{ steps.sim.outputs.id }}
           RT: ${{ steps.sim.outputs.rt }}
+          BOOT_PID: ${{ steps.sim.outputs.boot_pid }}
         run: |
-          until [ -f "$RUNNER_TEMP/bootstatus.done" ]; do sleep 5; done
+          # Ends when bootstatus exits for any reason; if it died early, the
+          # checks below fail with its log.
+          while kill -0 "$BOOT_PID" 2>/dev/null; do sleep 5; done
           cat "$RUNNER_TEMP/bootstatus.log"
           # The device reads as Booted while still migrating, and bootstatus
           # can exit 0 on "Data Migration Failed", so require its terminal
@@ -206,6 +213,7 @@ jobs:
             -project Actuali/Actuali.xcodeproj \
             -scheme Actuali \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.id }}" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
             -testLanguage en \
             -testRegion US \
             -skip-testing:ActualiUITests \
