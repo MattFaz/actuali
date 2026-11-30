@@ -1141,12 +1141,13 @@ struct WidgetSnapshotTests {
 
     // MARK: - Group 1: Transactions
 
+    // Actuali.Transaction: SwiftUI, imported for the status color tests, has one too.
     private func makeTransaction(
         id: String, date: Int, amount: Int, accountId: String = "a1",
         sortOrder: Double? = nil, transferAcct: String? = nil,
         categoryId: String = "c1", categoryName: String = "Groceries"
-    ) -> Transaction {
-        var transaction = Transaction(
+    ) -> Actuali.Transaction {
+        var transaction = Actuali.Transaction(
             id: id, accountId: accountId, date: date, amount: amount,
             payeeId: nil, payeeName: "Payee \(id)", categoryId: categoryId, categoryName: categoryName,
             notes: nil, cleared: false, reconciled: false, transferId: nil,
@@ -1160,7 +1161,7 @@ struct WidgetSnapshotTests {
     private let offBudgetAccount = Account(id: "off", name: "Brokerage", type: .investment, offBudget: true, closed: false, sortOrder: 2, balance: 0)
 
     private func transactionSnapshot(
-        _ transactions: [Transaction], balancesHidden: Bool = false, generatedAt: Date = Date()
+        _ transactions: [Actuali.Transaction], balancesHidden: Bool = false, generatedAt: Date = Date()
     ) -> WidgetSnapshot {
         WidgetSnapshot.make(
             from: [], month: "2026-08", balancesHidden: balancesHidden, generatedAt: generatedAt,
