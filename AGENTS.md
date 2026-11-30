@@ -132,8 +132,8 @@ Rules:
 There are already three search implementations; pick one, don't add another.
 
 - **Pickers** (choose one item, then dismiss — payee, category, account): `PickerSearchBar` in a `.safeAreaInset(edge: .top)`, always visible.
-- **On-demand search** (Accounts list, and every transaction list — account, category, tag, uncategorized): `.onDemandSearch`. It is the native minimized toolbar search on iOS 26 and 27.3+, and the `CapsuleSearchField` fallback on iOS 18 and 27.0–27.2, so every change has two paths to check. `ActualiUITests/SearchUITestHelpers.swift` drives both.
-- **Plain `.searchable`** for the rest (Rules, Schedules, Tags), always with `placement: .navigationBarDrawer(displayMode: .always)` so the field doesn't hide on scroll.
+- **On-demand search** (the Accounts list only): `.onDemandSearch`. It is the native minimized toolbar search on iOS 26 and 27.3+, and the `CapsuleSearchField` fallback on iOS 18 and 27.0–27.2, so every change has two paths to check. `ActualiUITests/SearchUITestHelpers.swift` drives both.
+- **Plain `.searchable`** for the rest (every transaction list — account, category, tag, uncategorized — plus Rules, Schedules, Tags), always with `placement: .navigationBarDrawer(displayMode: .always)` so the field doesn't hide on scroll.
 
 Rules that have already bitten:
 
@@ -141,7 +141,7 @@ Rules that have already bitten:
 - **A UIKit text field in a search bar must behave like a SwiftUI `TextField`.** Give it `.preferredFont(forTextStyle: .body)` with `adjustsFontForContentSizeCategory`, and size it with `sizeThatFits` rather than a fixed `.frame(height:)` (`CategorySearchField`). Otherwise it ignores Dynamic Type and makes its bar taller than the others.
 - **Prompts are "Search" plus a lowercase plural noun** ("Search accounts", "Search payees"), not title case.
 - **A query with no matches shows `ContentUnavailableView.search(text:)`**, never an empty list or the screen's "nothing here yet" state. (`AccountDetailView` keeps its own "No matching transactions" because its status filter shares the message.)
-- **Search fields don't capitalize or autocorrect**: `.textInputAutocapitalization(.never)` and `.autocorrectionDisabled()`. `.searchable` needs both added by hand. The payee picker is the one exception — its field also names a new payee, so it capitalizes words.
+- **Search fields we build ourselves don't capitalize or autocorrect** (`PickerSearchBar` fields, `CapsuleSearchField`); the payee picker is the exception, since its field also names a new payee. **Don't chain `.textInputAutocapitalization` / `.autocorrectionDisabled` onto `.searchable`**: they are environment values, so they leak into every sheet presented from inside that view (`UpcomingScheduleSections` opens the schedule editor from within a transaction list).
 - **The clear button's accessibility label is "Clear text"**, the label iOS gives its own.
 
 Not lazy about:

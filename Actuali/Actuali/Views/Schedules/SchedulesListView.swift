@@ -130,8 +130,6 @@ struct SchedulesListView: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: ReportStrings.text("Search schedules", locale: locale)
         )
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {

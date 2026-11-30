@@ -71,10 +71,7 @@ final class CompactBudgetParityUITests: XCTestCase {
         spent.tap()
         XCTAssertTrue(app.navigationBars["Groceries"].waitForExistence(timeout: 5),
                       "Spent opens the category's transaction destination")
-        XCTAssertTrue(
-            searchControl(in: app, customButtonIdentifier: "categoryTransactions.search").waitForExistence(timeout: 5),
-            "the category's transactions offer the same on-demand search as an account's"
-        )
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
         tapBackButton(app)
 
         let balance = app.buttons.matching(

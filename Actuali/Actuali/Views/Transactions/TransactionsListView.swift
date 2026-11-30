@@ -32,8 +32,6 @@ struct TransactionsListView: View {
     @AppStorage("showUpcomingScheduledTransactions") private var showUpcomingSchedules = true
     @State private var pager: TransactionPager?
     @State private var searchText = ""
-    @State private var isTransactionSearchActive = false
-    @FocusState private var isTransactionSearchFocused: Bool
     @State private var editingTransaction: Transaction?
     @State private var isSelecting = false
     @State private var selectedTransactionIds: Set<String> = []
@@ -239,13 +237,7 @@ struct TransactionsListView: View {
         }
         .readableWidth()
         .navigationTitle(scope?.title ?? String(localized: "All Accounts"))
-        .onDemandSearch(
-            text: $searchText,
-            isPresented: $isTransactionSearchActive,
-            isFocused: $isTransactionSearchFocused,
-            prompt: "Search transactions",
-            accessibilityPrefix: "transactions"
-        )
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search transactions")
         .task { await budgetStore.loadSchedules() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

@@ -18,13 +18,9 @@ final class TransactionSearchUITests: XCTestCase {
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10),
                       "All Accounts should render register rows after the first page loads")
 
-        let customField = app.textFields["transactions.searchField"]
-        XCTAssertFalse(customField.exists,
-                       "the fallback search field should stay hidden until search is opened")
-
-        tapSearch(in: app, customButtonIdentifier: "transactions.search")
-        let searchField = activeSearchField(in: app, customFieldIdentifier: "transactions.searchField")
-        XCTAssertTrue(searchField.waitForExistence(timeout: 10))
+        let searchField = app.searchFields.firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 10),
+                      "transaction lists keep their search field on screen")
         typeSearchText("netflix", in: searchField)
 
         let netflixRow = app.staticTexts["Netflix"].firstMatch
@@ -45,10 +41,9 @@ final class TransactionSearchUITests: XCTestCase {
                       "clearing the search should restore the transaction list")
         XCTAssertFalse(noResults.exists)
 
-        // Cancelling must drop the query, not just hide the field: start from
+        // Cancelling must drop the query, not just end editing: start from
         // a no-match state so a leftover filter would keep No Results on screen.
-        let restoredSearchField = activeSearchField(in: app, customFieldIdentifier: "transactions.searchField")
-        typeSearchText("zzzz", in: restoredSearchField)
+        typeSearchText("zzzz", in: searchField)
         XCTAssertTrue(noResults.waitForExistence(timeout: 10))
         cancelSearch(in: app, customButtonIdentifier: "transactions.search")
         XCTAssertTrue(noResults.waitForNonExistence(timeout: 10),
@@ -57,7 +52,7 @@ final class TransactionSearchUITests: XCTestCase {
     }
 
     @MainActor
-    func testIndividualAccountSearchOpensOnDemand() {
+    func testIndividualAccountSearchStaysVisible() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData"]
         app.launch()
@@ -92,14 +87,12 @@ final class TransactionSearchUITests: XCTestCase {
                       "Chase Checking should appear after its account groups are expanded")
         chase.tap()
 
-        tapSearch(in: app, customButtonIdentifier: "accountDetails.search")
-        let searchField = activeSearchField(in: app, customFieldIdentifier: "accountDetails.searchField")
-        XCTAssertTrue(searchField.waitForExistence(timeout: 10))
+        let searchField = app.searchFields.firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 10),
+                      "an account's transactions show their search field without a tap")
         searchField.tap()
         cancelSearch(in: app, customButtonIdentifier: "accountDetails.search")
-        // The native field animates away, so wait rather than sample.
-        XCTAssertTrue(app.textFields["accountDetails.searchField"].waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.searchFields.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(searchField.exists, "cancelling ends editing; the field stays")
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10),
                       "cancelling search should restore the account transactions")
     }

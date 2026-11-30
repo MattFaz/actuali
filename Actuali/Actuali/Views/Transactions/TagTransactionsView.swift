@@ -8,8 +8,6 @@ struct TagTransactionsView: View {
 
     @State private var transactions: [Transaction] = []
     @State private var searchText = ""
-    @State private var isTransactionSearchActive = false
-    @FocusState private var isTransactionSearchFocused: Bool
     @State private var loaded = false
     @State private var editingTransaction: Transaction?
     @State private var editingTag = false
@@ -166,13 +164,7 @@ struct TagTransactionsView: View {
         }
         .navigationTitle(tag.displayName)
         .navigationBarTitleDisplayMode(.inline)
-        .onDemandSearch(
-            text: $searchText,
-            isPresented: $isTransactionSearchActive,
-            isFocused: $isTransactionSearchFocused,
-            prompt: "Search transactions",
-            accessibilityPrefix: "tagTransactions"
-        )
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search transactions")
         .refreshable {
             await budgetStore.refreshTagSummaries()
             await loadTransactions()

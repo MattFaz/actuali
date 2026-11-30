@@ -71,9 +71,6 @@ struct OnDemandSearchModifier: ViewModifier {
                     prompt: Text(prompt)
                 )
                 .searchFocused($isFocused)
-                // Same keyboard behavior as the fallback field.
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
                 .searchToolbarBehavior(.minimize)
                 .onChange(of: isPresented) { _, presented in
                     guard !presented else { return }

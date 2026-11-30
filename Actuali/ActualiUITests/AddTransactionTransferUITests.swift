@@ -121,8 +121,8 @@ final class AddTransactionTransferUITests: XCTestCase {
         XCTAssertTrue(allAccounts.waitForExistence(timeout: 10))
         allAccounts.tap()
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
-        tapSearch(in: app, customButtonIdentifier: "transactions.search")
-        let searchField = activeSearchField(in: app, customFieldIdentifier: "transactions.searchField")
+        let searchField = app.searchFields.firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 10))
         typeSearchText("Toyota", in: searchField)
 
         let transferRow = app.buttons.matching(NSPredicate(

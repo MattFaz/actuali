@@ -57,8 +57,6 @@ struct ScheduleLinkPickerSheet: View {
                 placement: .navigationBarDrawer(displayMode: .always),
                 prompt: ReportStrings.text("Search schedules", locale: locale)
             )
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
             .navigationTitle(ReportStrings.text("Link Schedule", locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

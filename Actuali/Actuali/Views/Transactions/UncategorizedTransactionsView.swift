@@ -10,8 +10,6 @@ struct UncategorizedTransactionsView: View {
 
     @State private var transactions: [Transaction] = []
     @State private var searchText = ""
-    @State private var isTransactionSearchActive = false
-    @FocusState private var isTransactionSearchFocused: Bool
     @State private var loaded = false
     @State private var categorizing: Transaction?
     @State private var pickedCategoryId: String?
@@ -104,13 +102,7 @@ struct UncategorizedTransactionsView: View {
         .readableWidth()
         .navigationTitle("Uncategorized")
         .navigationBarTitleDisplayMode(.inline)
-        .onDemandSearch(
-            text: $searchText,
-            isPresented: $isTransactionSearchActive,
-            isFocused: $isTransactionSearchFocused,
-            prompt: "Search transactions",
-            accessibilityPrefix: "uncategorized"
-        )
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search transactions")
         .task { await reload() }
         .refreshable {
             await budgetStore.sync()
