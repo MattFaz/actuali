@@ -2221,7 +2221,7 @@ struct CategorySearchField: UIViewRepresentable {
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.accessibilityIdentifier = "categoryPicker.search"
-        field.autocapitalizationType = .words
+        field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.returnKeyType = .done
         field.delegate = context.coordinator

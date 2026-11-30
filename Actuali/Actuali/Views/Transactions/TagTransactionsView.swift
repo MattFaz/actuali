@@ -8,6 +8,8 @@ struct TagTransactionsView: View {
 
     @State private var transactions: [Transaction] = []
     @State private var searchText = ""
+    @State private var isTransactionSearchActive = false
+    @FocusState private var isTransactionSearchFocused: Bool
     @State private var loaded = false
     @State private var editingTransaction: Transaction?
     @State private var editingTag = false
@@ -133,12 +135,14 @@ struct TagTransactionsView: View {
                         ProgressView()
                         Spacer()
                     }
-                } else if filteredTransactions.isEmpty {
+                } else if transactions.isEmpty {
                     ContentUnavailableView(
                         String(localized: "No Transactions"),
                         systemImage: "number",
                         description: Text(String(format: String(localized: "No transactions tagged with %@"), tag.displayName))
                     )
+                } else if filteredTransactions.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
                 } else {
                     ForEach(filteredTransactions) { transaction in
                         // Split lines display only, as in CategoryTransactionsView:
@@ -162,10 +166,12 @@ struct TagTransactionsView: View {
         }
         .navigationTitle(tag.displayName)
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(
+        .onDemandSearch(
             text: $searchText,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: Text(String(localized: "Search tagged transactions"))
+            isPresented: $isTransactionSearchActive,
+            isFocused: $isTransactionSearchFocused,
+            prompt: "Search transactions",
+            accessibilityPrefix: "tagTransactions"
         )
         .refreshable {
             await budgetStore.refreshTagSummaries()

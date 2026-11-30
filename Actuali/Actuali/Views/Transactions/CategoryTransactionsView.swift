@@ -21,6 +21,8 @@ struct CategoryTransactionsView: View {
 
     @State private var transactions: [Transaction] = []
     @State private var searchText = ""
+    @State private var isTransactionSearchActive = false
+    @FocusState private var isTransactionSearchFocused: Bool
     @State private var loaded = false
     @State private var editingTransaction: Transaction?
     @State private var reloadGeneration = 0
@@ -217,8 +219,7 @@ struct CategoryTransactionsView: View {
             // header of its own above the date sections.
             Section {
                 if !transactions.isEmpty, filteredTransactions.isEmpty {
-                    Text("No matching transactions")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView.search(text: searchText)
                 }
             } header: {
                 scopeHeader
@@ -233,8 +234,7 @@ struct CategoryTransactionsView: View {
         } else {
             Section {
                 if !transactions.isEmpty, filteredTransactions.isEmpty {
-                    Text("No matching transactions")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView.search(text: searchText)
                 }
                 ForEach(filteredTransactions) { transaction in
                     transactionRow(transaction, showDate: true)
@@ -259,7 +259,13 @@ struct CategoryTransactionsView: View {
         .readableWidth()
         .navigationTitle(destination.categoryName)
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search transactions")
+        .onDemandSearch(
+            text: $searchText,
+            isPresented: $isTransactionSearchActive,
+            isFocused: $isTransactionSearchFocused,
+            prompt: "Search transactions",
+            accessibilityPrefix: "categoryTransactions"
+        )
         .task { await reload() }
         .refreshable {
             await budgetStore.sync()

@@ -32,7 +32,7 @@ struct CapsuleSearchField: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Clear Search"))
+                .accessibilityLabel(String(localized: "Clear text"))
                 .accessibilityIdentifier("\(accessibilityPrefix).searchClear")
             }
         }
@@ -71,6 +71,9 @@ struct OnDemandSearchModifier: ViewModifier {
                     prompt: Text(prompt)
                 )
                 .searchFocused($isFocused)
+                // Same keyboard behavior as the fallback field.
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
                 .searchToolbarBehavior(.minimize)
                 .onChange(of: isPresented) { _, presented in
                     guard !presented else { return }

@@ -104,6 +104,8 @@ struct TagsListView: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: Text(String(localized: "Search tags"))
         )
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
