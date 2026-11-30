@@ -627,7 +627,7 @@ struct AccountsListView: View {
                         text: $accountSearchText,
                         isPresented: $isAccountSearchActive,
                         isFocused: $isAccountSearchFocused,
-                        prompt: "Search Accounts",
+                        prompt: "Search accounts",
                         accessibilityPrefix: "accounts"
                     )
                     .environment(\.editMode, .constant(isReordering ? .active : .inactive))
@@ -730,7 +730,7 @@ struct AccountsListView: View {
                         text: $accountSearchText,
                         isPresented: $isAccountSearchActive,
                         isFocused: $isAccountSearchFocused,
-                        prompt: "Search Accounts",
+                        prompt: "Search accounts",
                         accessibilityPrefix: "accounts"
                     )
                     .environment(\.editMode, .constant(isReordering ? .active : .inactive))

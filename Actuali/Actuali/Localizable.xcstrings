@@ -74827,7 +74827,7 @@
         }
       }
     },
-    "Search Accounts" : {
+    "Search accounts" : {
       "extractionState" : "stale",
       "localizations" : {
         "de" : {
@@ -74839,7 +74839,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search Accounts"
+            "value" : "Search accounts"
           }
         },
         "es" : {
