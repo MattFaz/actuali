@@ -33,7 +33,7 @@ jobs:
 
       # Cache keys are immutable, so key on the run id (always a miss, always
       # saves) and restore the most recent one by prefix.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .asc-reviews-state
           key: asc-reviews-${{ github.run_id }}
