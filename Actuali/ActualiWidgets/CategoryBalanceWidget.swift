@@ -22,6 +22,7 @@ struct CategoryBalanceEntry: TimelineEntry {
     let balancesHidden: Bool
     let categories: [WidgetCategoryBalance]
     let hasSnapshot: Bool
+    var statusColors: [CategoryProgressState: WidgetColor] = [:]
 
     static let sample = CategoryBalanceEntry(
         date: .now,
@@ -64,13 +65,15 @@ struct CategoryBalanceProvider: AppIntentTimelineProvider {
             date: snapshot.generatedAt,
             balancesHidden: snapshot.balancesHidden,
             categories: snapshot.categories(matching: chosenIds, limit: limit),
-            hasSnapshot: true
+            hasSnapshot: true,
+            statusColors: snapshot.categoryStatusColors ?? [:]
         )
     }
 }
 
 struct CategoryBalanceWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
 
     let entry: CategoryBalanceEntry
 
@@ -112,7 +115,7 @@ struct CategoryBalanceWidgetView: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
+                .foregroundStyle(amountColor(category))
             Text(String(localized: "available"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
@@ -149,8 +152,12 @@ struct CategoryBalanceWidgetView: View {
                 .lineLimit(1)
                 // Truncate the name, never the balance, at large Dynamic Type sizes.
                 .layoutPriority(1)
-                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
+                .foregroundStyle(amountColor(category))
         }
+    }
+
+    private func amountColor(_ category: WidgetCategoryBalance) -> Color {
+        category.availableColor(hidden: entry.balancesHidden, statusColors: entry.statusColors, colorScheme: colorScheme)
     }
 
     /// Medium rows stay untagged.

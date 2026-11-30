@@ -1,4 +1,6 @@
 import Foundation
+import SwiftUI
+import UIKit
 import WidgetKit
 
 extension BudgetStore {
@@ -22,7 +24,10 @@ extension BudgetStore {
             scheduleStatuses: scheduleStatuses,
             payees: payees,
             transactions: transactions,
-            monthToDateSpending: widgetMonthToDateSpending
+            monthToDateSpending: widgetMonthToDateSpending,
+            statusColors: Dictionary(uniqueKeysWithValues: CategoryProgressState.allCases.compactMap { state in
+                WidgetColor(categoryStatusDotColor(for: state)).map { (state, $0) }
+            })
         )
         // Keep the footer's refresh time current without reloading unchanged balances.
         var comparable = snapshot
@@ -76,7 +81,8 @@ extension WidgetSnapshot {
         scheduleStatuses: [String: ScheduleStatus] = [:],
         payees: [Payee] = [],
         transactions: [Transaction] = [],
-        monthToDateSpending: MonthToDateSpending? = nil
+        monthToDateSpending: MonthToDateSpending? = nil,
+        statusColors: [CategoryProgressState: WidgetColor] = [:]
     ) -> WidgetSnapshot {
         let comparison = monthToDateSpending.flatMap { $0.lastMonth.isEmpty ? nil : $0 }
         let sortedCategories = budgets
@@ -96,7 +102,8 @@ extension WidgetSnapshot {
                     formattedSpent: format(-$0.spent),
                     formattedBudgeted: format($0.budgeted),
                     spendingDifference: balancesHidden ? difference.map { _ in 0 } : difference,
-                    formattedSpendingDifference: difference.map(format)
+                    formattedSpendingDifference: difference.map(format),
+                    status: $0.progressState
                 )
             }
 
@@ -130,7 +137,8 @@ extension WidgetSnapshot {
             month: month,
             generatedAt: generatedAt,
             balancesHidden: balancesHidden,
-            categories: sortedCategories
+            categories: sortedCategories,
+            categoryStatusColors: statusColors
         )
         snapshot.accounts = widgetAccounts
         snapshot.netWorth = netWorth
@@ -316,5 +324,30 @@ extension WidgetSnapshot {
                     status: status
                 )
             }
+    }
+}
+
+extension CategoryStatusDotColorComponents {
+    /// nil when UIKit can't express the color as RGBA.
+    init?(_ color: UIColor) {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
+        self.init(red: Double(red), green: Double(green), blue: Double(blue), alpha: Double(alpha))
+    }
+}
+
+extension WidgetColor {
+    /// Resolves both appearances up front: the default status colors are
+    /// dynamic, and the widget only gets the numbers.
+    init?(_ color: Color) {
+        let color = UIColor(color)
+        guard let light = CategoryStatusDotColorComponents(color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))),
+              let dark = CategoryStatusDotColorComponents(color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))) else {
+            return nil
+        }
+        self.init(light: light, dark: dark)
     }
 }

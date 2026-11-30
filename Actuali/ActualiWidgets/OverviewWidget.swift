@@ -38,6 +38,7 @@ struct OverviewEntry: TimelineEntry {
     let transactions: [WidgetTransaction]
     let bills: [WidgetBillItem]
     let hasSnapshot: Bool
+    var statusColors: [CategoryProgressState: WidgetColor] = [:]
 
     static let sample = OverviewEntry(
         date: .now,
@@ -102,13 +103,15 @@ struct OverviewProvider: AppIntentTimelineProvider {
             ),
             transactions: snapshot.latestTransactions(limit: WidgetRowLimits.overview.transactions),
             bills: snapshot.nextBills(limit: WidgetRowLimits.overview.bills),
-            hasSnapshot: true
+            hasSnapshot: true,
+            statusColors: snapshot.categoryStatusColors ?? [:]
         )
     }
 }
 
 struct OverviewWidgetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
 
     let entry: OverviewEntry
 
@@ -162,7 +165,7 @@ struct OverviewWidgetView: View {
                 .accessibilityIdentifier("overviewWidget.accountRow")
             }
             section(String(localized: "Categories"), icon: "chart.pie", empty: String(localized: "No categories to show"), rows: entry.categories, limit: rowLimit) { category in
-                row(category.name, amount: category.formattedAvailable, color: category.availableColor(hidden: entry.balancesHidden))
+                row(category.name, amount: category.formattedAvailable, color: category.availableColor(hidden: entry.balancesHidden, statusColors: entry.statusColors, colorScheme: colorScheme))
                     .accessibilityIdentifier("overviewWidget.categoryRow")
             }
             section(String(localized: "Recent Transactions"), icon: "list.bullet.rectangle", empty: String(localized: "No transactions yet"), rows: entry.transactions, limit: rowLimit) { transaction in

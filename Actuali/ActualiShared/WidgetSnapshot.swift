@@ -26,10 +26,34 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     /// Zeroed when hidden, like spent; nil without last month's data.
     var spendingDifference: Int?
     var formattedSpendingDifference: String?
+    /// Looks up the amount's color in WidgetSnapshot.categoryStatusColors.
+    /// nil in snapshots written before it existed.
+    var status: CategoryProgressState?
 
     var isOverspent: Bool {
         available < 0
     }
+}
+
+/// Colors persist as JSON RGBA components in extended sRGB — exactly what
+/// `UIColor.getRed` returns for any color a picker can produce, including
+/// out-of-sRGB-gamut Display P3 picks (components outside 0...1 are legal).
+struct CategoryStatusDotColorComponents: Codable, Equatable {
+    let red: Double
+    let green: Double
+    let blue: Double
+    let alpha: Double
+
+    var isFinite: Bool {
+        [red, green, blue, alpha].allSatisfy(\.isFinite)
+    }
+}
+
+/// A color as the app resolved it for each appearance. The widget gets only
+/// numbers, and the default status colors differ between light and dark.
+struct WidgetColor: Codable, Equatable {
+    let light: CategoryStatusDotColorComponents
+    let dark: CategoryStatusDotColorComponents
 }
 
 /// One account's balance as the widget shows it.
@@ -86,6 +110,10 @@ struct WidgetSnapshot: Codable, Equatable {
     /// coloring so the sign doesn't leak through the mask.
     let balancesHidden: Bool
     let categories: [WidgetCategoryBalance]
+    /// The app's color for every category status, custom or default, as the
+    /// Budget tab shows it. The widget can't read the app's settings, so it
+    /// gets the resolved colors here. nil in snapshots written before it existed.
+    var categoryStatusColors: [CategoryProgressState: WidgetColor]?
 
     // MARK: - Accounts
 

@@ -851,20 +851,6 @@ final class BudgetStore: ObservableObject {
     /// existing show/hide presentation toggles.
     private static let categoryStatusDotColorsDefaultsKey = "categoryStatusDotColors"
 
-    /// Colors persist as JSON RGBA components in extended sRGB — exactly what
-    /// `UIColor.getRed` returns for any color a picker can produce, including
-    /// out-of-sRGB-gamut Display P3 picks (components outside 0...1 are legal).
-    private struct CategoryStatusDotColorComponents: Codable {
-        let red: Double
-        let green: Double
-        let blue: Double
-        let alpha: Double
-
-        var isFinite: Bool {
-            [red, green, blue, alpha].allSatisfy(\.isFinite)
-        }
-    }
-
     private static func colorComponents(from data: Data) -> CategoryStatusDotColorComponents? {
         guard let components = try? JSONDecoder().decode(CategoryStatusDotColorComponents.self, from: data),
               components.isFinite else {
@@ -904,6 +890,8 @@ final class BudgetStore: ObservableObject {
     @Published private var categoryStatusDotColors: [String: Data] = [:] {
         didSet {
             persistCategoryStatusDotColors()
+            // The widgets show these colors too.
+            publishWidgetSnapshot()
         }
     }
 
@@ -917,19 +905,8 @@ final class BudgetStore: ObservableObject {
     }
 
     func setCategoryStatusDotColor(_ color: Color, for state: CategoryProgressState) {
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha),
-              let data = try? JSONEncoder().encode(
-                  CategoryStatusDotColorComponents(
-                      red: Double(red),
-                      green: Double(green),
-                      blue: Double(blue),
-                      alpha: Double(alpha)
-                  )
-              ) else {
+        guard let components = CategoryStatusDotColorComponents(UIColor(color)),
+              let data = try? JSONEncoder().encode(components) else {
             logger.warning("Unable to persist category status color for \(state.rawValue, privacy: .public)")
             return
         }

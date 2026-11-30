@@ -31,6 +31,7 @@ struct ToBeBudgetedEntry: TimelineEntry {
     let hasSnapshot: Bool
     /// nil when the snapshot has no toBudget (tracking budget).
     let isTrackingBudget: Bool
+    var statusColors: [CategoryProgressState: WidgetColor] = [:]
 
     static let sample = ToBeBudgetedEntry(
         date: .now,
@@ -82,7 +83,8 @@ struct ToBeBudgetedProvider: TimelineProvider {
             formattedTotalSpending: snapshot.formattedTotalSpending,
             unbudgeted: snapshot.unbudgetedCategories(limit: limit),
             hasSnapshot: true,
-            isTrackingBudget: snapshot.toBudget == nil
+            isTrackingBudget: snapshot.toBudget == nil,
+            statusColors: snapshot.categoryStatusColors ?? [:]
         )
     }
 }
@@ -90,6 +92,7 @@ struct ToBeBudgetedProvider: TimelineProvider {
 struct ToBeBudgetedWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
 
     let entry: ToBeBudgetedEntry
 
@@ -207,7 +210,7 @@ struct ToBeBudgetedWidgetView: View {
                     .lineLimit(1)
                     // Truncate the name, never the balance, at large Dynamic Type sizes.
                     .layoutPriority(1)
-                    .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
+                    .foregroundStyle(category.availableColor(hidden: entry.balancesHidden, statusColors: entry.statusColors, colorScheme: colorScheme))
             }
             .accessibilityIdentifier("toBeBudgetedWidget.categoryRow")
         }

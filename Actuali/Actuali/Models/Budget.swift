@@ -242,14 +242,6 @@ struct CategoryBudget: Identifiable, Hashable {
     }
 }
 
-enum CategoryProgressState: String, CaseIterable, Hashable {
-    case unassigned
-    case funded
-    case spending
-    case spent
-    case overspent
-}
-
 struct QuickAssignSuggestion: Identifiable, Equatable {
     enum Kind: String {
         case spentLastMonth

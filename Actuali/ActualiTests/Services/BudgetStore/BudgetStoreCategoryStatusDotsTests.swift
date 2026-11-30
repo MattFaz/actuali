@@ -44,6 +44,38 @@ struct BudgetStoreCategoryStatusDotsTests {
         #expect(abs(Double(alpha) - 1.0) < 0.01)
     }
 
+    @Test func changingAColorRepublishesTheWidgetSnapshot() throws {
+        let key = "categoryStatusDotColors"
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let saved {
+                UserDefaults.standard.set(saved, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("BudgetStoreCategoryStatusDotsTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let snapshots = WidgetSnapshotStore(containerURL: dir)
+        let store = BudgetStore.previewInstance()
+        store.widgetSnapshotStore = snapshots
+        store.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [])
+
+        store.setCategoryStatusDotColor(Color(red: 1, green: 0.25, blue: 0.5), for: .spending)
+
+        let colors = try #require(snapshots.read()?.categoryStatusColors)
+        #expect(Set(colors.keys) == Set(CategoryProgressState.allCases))
+        let custom = try #require(colors[.spending])
+        #expect(abs(custom.dark.red - 1) < 0.01)
+        #expect(abs(custom.dark.green - 0.25) < 0.01)
+        #expect(abs(custom.dark.blue - 0.5) < 0.01)
+
+        store.resetCategoryStatusDotColor(for: .spending)
+
+        #expect(snapshots.read()?.categoryStatusColors?[.spending] == WidgetColor(CategoryProgressState.spending.tint))
+    }
+
     @Test func unrecognizedRGBColorSpaceDoesNotBecomeGrayscale() {
         let key = "categoryStatusDotColors"
         let saved = UserDefaults.standard.object(forKey: key)

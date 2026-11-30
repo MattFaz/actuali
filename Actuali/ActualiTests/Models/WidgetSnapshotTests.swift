@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SwiftUI
 import Testing
 @testable import Actuali
 
@@ -677,6 +678,44 @@ struct WidgetSnapshotTests {
             relativeTo: reference,
             locale: Locale(identifier: "en_US")
         ) == "now")
+    }
+
+    // MARK: - Status colors
+
+    @Test func makeCarriesEachCategoryStatusAndTheStatusColors() throws {
+        let overspent = CategoryBudget(
+            month: "2026-08", categoryId: "o", categoryName: "Dining Out",
+            groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 1,
+            budgeted: 10000, spent: -12000, available: -2000, carryover: 0
+        )
+        let blue = WidgetColor(
+            light: CategoryStatusDotColorComponents(red: 0, green: 0, blue: 1, alpha: 1),
+            dark: CategoryStatusDotColorComponents(red: 0.2, green: 0.2, blue: 1, alpha: 1)
+        )
+
+        let snapshot = WidgetSnapshot.make(
+            from: [overspent, makeBudget(id: "s", name: "Groceries", month: "2026-08")],
+            month: "2026-08", balancesHidden: false, generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            format: { "$\($0)" }, statusColors: [.spending: blue]
+        )
+        let store = try makeStore()
+        try store.write(snapshot)
+
+        #expect(snapshot.categories.map(\.status) == [.spending, .overspent])
+        #expect(snapshot.categoryStatusColors == [.spending: blue])
+        // The widgets only see what survives the app group file.
+        #expect(store.read() == snapshot)
+    }
+
+    @Test func widgetColorResolvesLightAndDark() throws {
+        let picked = try #require(WidgetColor(Color(red: 1, green: 0.25, blue: 0.5)))
+        let unassigned = try #require(WidgetColor(CategoryProgressState.unassigned.tint))
+
+        // A picked color reads the same in both; the default gray must not,
+        // or a dark home screen would get light mode's dark gray.
+        #expect(picked.light == picked.dark)
+        #expect(abs(picked.light.green - 0.25) < 0.01)
+        #expect(unassigned.light != unassigned.dark)
     }
 
     // MARK: - BudgetStore publishing
