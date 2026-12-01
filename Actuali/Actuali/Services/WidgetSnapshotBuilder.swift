@@ -114,12 +114,15 @@ extension WidgetSnapshot {
                     balance.status = $0.progressState
                     balance.amountColor = amountColor($0)
                     balance.statusText = $0.progressState.statusText
-                    if progressBarsShown, !hiddenProgressBarCategoryIDs.contains(id) {
+                    // The Budget tab's own three conditions for drawing a bar.
+                    if progressBarsShown, $0.showsProgressBar, !hiddenProgressBarCategoryIDs.contains(id) {
                         balance.progress = $0.progressFraction(inverted: progressBarsInverted)
                     }
                 }
                 return balance
             }
+
+        let drawsBars = sortedCategories.contains { $0.progress != nil }
 
         let openAccounts = accounts.filter { !$0.closed }
         let widgetAccounts = openAccounts
@@ -152,9 +155,10 @@ extension WidgetSnapshot {
             generatedAt: generatedAt,
             balancesHidden: balancesHidden,
             categories: sortedCategories,
-            customStatusColors: customStatusColors,
-            progressBarsShown: progressBarsShown,
-            progressBarsInverted: progressBarsInverted
+            // Only the bars use these, so with none to draw a changed status
+            // color or bar direction leaves the snapshot, and the widgets, alone.
+            customStatusColors: drawsBars ? customStatusColors : [:],
+            progressBarsInverted: drawsBars && progressBarsInverted
         )
         snapshot.accounts = widgetAccounts
         snapshot.netWorth = netWorth

@@ -63,7 +63,14 @@ struct BudgetStoreCategoryStatusDotsTests {
         let snapshots = WidgetSnapshotStore(containerURL: dir)
         let store = BudgetStore.previewInstance()
         store.widgetSnapshotStore = snapshots
-        store.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [])
+        // The colors only travel while a category draws a bar to use them.
+        store.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [
+            CategoryBudget(
+                month: "2026-08", categoryId: "g", categoryName: "Groceries",
+                groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
+                budgeted: 10000, spent: -7500, available: 2500, carryover: 0
+            ),
+        ])
 
         store.setCategoryStatusDotColor(Color(red: 0, green: 0.5, blue: 1), for: .spending)
         store.setCategoryStatusDotColor(Color(red: 1, green: 0.25, blue: 0.5), for: .spending)

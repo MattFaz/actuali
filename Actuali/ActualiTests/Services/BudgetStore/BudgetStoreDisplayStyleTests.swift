@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 import Testing
 @testable import Actuali
 
@@ -216,13 +215,11 @@ struct BudgetStoreDisplayStyleTests {
             // A bar the user hid in the Budget tab is gone from the widget too.
             store.setBudgetProgressBarHidden(true, for: "fun")
             #expect(snapshots.read()?.categories.first?.progress == nil)
-            #expect(snapshots.read()?.progressBarsShown == true)
 
             store.setBudgetProgressBarHidden(false, for: "fun")
             #expect(snapshots.read()?.categories.first?.progress == 0)
 
             store.showBudgetProgressBars = false
-            #expect(snapshots.read()?.progressBarsShown == false)
             #expect(snapshots.read()?.categories.first?.progress == nil)
         }
     }
