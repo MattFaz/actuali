@@ -3,21 +3,25 @@ import WidgetKit
 
 extension WidgetFamily {
     /// The home screen families, plus `extra`, then Extra Large Portrait
-    /// where the OS has it.
+    /// when both the SDK declares it and the runtime supports it.
     static func systemFamilies(adding extra: [WidgetFamily] = []) -> [WidgetFamily] {
         let base: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge] + extra
+#if canImport(WidgetKit, _version: 749)
         if #available(iOS 27.0, *) {
             return base + [.systemExtraLargePortrait]
         }
+#endif
         return base
     }
 
-    /// `systemExtraLargePortrait` is iOS 27-only, so it's matched behind
-    /// `#available` rather than a `switch` case.
+    /// Older WidgetKit SDKs mark this family unavailable on iOS, so the
+    /// comparison needs both the SDK gate and the runtime availability check.
     var isExtraLargePortrait: Bool {
+#if canImport(WidgetKit, _version: 749)
         if #available(iOS 27.0, *) {
             return self == .systemExtraLargePortrait
         }
+#endif
         return false
     }
 

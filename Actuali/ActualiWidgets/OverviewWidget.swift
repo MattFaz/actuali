@@ -17,7 +17,9 @@ struct OverviewWidget: Widget {
         }
         .configurationDisplayName(String(localized: "Overview"))
         .description(String(localized: "Net worth, budget, accounts, categories, transactions, and bills at a glance."))
+#if canImport(WidgetKit, _version: 749)
         .supportedFamilies([.systemExtraLargePortrait])
+#endif
     }
 }
 

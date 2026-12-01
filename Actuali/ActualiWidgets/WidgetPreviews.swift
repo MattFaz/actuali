@@ -5,13 +5,14 @@ import WidgetKit
 // widget files. The gallery and placeholders use each entry's `sample`.
 
 private extension WidgetFamily {
-    /// `systemExtraLargePortrait` is iOS 27-only and older SDKs reject it even
-    /// under `@available`, so it's resolved behind `#available` like each
-    /// widget's `families`; before iOS 27 the preview falls back to Large.
+    /// Older WidgetKit SDKs mark this family unavailable on iOS, so check the
+    /// SDK before runtime availability; unsupported previews fall back to Large.
     static var previewExtraLargePortrait: WidgetFamily {
+#if canImport(WidgetKit, _version: 749)
         if #available(iOS 27.0, *) {
             return .systemExtraLargePortrait
         }
+#endif
         return .systemLarge
     }
 }
