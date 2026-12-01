@@ -18,6 +18,8 @@ struct BillCalendarItem: Identifiable, Equatable, Sendable {
     let amount: Int
     let categoryName: String?
     let accountName: String?
+    /// Drives the account filter; nil for a schedule with no account condition.
+    var accountId: String?
     let status: ScheduleStatus
     let kind: BillItemKind
     let relativeDueText: String

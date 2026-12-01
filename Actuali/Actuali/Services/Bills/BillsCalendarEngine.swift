@@ -16,6 +16,22 @@ enum BillFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Account scope for the Bills Calendar: every account, on or off budget, or one account.
+enum BillAccountFilter: Hashable, Sendable {
+    case all
+    case onBudget
+    case offBudget
+    case account(String)
+
+    /// A deleted account leaves nothing to match, so fall back to every account.
+    func resolved(in accounts: [Account]) -> BillAccountFilter {
+        if case .account(let id) = self, !accounts.contains(where: { $0.id == id }) {
+            return .all
+        }
+        return self
+    }
+}
+
 /// Tab switcher between Recurring Schedules and Credit Card Bills.
 enum BillsTabMode: String, CaseIterable, Identifiable, Sendable {
     case recurring = "Recurring"
@@ -122,6 +138,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: .completed,
                             kind: .schedule(schedule),
                             relativeDueText: String(localized: "Completed")
@@ -191,6 +208,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: itemStatus,
                             kind: .schedule(schedule),
                             relativeDueText: relativeDueText(for: date, today: today, status: itemStatus)
@@ -208,6 +226,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: baseStatus,
                             kind: .schedule(schedule),
                             relativeDueText: relativeDueText(for: day, today: today, status: baseStatus)
@@ -225,6 +244,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: baseStatus,
                             kind: .schedule(schedule),
                             relativeDueText: relativeDueText(for: next, today: today, status: baseStatus)
@@ -305,6 +325,7 @@ enum BillsCalendarEngine: Sendable {
                         amount: -billAmount, // Represented as negative outflow/bill
                         categoryName: String(localized: "Credit Card Payment"),
                         accountName: account.name,
+                        accountId: account.id,
                         status: status,
                         kind: .creditCard,
                         relativeDueText: dueText
@@ -354,6 +375,26 @@ enum BillsCalendarEngine: Sendable {
             clearedCount: cleared,
             totalCount: items.count
         )
+    }
+
+    /// Narrows items to an account scope. An item with no known account has no budget
+    /// status, so both budget scopes keep it rather than hide a schedule the user must repair.
+    static func filter(
+        items: [BillCalendarItem],
+        account filter: BillAccountFilter,
+        accounts: [Account]
+    ) -> [BillCalendarItem] {
+        guard filter != .all else { return items }
+        let offBudget = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.offBudget) })
+        return items.filter { item in
+            let isOffBudget = item.accountId.flatMap { offBudget[$0] }
+            switch filter {
+            case .all: return true
+            case .onBudget: return isOffBudget != true
+            case .offBudget: return isOffBudget != false
+            case .account(let id): return item.accountId == id
+            }
+        }
     }
 
     /// Filters items by the selected filter pill and optional selected date.
