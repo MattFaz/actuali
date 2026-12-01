@@ -486,7 +486,7 @@ struct BillsCalendarEngineTests {
             )
         }
         let scheduleItems = BillsCalendarEngine.itemsForSchedules(
-            schedules: [schedule("rent", accountId: "acc-chk"), schedule("loan", accountId: "acc-mtg"), schedule("orphan", accountId: nil)],
+            schedules: [schedule("rent", accountId: "acc-chk"), schedule("loan", accountId: "acc-mtg"), schedule("orphan", accountId: nil), schedule("gone", accountId: "acc-deleted")],
             statuses: [:], accounts: accounts, payees: [], categoryGroups: [], year: 2026, month: 9, today: today
         )
         let cardItems = BillsCalendarEngine.itemsForCreditCards(
@@ -495,14 +495,23 @@ struct BillsCalendarEngineTests {
         )
         let items = scheduleItems + cardItems
 
-        func ids(_ filter: BillAccountFilter) -> [String] {
-            BillsCalendarEngine.filter(items: items, account: filter, accounts: accounts).map(\.id)
+        func ids(_ filter: BillAccountFilter) -> Set<String> {
+            Set(BillsCalendarEngine.filter(items: items, account: filter, accounts: accounts).map(\.id))
         }
-        #expect(ids(.all) == items.map(\.id))
-        #expect(ids(.onBudget) == ["rent_20260920", cardItems[0].id])
-        #expect(ids(.offBudget) == ["loan_20260920"])
+        let cardId = cardItems[0].id
+        #expect(ids(.all) == Set(items.map(\.id)))
+        // No account, or an account that no longer exists, has no budget status: both scopes keep it.
+        #expect(ids(.onBudget) == ["rent_20260920", "orphan_20260920", "gone_20260920", cardId])
+        #expect(ids(.offBudget) == ["loan_20260920", "orphan_20260920", "gone_20260920"])
         #expect(ids(.account("acc-chk")) == ["rent_20260920"])
-        #expect(ids(.account("acc-cc")) == [cardItems[0].id])
+        #expect(ids(.account("acc-cc")) == [cardId])
+    }
+
+    @Test func accountFilterFallsBackToAllWhenItsAccountIsGone() {
+        let checking = Account(id: "acc-chk", name: "Checking", type: .checking, offBudget: false, closed: false, sortOrder: 0, balance: 0)
+        #expect(BillAccountFilter.account("acc-chk").resolved(in: [checking]) == .account("acc-chk"))
+        #expect(BillAccountFilter.account("acc-chk").resolved(in: []) == .all)
+        #expect(BillAccountFilter.offBudget.resolved(in: []) == .offBudget)
     }
 
     @Test func onlyTheCurrentOccurrenceAllowsScheduleActions() {

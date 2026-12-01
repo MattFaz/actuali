@@ -162,7 +162,6 @@ struct BillsCalendarView: View {
 
                 // Filter Pills
                 filterPillsSection
-                    .padding(.horizontal)
 
                 // Cards List Section
                 cardsListSection(items: filtered)
@@ -190,6 +189,9 @@ struct BillsCalendarView: View {
         }
         .refreshable {
             await budgetStore.loadSchedules()
+        }
+        .onChange(of: budgetStore.accounts) { _, accounts in
+            accountFilter = accountFilter.resolved(in: accounts)
         }
         .sheet(isPresented: $isAddingSchedule) {
             NavigationStack {
@@ -445,7 +447,17 @@ struct BillsCalendarView: View {
 
     // MARK: - Filter Pills
 
+    /// Scrolls rather than squeezes: the four status pills, a named account scope, and
+    /// the Day chip together overflow a 402 pt wide phone, which made the pill labels wrap.
     private var filterPillsSection: some View {
+        ScrollView(.horizontal) {
+            filterPillsRow
+                .padding(.horizontal)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private var filterPillsRow: some View {
         HStack(spacing: 8) {
             ForEach(BillFilter.allCases) { filter in
                 Button {
@@ -464,7 +476,6 @@ struct BillsCalendarView: View {
                 .buttonStyle(.plain)
             }
 
-            Spacer(minLength: 0)
             accountFilterMenu
 
             if selectedDate != nil {
@@ -512,6 +523,7 @@ struct BillsCalendarView: View {
                 if let accountFilterLabel {
                     Text(accountFilterLabel)
                         .lineLimit(1)
+                        .frame(maxWidth: 160)
                 }
             }
             .font(.caption.weight(.medium))
