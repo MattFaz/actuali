@@ -17,19 +17,24 @@ extension UNUserNotificationCenter: BadgeCountSetting {}
 enum AppIconBadge {
     static let key = "appIconBadgeEnabled"
 
-    static func isEnabled(defaults: UserDefaults = .standard) -> Bool {
+    /// Tests that drive BudgetStore bind stubs here: the store's own badge
+    /// writes take no center or defaults parameter.
+    @TaskLocal static var center: any BadgeCountSetting = UNUserNotificationCenter.current()
+    @TaskLocal static var defaults: UserDefaults = .standard
+
+    static func isEnabled(defaults: UserDefaults = AppIconBadge.defaults) -> Bool {
         defaults.bool(forKey: key)
     }
 
     /// Called on every count change. A no-op while the badge is off, so users
     /// who never opted in see no badge writes; turning it off clears via `set(0)`.
-    static func update(count: Int, defaults: UserDefaults = .standard,
-                       center: any BadgeCountSetting = UNUserNotificationCenter.current()) async {
+    static func update(count: Int, defaults: UserDefaults = AppIconBadge.defaults,
+                       center: any BadgeCountSetting = AppIconBadge.center) async {
         guard isEnabled(defaults: defaults) else { return }
         await set(count, center: center)
     }
 
-    static func set(_ count: Int, center: any BadgeCountSetting = UNUserNotificationCenter.current()) async {
+    static func set(_ count: Int, center: any BadgeCountSetting = AppIconBadge.center) async {
         do {
             try await center.setBadgeCount(count)
         } catch {

@@ -5,6 +5,7 @@ import UserNotifications
 
 private final class RecordingTransactionLogNotificationCenter: NotificationPosting, @unchecked Sendable {
     private(set) var authorizationRequestCount = 0
+    private(set) var requestedOptions: [UNAuthorizationOptions] = []
     private(set) var addedRequests: [UNNotificationRequest] = []
     var authorizationGranted = true
     var authorizationError: Error?
@@ -13,8 +14,9 @@ private final class RecordingTransactionLogNotificationCenter: NotificationPosti
         authorizationGranted ? .authorized : .denied
     }
 
-    func requestAuthorization(options _: UNAuthorizationOptions) async throws -> Bool {
+    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
         authorizationRequestCount += 1
+        requestedOptions.append(options)
         if let authorizationError {
             throw authorizationError
         }
@@ -89,6 +91,8 @@ struct TransactionLogNotifierTests {
         )
 
         #expect(center.authorizationRequestCount == 1)
+        // iOS prompts once, so every request must carry .badge (GH #781).
+        #expect(center.requestedOptions == [[.alert, .sound, .badge]])
         #expect(center.addedRequests.count == 1)
         let request = center.addedRequests.first
         #expect(request?.identifier.hasPrefix("com.mfazz.Actuali.logTransactionSuccess.") == true)
@@ -149,6 +153,7 @@ struct TransactionLogNotifierTests {
         )
 
         #expect(center.authorizationRequestCount == 1)
+        #expect(center.requestedOptions == [[.alert, .sound, .badge]])
         #expect(center.addedRequests.count == 1)
         #expect(center.addedRequests.first?.content.title == String(localized: "Couldn't log transaction"))
         #expect(center.addedRequests.first?.identifier.hasPrefix("com.mfazz.Actuali.logTransactionFailure.") == true)

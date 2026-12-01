@@ -402,11 +402,18 @@ final class BudgetStore: ObservableObject {
     /// link to UncategorizedTransactionsView, and the opt-in app icon badge).
     @Published var uncategorizedCount: Int = 0 {
         didSet {
-            guard uncategorizedCount != oldValue else { return }
+            // No oldValue guard: each launch starts at 0, so a load that reads
+            // 0 must still clear a badge iOS kept from the last session.
+            // Chained so writes land in order; the system call runs off-actor.
             let count = uncategorizedCount
-            Task { await AppIconBadge.update(count: count) }
+            badgeWrite = Task { [previous = badgeWrite] in
+                await previous?.value
+                await AppIconBadge.update(count: count)
+            }
         }
     }
+
+    private var badgeWrite: Task<Void, Never>?
 
     @Published var categoryGroups: [CategoryGroup] = []
     @Published var payees: [Payee] = []
@@ -9096,9 +9103,9 @@ final class BudgetStore: ObservableObject {
         // reaches the budget — and can notify — without the app being opened.
         let walletTransactions = await autoSyncAppleWalletAccounts()
         await notifyAboutSyncedTransactions(additional: walletTransactions)
-        // The didSet badge write is a detached Task; await it here so it lands
-        // before BackgroundRefresh calls setTaskCompleted and iOS suspends us.
-        await AppIconBadge.update(count: uncategorizedCount)
+        // Drain the didSet badge writes before BackgroundRefresh calls
+        // setTaskCompleted and iOS suspends us.
+        await badgeWrite?.value
         return true
     }
 
