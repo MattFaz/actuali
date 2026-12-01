@@ -173,6 +173,10 @@ struct CategoryBalanceWidgetView: View {
                     categoryRows(entry.categories.prefix(count))
                 }
             }
+            // Before a whole row drops, the rows may run 4pt into the gap
+            // above the "Updated" line: one text size above the default,
+            // Medium's rows overshoot by only a point or two.
+            .padding(.bottom, -4)
             // Claim the height before the Spacer below, or the VStack splits
             // it between them and drops a row that fits.
             .layoutPriority(1)
