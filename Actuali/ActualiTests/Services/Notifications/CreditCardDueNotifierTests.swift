@@ -165,6 +165,8 @@ struct CreditCardDueNotifierTests {
         )
 
         #expect(center.authorizationRequested == true)
+        // iOS prompts once, so every request must carry .badge (GH #781).
+        #expect(center.requestedOptions == [[.alert, .sound, .badge]])
         #expect(center.added.isEmpty)
         let expectedCancelled = [7, 5, 3, 1].map { CreditCardDueNotifier.requestIdentifier(accountId: "card1", offsetDays: $0) }
         #expect(center.removedIdentifiers == expectedCancelled)
@@ -370,6 +372,7 @@ struct CreditCardDueNotifierTests {
 private final class FakeCreditCardNotificationCenter: NotificationPosting, @unchecked Sendable {
     var authorizationRequested = false
     var authorizationRequests = 0
+    var requestedOptions: [UNAuthorizationOptions] = []
     var failAdds = false
     var status: UNAuthorizationStatus = .notDetermined
     var added: [UNNotificationRequest] = []
@@ -382,6 +385,7 @@ private final class FakeCreditCardNotificationCenter: NotificationPosting, @unch
     func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
         authorizationRequested = true
         authorizationRequests += 1
+        requestedOptions.append(options)
         status = .authorized
         return true
     }

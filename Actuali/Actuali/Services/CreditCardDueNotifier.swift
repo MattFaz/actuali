@@ -82,7 +82,7 @@ final class CreditCardDueNotifier {
             granted = true
         case .notDetermined:
             do {
-                granted = try await center.requestAuthorization(options: [.alert, .sound])
+                granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
                 guard lastInputs == inputs else { return }
             } catch {
                 if lastInputs == inputs {

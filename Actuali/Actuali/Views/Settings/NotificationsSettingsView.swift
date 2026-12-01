@@ -8,7 +8,9 @@ struct NotificationsSettingsView: View {
     @State private var offBudgetNotificationsIncluded = TransactionNotificationSettings().includesOffBudget
     @State private var creditCardDueNotificationsEnabled = CreditCardNotificationSettings().isEnabled
     @AppStorage(TransactionLogNotificationSettings.key) private var shortcutTransactionConfirmationEnabled = true
+    @AppStorage(AppIconBadge.key) private var appIconBadgeEnabled = false
     @State private var notificationPermissionDenied = false
+    @State private var badgePermissionDenied = false
 
     /// Persists the opt-in and requests permission on enable. Background
     /// refresh runs regardless of this toggle (it keeps data fresh for
@@ -89,6 +91,35 @@ struct NotificationsSettingsView: View {
             } footer: {
                 Text(String(localized: "Show a notification after an iOS Shortcut logs a transaction."))
             }
+            Section {
+                Toggle(String(localized: "App Icon Badge"), isOn: $appIconBadgeEnabled)
+                    .accessibilityIdentifier("notifications.appIconBadge")
+                    .onChange(of: appIconBadgeEnabled) { _, enabled in
+                        Task {
+                            if enabled {
+                                await enableTransactionNotifications()
+                                await AppIconBadge.set(budgetStore.uncategorizedCount)
+                            } else {
+                                await AppIconBadge.set(0)
+                            }
+                            await refreshNotificationPermissionState()
+                        }
+                    }
+                if badgePermissionDenied {
+                    Button(String(localized: "Open Settings to Allow Notifications")) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .accessibilityIdentifier("notifications.openBadgeSettings")
+                }
+            } footer: {
+                if badgePermissionDenied {
+                    Text(String(localized: "Badges are turned off for Actuali in the Settings app, so the count can't be shown."))
+                } else {
+                    Text(String(localized: "Show the number of uncategorized transactions on the app icon."))
+                }
+            }
         }
         .readableWidth()
         .navigationTitle(String(localized: "Notifications"))
@@ -98,20 +129,20 @@ struct NotificationsSettingsView: View {
 
     private func enableTransactionNotifications() async {
         let center = UNUserNotificationCenter.current()
-        let granted = await (try? center.requestAuthorization(options: [.alert, .sound])) ?? false
+        let granted = await (try? center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         notificationPermissionDenied = !granted
     }
 
     /// Permission can change in the Settings app while we're backgrounded;
     /// re-check whenever the screen appears.
     private func refreshNotificationPermissionState() async {
-        guard transactionNotificationsEnabled
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        let alertsWanted = transactionNotificationsEnabled
             || creditCardDueNotificationsEnabled
-            || shortcutTransactionConfirmationEnabled else {
-            notificationPermissionDenied = false
-            return
-        }
-        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-        notificationPermissionDenied = status == .denied
+            || shortcutTransactionConfirmationEnabled
+        notificationPermissionDenied = alertsWanted && settings.authorizationStatus == .denied
+        // Also catches permission granted before `.badge` was requested: iOS
+        // never re-prompts, so the user has to flip Badges on in Settings.
+        badgePermissionDenied = appIconBadgeEnabled && settings.badgeSetting == .disabled
     }
 }
