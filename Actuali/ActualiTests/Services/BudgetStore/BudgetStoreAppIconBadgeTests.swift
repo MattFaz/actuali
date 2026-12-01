@@ -14,14 +14,12 @@ struct BudgetStoreAppIconBadgeTests {
         let center = BadgeCenterSpy()
         let store = BudgetStore.previewInstance()
 
-        try await AppIconBadge.$defaults.withValue(defaults) {
-            try await AppIconBadge.$center.withValue(center) {
+        await AppIconBadge.$defaults.withValue(defaults) {
+            await AppIconBadge.$center.withValue(center) {
                 store.uncategorizedCount = 0
                 store.uncategorizedCount = 2
-                let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-                while center.counts.count < 2, ContinuousClock.now < deadline {
-                    try await Task.sleep(for: .milliseconds(10))
-                }
+                // Writes are chained, so the tail covers both.
+                await store.badgeWrite?.value
             }
         }
 

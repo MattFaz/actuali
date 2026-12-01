@@ -413,7 +413,8 @@ final class BudgetStore: ObservableObject {
         }
     }
 
-    private var badgeWrite: Task<Void, Never>?
+    /// Tail of the badge-write chain; awaited by syncInBackground and tests.
+    private(set) var badgeWrite: Task<Void, Never>?
 
     @Published var categoryGroups: [CategoryGroup] = []
     @Published var payees: [Payee] = []
