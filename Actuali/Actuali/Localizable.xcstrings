@@ -593,6 +593,98 @@
         }
       }
     },
+    "App Icon Badge" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Symbol-Kennzeichen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Icon Badge"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Globo en el icono de la app"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastille sur l'icône de l'app"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Badge sull'icona dell'app"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Badge op appsymbool"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indicador no ícone do app"
+          }
+        }
+      }
+    },
+    "Badges are turned off for Actuali in the Settings app, so the count can't be shown." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kennzeichen sind für Actuali in der Einstellungen-App deaktiviert, daher kann die Anzahl nicht angezeigt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Badges are turned off for Actuali in the Settings app, so the count can't be shown."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los globos están desactivados para Actuali en la app Ajustes, así que no se puede mostrar el número."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les pastilles sont désactivées pour Actuali dans l'app Réglages, le nombre ne peut donc pas être affiché."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I badge sono disattivati per Actuali nell'app Impostazioni, quindi il numero non può essere mostrato."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Badges zijn uitgeschakeld voor Actuali in de app Instellingen, dus het aantal kan niet worden getoond."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os indicadores estão desativados para o Actuali no app Ajustes, então o número não pode ser exibido."
+          }
+        }
+      }
+    },
     "Reauthorize" : {
       "comment" : "Enable Banking menu action on a linked account: send the person to its bank to approve access again",
       "extractionState" : "stale",
@@ -731,6 +823,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abra Conexão e dados para baixar ou desbloquear o orçamento e tente novamente."
+          }
+        }
+      }
+    },
+    "Show the number of uncategorized transactions on the app icon." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt die Anzahl der nicht kategorisierten Transaktionen auf dem App-Symbol an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the number of uncategorized transactions on the app icon."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra el número de transacciones sin categoría en el icono de la app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche le nombre de transactions non catégorisées sur l'icône de l'app."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra il numero di transazioni senza categoria sull'icona dell'app."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toon het aantal transacties zonder categorie op het appsymbool."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra o número de transações sem categoria no ícone do app."
           }
         }
       }

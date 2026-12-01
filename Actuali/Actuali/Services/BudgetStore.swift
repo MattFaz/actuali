@@ -399,8 +399,15 @@ final class BudgetStore: ObservableObject {
     @Published var accountGroups: [AccountGroup] = []
     @Published var transactions: [Transaction] = []
     /// How many transactions still need a category (drives the Budget tab
-    /// link to UncategorizedTransactionsView).
-    @Published var uncategorizedCount: Int = 0
+    /// link to UncategorizedTransactionsView, and the opt-in app icon badge).
+    @Published var uncategorizedCount: Int = 0 {
+        didSet {
+            guard uncategorizedCount != oldValue else { return }
+            let count = uncategorizedCount
+            Task { await AppIconBadge.update(count: count) }
+        }
+    }
+
     @Published var categoryGroups: [CategoryGroup] = []
     @Published var payees: [Payee] = []
     @Published var tags: [Tag] = [] {
@@ -9089,6 +9096,9 @@ final class BudgetStore: ObservableObject {
         // reaches the budget — and can notify — without the app being opened.
         let walletTransactions = await autoSyncAppleWalletAccounts()
         await notifyAboutSyncedTransactions(additional: walletTransactions)
+        // The didSet badge write is a detached Task; await it here so it lands
+        // before BackgroundRefresh calls setTaskCompleted and iOS suspends us.
+        await AppIconBadge.update(count: uncategorizedCount)
         return true
     }
 
