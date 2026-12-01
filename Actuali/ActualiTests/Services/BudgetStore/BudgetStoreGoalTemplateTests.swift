@@ -125,6 +125,7 @@ struct BudgetStoreGoalTemplateTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("BudgetStoreGoalTemplateTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
         let snapshots = WidgetSnapshotStore(containerURL: dir)
         store.widgetSnapshotStore = snapshots
         var underfunded = CategoryBudget(

@@ -38,9 +38,9 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     /// user inverts their bars. nil when the user hid this category's bar in
     /// the Budget tab.
     var progress: Double?
-    /// Localized status ("Fully spent") so VoiceOver can read what the bar
-    /// shows. In the app's language when it wrote the snapshot, like the
-    /// formatted amounts.
+    /// What VoiceOver reads for the bar, as in the Budget tab ("Fully spent,
+    /// spent 100 percent of available"). In the app's language when it wrote
+    /// the snapshot, like the formatted amounts.
     var statusText: String?
 
     var isOverspent: Bool {
@@ -239,9 +239,9 @@ struct WidgetSnapshot: Codable, Equatable {
         rows: (WidgetRowLimits) -> Int
     ) -> (categories: [WidgetCategoryBalance], showsProgressBars: Bool) {
         let picks = categories(matching: ids, limit: rows(.categoryBalance))
-        guard progressBars, picks.contains(where: { $0.progress != nil }) else { return (picks, false) }
-        let shown = Array(picks.prefix(rows(.categoryBalanceWithBars)))
-        return (shown, shown.contains { $0.progress != nil })
+        let withBars = picks.prefix(rows(.categoryBalanceWithBars))
+        guard progressBars, withBars.contains(where: { $0.progress != nil }) else { return (picks, false) }
+        return (Array(withBars), true)
     }
 
     /// The user's chosen categories in their chosen order, capped at what the

@@ -2421,13 +2421,21 @@ struct CategoryProgressBar: View {
         // itself and not only in the pill.
         .animation(AppAnimation.amount, value: fraction)
         .accessibilityElement()
-        .accessibilityLabel(ReportStrings.format(
+        .accessibilityLabel(category.progressBarLabel(locale: locale))
+    }
+}
+
+extension CategoryBudget {
+    /// What VoiceOver reads for this category's progress bar, in the Budget
+    /// tab and on the Category Balances widget.
+    func progressBarLabel(locale: Locale = .autoupdatingCurrent) -> String {
+        ReportStrings.format(
             "%@, spent %lld percent of available",
-            category.progressState.statusText(locale: locale, bundle: .main),
-            Int64((category.progressFraction * 100).rounded()),
+            progressState.statusText(locale: locale, bundle: .main),
+            Int64((progressFraction * 100).rounded()),
             locale: locale,
             bundle: .main
-        ))
+        )
     }
 }
 

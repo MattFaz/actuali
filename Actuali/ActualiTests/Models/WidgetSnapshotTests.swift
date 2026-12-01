@@ -698,18 +698,22 @@ struct WidgetSnapshotTests {
     private let blue = CategoryStatusDotColorComponents(red: 0, green: 0, blue: 1, alpha: 1)
 
     /// Groceries with a quarter left, Dining Out 20 over, and Gifts with
-    /// nothing budgeted or spent.
+    /// nothing budgeted or spent, in the order the widget lists them.
+    private var statusBudgets: [CategoryBudget] {
+        [
+            statusBudget(id: partlySpent, sortOrder: 0, budgeted: 10000, spent: -7500, available: 2500),
+            statusBudget(id: overspent, sortOrder: 1, budgeted: 10000, spent: -12000, available: -2000),
+            statusBudget(id: untouched, sortOrder: 2, budgeted: 0, spent: 0, available: 0),
+        ]
+    }
+
     private func statusSnapshot(
         balancesHidden: Bool = false,
         progressBarsInverted: Bool = false,
         hiddenProgressBarCategoryIDs: Set<String> = []
     ) -> WidgetSnapshot {
         WidgetSnapshot.make(
-            from: [
-                statusBudget(id: untouched, sortOrder: 2, budgeted: 0, spent: 0, available: 0),
-                statusBudget(id: overspent, sortOrder: 1, budgeted: 10000, spent: -12000, available: -2000),
-                statusBudget(id: partlySpent, sortOrder: 0, budgeted: 10000, spent: -7500, available: 2500),
-            ],
+            from: statusBudgets.reversed(),
             month: "2026-08", balancesHidden: balancesHidden,
             generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
             format: { balancesHidden ? "•••" : "$\($0)" },
@@ -729,10 +733,8 @@ struct WidgetSnapshotTests {
         #expect(snapshot.categories.map(\.amountColor) == [.green, .red, .green])
         // Gifts keeps an empty bar, so the rows don't change as the month fills in.
         #expect(snapshot.categories.map(\.progress) == [0.75, 1, 0])
-        #expect(snapshot.categories.map(\.statusText) == [
-            CategoryProgressState.spending.statusText, CategoryProgressState.overspent.statusText,
-            CategoryProgressState.unassigned.statusText,
-        ])
+        // VoiceOver reads the bar as it does in the Budget tab.
+        #expect(snapshot.categories.map(\.statusText) == statusBudgets.map { $0.progressBarLabel() })
         #expect(snapshot.customStatusColors == [.spending: blue])
         #expect(snapshot.progressBarsInverted == false)
         // The widgets only see what survives the app group file.
@@ -823,12 +825,12 @@ struct WidgetSnapshotTests {
         #expect(!balancesHidden.showsProgressBars)
     }
 
-    /// A bar on the fourth pick alone still costs the fourth row, but the
-    /// three rows left have no bar between them, so they keep no gap for one.
-    @Test func mediumRowsKeepNoGapWhenOnlyACutOffCategoryHasABar() {
+    /// The three rows that fit with bars have none to draw, so Medium keeps
+    /// all four picks rather than drop one to make room for nothing.
+    @Test func mediumKeepsFourCategoriesWhenOnlyTheFourthHasABar() {
         let rows = mediumRows(rowSnapshot(hiddenProgressBarCategoryIDs: ["c0", "c1", "c2"]))
 
-        #expect(rows.ids == ["c0", "c1", "c2"])
+        #expect(rows.ids == ["c0", "c1", "c2", "c3"])
         #expect(!rows.showsProgressBars)
     }
 
@@ -982,17 +984,17 @@ struct WidgetSnapshotTests {
             WidgetCategoryBalance(
                 id: "rent", name: "Rent", available: 0, formattedAvailable: "<0>", budgeted: 100_000,
                 spent: -100_000, formattedSpent: "<100000>", formattedBudgeted: "<100000>",
-                status: .spent, progress: 1, statusText: CategoryProgressState.spent.statusText
+                status: .spent, progress: 1, statusText: budgets[1].progressBarLabel()
             ),
             WidgetCategoryBalance(
                 id: "dining", name: "Dining Out", available: 12345, formattedAvailable: "<12345>", budgeted: 30000,
                 spent: -17655, formattedSpent: "<17655>", formattedBudgeted: "<30000>",
-                status: .spending, progress: 17655.0 / 30000, statusText: CategoryProgressState.spending.statusText
+                status: .spending, progress: 17655.0 / 30000, statusText: budgets[2].progressBarLabel()
             ),
             WidgetCategoryBalance(
                 id: "grocery", name: "Groceries", available: -2000, formattedAvailable: "<-2000>", budgeted: 40000,
                 spent: -42000, formattedSpent: "<42000>", formattedBudgeted: "<40000>",
-                status: .overspent, progress: 1, statusText: CategoryProgressState.overspent.statusText
+                status: .overspent, progress: 1, statusText: budgets[0].progressBarLabel()
             ),
         ])
     }

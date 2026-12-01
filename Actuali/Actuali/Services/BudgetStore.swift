@@ -803,6 +803,9 @@ final class BudgetStore: ObservableObject {
     @Published var showBudgetProgressBars: Bool = true {
         didSet {
             UserDefaults.standard.set(showBudgetProgressBars, forKey: "showBudgetProgressBars")
+            // The widget has its own switch for showing bars, but takes their
+            // direction and the hidden ones from here while this is on.
+            publishWidgetSnapshot()
         }
     }
 

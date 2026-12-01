@@ -4,8 +4,10 @@ import WidgetKit
 extension BudgetStore {
     /// Writes the category-balance snapshot to the app group container and
     /// asks WidgetKit to redraw. Called after every data refresh and when a
-    /// setting that changes amount formatting flips. No-op until a budget
-    /// month is loaded, or when the build's provisioning lacks the app group.
+    /// setting the widgets show flips: amount formatting, the Budget tab's
+    /// style and progress bars, the status colors, and goal templates. No-op
+    /// until a budget month is loaded, or when the build's provisioning lacks
+    /// the app group.
     func publishWidgetSnapshot() {
         guard !isPublishingReload, let store = widgetSnapshotStore,
               let month = widgetBudgetMonth else { return }
@@ -25,8 +27,10 @@ extension BudgetStore {
             monthToDateSpending: widgetMonthToDateSpending,
             customStatusColors: customCategoryStatusColors,
             amountColor: categoryBalanceColor,
-            progressBarsInverted: showInverseBudgetProgressBars,
-            hiddenProgressBarCategoryIDs: hiddenBudgetProgressCategoryIDs
+            // The direction and the hidden bars only apply, and can only be
+            // changed, while the Budget tab shows its bars.
+            progressBarsInverted: showBudgetProgressBars && showInverseBudgetProgressBars,
+            hiddenProgressBarCategoryIDs: showBudgetProgressBars ? hiddenBudgetProgressCategoryIDs : []
         )
         // Keep the footer's refresh time current without reloading unchanged balances.
         var comparable = snapshot
@@ -111,7 +115,7 @@ extension WidgetSnapshot {
                 if !balancesHidden {
                     balance.status = $0.progressState
                     balance.amountColor = amountColor($0)
-                    balance.statusText = $0.progressState.statusText
+                    balance.statusText = $0.progressBarLabel()
                     // Whether bars show at all is the widget's own switch,
                     // not the Budget tab's. A bar hidden there for one
                     // category stays hidden here.
