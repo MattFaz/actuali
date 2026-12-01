@@ -434,6 +434,26 @@ struct BudgetStoreBankSyncTests {
         #expect(opening[0]["date"] == Self.expectedDay(5))
     }
 
+    /// #893: upstream rules lowercase a transaction's payee before comparing it
+    /// with the id a rule stores, so an uppercase payee id never matches.
+    @Test func firstSyncCreatesPayeesWithLowercaseIds() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: accountSet(transactions: """
+        {"id": "sf-1", "posted": \(Self.daysAgo(5)), "amount": "-33.45",
+         "payee": "Blue Bottle", "description": "BLUE BOTTLE COFFEE"}
+        """))
+
+        _ = try await store.syncBankAccounts()
+
+        let queue = try DatabaseQueue(path: url.path)
+        let ids = try await queue.read { db in
+            try String.fetchAll(db, sql: "SELECT id FROM payees WHERE name IN ('Blue Bottle', 'Starting Balance')")
+        }
+        #expect(ids.count == 2)
+        #expect(ids == ids.map { $0.lowercased() })
+    }
+
     @Test func disabledImportPendingSkipsPendingUntilTheyPost() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }

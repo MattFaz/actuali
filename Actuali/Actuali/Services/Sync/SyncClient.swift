@@ -721,7 +721,7 @@ actor SyncClient {
             return existing.id
         }
 
-        let payee = Payee(id: UUID().uuidString, name: trimmed, transferAccountId: nil)
+        let payee = Payee(id: UUID().uuidString.lowercased(), name: trimmed, transferAccountId: nil)
         if deferCreation {
             pendingPayeesByName[key] = payee
             pendingPayees.append(payee)

@@ -54,6 +54,20 @@ struct BudgetStoreCreateCategoryTests {
         .sorted()
     }
 
+    /// #893: upstream rules lowercase a transaction's category before comparing
+    /// it with the id a rule stores, so uppercase ids never match.
+    @Test func createdGroupsAndCategoriesGetLowercaseIds() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeTestStore(database: database)
+
+        let group = try await store.createCategoryGroup(name: "Fun Money")
+        let category = try await store.createCategory(name: "Coffee", groupId: group.id)
+
+        #expect(group.id == group.id.lowercased())
+        #expect(category.id == category.id.lowercased())
+    }
+
     @Test func creatingAGroupMessagesEverySyncedColumn() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }

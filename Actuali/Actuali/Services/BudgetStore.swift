@@ -4528,7 +4528,7 @@ final class BudgetStore: ObservableObject {
 
         // Create new payee
         let newPayee = Payee(
-            id: UUID().uuidString,
+            id: UUID().uuidString.lowercased(),
             name: name,
             transferAccountId: nil,
             tombstone: false
@@ -4835,7 +4835,7 @@ final class BudgetStore: ObservableObject {
         let sortOrder = Int(Date().timeIntervalSince1970 * 1000)
 
         let account = Account(
-            id: UUID().uuidString,
+            id: UUID().uuidString.lowercased(),
             name: trimmedName,
             type: type,
             offBudget: offBudget,
@@ -4845,7 +4845,7 @@ final class BudgetStore: ObservableObject {
         )
 
         let transferPayee = Payee(
-            id: UUID().uuidString,
+            id: UUID().uuidString.lowercased(),
             name: "",
             transferAccountId: account.id,
             tombstone: false
@@ -4928,7 +4928,7 @@ final class BudgetStore: ObservableObject {
         let group: CategoryGroup
         do {
             group = try await syncClient.createCategoryGroup(
-                id: UUID().uuidString,
+                id: UUID().uuidString.lowercased(),
                 name: trimmedName
             )
         } catch let error as BudgetDatabase.CategoryWriteError {
@@ -4958,7 +4958,7 @@ final class BudgetStore: ObservableObject {
         let category: Category
         do {
             category = try await syncClient.createCategory(
-                id: UUID().uuidString,
+                id: UUID().uuidString.lowercased(),
                 name: trimmedName,
                 categoryGroupId: groupId
             )
@@ -6680,7 +6680,7 @@ final class BudgetStore: ObservableObject {
             if openingAmount != 0 {
                 let payee = try await database.fetchPayees().first {
                     $0.name.caseInsensitiveCompare("Starting Balance") == .orderedSame
-                } ?? Payee(id: UUID().uuidString, name: "Starting Balance", transferAccountId: nil)
+                } ?? Payee(id: UUID().uuidString.lowercased(), name: "Starting Balance", transferAccountId: nil)
                 let category = target.offBudget ? nil : startingBalanceCategory()
                 let transaction = Transaction(
                     id: UUID().uuidString,
