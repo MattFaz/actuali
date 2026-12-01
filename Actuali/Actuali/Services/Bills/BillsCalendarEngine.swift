@@ -16,6 +16,14 @@ enum BillFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Account scope for the Bills Calendar: every account, on or off budget, or one account.
+enum BillAccountFilter: Hashable, Sendable {
+    case all
+    case onBudget
+    case offBudget
+    case account(String)
+}
+
 /// Tab switcher between Recurring Schedules and Credit Card Bills.
 enum BillsTabMode: String, CaseIterable, Identifiable, Sendable {
     case recurring = "Recurring"
@@ -122,6 +130,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: .completed,
                             kind: .schedule(schedule),
                             relativeDueText: String(localized: "Completed")
@@ -191,6 +200,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: itemStatus,
                             kind: .schedule(schedule),
                             relativeDueText: relativeDueText(for: date, today: today, status: itemStatus)
@@ -208,6 +218,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: baseStatus,
                             kind: .schedule(schedule),
                             relativeDueText: relativeDueText(for: day, today: today, status: baseStatus)
@@ -225,6 +236,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: baseStatus,
                             kind: .schedule(schedule),
                             relativeDueText: relativeDueText(for: next, today: today, status: baseStatus)
@@ -305,6 +317,7 @@ enum BillsCalendarEngine: Sendable {
                         amount: -billAmount, // Represented as negative outflow/bill
                         categoryName: String(localized: "Credit Card Payment"),
                         accountName: account.name,
+                        accountId: account.id,
                         status: status,
                         kind: .creditCard,
                         relativeDueText: dueText
@@ -357,6 +370,25 @@ enum BillsCalendarEngine: Sendable {
     }
 
     /// Filters items by the selected filter pill and optional selected date.
+    /// Narrows items to an account scope. Items with no account only show under `.all`.
+    static func filter(
+        items: [BillCalendarItem],
+        account filter: BillAccountFilter,
+        accounts: [Account]
+    ) -> [BillCalendarItem] {
+        guard filter != .all else { return items }
+        let offBudget = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.offBudget) })
+        return items.filter { item in
+            guard let accountId = item.accountId else { return false }
+            switch filter {
+            case .all: return true
+            case .onBudget: return offBudget[accountId] == false
+            case .offBudget: return offBudget[accountId] == true
+            case .account(let id): return accountId == id
+            }
+        }
+    }
+
     static func filter(
         items: [BillCalendarItem],
         filter: BillFilter,

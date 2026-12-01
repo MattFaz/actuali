@@ -471,6 +471,40 @@ struct BillsCalendarEngineTests {
         #expect(items.map(\.status) == [.paid])
     }
 
+    @Test func accountFilterScopesSchedulesAndCardBillsByAccount() {
+        let today = DayDate(year: 2026, month: 9, day: 4)
+        let checking = Account(id: "acc-chk", name: "Checking", type: .checking, offBudget: false, closed: false, sortOrder: 0, balance: 0)
+        let mortgage = Account(id: "acc-mtg", name: "Mortgage", type: .mortgage, offBudget: true, closed: false, sortOrder: 1, balance: 0)
+        let card = Account(id: "acc-cc", name: "Amex", type: .credit, offBudget: false, closed: false, sortOrder: 2, balance: -45000)
+        let accounts = [checking, mortgage, card]
+
+        func schedule(_ id: String, accountId: String?) -> ScheduleSummary {
+            ScheduleSummary(
+                id: id, nextDate: DayDate(year: 2026, month: 9, day: 20), accountId: accountId,
+                amountOp: .isExactly, dateCondition: .fixed(DayDate(year: 2026, month: 9, day: 20)),
+                postsTransaction: true, completed: false, isCustom: false
+            )
+        }
+        let scheduleItems = BillsCalendarEngine.itemsForSchedules(
+            schedules: [schedule("rent", accountId: "acc-chk"), schedule("loan", accountId: "acc-mtg"), schedule("orphan", accountId: nil)],
+            statuses: [:], accounts: accounts, payees: [], categoryGroups: [], year: 2026, month: 9, today: today
+        )
+        let cardItems = BillsCalendarEngine.itemsForCreditCards(
+            accounts: accounts, cycles: ["acc-cc": CreditCardCycle(statementDay: 15, paymentDue: .daysAfter(15))],
+            year: 2026, month: 9, today: today
+        )
+        let items = scheduleItems + cardItems
+
+        func ids(_ filter: BillAccountFilter) -> [String] {
+            BillsCalendarEngine.filter(items: items, account: filter, accounts: accounts).map(\.id)
+        }
+        #expect(ids(.all) == items.map(\.id))
+        #expect(ids(.onBudget) == ["rent_20260920", cardItems[0].id])
+        #expect(ids(.offBudget) == ["loan_20260920"])
+        #expect(ids(.account("acc-chk")) == ["rent_20260920"])
+        #expect(ids(.account("acc-cc")) == [cardItems[0].id])
+    }
+
     @Test func onlyTheCurrentOccurrenceAllowsScheduleActions() {
         let config = RecurConfig(
             frequency: .monthly,
