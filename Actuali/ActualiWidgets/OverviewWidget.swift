@@ -5,6 +5,7 @@ import WidgetKit
 /// One at-a-glance summary of every other widget's headline data, so it
 /// only makes sense at Extra Large Portrait — itself iOS 27-only, hence the
 /// availability on the whole widget rather than a family check.
+#if canImport(WidgetKit, _version: 749)
 @available(iOS 27.0, *)
 struct OverviewWidget: Widget {
     var body: some WidgetConfiguration {
@@ -17,11 +18,10 @@ struct OverviewWidget: Widget {
         }
         .configurationDisplayName(String(localized: "Overview"))
         .description(String(localized: "Net worth, budget, accounts, categories, transactions, and bills at a glance."))
-#if canImport(WidgetKit, _version: 749)
         .supportedFamilies([.systemExtraLargePortrait])
-#endif
     }
 }
+#endif
 
 struct OverviewEntry: TimelineEntry {
     let date: Date
