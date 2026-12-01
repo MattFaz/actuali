@@ -42,11 +42,11 @@ struct BudgetDatabaseCreditCardStatementTests {
         #expect(dueBeforePayment.remainingDue == 50000)
         #expect(dueBeforePayment.isPaid == false)
 
-        // Case 2: User makes a $500 payment (+50000) on 20260225. Live balance is now -20000 (-$200.00).
+        // Case 2: User makes a $500 cleared payment (+50000) on 20260225. Live balance is now -20000 (-$200.00).
         try await db.dbQueueForTesting.write { conn in
             try conn.execute(sql: """
-                INSERT INTO transactions (id, acct, amount, date, tombstone, isParent, isChild, parent_id) VALUES
-                    ('t4', 'card1', 50000, 20260225, 0, 0, 0, NULL);
+                INSERT INTO transactions (id, acct, amount, date, cleared, tombstone, isParent, isChild, parent_id) VALUES
+                    ('t4', 'card1', 50000, 20260225, 1, 0, 0, 0, NULL);
             """)
         }
 
@@ -92,11 +92,11 @@ struct BudgetDatabaseCreditCardStatementTests {
         // Cycle 3: 2026-05-16 to 2026-06-15 (closing 2026-06-15) - empty, no transactions
         try await db.dbQueueForTesting.write { conn in
             try conn.execute(sql: """
-                INSERT INTO transactions (id, acct, amount, date, tombstone, isParent, isChild, parent_id) VALUES
-                    ('t_c2_1', 'card1', -25000, 20260620, 0, 0, 0, NULL),
-                    ('t_c2_2', 'card1', -15000, 20260701, 0, 0, 0, NULL),
-                    ('t_pay_c2', 'card1', 40000, 20260720, 0, 0, 0, NULL),
-                    ('t_c1_1', 'card1', -30000, 20260801, 0, 0, 0, NULL);
+                INSERT INTO transactions (id, acct, amount, date, cleared, tombstone, isParent, isChild, parent_id) VALUES
+                    ('t_c2_1', 'card1', -25000, 20260620, 1, 0, 0, 0, NULL),
+                    ('t_c2_2', 'card1', -15000, 20260701, 1, 0, 0, 0, NULL),
+                    ('t_pay_c2', 'card1', 40000, 20260720, 1, 0, 0, 0, NULL),
+                    ('t_c1_1', 'card1', -30000, 20260801, 1, 0, 0, 0, NULL);
             """)
         }
 
@@ -155,5 +155,87 @@ struct BudgetDatabaseCreditCardStatementTests {
         #expect(txs.count == 3)
         let ids = txs.map(\.id)
         #expect(ids == ["t_end", "t_mid", "t_start"])
+    }
+
+    @Test func unclearedPaymentMarksStatementPendingInsteadOfPaid() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+
+        try await db.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+                INSERT INTO transactions (id, acct, amount, date, cleared, tombstone, isParent, isChild, parent_id) VALUES
+                    ('c1', 'card1', -50000, 20260210, 1, 0, 0, 0, NULL),
+                    ('p1', 'card1', 50000, 20260220, 0, 0, 0, 0, NULL);
+            """)
+        }
+
+        let results = try await db.fetchCreditCardStatementDues(for: [
+            (
+                accountId: "card1",
+                statementDate: DayDate(year: 2026, month: 2, day: 15),
+                dueDate: DayDate(year: 2026, month: 3, day: 2),
+                liveBalance: 0
+            ),
+        ])
+        let due = results["card1"]!.first!
+        #expect(due.statementBalance == 50000)
+        #expect(due.paymentsSince == 0)
+        #expect(due.pendingPaymentsSince == 50000)
+        #expect(due.remainingDue == 50000)
+        #expect(due.isPaid == false)
+        #expect(due.isPending == true)
+    }
+
+    @Test func statementTagsMoveBoundaryTransactionsBetweenStatements() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+
+        try await db.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+                INSERT INTO transactions (id, acct, amount, date, notes, cleared, tombstone, isParent, isChild, parent_id, sort_order) VALUES
+                    ('in_nov', 'card1', -20000, 20261110, NULL, 1, 0, 0, 0, NULL, 1),
+                    ('moved_to_dec', 'card1', -10000, 20261114, 'Dinner #2026-12', 1, 0, 0, 0, NULL, 2),
+                    ('moved_to_nov', 'card1', -5000, 20261116, 'Early post #2026-11', 1, 0, 0, 0, NULL, 3);
+            """)
+        }
+
+        let novCycle = (
+            start: DayDate(year: 2026, month: 10, day: 16),
+            end: DayDate(year: 2026, month: 11, day: 15),
+            dueDate: DayDate(year: 2026, month: 11, day: 30)
+        )
+        let decCycle = (
+            start: DayDate(year: 2026, month: 11, day: 16),
+            end: DayDate(year: 2026, month: 12, day: 15),
+            dueDate: DayDate(year: 2026, month: 12, day: 30)
+        )
+
+        let records = try await db.fetchRecentStatements(
+            accountId: "card1",
+            cycles: [decCycle, novCycle],
+            liveBalance: -35000
+        )
+        #expect(records.count == 2)
+        // Dec has only moved_to_dec ($100 spend), cumulative balance $350
+        #expect(records[0].totalSpend == 10000)
+        #expect(records[0].statementBalance == 35000)
+        // Nov has in_nov ($200) + moved_to_nov ($50) = $250
+        #expect(records[1].totalSpend == 25000)
+        #expect(records[1].statementBalance == 25000)
+
+        let novSpend = try await db.fetchAccountSpend(
+            accountId: "card1",
+            fromDate: novCycle.start.yyyymmdd,
+            toDate: novCycle.end.yyyymmdd,
+            honourStatementTags: true
+        )
+        #expect(novSpend == 25000)
+
+        let novTxs = try await db.fetchTransactions(
+            accountId: "card1",
+            limit: .max,
+            creditCardCycle: (start: novCycle.start, end: novCycle.end)
+        )
+        #expect(Set(novTxs.map(\.id)) == ["in_nov", "moved_to_nov"])
     }
 }

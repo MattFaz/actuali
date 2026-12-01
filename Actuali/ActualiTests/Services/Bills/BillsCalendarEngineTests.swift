@@ -290,6 +290,44 @@ struct BillsCalendarEngineTests {
         #expect(items[0].isCreditCard == true)
     }
 
+    @Test func itemsForCreditCardsShowsPendingWhenUnclearPaymentCoversDue() {
+        let account = Account(
+            id: "acc-cc",
+            name: "Amex Gold",
+            type: .credit,
+            offBudget: false,
+            closed: false,
+            sortOrder: 0,
+            balance: 0
+        )
+        let cycle = CreditCardCycle(statementDay: 15, paymentDue: .daysAfter(15))
+        let dueDate = DayDate(year: 2026, month: 9, day: 30)
+        let dues: [String: [CreditCardCycle.StatementDue]] = [
+            "acc-cc": [
+                CreditCardCycle.StatementDue(
+                    statementBalance: 45000,
+                    paymentsSince: 0,
+                    pendingPaymentsSince: 45000,
+                    remainingDue: 45000,
+                    dueDate: dueDate
+                ),
+            ],
+        ]
+
+        let items = BillsCalendarEngine.itemsForCreditCards(
+            accounts: [account],
+            cycles: ["acc-cc": cycle],
+            statementDues: dues,
+            year: 2026,
+            month: 9,
+            today: DayDate(year: 2026, month: 10, day: 2)
+        )
+
+        #expect(items.count == 1)
+        #expect(items[0].status == .upcoming)
+        #expect(items[0].relativeDueText == String(localized: "Pending"))
+    }
+
     @Test func skipWeekendAndBeforeSolveModeDoesNotLoopInfinitely() {
         // September 6, 2026 is Sunday.
         // With skipWeekend: true and weekendSolveMode: "before", the occurrence shifts to Friday, Sept 4.

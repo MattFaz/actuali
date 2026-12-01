@@ -1122,7 +1122,8 @@ final class BudgetDatabase: Sendable {
         offset: Int = 0,
         search: String? = nil,
         statusFilter: TransactionStatusFilter = .all,
-        runningBalanceStartingAt: Int? = nil
+        runningBalanceStartingAt: Int? = nil,
+        creditCardCycle: (start: DayDate, end: DayDate)? = nil
     ) async throws -> [Transaction] {
         try await dbQueue.read { db in
             let includesRunningBalance = runningBalanceStartingAt != nil && accountId != nil
@@ -1217,14 +1218,20 @@ final class BudgetDatabase: Sendable {
                 }
             }
 
-            if let startDate {
-                sql += " AND t.date >= ?"
-                arguments.append(startDate)
-            }
+            if let creditCardCycle {
+                sql += " AND ((t.date >= ? AND t.date <= ?) OR (t.notes LIKE '%#%' AND t.transferred_id IS NULL))"
+                arguments.append(creditCardCycle.start.yyyymmdd)
+                arguments.append(creditCardCycle.end.yyyymmdd)
+            } else {
+                if let startDate {
+                    sql += " AND t.date >= ?"
+                    arguments.append(startDate)
+                }
 
-            if let endDate {
-                sql += " AND t.date <= ?"
-                arguments.append(endDate)
+                if let endDate {
+                    sql += " AND t.date <= ?"
+                    arguments.append(endDate)
+                }
             }
 
             switch statusFilter {
@@ -1298,8 +1305,19 @@ final class BudgetDatabase: Sendable {
             arguments.append(offset)
 
             let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
-
-            return rows.map(Self.mapTransaction)
+            let mapped = rows.map(Self.mapTransaction)
+            if let creditCardCycle {
+                return mapped.filter {
+                    CreditCardCycle.isTransactionInCycle(
+                        date: $0.date,
+                        notes: $0.notes,
+                        isTransfer: $0.transferId != nil,
+                        start: creditCardCycle.start,
+                        end: creditCardCycle.end
+                    )
+                }
+            }
+            return mapped
         }
     }
 
@@ -1480,50 +1498,146 @@ final class BudgetDatabase: Sendable {
 
     /// Total charges / debits in cents for an account between two dates (inclusive).
     /// Amounts in Actual are negative for expenses, so this sums negative transactions and returns positive cents.
-    func fetchAccountSpend(accountId: String, fromDate: Int, toDate: Int) async throws -> Int {
+    func fetchAccountSpend(
+        accountId: String,
+        fromDate: Int,
+        toDate: Int,
+        honourStatementTags: Bool = false
+    ) async throws -> Int {
         try await dbQueue.read { db in
-            try Int.fetchOne(db, sql: """
-            SELECT COALESCE(SUM(CASE WHEN t.amount < 0 THEN -t.amount ELSE 0 END), 0)
+            if !honourStatementTags {
+                return try Int.fetchOne(db, sql: """
+                SELECT COALESCE(SUM(CASE WHEN t.amount < 0 THEN -t.amount ELSE 0 END), 0)
+                FROM transactions t
+                LEFT JOIN transactions p ON p.id = t.parent_id
+                WHERE t.acct = ?
+                  AND t.date >= ?
+                  AND t.date <= ?
+                  AND (t.tombstone = 0 OR t.tombstone IS NULL)
+                  AND \(Self.aliveChildPredicate(parent: "p"))
+                  AND (t.isParent = 0 OR t.isParent IS NULL)
+                """, arguments: [accountId, fromDate, toDate]) ?? 0
+            }
+
+            guard let start = DayDate(yyyymmdd: fromDate),
+                  let end = DayDate(yyyymmdd: toDate) else {
+                return 0
+            }
+            let rows = try Row.fetchAll(db, sql: """
+            SELECT t.amount, t.date, t.notes, t.transferred_id
             FROM transactions t
             LEFT JOIN transactions p ON p.id = t.parent_id
             WHERE t.acct = ?
-              AND t.date >= ?
-              AND t.date <= ?
+              AND t.amount < 0
+              AND ((t.date >= ? AND t.date <= ?) OR (t.notes LIKE '%#%' AND t.transferred_id IS NULL))
               AND (t.tombstone = 0 OR t.tombstone IS NULL)
               AND \(Self.aliveChildPredicate(parent: "p"))
               AND (t.isParent = 0 OR t.isParent IS NULL)
-            """, arguments: [accountId, fromDate, toDate]) ?? 0
+            """, arguments: [accountId, fromDate, toDate])
+
+            var total = 0
+            for row in rows {
+                let amount: Int = row["amount"] ?? 0
+                let date: Int = row["date"] ?? 0
+                let notes: String? = row["notes"]
+                let isTransfer = (row["transferred_id"] as String?) != nil
+                if CreditCardCycle.isTransactionInCycle(
+                    date: date,
+                    notes: notes,
+                    isTransfer: isTransfer,
+                    start: start,
+                    end: end
+                ) {
+                    total += -amount
+                }
+            }
+            return total
         }
     }
 
-    /// Statement balance, payments made since statement closing, and remaining statement due
-    /// for credit card accounts. Run in a single read lock.
+    private struct CreditCardTxProjection: Sendable {
+        let amount: Int
+        let date: Int
+        let notes: String?
+        let cleared: Bool
+        let isTransfer: Bool
+        let statementKey: String
+    }
+
+    private static func fetchCreditCardTransactions(
+        db: Database,
+        accountId: String
+    ) throws -> [CreditCardTxProjection] {
+        let rows = try Row.fetchAll(db, sql: """
+        SELECT t.amount, t.date, t.notes, t.cleared, t.transferred_id
+        FROM transactions t
+        LEFT JOIN transactions p ON p.id = t.parent_id
+        WHERE t.acct = ?
+          AND t.date IS NOT NULL
+          AND (t.tombstone = 0 OR t.tombstone IS NULL)
+          AND \(Self.aliveChildPredicate(parent: "p"))
+          AND (t.isParent = 0 OR t.isParent IS NULL)
+        """, arguments: [accountId])
+
+        return rows.map { row in
+            let date: Int = row["date"] ?? 0
+            let notes: String? = row["notes"]
+            let isTransfer = (row["transferred_id"] as String?) != nil
+            return CreditCardTxProjection(
+                amount: row["amount"] ?? 0,
+                date: date,
+                notes: notes,
+                cleared: (row["cleared"] as Int?) == 1,
+                isTransfer: isTransfer,
+                statementKey: CreditCardCycle.effectiveStatementKey(
+                    date: date,
+                    notes: notes,
+                    isTransfer: isTransfer
+                )
+            )
+        }
+    }
+
+    /// Statement balance, cleared/pending payments made since statement closing,
+    /// and remaining statement due for credit card accounts. Run in a single read lock.
     func fetchCreditCardStatementDues(
         for requests: [(accountId: String, statementDate: DayDate, dueDate: DayDate, liveBalance: Int)]
     ) async throws -> [String: [CreditCardCycle.StatementDue]] {
         guard !requests.isEmpty else { return [:] }
         return try await dbQueue.read { db in
+            var txByAccount: [String: [CreditCardTxProjection]] = [:]
             var results: [String: [CreditCardCycle.StatementDue]] = [:]
             for req in requests {
-                let row = try Row.fetchOne(db, sql: """
-                SELECT
-                    COALESCE(SUM(CASE WHEN t.date <= ? THEN t.amount ELSE 0 END), 0) AS statementRawBalance,
-                    COALESCE(SUM(CASE WHEN t.date > ? AND t.amount > 0 THEN t.amount ELSE 0 END), 0) AS paymentsSince
-                FROM transactions t
-                LEFT JOIN transactions p ON p.id = t.parent_id
-                WHERE t.acct = ?
-                  AND t.date IS NOT NULL
-                  AND (t.tombstone = 0 OR t.tombstone IS NULL)
-                  AND \(Self.aliveChildPredicate(parent: "p"))
-                  AND (t.isParent = 0 OR t.isParent IS NULL)
-                """, arguments: [req.statementDate.yyyymmdd, req.statementDate.yyyymmdd, req.accountId])
+                let rows: [CreditCardTxProjection]
+                if let cached = txByAccount[req.accountId] {
+                    rows = cached
+                } else {
+                    let fetched = try Self.fetchCreditCardTransactions(db: db, accountId: req.accountId)
+                    txByAccount[req.accountId] = fetched
+                    rows = fetched
+                }
 
-                let statementRawBalance: Int = row?["statementRawBalance"] ?? 0
-                let paymentsSince: Int = row?["paymentsSince"] ?? 0
+                let closingKey = CreditCardCycle.isoDateString(from: req.statementDate.yyyymmdd)
+                var statementRawBalance = 0
+                var paymentsSince = 0
+                var pendingPaymentsSince = 0
+
+                for row in rows {
+                    if row.statementKey <= closingKey {
+                        statementRawBalance += row.amount
+                    } else if row.amount > 0 {
+                        if row.cleared {
+                            paymentsSince += row.amount
+                        } else {
+                            pendingPaymentsSince += row.amount
+                        }
+                    }
+                }
 
                 results[req.accountId, default: []].append(CreditCardCycle.calculateStatementDue(
                     statementRawBalance: statementRawBalance,
                     paymentsSince: paymentsSince,
+                    pendingPaymentsSince: pendingPaymentsSince,
                     liveBalance: req.liveBalance,
                     dueDate: req.dueDate
                 ))
@@ -1541,39 +1655,45 @@ final class BudgetDatabase: Sendable {
     ) async throws -> [CreditCardCycle.StatementRecord] {
         guard !cycles.isEmpty else { return [] }
         return try await dbQueue.read { db in
+            let rows = try Self.fetchCreditCardTransactions(db: db, accountId: accountId)
             var records: [CreditCardCycle.StatementRecord] = []
             for cycle in cycles {
-                let row = try Row.fetchOne(db, sql: """
-                SELECT
-                    COALESCE(SUM(CASE WHEN t.date <= ? THEN t.amount ELSE 0 END), 0) AS statementRawBalance,
-                    COALESCE(SUM(CASE WHEN t.date > ? AND t.amount > 0 THEN t.amount ELSE 0 END), 0) AS paymentsSince,
-                    COALESCE(SUM(CASE WHEN t.date >= ? AND t.date <= ? AND t.amount < 0 THEN -t.amount ELSE 0 END), 0) AS totalSpend,
-                    COUNT(CASE WHEN t.date >= ? AND t.date <= ? THEN 1 ELSE NULL END) AS transactionCount
-                FROM transactions t
-                LEFT JOIN transactions p ON p.id = t.parent_id
-                WHERE t.acct = ?
-                  AND t.date IS NOT NULL
-                  AND (t.tombstone = 0 OR t.tombstone IS NULL)
-                  AND \(Self.aliveChildPredicate(parent: "p"))
-                  AND (t.isParent = 0 OR t.isParent IS NULL)
-                """, arguments: [
-                    cycle.end.yyyymmdd,
-                    cycle.end.yyyymmdd,
-                    cycle.start.yyyymmdd,
-                    cycle.end.yyyymmdd,
-                    cycle.start.yyyymmdd,
-                    cycle.end.yyyymmdd,
-                    accountId,
-                ])
+                let closingKey = CreditCardCycle.isoDateString(from: cycle.end.yyyymmdd)
+                var statementRawBalance = 0
+                var paymentsSince = 0
+                var pendingPaymentsSince = 0
+                var totalSpend = 0
+                var transactionCount = 0
 
-                let statementRawBalance: Int = row?["statementRawBalance"] ?? 0
-                let paymentsSince: Int = row?["paymentsSince"] ?? 0
-                let totalSpend: Int = row?["totalSpend"] ?? 0
-                let transactionCount: Int = row?["transactionCount"] ?? 0
+                for row in rows {
+                    if row.statementKey <= closingKey {
+                        statementRawBalance += row.amount
+                    } else if row.amount > 0 {
+                        if row.cleared {
+                            paymentsSince += row.amount
+                        } else {
+                            pendingPaymentsSince += row.amount
+                        }
+                    }
+
+                    if CreditCardCycle.isTransactionInCycle(
+                        date: row.date,
+                        notes: row.notes,
+                        isTransfer: row.isTransfer,
+                        start: cycle.start,
+                        end: cycle.end
+                    ) {
+                        transactionCount += 1
+                        if row.amount < 0 {
+                            totalSpend += -row.amount
+                        }
+                    }
+                }
 
                 let statementDue = CreditCardCycle.calculateStatementDue(
                     statementRawBalance: statementRawBalance,
                     paymentsSince: paymentsSince,
+                    pendingPaymentsSince: pendingPaymentsSince,
                     liveBalance: liveBalance,
                     dueDate: cycle.dueDate
                 )
@@ -1586,6 +1706,7 @@ final class BudgetDatabase: Sendable {
                         dueDate: cycle.dueDate,
                         statementBalance: statementDue.statementBalance,
                         paymentsSince: statementDue.paymentsSince,
+                        pendingPaymentsSince: statementDue.pendingPaymentsSince,
                         remainingDue: statementDue.remainingDue,
                         totalSpend: totalSpend
                     ))

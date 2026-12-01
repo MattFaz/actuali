@@ -37,12 +37,17 @@ struct CreditCardStatementDetailView: View {
                     detailRow(String(localized: "Payment Due"), value: dueStr)
                     if statement.isPaid {
                         detailRow(String(localized: "Status"), value: String(localized: "Paid"), highlightGreen: true)
+                    } else if statement.isPending {
+                        detailRow(String(localized: "Status"), value: String(localized: "Pending"))
                     } else {
                         detailRow(String(localized: "Remaining Due"), value: budgetStore.displayBalance(statement.remainingDue))
                     }
                     detailRow(String(localized: "Cycle Spend"), value: budgetStore.displayBalance(statement.totalSpend))
                     if statement.paymentsSince > 0 {
                         detailRow(String(localized: "Payments & Credits"), value: budgetStore.displayBalance(statement.paymentsSince))
+                    }
+                    if statement.pendingPaymentsSince > 0 {
+                        detailRow(String(localized: "Pending Payments"), value: budgetStore.displayBalance(statement.pendingPaymentsSince))
                     }
                 }
 

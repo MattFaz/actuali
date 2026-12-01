@@ -2769,9 +2769,9 @@ final class BudgetStore: ObservableObject {
 
     private init() {
         let defaults = UserDefaults.standard
-        // Read stored Bool values and UI-test `YES`/`NO` launch overrides through the
-        // same path. We migrated from `as? Bool` because NSArgumentDomain exposes those
-        // overrides as strings; checking for existence first preserves non-false defaults.
+        /// Read stored Bool values and UI-test `YES`/`NO` launch overrides through the
+        /// same path. We migrated from `as? Bool` because NSArgumentDomain exposes those
+        /// overrides as strings; checking for existence first preserves non-false defaults.
         func persistedBool(_ key: String, default defaultValue: Bool) -> Bool {
             defaults.object(forKey: key) == nil ? defaultValue : defaults.bool(forKey: key)
         }
@@ -7083,8 +7083,8 @@ final class BudgetStore: ObservableObject {
         }
 
         let offBudgetIds = offBudgetAccountIds
-        // The edited leg takes the form's category, the partner keeps its own —
-        // then both are cleared unless that leg is the categorizable side.
+        /// The edited leg takes the form's category, the partner keeps its own —
+        /// then both are cleared unless that leg is the categorizable side.
         func resolvedCategory(for leg: Transaction, accountId: String,
                               otherAccountId: String) -> String? {
             guard Self.transferLegTakesCategory(
@@ -7710,7 +7710,8 @@ final class BudgetStore: ObservableObject {
         return await (try? database.fetchAccountSpend(
             accountId: accountId,
             fromDate: start.yyyymmdd,
-            toDate: end.yyyymmdd
+            toDate: end.yyyymmdd,
+            honourStatementTags: true
         )) ?? 0
     }
 
@@ -7729,12 +7730,13 @@ final class BudgetStore: ObservableObject {
 
     /// Transactions within a credit card billing statement date range [startDate, endDate].
     func fetchStatementTransactions(accountId: String, startDate: Int, endDate: Int) async -> [Transaction] {
-        guard let database else { return [] }
+        guard let database,
+              let start = DayDate(yyyymmdd: startDate),
+              let end = DayDate(yyyymmdd: endDate) else { return [] }
         return await (try? database.fetchTransactions(
             accountId: accountId,
-            startDate: startDate,
-            endDate: endDate,
-            limit: .max
+            limit: .max,
+            creditCardCycle: (start: start, end: end)
         )) ?? []
     }
 

@@ -600,4 +600,36 @@ struct CreditCardCycleTests {
         #expect(CreditCardCycle.duePillText(amount: "$342.18", summary: "Due in 27d", remainingDue: 34218) == "$342.18 · Due in 27d")
         #expect(CreditCardCycle.duePillText(amount: "$0.00", summary: "Due in 27d", remainingDue: 0) == "Due in 27d")
     }
+
+    @Test func calculateStatementDueWithPendingPaymentStaysPending() {
+        let due = CreditCardCycle.calculateStatementDue(
+            statementRawBalance: -50000,
+            paymentsSince: 0,
+            pendingPaymentsSince: 50000,
+            liveBalance: 0,
+            dueDate: DayDate(year: 2026, month: 3, day: 2)
+        )
+        #expect(due.statementBalance == 50000)
+        #expect(due.paymentsSince == 0)
+        #expect(due.pendingPaymentsSince == 50000)
+        #expect(due.remainingDue == 50000)
+        #expect(due.isPaid == false)
+        #expect(due.isPending == true)
+    }
+
+    @Test func statementTagAndCycleMatchingRules() {
+        #expect(CreditCardCycle.statementTag(in: "Dinner #2026-11") == "2026-11")
+        #expect(CreditCardCycle.statementTag(in: "Duplicate #2026-11 #2026-11") == "2026-11")
+        #expect(CreditCardCycle.statementTag(in: "Conflicting #2026-11 #2026-12") == nil)
+        #expect(CreditCardCycle.statementTag(in: "Invalid #2026-13") == nil)
+
+        let start = DayDate(year: 2026, month: 10, day: 16)
+        let end = DayDate(year: 2026, month: 11, day: 15)
+        // Dated inside cycle, tagged for next month -> excluded
+        #expect(CreditCardCycle.isTransactionInCycle(date: 20_261_114, notes: "Late post #2026-12", isTransfer: false, start: start, end: end) == false)
+        // Dated after cycle, tagged for this month -> included
+        #expect(CreditCardCycle.isTransactionInCycle(date: 20_261_116, notes: "#2026-11", isTransfer: false, start: start, end: end) == true)
+        // Transfers ignore statement tags
+        #expect(CreditCardCycle.isTransactionInCycle(date: 20_261_116, notes: "#2026-11", isTransfer: true, start: start, end: end) == false)
+    }
 }

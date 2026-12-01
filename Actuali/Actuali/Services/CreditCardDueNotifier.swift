@@ -107,7 +107,7 @@ final class CreditCardDueNotifier {
             let statementDue = dues?.first { today <= $0.dueDate && $0.remainingDue > 0 }
             let isUnpaid = dues == nil
                 ? (accountsById[accountId].map { $0.balance < 0 } ?? false)
-                : statementDue != nil
+                : statementDue.map { !$0.isPending } ?? false
             guard let account = accountsById[accountId],
                   !account.closed,
                   isUnpaid,

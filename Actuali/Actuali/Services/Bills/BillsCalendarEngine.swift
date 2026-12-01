@@ -288,6 +288,10 @@ enum BillsCalendarEngine: Sendable {
                         status = .paid
                         billAmount = 0
                         dueText = String(localized: "Paid / Zero Balance")
+                    } else if statementDue.isPending {
+                        status = .upcoming
+                        billAmount = statementDue.remainingDue
+                        dueText = String(localized: "Pending")
                     } else {
                         billAmount = statementDue.remainingDue
                         if dueDate < today {

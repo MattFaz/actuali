@@ -707,6 +707,8 @@ struct AccountDetailView: View {
                     if let statementDue {
                         if statementDue.isPaid {
                             breakdownRow(String(localized: "Statement Due"), value: String(localized: "Paid"))
+                        } else if statementDue.isPending {
+                            breakdownRow(String(localized: "Statement Due"), value: String(localized: "Pending"))
                         } else {
                             breakdownRow(String(localized: "Statement Due"), value: budgetStore.displayBalance(statementDue.remainingDue))
                         }
@@ -729,6 +731,10 @@ struct AccountDetailView: View {
                                             Text(String(localized: "Paid"))
                                                 .font(.caption)
                                                 .foregroundStyle(.green)
+                                        } else if statement.isPending {
+                                            Text(String(localized: "Pending"))
+                                                .font(.caption)
+                                                .foregroundStyle(.orange)
                                         } else {
                                             let dueStr = Transaction.formattedDate(from: statement.dueDate.yyyymmdd, style: .abbreviated)
                                             Text(String(format: String(localized: "Due %@"), dueStr))
