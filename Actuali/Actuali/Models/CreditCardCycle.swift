@@ -142,20 +142,6 @@ struct CreditCardCycle: Equatable, Hashable {
         /// Payment due date for this statement.
         let dueDate: DayDate
 
-        init(
-            statementBalance: Int,
-            paymentsSince: Int,
-            pendingPaymentsSince: Int = 0,
-            remainingDue: Int,
-            dueDate: DayDate
-        ) {
-            self.statementBalance = statementBalance
-            self.paymentsSince = paymentsSince
-            self.pendingPaymentsSince = pendingPaymentsSince
-            self.remainingDue = remainingDue
-            self.dueDate = dueDate
-        }
-
         /// Whether this statement has been fully paid off.
         var isPaid: Bool {
             remainingDue == 0 && statementBalance > 0
@@ -187,26 +173,6 @@ struct CreditCardCycle: Equatable, Hashable {
         /// Outflow spend in cents during the billing cycle (positive).
         let totalSpend: Int
 
-        init(
-            startDate: DayDate,
-            endDate: DayDate,
-            dueDate: DayDate,
-            statementBalance: Int,
-            paymentsSince: Int,
-            pendingPaymentsSince: Int = 0,
-            remainingDue: Int,
-            totalSpend: Int
-        ) {
-            self.startDate = startDate
-            self.endDate = endDate
-            self.dueDate = dueDate
-            self.statementBalance = statementBalance
-            self.paymentsSince = paymentsSince
-            self.pendingPaymentsSince = pendingPaymentsSince
-            self.remainingDue = remainingDue
-            self.totalSpend = totalSpend
-        }
-
         /// Whether this statement has been fully paid off.
         var isPaid: Bool {
             remainingDue == 0 && statementBalance > 0
@@ -231,20 +197,21 @@ struct CreditCardCycle: Equatable, Hashable {
     }
 
     /// Computes the statement payment status given raw balances and payments.
-    /// `liveBalance` in Actual already includes uncleared transactions, so add
-    /// `pendingPaymentsSince` back when capping by live balance to avoid marking
-    /// a statement paid before its payment clears.
+    /// `liveBalance` in Actual already includes uncleared transactions, so hold
+    /// `pendingPaymentsSince` back only until `dueDate` passes so manually
+    /// entered payments that are never marked cleared still settle the statement.
     static func calculateStatementDue(
         statementRawBalance: Int,
         paymentsSince: Int,
         pendingPaymentsSince: Int = 0,
         liveBalance: Int,
-        dueDate: DayDate
+        dueDate: DayDate,
+        today: DayDate = .today()
     ) -> StatementDue {
         let statementOwed = max(0, -statementRawBalance)
         let unpaid = max(0, statementOwed - paymentsSince)
-        let clearedLiveOwed = max(0, -liveBalance + pendingPaymentsSince)
-        let remaining = min(unpaid, clearedLiveOwed)
+        let held = today <= dueDate ? pendingPaymentsSince : 0
+        let remaining = min(unpaid, max(0, -liveBalance + held))
         return StatementDue(
             statementBalance: statementOwed,
             paymentsSince: paymentsSince,
@@ -254,23 +221,24 @@ struct CreditCardCycle: Equatable, Hashable {
         )
     }
 
-    private static let statementTagRegex = try! NSRegularExpression(
-        pattern: #"(?:^|[^\w#])#(\d{4}-(?:0[1-9]|1[0-2]))(?![\w-])"#
+    private static let statementMonthRegex = try! NSRegularExpression(
+        pattern: #"^#stmt-(\d{4}-(?:0[1-9]|1[0-2]))$"#,
+        options: .caseInsensitive
     )
 
-    /// Extracts a single unambiguous `#YYYY-MM` statement tag from transaction notes.
-    /// Returns `nil` when absent or when multiple conflicting tags are present.
+    /// Extracts a single unambiguous `#stmt-YYYY-MM` statement tag from transaction notes
+    /// via `TagFilter.extractHashtags`. Returns `nil` when absent or conflicting.
     nonisolated static func statementTag(in notes: String?) -> String? {
         guard let notes, notes.contains("#") else { return nil }
-        let range = NSRange(notes.startIndex..<notes.endIndex, in: notes)
-        let matches = statementTagRegex.matches(in: notes, range: range)
-        var unique: Set<String> = []
-        for match in matches {
-            if let r = Range(match.range(at: 1), in: notes) {
-                unique.insert(String(notes[r]))
+        let months: Set<String> = Set(TagFilter.extractHashtags(from: notes).compactMap { tag -> String? in
+            let range = NSRange(tag.startIndex..., in: tag)
+            guard let match = statementMonthRegex.firstMatch(in: tag, range: range),
+                  let monthRange = Range(match.range(at: 1), in: tag) else {
+                return nil
             }
-        }
-        return unique.count == 1 ? unique.first : nil
+            return String(tag[monthRange])
+        })
+        return months.count == 1 ? months.first : nil
     }
 
     /// Lexicographic `YYYY-MM-DD` (or `YYYY-MM` when tagged) key used to place a

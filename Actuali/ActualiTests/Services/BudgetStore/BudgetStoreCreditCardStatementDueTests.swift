@@ -105,6 +105,7 @@ struct BudgetStoreCreditCardStatementDueTests {
             "card1": [CreditCardCycle.StatementDue(
                 statementBalance: 1000,
                 paymentsSince: 0,
+                pendingPaymentsSince: 0,
                 remainingDue: 1000,
                 dueDate: .today()
             )],

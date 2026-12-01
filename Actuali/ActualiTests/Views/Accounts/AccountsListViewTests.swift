@@ -319,6 +319,7 @@ struct AccountsListViewTests {
         let partialDue = CreditCardCycle.StatementDue(
             statementBalance: 100_000,
             paymentsSince: 70000,
+            pendingPaymentsSince: 0,
             remainingDue: 30000,
             dueDate: dueDate
         )
@@ -336,6 +337,7 @@ struct AccountsListViewTests {
         let unpaidDue = CreditCardCycle.StatementDue(
             statementBalance: 100_000,
             paymentsSince: 0,
+            pendingPaymentsSince: 0,
             remainingDue: 100_000,
             dueDate: dueDate
         )
@@ -353,6 +355,7 @@ struct AccountsListViewTests {
         let paidDue = CreditCardCycle.StatementDue(
             statementBalance: 100_000,
             paymentsSince: 100_000,
+            pendingPaymentsSince: 0,
             remainingDue: 0,
             dueDate: dueDate
         )
@@ -370,6 +373,7 @@ struct AccountsListViewTests {
         let zeroDue = CreditCardCycle.StatementDue(
             statementBalance: 0,
             paymentsSince: 0,
+            pendingPaymentsSince: 0,
             remainingDue: 0,
             dueDate: dueDate
         )
@@ -396,6 +400,7 @@ struct AccountsListViewTests {
             CreditCardCycle.StatementDue(
                 statementBalance: balance,
                 paymentsSince: balance - remaining,
+                pendingPaymentsSince: 0,
                 remainingDue: remaining,
                 dueDate: DayDate(year: 2026, month: month, day: day)
             )

@@ -319,11 +319,18 @@ struct CreditCardCycleRow: View {
         statementDue?.isPaid ?? false
     }
 
+    private var isPending: Bool {
+        statementDue?.isPending ?? false
+    }
+
     /// Pill text and its VoiceOver twin. The short form drives the pill; the
     /// long form keeps the calendar date the pill drops (GH #535).
     private func dueText(short: Bool) -> String {
         if isPaid {
             return String(localized: "Paid")
+        }
+        if isPending {
+            return String(localized: "Pending")
         }
         let summary = short
             ? cycle.dueShortSummary(dueDate: statementDue?.dueDate)
@@ -360,7 +367,7 @@ struct CreditCardCycleRow: View {
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background((isPaid ? Color.green : dueColor).opacity(0.22), in: .capsule)
+                    .background((isPaid ? Color.green : isPending ? Color.orange : dueColor).opacity(0.22), in: .capsule)
                     // The pill is the actionable half of this line, so the
                     // spend text takes the squeeze at large Dynamic Type sizes.
                     .fixedSize()

@@ -740,12 +740,14 @@ struct BillsCalendarEngineTests {
         let paidJanuary = CreditCardCycle.StatementDue(
             statementBalance: 50000,
             paymentsSince: 50000,
+            pendingPaymentsSince: 0,
             remainingDue: 0,
             dueDate: DayDate(year: 2026, month: 3, day: 1)
         )
         let unpaidFebruary = CreditCardCycle.StatementDue(
             statementBalance: 30000,
             paymentsSince: 0,
+            pendingPaymentsSince: 0,
             remainingDue: 30000,
             dueDate: DayDate(year: 2026, month: 4, day: 1)
         )

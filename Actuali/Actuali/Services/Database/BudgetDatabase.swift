@@ -1219,7 +1219,7 @@ final class BudgetDatabase: Sendable {
             }
 
             if let creditCardCycle {
-                sql += " AND ((t.date >= ? AND t.date <= ?) OR (t.notes LIKE '%#%' AND t.transferred_id IS NULL))"
+                sql += " AND ((t.date >= ? AND t.date <= ?) OR (t.notes LIKE '%#stmt-%' AND t.transferred_id IS NULL))"
                 arguments.append(creditCardCycle.start.yyyymmdd)
                 arguments.append(creditCardCycle.end.yyyymmdd)
             } else {
@@ -1501,35 +1501,21 @@ final class BudgetDatabase: Sendable {
     func fetchAccountSpend(
         accountId: String,
         fromDate: Int,
-        toDate: Int,
-        honourStatementTags: Bool = false
+        toDate: Int
     ) async throws -> Int {
         try await dbQueue.read { db in
-            if !honourStatementTags {
-                return try Int.fetchOne(db, sql: """
-                SELECT COALESCE(SUM(CASE WHEN t.amount < 0 THEN -t.amount ELSE 0 END), 0)
-                FROM transactions t
-                LEFT JOIN transactions p ON p.id = t.parent_id
-                WHERE t.acct = ?
-                  AND t.date >= ?
-                  AND t.date <= ?
-                  AND (t.tombstone = 0 OR t.tombstone IS NULL)
-                  AND \(Self.aliveChildPredicate(parent: "p"))
-                  AND (t.isParent = 0 OR t.isParent IS NULL)
-                """, arguments: [accountId, fromDate, toDate]) ?? 0
-            }
-
             guard let start = DayDate(yyyymmdd: fromDate),
                   let end = DayDate(yyyymmdd: toDate) else {
                 return 0
             }
+            // Children carry no notes of their own, so the split parent owns the tag.
             let rows = try Row.fetchAll(db, sql: """
-            SELECT t.amount, t.date, t.notes, t.transferred_id
+            SELECT t.amount, t.date, COALESCE(t.notes, p.notes) AS notes, t.transferred_id
             FROM transactions t
             LEFT JOIN transactions p ON p.id = t.parent_id
             WHERE t.acct = ?
               AND t.amount < 0
-              AND ((t.date >= ? AND t.date <= ?) OR (t.notes LIKE '%#%' AND t.transferred_id IS NULL))
+              AND ((t.date >= ? AND t.date <= ?) OR ((t.notes LIKE '%#stmt-%' OR p.notes LIKE '%#stmt-%') AND t.transferred_id IS NULL))
               AND (t.tombstone = 0 OR t.tombstone IS NULL)
               AND \(Self.aliveChildPredicate(parent: "p"))
               AND (t.isParent = 0 OR t.isParent IS NULL)
@@ -1564,12 +1550,17 @@ final class BudgetDatabase: Sendable {
         let statementKey: String
     }
 
+    // ponytail: Tag routing needs the note of every row, so the aggregate moved
+    // into Swift. Ceiling is O(cycles x account history) per call, held in memory.
+    // Upgrade path: keep the SQL SUM for untagged rows and correct only the rows
+    // whose notes LIKE '%#stmt-%'.
     private static func fetchCreditCardTransactions(
         db: Database,
         accountId: String
     ) throws -> [CreditCardTxProjection] {
+        // Children carry no notes of their own, so the split parent owns the tag.
         let rows = try Row.fetchAll(db, sql: """
-        SELECT t.amount, t.date, t.notes, t.cleared, t.transferred_id
+        SELECT t.amount, t.date, COALESCE(t.notes, p.notes) AS notes, t.cleared, t.transferred_id
         FROM transactions t
         LEFT JOIN transactions p ON p.id = t.parent_id
         WHERE t.acct = ?
@@ -1601,7 +1592,8 @@ final class BudgetDatabase: Sendable {
     /// Statement balance, cleared/pending payments made since statement closing,
     /// and remaining statement due for credit card accounts. Run in a single read lock.
     func fetchCreditCardStatementDues(
-        for requests: [(accountId: String, statementDate: DayDate, dueDate: DayDate, liveBalance: Int)]
+        for requests: [(accountId: String, statementDate: DayDate, dueDate: DayDate, liveBalance: Int)],
+        today: DayDate = .today()
     ) async throws -> [String: [CreditCardCycle.StatementDue]] {
         guard !requests.isEmpty else { return [:] }
         return try await dbQueue.read { db in
@@ -1624,7 +1616,11 @@ final class BudgetDatabase: Sendable {
 
                 for row in rows {
                     if row.statementKey <= closingKey {
-                        statementRawBalance += row.amount
+                        if row.amount > 0, !row.cleared {
+                            pendingPaymentsSince += row.amount
+                        } else {
+                            statementRawBalance += row.amount
+                        }
                     } else if row.amount > 0 {
                         if row.cleared {
                             paymentsSince += row.amount
@@ -1639,7 +1635,8 @@ final class BudgetDatabase: Sendable {
                     paymentsSince: paymentsSince,
                     pendingPaymentsSince: pendingPaymentsSince,
                     liveBalance: req.liveBalance,
-                    dueDate: req.dueDate
+                    dueDate: req.dueDate,
+                    today: today
                 ))
             }
             return results
@@ -1651,7 +1648,8 @@ final class BudgetDatabase: Sendable {
     func fetchRecentStatements(
         accountId: String,
         cycles: [(start: DayDate, end: DayDate, dueDate: DayDate)],
-        liveBalance: Int
+        liveBalance: Int,
+        today: DayDate = .today()
     ) async throws -> [CreditCardCycle.StatementRecord] {
         guard !cycles.isEmpty else { return [] }
         return try await dbQueue.read { db in
@@ -1667,7 +1665,11 @@ final class BudgetDatabase: Sendable {
 
                 for row in rows {
                     if row.statementKey <= closingKey {
-                        statementRawBalance += row.amount
+                        if row.amount > 0, !row.cleared {
+                            pendingPaymentsSince += row.amount
+                        } else {
+                            statementRawBalance += row.amount
+                        }
                     } else if row.amount > 0 {
                         if row.cleared {
                             paymentsSince += row.amount
@@ -1695,7 +1697,8 @@ final class BudgetDatabase: Sendable {
                     paymentsSince: paymentsSince,
                     pendingPaymentsSince: pendingPaymentsSince,
                     liveBalance: liveBalance,
-                    dueDate: cycle.dueDate
+                    dueDate: cycle.dueDate,
+                    today: today
                 )
 
                 // Only include if data is available (has transactions or non-zero statement balance)

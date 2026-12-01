@@ -272,6 +272,7 @@ struct CreditCardDueNotifierTests {
         let statementDue = CreditCardCycle.StatementDue(
             statementBalance: 50000,
             paymentsSince: 50000,
+            pendingPaymentsSince: 0,
             remainingDue: 0,
             dueDate: cycle.upcomingDueDate()
         )
@@ -298,6 +299,7 @@ struct CreditCardDueNotifierTests {
         let statementDue = CreditCardCycle.StatementDue(
             statementBalance: 50000,
             paymentsSince: 0,
+            pendingPaymentsSince: 0,
             remainingDue: 50000,
             dueDate: DayDate(year: 2026, month: 3, day: 2)
         )
@@ -333,12 +335,14 @@ struct CreditCardDueNotifierTests {
             CreditCardCycle.StatementDue(
                 statementBalance: 50000,
                 paymentsSince: 50000,
+                pendingPaymentsSince: 0,
                 remainingDue: 0,
                 dueDate: DayDate(year: 2026, month: 3, day: 1)
             ),
             CreditCardCycle.StatementDue(
                 statementBalance: 30000,
                 paymentsSince: 0,
+                pendingPaymentsSince: 0,
                 remainingDue: 30000,
                 dueDate: DayDate(year: 2026, month: 4, day: 1)
             ),
