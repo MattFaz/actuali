@@ -803,8 +803,6 @@ final class BudgetStore: ObservableObject {
     @Published var showBudgetProgressBars: Bool = true {
         didSet {
             UserDefaults.standard.set(showBudgetProgressBars, forKey: "showBudgetProgressBars")
-            // The Category Balances widget draws the same bars, or none.
-            publishWidgetSnapshot()
         }
     }
 

@@ -219,8 +219,10 @@ struct BudgetStoreDisplayStyleTests {
             store.setBudgetProgressBarHidden(false, for: "fun")
             #expect(snapshots.read()?.categories.first?.progress == 0)
 
+            // The widget has its own switch for the bars, so the Budget
+            // tab's leaves the snapshot alone.
             store.showBudgetProgressBars = false
-            #expect(snapshots.read()?.categories.first?.progress == nil)
+            #expect(snapshots.read()?.categories.first?.progress == 0)
         }
     }
 

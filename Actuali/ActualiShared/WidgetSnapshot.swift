@@ -35,9 +35,8 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     /// rather than keeping its own copy of the rule.
     var amountColor: CategoryBalanceColor?
     /// The Budget tab's progress bar fill, 0...1, already inverted when the
-    /// user inverts their bars. nil where the Budget tab draws this category
-    /// no bar: bars are off, the user hid this one, or nothing is budgeted
-    /// or spent.
+    /// user inverts their bars. nil when the user hid this category's bar in
+    /// the Budget tab.
     var progress: Double?
     /// Localized status ("Fully spent") so VoiceOver can read what the bar
     /// shows. In the app's language when it wrote the snapshot, like the
@@ -230,15 +229,17 @@ struct WidgetSnapshot: Codable, Equatable {
     }
 
     /// The user's picks for a Category Balances widget, and whether their
-    /// rows carry a progress bar. Rows with a bar are taller, so fewer fit;
-    /// picks with no bar to draw keep the full count. `rows` reads the
-    /// widget family's count from a set of limits.
+    /// rows carry a progress bar. `progressBars` is the widget's own switch.
+    /// Rows with a bar are taller, so fewer fit; picks with no bar to draw
+    /// (the switch is off, or balances are hidden) keep the full count.
+    /// `rows` reads the widget family's count from a set of limits.
     func categoryBalances(
         matching ids: [String],
+        progressBars: Bool,
         rows: (WidgetRowLimits) -> Int
     ) -> (categories: [WidgetCategoryBalance], showsProgressBars: Bool) {
         let picks = categories(matching: ids, limit: rows(.categoryBalance))
-        guard picks.contains(where: { $0.progress != nil }) else { return (picks, false) }
+        guard progressBars, picks.contains(where: { $0.progress != nil }) else { return (picks, false) }
         let shown = Array(picks.prefix(rows(.categoryBalanceWithBars)))
         return (shown, shown.contains { $0.progress != nil })
     }

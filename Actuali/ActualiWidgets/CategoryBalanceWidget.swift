@@ -23,8 +23,8 @@ struct CategoryBalanceEntry: TimelineEntry {
     let categories: [WidgetCategoryBalance]
     let hasSnapshot: Bool
     var customStatusColors: [CategoryProgressState: CategoryStatusDotColorComponents] = [:]
-    /// Whether any of these categories draws a bar, so every row keeps
-    /// room for one (WidgetSnapshot.categoryBalances).
+    /// Whether the rows carry a bar: the widget's switch is on and there is
+    /// a bar to draw (WidgetSnapshot.categoryBalances).
     var showsProgressBars = false
     var progressBarsInverted = false
 
@@ -90,7 +90,9 @@ struct CategoryBalanceProvider: AppIntentTimelineProvider {
             return CategoryBalanceEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
         }
         let chosenIds = (configuration.categories ?? []).map(\.id)
-        let balances = snapshot.categoryBalances(matching: chosenIds) { $0.rows(for: context.family) }
+        let balances = snapshot.categoryBalances(
+            matching: chosenIds, progressBars: configuration.showProgressBars
+        ) { $0.rows(for: context.family) }
         return CategoryBalanceEntry(
             date: snapshot.generatedAt,
             balancesHidden: snapshot.balancesHidden,
@@ -150,8 +152,8 @@ struct CategoryBalanceWidgetView: View {
             Text(String(localized: "available"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
-            // One category has no rows to line up, so no bar leaves no gap.
-            if category.progress != nil {
+            // One category has no rows to line up, so a hidden bar leaves no gap.
+            if entry.showsProgressBars, category.progress != nil {
                 progressBar(category)
                     .padding(.top, 4)
             }
@@ -215,11 +217,13 @@ struct CategoryBalanceWidgetView: View {
         }
     }
 
-    /// The Budget tab's bar in the category's status color. Where the Budget
-    /// tab draws a category no bar (the user hid it, or nothing is budgeted
-    /// or spent), the row keeps the gap so every row has the same height.
-    /// The status doesn't rest on color alone, which tinted and clear modes
-    /// flatten: the fill and the amount above it carry it too.
+    /// The Budget tab's bar in the category's status color. A category with
+    /// nothing budgeted or spent keeps an empty track where the Budget tab
+    /// draws none, so the rows, and how many fit, don't change as the month
+    /// fills in. A bar the user hid in the Budget tab leaves its gap, so
+    /// every row has the same height. The status doesn't rest on color
+    /// alone, which tinted and clear modes flatten: the fill and the amount
+    /// above it carry it too.
     @ViewBuilder
     private func progressBar(_ category: WidgetCategoryBalance) -> some View {
         if let status = category.status, let progress = category.progress {

@@ -698,10 +698,9 @@ struct WidgetSnapshotTests {
     private let blue = CategoryStatusDotColorComponents(red: 0, green: 0, blue: 1, alpha: 1)
 
     /// Groceries with a quarter left, Dining Out 20 over, and Gifts with
-    /// nothing budgeted or spent, which the Budget tab draws no bar for.
+    /// nothing budgeted or spent.
     private func statusSnapshot(
         balancesHidden: Bool = false,
-        progressBarsShown: Bool = true,
         progressBarsInverted: Bool = false,
         hiddenProgressBarCategoryIDs: Set<String> = []
     ) -> WidgetSnapshot {
@@ -716,7 +715,6 @@ struct WidgetSnapshotTests {
             format: { balancesHidden ? "•••" : "$\($0)" },
             customStatusColors: [.spending: blue],
             amountColor: { $0.isOverspent ? .red : .green },
-            progressBarsShown: progressBarsShown,
             progressBarsInverted: progressBarsInverted,
             hiddenProgressBarCategoryIDs: hiddenProgressBarCategoryIDs
         )
@@ -729,8 +727,8 @@ struct WidgetSnapshotTests {
 
         #expect(snapshot.categories.map(\.status) == [.spending, .overspent, .unassigned])
         #expect(snapshot.categories.map(\.amountColor) == [.green, .red, .green])
-        // No bar for Gifts: the Budget tab draws none without a budget or activity.
-        #expect(snapshot.categories.map(\.progress) == [0.75, 1, nil])
+        // Gifts keeps an empty bar, so the rows don't change as the month fills in.
+        #expect(snapshot.categories.map(\.progress) == [0.75, 1, 0])
         #expect(snapshot.categories.map(\.statusText) == [
             CategoryProgressState.spending.statusText, CategoryProgressState.overspent.statusText,
             CategoryProgressState.unassigned.statusText,
@@ -745,23 +743,25 @@ struct WidgetSnapshotTests {
         let snapshot = statusSnapshot(progressBarsInverted: true)
 
         // A quarter of Groceries is left, none of Dining Out.
-        #expect(snapshot.categories.map(\.progress) == [0.25, 0, nil])
+        #expect(snapshot.categories.map(\.progress) == [0.25, 0, 0])
         #expect(snapshot.progressBarsInverted == true)
     }
 
-    @Test func barsTurnedOffInTheBudgetTabCarryNoProgress() {
-        let allOff = statusSnapshot(progressBarsShown: false, progressBarsInverted: true)
+    @Test func aBarHiddenInTheBudgetTabCarriesNoProgress() {
         let oneHidden = statusSnapshot(hiddenProgressBarCategoryIDs: [overspent])
+        let allHidden = statusSnapshot(
+            progressBarsInverted: true, hiddenProgressBarCategoryIDs: [partlySpent, overspent, untouched]
+        )
 
-        #expect(allOff.categories.map(\.progress) == [nil, nil, nil])
-        // The amount's color and the status behind it don't depend on the bars.
-        #expect(allOff.categories.map(\.amountColor) == [.green, .red, .green])
+        #expect(oneHidden.categories.map(\.progress) == [0.75, nil, 0])
+        #expect(oneHidden.customStatusColors == [.spending: blue])
+        // The amount's color and the status behind it don't depend on the bar.
+        #expect(oneHidden.categories.map(\.amountColor) == [.green, .red, .green])
+        #expect(allHidden.categories.map(\.progress) == [nil, nil, nil])
         // Only bars use the picked colors and the direction, so with none to
         // draw a change to either leaves the snapshot, and the widgets, alone.
-        #expect(allOff.customStatusColors == [:])
-        #expect(allOff.progressBarsInverted == false)
-        #expect(oneHidden.categories.map(\.progress) == [0.75, nil, nil])
-        #expect(oneHidden.customStatusColors == [.spending: blue])
+        #expect(allHidden.customStatusColors == [:])
+        #expect(allHidden.progressBarsInverted == false)
     }
 
     /// Each of these gives the balance away, so the mask covers all of them
@@ -780,7 +780,6 @@ struct WidgetSnapshotTests {
     /// 3 with bars and 4 without.
     private func rowSnapshot(
         balancesHidden: Bool = false,
-        progressBarsShown: Bool = true,
         hiddenProgressBarCategoryIDs: Set<String> = []
     ) -> WidgetSnapshot {
         WidgetSnapshot.make(
@@ -788,13 +787,14 @@ struct WidgetSnapshotTests {
                 statusBudget(id: "c\($0)", sortOrder: Double($0), budgeted: 10000, spent: -5000, available: 5000)
             },
             month: "2026-08", balancesHidden: balancesHidden, generatedAt: Date(), format: { "$\($0)" },
-            progressBarsShown: progressBarsShown,
             hiddenProgressBarCategoryIDs: hiddenProgressBarCategoryIDs
         )
     }
 
-    private func mediumRows(_ snapshot: WidgetSnapshot) -> (ids: [String], showsProgressBars: Bool) {
-        let balances = snapshot.categoryBalances(matching: [], rows: \.medium)
+    private func mediumRows(
+        _ snapshot: WidgetSnapshot, progressBars: Bool = true
+    ) -> (ids: [String], showsProgressBars: Bool) {
+        let balances = snapshot.categoryBalances(matching: [], progressBars: progressBars, rows: \.medium)
         return (balances.categories.map(\.id), balances.showsProgressBars)
     }
 
@@ -806,15 +806,17 @@ struct WidgetSnapshotTests {
         #expect(rows.showsProgressBars)
     }
 
-    /// With no bar to draw, Medium keeps the 4 rows it had before the bars.
+    /// The widget's own switch turns the bars off, and Medium then keeps
+    /// the 4 rows it had before the bars. So does any widget with no bar to
+    /// draw: balances hidden, or every pick's bar hidden in the Budget tab.
     @Test func mediumKeepsFourCategoriesWithoutBars() {
         let four = ["c0", "c1", "c2", "c3"]
-        let barsOff = mediumRows(rowSnapshot(progressBarsShown: false))
+        let switchedOff = mediumRows(rowSnapshot(), progressBars: false)
         let allHidden = mediumRows(rowSnapshot(hiddenProgressBarCategoryIDs: Set(four)))
         let balancesHidden = mediumRows(rowSnapshot(balancesHidden: true))
 
-        #expect(barsOff.ids == four)
-        #expect(!barsOff.showsProgressBars)
+        #expect(switchedOff.ids == four)
+        #expect(!switchedOff.showsProgressBars)
         #expect(allHidden.ids == four)
         #expect(!allHidden.showsProgressBars)
         #expect(balancesHidden.ids == four)
@@ -831,12 +833,13 @@ struct WidgetSnapshotTests {
     }
 
     @Test func largeListsTheSameCategoriesWithOrWithoutBars() {
-        let withBars = rowSnapshot().categoryBalances(matching: [], rows: \.large)
-        let barsOff = rowSnapshot(progressBarsShown: false).categoryBalances(matching: [], rows: \.large)
+        let snapshot = rowSnapshot()
+        let withBars = snapshot.categoryBalances(matching: [], progressBars: true, rows: \.large)
+        let switchedOff = snapshot.categoryBalances(matching: [], progressBars: false, rows: \.large)
 
-        #expect(withBars.categories.map(\.id) == barsOff.categories.map(\.id))
+        #expect(withBars.categories.map(\.id) == switchedOff.categories.map(\.id))
         #expect(withBars.showsProgressBars)
-        #expect(!barsOff.showsProgressBars)
+        #expect(!switchedOff.showsProgressBars)
     }
 
     /// A snapshot written before the app sent any of this draws as the
@@ -844,7 +847,7 @@ struct WidgetSnapshotTests {
     @Test func snapshotWithoutStatusFieldsFallsBackToRedAndGreen() {
         let old = sampleSnapshot()
 
-        #expect(!old.categoryBalances(matching: [], rows: \.medium).showsProgressBars)
+        #expect(!old.categoryBalances(matching: [], progressBars: true, rows: \.medium).showsProgressBars)
         #expect(old.categories.map { $0.availableColor(hidden: false) } == [.green, .red, .green])
     }
 

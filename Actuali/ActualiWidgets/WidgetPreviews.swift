@@ -22,12 +22,12 @@ private extension CategoryBalanceEntry {
     /// Preview-only: 12 rows so Large (8) and Extra Large Portrait (12) are
     /// filled to their provider limits, with every status the bars can show.
     static func previewSample(count: Int, balancesHidden: Bool = false) -> CategoryBalanceEntry {
-        let rows: [(name: String, available: Int, status: CategoryProgressState, progress: Double?)] = [
+        let rows: [(name: String, available: Int, status: CategoryProgressState, progress: Double)] = [
             ("Groceries", 34218, .spending, 0.43), ("Dining Out", 12350, .spending, 0.59),
             ("Rent", 0, .spent, 1), ("Utilities", 8742, .spending, 0.27),
             ("Fun Money", -4275, .overspent, 1), ("Transport", 6000, .funded, 0),
             ("Health & Fitness", 2599, .spending, 0.74), ("Subscriptions", 1497, .spending, 0.85),
-            ("Clothing", 0, .unassigned, nil), ("Gifts & Donations", 7525, .spending, 0.25),
+            ("Clothing", 0, .unassigned, 0), ("Gifts & Donations", 7525, .spending, 0.25),
             ("Home Maintenance", 22010, .spending, 0.12), ("Emergency Fund", 450_000, .funded, 0),
         ]
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))

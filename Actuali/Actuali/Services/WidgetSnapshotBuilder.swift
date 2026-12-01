@@ -25,7 +25,6 @@ extension BudgetStore {
             monthToDateSpending: widgetMonthToDateSpending,
             customStatusColors: customCategoryStatusColors,
             amountColor: categoryBalanceColor,
-            progressBarsShown: showBudgetProgressBars,
             progressBarsInverted: showInverseBudgetProgressBars,
             hiddenProgressBarCategoryIDs: hiddenBudgetProgressCategoryIDs
         )
@@ -84,7 +83,6 @@ extension WidgetSnapshot {
         monthToDateSpending: MonthToDateSpending? = nil,
         customStatusColors: [CategoryProgressState: CategoryStatusDotColorComponents] = [:],
         amountColor: (CategoryBudget) -> CategoryBalanceColor? = { _ in nil },
-        progressBarsShown: Bool = true,
         progressBarsInverted: Bool = false,
         hiddenProgressBarCategoryIDs: Set<String> = []
     ) -> WidgetSnapshot {
@@ -114,8 +112,10 @@ extension WidgetSnapshot {
                     balance.status = $0.progressState
                     balance.amountColor = amountColor($0)
                     balance.statusText = $0.progressState.statusText
-                    // The Budget tab's own three conditions for drawing a bar.
-                    if progressBarsShown, $0.showsProgressBar, !hiddenProgressBarCategoryIDs.contains(id) {
+                    // Whether bars show at all is the widget's own switch,
+                    // not the Budget tab's. A bar hidden there for one
+                    // category stays hidden here.
+                    if !hiddenProgressBarCategoryIDs.contains(id) {
                         balance.progress = $0.progressFraction(inverted: progressBarsInverted)
                     }
                 }
