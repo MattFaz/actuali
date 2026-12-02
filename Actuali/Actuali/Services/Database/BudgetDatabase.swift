@@ -1508,9 +1508,10 @@ final class BudgetDatabase: Sendable {
                   let end = DayDate(yyyymmdd: toDate) else {
                 return 0
             }
-            // Children carry no notes of their own, so the split parent owns the tag.
+            // The split parent owns the tag, even when a child has its own note, so the
+            // amounts move with the parent row the statement list shows.
             let rows = try Row.fetchAll(db, sql: """
-            SELECT t.amount, t.date, COALESCE(t.notes, p.notes) AS notes, t.transferred_id
+            SELECT t.amount, t.date, COALESCE(p.notes, t.notes) AS notes, t.transferred_id
             FROM transactions t
             LEFT JOIN transactions p ON p.id = t.parent_id
             WHERE t.acct = ?
@@ -1558,9 +1559,10 @@ final class BudgetDatabase: Sendable {
         db: Database,
         accountId: String
     ) throws -> [CreditCardTxProjection] {
-        // Children carry no notes of their own, so the split parent owns the tag.
+        // The split parent owns the tag, even when a child has its own note, so the
+        // amounts move with the parent row the statement list shows.
         let rows = try Row.fetchAll(db, sql: """
-        SELECT t.amount, t.date, COALESCE(t.notes, p.notes) AS notes, t.cleared, t.transferred_id
+        SELECT t.amount, t.date, COALESCE(p.notes, t.notes) AS notes, t.cleared, t.transferred_id
         FROM transactions t
         LEFT JOIN transactions p ON p.id = t.parent_id
         WHERE t.acct = ?

@@ -242,7 +242,7 @@ struct BudgetDatabaseCreditCardStatementTests {
                     ('moved_to_dec', 'card1', -10000, 20261114, 'Dinner #stmt-2026-12', 1, 0, 0, 0, NULL, 2),
                     ('moved_to_nov', 'card1', -5000, 20261116, 'Early post #stmt-2026-11', 1, 0, 0, 0, NULL, 3),
                     ('split_parent', 'card1', -8000, 20261114, 'Split #stmt-2026-12', 1, 0, 1, 0, NULL, 4),
-                    ('split_c1', 'card1', -5000, 20261114, NULL, 1, 0, 0, 1, 'split_parent', 5),
+                    ('split_c1', 'card1', -5000, 20261114, 'Wine', 1, 0, 0, 1, 'split_parent', 5),
                     ('split_c2', 'card1', -3000, 20261114, NULL, 1, 0, 0, 1, 'split_parent', 6);
             """)
         }
