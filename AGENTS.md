@@ -31,7 +31,7 @@ xcodebuild test \
 protoc --swift_out=Actuali/Actuali/Generated/ Actuali/Actuali/Resources/sync.proto
 ```
 
-Requirements: Xcode 27 with the iOS 27 SDK (CI pins Xcode 27.2) — the widgets' Extra Large Portrait family, `systemExtraLargePortrait`, doesn't exist in Xcode 26. Swift Package Manager resolves dependencies (GRDB, SwiftProtobuf, ZIPFoundation) on first build.
+Requirements: Xcode 27 with the iOS 27 SDK (CI pins Xcode 27.2) — the widgets' Extra Large Portrait family, `systemExtraLargePortrait`, doesn't exist in Xcode 26. Xcode 26 can still make Debug builds. There, the `canImport(WidgetKit, _version: 749)` gates in `ActualiWidgets/` drop the Overview widget and Extra Large Portrait. A Release build without the iOS 27 SDK stops at an `#error`. Swift Package Manager resolves dependencies (GRDB, SwiftProtobuf, ZIPFoundation) on first build.
 
 `IPHONEOS_DEPLOYMENT_TARGET` is 18.0, so the app ships to iOS 18 while still building against the iOS 27 SDK — the two are independent and both are needed. Code may use an API newer than iOS 18 behind `@available` / `#available` (iOS 26's `FoundationModels` in `TransactionTextParser`, iOS 27's `systemExtraLargePortrait` in `ActualiWidgets/WidgetSupport.swift`), which is why the newer SDK stays a hard requirement. Using any API newer than the deployment target without a gate is a compile error, so the build itself guards the floor for API availability.
 

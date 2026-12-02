@@ -3,21 +3,32 @@ import WidgetKit
 
 extension WidgetFamily {
     /// The home screen families, plus `extra`, then Extra Large Portrait
-    /// where the OS has it.
+    /// when both the SDK declares it and the runtime supports it.
     static func systemFamilies(adding extra: [WidgetFamily] = []) -> [WidgetFamily] {
         let base: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge] + extra
+        // `canImport(..., _version:)` reads `-user-module-version`, not the Clang
+        // `-underlying-version`. WidgetKit reports 749 in the iOS 27 SDK (Xcode 27.2):
+        // System/Library/Frameworks/WidgetKit.framework/Modules/WidgetKit.swiftmodule/*.swiftinterface
+        #if canImport(WidgetKit, _version: 749)
         if #available(iOS 27.0, *) {
             return base + [.systemExtraLargePortrait]
         }
+        #elseif DEBUG
+        #warning("No iOS 27 SDK: the Overview widget and Extra Large Portrait are excluded.")
+        #else
+        #error("Release builds need the iOS 27 SDK (Xcode 27). See AGENTS.md.")
+        #endif
         return base
     }
 
-    /// `systemExtraLargePortrait` is iOS 27-only, so it's matched behind
-    /// `#available` rather than a `switch` case.
+    /// Older WidgetKit SDKs mark this family unavailable on iOS, so the
+    /// comparison needs both the SDK gate and the runtime availability check.
     var isExtraLargePortrait: Bool {
+        #if canImport(WidgetKit, _version: 749)
         if #available(iOS 27.0, *) {
             return self == .systemExtraLargePortrait
         }
+        #endif
         return false
     }
 

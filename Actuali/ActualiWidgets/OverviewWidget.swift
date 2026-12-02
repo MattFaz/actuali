@@ -2,6 +2,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
+#if canImport(WidgetKit, _version: 749)
 /// One at-a-glance summary of every other widget's headline data, so it
 /// only makes sense at Extra Large Portrait — itself iOS 27-only, hence the
 /// availability on the whole widget rather than a family check.
@@ -20,6 +21,7 @@ struct OverviewWidget: Widget {
         .supportedFamilies([.systemExtraLargePortrait])
     }
 }
+#endif
 
 struct OverviewEntry: TimelineEntry {
     let date: Date
