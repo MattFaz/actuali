@@ -300,38 +300,26 @@ struct AccountsListView: View {
 
     /// The margin the rows' card has to supply itself, per edge — see
     /// `SideMargin.cardMargins`.
-    private var cardMargins: (leading: CGFloat, trailing: CGFloat) {
+    private var cardMargins: EdgeInsets {
         SideMargin.cardMargins(sizeClass: sizeClass, safeArea: windowInsets, margin: sideMargin)
     }
 
-    /// The padding account rows keep inside their card. Set explicitly because the
-    /// list's automatic insets follow the window rather than the capped column —
-    /// on a wide window they shrink to nothing, leaving the chevron on the card
-    /// edge.
-    private var accountRowInsets: EdgeInsets {
-        Self.rowInsets(cardMargins: cardMargins)
+    private var accountRowInsets: EdgeInsets? {
+        Self.rowInsets(sizeClass: sizeClass, cardMargins: cardMargins)
     }
 
-    /// Where a row's content sits once its card has taken the margin.
+    /// The horizontal padding account rows keep inside their card. `nil` (the
+    /// stock insets) on a plain phone, so its rows don't move. Elsewhere set
+    /// explicitly: the list's automatic insets follow the window rather than the
+    /// capped column — on a wide window they shrink to nothing, leaving the
+    /// chevron on the card edge — and beside a side bar the content has to follow
+    /// its card in. Only `leading`/`trailing` are read.
     nonisolated static func rowInsets(
-        cardMargins: (leading: CGFloat, trailing: CGFloat)
-    ) -> EdgeInsets {
-        EdgeInsets(
-            top: 0,
-            leading: 16 + cardMargins.leading,
-            bottom: 0,
-            trailing: 16 + cardMargins.trailing
-        )
-    }
-
-    /// The same margin, as padding for a row's drawn background.
-    private var cardPadding: EdgeInsets {
-        EdgeInsets(
-            top: 0,
-            leading: cardMargins.leading,
-            bottom: 0,
-            trailing: cardMargins.trailing
-        )
+        sizeClass: UserInterfaceSizeClass?,
+        cardMargins: EdgeInsets
+    ) -> EdgeInsets? {
+        guard sizeClass == .regular || cardMargins != EdgeInsets() else { return nil }
+        return EdgeInsets(top: 0, leading: 16 + cardMargins.leading, bottom: 0, trailing: 16 + cardMargins.trailing)
     }
 
     @ViewBuilder
@@ -358,16 +346,16 @@ struct AccountsListView: View {
         case .account(let account, let offset, let bucket):
             if bucket.group != nil {
                 accountCell(account, linked: linked)
-                    .listRowInsets(accountRowInsets)
+                    .horizontalRowInsets(accountRowInsets)
                     .listRowSeparator(offset == bucket.accounts.count - 1 ? .hidden : .visible)
                     .listRowBackground(
                         groupedAccountRowBackground(at: offset, in: bucket, among: buckets)
-                            .padding(cardPadding)
+                            .padding(cardMargins)
                     )
                     .moveDisabled(!isReordering)
             } else {
                 accountCell(account, linked: linked)
-                    .listRowInsets(accountRowInsets)
+                    .horizontalRowInsets(accountRowInsets)
                     .listRowBackground(
                         AccountGroupRowBackground(
                             position: AccountGroupRowLayout.position(
@@ -375,7 +363,7 @@ struct AccountsListView: View {
                                 roundsBottom: offset == bucket.accounts.count - 1
                             )
                         )
-                        .padding(cardPadding)
+                        .padding(cardMargins)
                     )
                     .moveDisabled(!isReordering)
             }
@@ -1493,7 +1481,7 @@ private struct AccountGroupListHeader: View {
     /// collapsed and their own rows can't say so.
     let unreviewedCount: Int
     /// The margin the header's card supplies itself, matching the rows under it.
-    var cardMargins: (leading: CGFloat, trailing: CGFloat) = (0, 0)
+    var cardMargins = EdgeInsets()
     let action: () -> Void
 
     var body: some View {
@@ -1529,14 +1517,7 @@ private struct AccountGroupListHeader: View {
             bottom: 0,
             trailing: 16 + cardMargins.trailing
         ))
-        .listRowBackground(
-            rowBackground.padding(EdgeInsets(
-                top: 0,
-                leading: cardMargins.leading,
-                bottom: 0,
-                trailing: cardMargins.trailing
-            ))
-        )
+        .listRowBackground(rowBackground.padding(cardMargins))
         .listRowSeparator(isBackgroundClear ? .hidden : .visible, edges: .top)
         .listRowSeparator(.hidden, edges: .bottom)
         .accessibilityAddTraits(.isHeader)
@@ -2264,6 +2245,21 @@ private struct CloseAccountSheet: View {
 }
 
 private extension View {
+    /// Sets only the horizontal row insets; `nil` keeps the stock ones. The
+    /// vertical insets stay stock, so a row keeps its height.
+    ///
+    /// shortcut: before iOS 26 there is no per-edge overload, so rows keep the
+    /// stock insets there — the wide-iPad chevron fix needs iOS 26, and the side
+    /// bar only exists from iOS 27.
+    @ViewBuilder
+    func horizontalRowInsets(_ insets: EdgeInsets?) -> some View {
+        if #available(iOS 26, *) {
+            listRowInsets(.leading, insets?.leading).listRowInsets(.trailing, insets?.trailing)
+        } else {
+            self
+        }
+    }
+
     /// Grouped List headers scroll away; the plain style pins them (as
     /// Budget's group headers are, GH #610). The grouped look is put back
     /// by hand: no default background, the grouped canvas colour behind.

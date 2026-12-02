@@ -12,7 +12,10 @@ final class SettingsMarginsUITests: XCTestCase {
     private let tolerance: CGFloat = 2
 
     @MainActor
-    func testSettingsRowsKeepTheirSideMargins() {
+    func testSettingsRowsKeepTheirSideMargins() throws {
+        // An iPad caps the column with `readableWidth`, so its rows sit wherever
+        // the cap puts them.
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "phone layout only")
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
         app.launch()

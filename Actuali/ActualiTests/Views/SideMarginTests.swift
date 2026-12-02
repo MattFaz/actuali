@@ -54,10 +54,10 @@ struct SideMarginTests {
     func cardMarginsStandDown() {
         #expect(SideMargin.cardMargins(
             sizeClass: .compact, safeArea: WindowInsets(), margin: 20
-        ) == (0, 0))
+        ) == EdgeInsets())
         #expect(SideMargin.cardMargins(
             sizeClass: .regular, safeArea: WindowInsets(trailing: 84), margin: 20
-        ) == (0, 0))
+        ) == EdgeInsets())
     }
 
     @Test("A phone keeps it — there is no bar to take it")

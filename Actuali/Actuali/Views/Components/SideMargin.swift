@@ -32,10 +32,12 @@ enum SideMargin {
         sizeClass: UserInterfaceSizeClass?,
         safeArea: WindowInsets,
         margin: CGFloat
-    ) -> (leading: CGFloat, trailing: CGFloat) {
-        guard losesSideMargin(sizeClass: sizeClass, safeArea: safeArea) else { return (0, 0) }
-        return (
+    ) -> EdgeInsets {
+        guard losesSideMargin(sizeClass: sizeClass, safeArea: safeArea) else { return EdgeInsets() }
+        return EdgeInsets(
+            top: 0,
             leading: safeArea.leading > 0 ? margin : 0,
+            bottom: 0,
             trailing: safeArea.trailing > 0 ? margin : 0
         )
     }
