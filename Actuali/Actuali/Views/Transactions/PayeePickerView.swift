@@ -408,13 +408,17 @@ struct PickerSearchBar<Field: View>: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier(clearButtonIdentifier)
                 .accessibilityLabel("Clear text")
             }
         }
         // The capsule and margins of the system search field the transaction
-        // lists show, so a picker's search doesn't sit flush against the edge.
+        // lists show, so a search doesn't sit flush against the edge. Shared
+        // with `CapsuleSearchField`, so the two can't drift apart.
         .frame(minHeight: 44)
         .padding(.horizontal, 12)
         .background(.quaternary, in: Capsule())

@@ -111,16 +111,16 @@ struct CategoryPickerTests {
         #expect(CategoryPickerView.availableBalances(in: nil).isEmpty)
     }
 
-    /// The category search bar wraps a UIKit field; it must lay out like the
-    /// SwiftUI `TextField` bar the payee and account pickers use.
-    @MainActor @Test func searchBarIsAsTallAsThePayeeAndAccountOnes() {
+    /// The category search field is UIKit; on its own it must still be one
+    /// line of text tall like a SwiftUI `TextField`, not as tall as it is
+    /// offered. Measured bare: the bar's 44 pt minimum would hide a regression.
+    @MainActor @Test func searchFieldIsOneLineTall() {
         func height(_ field: some View) -> CGFloat {
-            let bar = PickerSearchBar(text: .constant(""), clearButtonIdentifier: "test.clear") { field }
-            return UIHostingController(rootView: bar).sizeThatFits(in: CGSize(width: 390, height: 844)).height
+            UIHostingController(rootView: field).sizeThatFits(in: CGSize(width: 390, height: 844)).height
         }
         let swiftUIHeight = height(TextField("Search payees", text: .constant("")))
         let categoryHeight = height(CategorySearchField(text: .constant(""), isFocused: .constant(false)))
 
-        #expect(abs(categoryHeight - swiftUIHeight) <= 2)
+        #expect(abs(categoryHeight - swiftUIHeight) <= 4)
     }
 }

@@ -57,11 +57,14 @@ extension XCTestCase {
         field.typeText(text)
     }
 
-    func clearSearch(in app: XCUIApplication, customClearIdentifier: String) {
-        let customClearButton = app.buttons[customClearIdentifier]
-        if customClearButton.waitForExistence(timeout: 1) {
-            customClearButton.tap()
-            return
+    /// Pass no identifier on screens that only ever show the system field.
+    func clearSearch(in app: XCUIApplication, customClearIdentifier: String? = nil) {
+        if let customClearIdentifier {
+            let customClearButton = app.buttons[customClearIdentifier]
+            if customClearButton.waitForExistence(timeout: 1) {
+                customClearButton.tap()
+                return
+            }
         }
 
         let nativeClearButton = app.navigationBars.descendants(matching: .button)
@@ -72,10 +75,17 @@ extension XCTestCase {
         nativeClearButton.tap()
     }
 
-    func cancelSearch(in app: XCUIApplication, customButtonIdentifier: String) {
+    /// Pass no identifier on screens that only ever show the system field.
+    func cancelSearch(in app: XCUIApplication, customButtonIdentifier: String? = nil) {
         let nativeCancelButton = app.navigationBars.descendants(matching: .button)
             .matching(NSPredicate(format: "label CONTAINS[c] 'Cancel' OR label ==[c] 'Close'"))
             .firstMatch
+        guard let customButtonIdentifier else {
+            XCTAssertTrue(nativeCancelButton.waitForExistence(timeout: 10),
+                          "the system search field should offer a cancel control while editing")
+            nativeCancelButton.tap()
+            return
+        }
         if nativeCancelButton.waitForExistence(timeout: 2) {
             nativeCancelButton.tap()
             return

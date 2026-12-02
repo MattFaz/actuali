@@ -754,6 +754,6 @@ private struct EnableBankingBankList: View {
         }
         .navigationTitle("Bank")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search banks")
     }
 }

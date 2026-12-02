@@ -36,7 +36,7 @@ final class TransactionSearchUITests: XCTestCase {
                       "no-match search should show the No Results state")
         XCTAssertFalse(netflixRow.exists)
 
-        clearSearch(in: app, customClearIdentifier: "transactions.searchClear")
+        clearSearch(in: app)
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10),
                       "clearing the search should restore the transaction list")
         XCTAssertFalse(noResults.exists)
@@ -45,7 +45,7 @@ final class TransactionSearchUITests: XCTestCase {
         // a no-match state so a leftover filter would keep No Results on screen.
         typeSearchText("zzzz", in: searchField)
         XCTAssertTrue(noResults.waitForExistence(timeout: 10))
-        cancelSearch(in: app, customButtonIdentifier: "transactions.search")
+        cancelSearch(in: app)
         XCTAssertTrue(noResults.waitForNonExistence(timeout: 10),
                       "cancelling search should clear the filter and restore results")
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
@@ -91,7 +91,7 @@ final class TransactionSearchUITests: XCTestCase {
         XCTAssertTrue(searchField.waitForExistence(timeout: 10),
                       "an account's transactions show their search field without a tap")
         searchField.tap()
-        cancelSearch(in: app, customButtonIdentifier: "accountDetails.search")
+        cancelSearch(in: app)
         XCTAssertTrue(searchField.exists, "cancelling ends editing; the field stays")
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10),
                       "cancelling search should restore the account transactions")
