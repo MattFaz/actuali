@@ -131,7 +131,7 @@ Rules:
 
 There are already three search implementations; pick one, don't add another.
 
-- **Pickers** (choose one item, then dismiss — payee, category, account): `PickerSearchBar` in a `.safeAreaInset(edge: .top)`, always visible.
+- **Pickers** (choose one item, then dismiss — payee, category, account): `PickerSearchBar` in a `.safeAreaInset(edge: .top)`, always visible. It draws the same capsule and 16 pt side margins as the system search field; don't put a bare field against the screen edge.
 - **On-demand search** (the Accounts list only): `.onDemandSearch`. It is the native minimized toolbar search on iOS 26 and 27.3+, and the `CapsuleSearchField` fallback on iOS 18 and 27.0–27.2, so every change has two paths to check. `ActualiUITests/SearchUITestHelpers.swift` drives both.
 - **Plain `.searchable`** for the rest (every transaction list — account, category, tag, uncategorized — plus Rules, Schedules, Tags), always with `placement: .navigationBarDrawer(displayMode: .always)` so the field doesn't hide on scroll.
 

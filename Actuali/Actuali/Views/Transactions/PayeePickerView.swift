@@ -398,7 +398,7 @@ struct PickerSearchBar<Field: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
             field()
@@ -413,7 +413,13 @@ struct PickerSearchBar<Field: View>: View {
                 .accessibilityLabel("Clear text")
             }
         }
-        .padding(8)
+        // The capsule and margins of the system search field the transaction
+        // lists show, so a picker's search doesn't sit flush against the edge.
+        .frame(minHeight: 44)
+        .padding(.horizontal, 12)
+        .background(.quaternary, in: Capsule())
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .background(.bar)
     }
 }
