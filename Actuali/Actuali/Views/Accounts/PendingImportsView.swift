@@ -227,38 +227,49 @@ struct PendingImportsView: View {
     /// What this device's bank sync already put in the budget, listed until
     /// marked reviewed: one by a swipe, or all at once.
     private func importedList(showsNote: Bool) -> some View {
-        List {
-            Section {
-                // Filtered by the live marks: the fetched list only reloads
-                // on a data change, and clearing a mark isn't one.
-                ForEach(Self.stillUnreviewed(newTransactions, marks: budgetStore.unreviewedTransactions)) { transaction in
-                    VStack(alignment: .leading, spacing: 4) {
-                        TransactionListRow(
-                            transaction: transaction,
-                            // No bulk actions here, so a long press selects nothing.
-                            isSelectionMode: .constant(false),
-                            editing: $editingTransaction
-                        )
-                        // A match changes a row the person already had, so it says so.
-                        if budgetStore.matchedTransactionIds.contains(transaction.id) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "link")
-                                Text(String(localized: "Matched to a transaction you already had"))
+        // Filtered by the live marks: the fetched list only reloads
+        // on a data change, and clearing a mark isn't one.
+        let groups = Self.groupedByAccount(
+            Self.stillUnreviewed(newTransactions, marks: budgetStore.unreviewedTransactions)
+        )
+        return List {
+            // A section per account, as the account's own list reads: the
+            // name once in the header instead of under every amount.
+            ForEach(groups, id: \.accountId) { group in
+                Section {
+                    ForEach(group.transactions) { transaction in
+                        VStack(alignment: .leading, spacing: 4) {
+                            TransactionListRow(
+                                transaction: transaction,
+                                showAccount: false,
+                                // No bulk actions here, so a long press selects nothing.
+                                isSelectionMode: .constant(false),
+                                editing: $editingTransaction
+                            )
+                            // A match changes a row the person already had, so it says so.
+                            if budgetStore.matchedTransactionIds.contains(transaction.id) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "link")
+                                    Text(String(localized: "Matched to a transaction you already had"))
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("review.matched.\(transaction.id)")
                             }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("review.matched.\(transaction.id)")
+                        }
+                        // Leading, the way Mail marks read; the row's own
+                        // actions are on the trailing edge.
+                        .swipeActions(edge: .leading) {
+                            MarkReviewedButton(transactionId: transaction.id)
                         }
                     }
-                    // Leading, the way Mail marks read; the row's own
-                    // actions are on the trailing edge.
-                    .swipeActions(edge: .leading) {
-                        MarkReviewedButton(transactionId: transaction.id)
+                } header: {
+                    Text(budgetStore.accounts.first { $0.id == group.accountId }?.name
+                        ?? String(localized: TransactionsListLocalization.unknownAccount))
+                } footer: {
+                    if showsNote, group.accountId == groups.last?.accountId {
+                        Text(String(localized: "Already in your budget."))
                     }
-                }
-            } footer: {
-                if showsNote {
-                    Text(String(localized: "Already in your budget."))
                 }
             }
         }
@@ -427,6 +438,17 @@ struct PendingImportsView: View {
 
     nonisolated static func stillUnreviewed(_ transactions: [Transaction], marks: [String: String]) -> [Transaction] {
         transactions.filter { marks[$0.id] != nil }
+    }
+
+    /// One group per account, accounts and rows both in the order fetched.
+    nonisolated static func groupedByAccount(
+        _ transactions: [Transaction]
+    ) -> [(accountId: String, transactions: [Transaction])] {
+        let byAccount = Dictionary(grouping: transactions, by: \.accountId)
+        var seen = Set<String>()
+        return transactions.map(\.accountId)
+            .filter { seen.insert($0).inserted }
+            .map { ($0, byAccount[$0] ?? []) }
     }
 
     nonisolated static func bulkApprovalDisposition(
