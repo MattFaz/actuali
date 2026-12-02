@@ -8,11 +8,11 @@ private extension WidgetFamily {
     /// Older WidgetKit SDKs mark this family unavailable on iOS, so check the
     /// SDK before runtime availability; unsupported previews fall back to Large.
     static var previewExtraLargePortrait: WidgetFamily {
-    #if canImport(WidgetKit, _version: 749)
+        #if canImport(WidgetKit, _version: 749)
         if #available(iOS 27.0, *) {
             return .systemExtraLargePortrait
         }
-    #endif
+        #endif
         return .systemLarge
     }
 }

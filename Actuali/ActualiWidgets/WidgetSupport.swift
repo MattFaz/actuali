@@ -10,13 +10,13 @@ extension WidgetFamily {
         // `-underlying-version`. WidgetKit reports 749 in the iOS 27 SDK (Xcode 27.2):
         // System/Library/Frameworks/WidgetKit.framework/Modules/WidgetKit.swiftmodule/*.swiftinterface
         #if canImport(WidgetKit, _version: 749)
-            if #available(iOS 27.0, *) {
-                return base + [.systemExtraLargePortrait]
-            }
+        if #available(iOS 27.0, *) {
+            return base + [.systemExtraLargePortrait]
+        }
         #elseif DEBUG
-            #warning("No iOS 27 SDK: the Overview widget and Extra Large Portrait are excluded.")
+        #warning("No iOS 27 SDK: the Overview widget and Extra Large Portrait are excluded.")
         #else
-            #error("Release builds need the iOS 27 SDK (Xcode 27). See AGENTS.md.")
+        #error("Release builds need the iOS 27 SDK (Xcode 27). See AGENTS.md.")
         #endif
         return base
     }
@@ -25,9 +25,9 @@ extension WidgetFamily {
     /// comparison needs both the SDK gate and the runtime availability check.
     var isExtraLargePortrait: Bool {
         #if canImport(WidgetKit, _version: 749)
-            if #available(iOS 27.0, *) {
-                return self == .systemExtraLargePortrait
-            }
+        if #available(iOS 27.0, *) {
+            return self == .systemExtraLargePortrait
+        }
         #endif
         return false
     }
