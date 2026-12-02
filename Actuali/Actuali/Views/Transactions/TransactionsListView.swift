@@ -640,33 +640,38 @@ struct TransactionRow: View {
                 ClearedIndicator(cleared: transaction.cleared, reconciled: transaction.reconciled)
                     .frame(width: 28, height: 28)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Self.payeeLabel(payeeName: transaction.payeeName, locale: locale))
-                    .font(.body)
-                metadataLine(transaction.notes)
-            }
-            // Take all the width the amount column leaves. A trailing Spacer
-            // would claim half of it, wrapping notes well before the amount.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(budgetStore.displayBalance(transaction.amount))
-                    .foregroundColor(transaction.isOutflow ? .primary : .green)
-                if showAccount {
-                    Text(accountName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 120, alignment: .trailing)
+            // Payee and amount share a line however tall either column gets:
+            // centered, a wrapped account name pushed the payee down the row.
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.payeeLabel(payeeName: transaction.payeeName, locale: locale))
+                        .font(.body)
+                    metadataLine(transaction.notes)
                 }
-                if let runningBalance = transaction.runningBalance {
-                    Text(budgetStore.displayBalance(runningBalance))
-                        .foregroundStyle(balanceColor(for: runningBalance))
-                        .font(.caption)
-                }
-                if showDate {
-                    Text(transaction.dateFormatted)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                // Take all the width the amount column leaves. A trailing Spacer
+                // would claim half of it, wrapping notes well before the amount.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(budgetStore.displayBalance(transaction.amount))
+                        .foregroundColor(transaction.isOutflow ? .primary : .green)
+                    if showAccount {
+                        Text(accountName)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 120, alignment: .trailing)
+                    }
+                    if let runningBalance = transaction.runningBalance {
+                        Text(budgetStore.displayBalance(runningBalance))
+                            .foregroundStyle(balanceColor(for: runningBalance))
+                            .font(.caption)
+                    }
+                    if showDate {
+                        Text(transaction.dateFormatted)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             if isSelectionMode {

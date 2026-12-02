@@ -187,6 +187,47 @@ struct TransactionRowTests {
         #expect(UIImage(cgImage: longAmount).pngData() == UIImage(cgImage: shortAmount).pngData())
     }
 
+    @Test @MainActor func wrappedAccountNameKeepsPayeeOnTheAmountLine() throws {
+        let short = try renderedRow(accountName: "A", width: 320)
+        let tall = try renderedRow(accountName: "Everyday Rewards Credit Card (Joint)", width: 320)
+        #expect(tall.height > short.height)
+
+        // Right of the status dot, the payee's line at the top of the row.
+        let payeeBounds = CGRect(x: 38, y: 0, width: 60, height: 20)
+        let shortPayee = try #require(short.cropping(to: payeeBounds))
+        let tallPayee = try #require(tall.cropping(to: payeeBounds))
+        #expect(UIImage(cgImage: tallPayee).pngData() == UIImage(cgImage: shortPayee).pngData())
+    }
+
+    /// The flow is placed in bounds only as wide as its widest line, so it
+    /// must not wrap more lines there than it measured: the extra line would
+    /// draw below the row, onto the separator.
+    @Test @MainActor func flowLayoutDrawsNothingBelowItsMeasuredHeight() throws {
+        let margin: CGFloat = 30
+        func rendered(_ words: [String], width: CGFloat) throws -> CGImage {
+            let renderer = ImageRenderer(content: FlowLayout(spacing: 4, lineSpacing: 2) {
+                ForEach(Array(words.enumerated()), id: \.offset) { _, word in
+                    Text(word).font(.caption)
+                }
+            }
+            .frame(width: width, alignment: .leading)
+            .padding(.bottom, margin)
+            .background(.white)
+            .environment(\.colorScheme, .light)
+            .environment(\.displayScale, 3))
+            renderer.scale = 1
+            return try #require(renderer.uiImage?.cgImage)
+        }
+        for width in stride(from: CGFloat(80), through: 240, by: 1) {
+            let image = try rendered(["Uncategorized", "Gansevoort", "Liberty", "Mar", "Corner", "Deli"], width: width)
+            let blank = try rendered([], width: width)
+            let below = try #require(image.cropping(to: CGRect(
+                x: 0, y: CGFloat(image.height) - margin, width: width, height: margin
+            )))
+            #expect(UIImage(cgImage: below).pngData() == UIImage(cgImage: blank).pngData(), "width \(width)")
+        }
+    }
+
     @MainActor
     private func renderedRow(
         accountName: String = "A",
