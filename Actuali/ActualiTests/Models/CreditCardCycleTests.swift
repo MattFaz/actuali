@@ -634,8 +634,8 @@ struct CreditCardCycleTests {
     }
 
     @Test func statementTagAndCycleMatchingRules() {
-        #expect(CreditCardCycle.statementTag(in: "Dinner #stmt-2026-11") == "2026-11")
-        #expect(CreditCardCycle.statementTag(in: "Duplicate #stmt-2026-11 #stmt-2026-11") == "2026-11")
+        #expect(CreditCardCycle.statementTag(in: "Dinner #stmt-2026-11") == 202_611)
+        #expect(CreditCardCycle.statementTag(in: "Duplicate #stmt-2026-11 #stmt-2026-11") == 202_611)
         #expect(CreditCardCycle.statementTag(in: "Conflicting #stmt-2026-11 #stmt-2026-12") == nil)
         #expect(CreditCardCycle.statementTag(in: "User hashtag #2026-11") == nil)
         #expect(CreditCardCycle.statementTag(in: "Invalid #stmt-2026-13") == nil)

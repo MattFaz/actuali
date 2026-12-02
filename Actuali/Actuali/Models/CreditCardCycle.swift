@@ -222,50 +222,41 @@ struct CreditCardCycle: Equatable, Hashable {
     }
 
     private static let statementMonthRegex = try! NSRegularExpression(
-        pattern: #"^#stmt-(\d{4}-(?:0[1-9]|1[0-2]))$"#,
+        pattern: #"^#stmt-(\d{4})-(0[1-9]|1[0-2])$"#,
         options: .caseInsensitive
     )
 
     /// Extracts a single unambiguous `#stmt-YYYY-MM` statement tag from transaction notes
-    /// via `TagFilter.extractHashtags`. Returns `nil` when absent or conflicting.
-    nonisolated static func statementTag(in notes: String?) -> String? {
+    /// via `TagFilter.extractHashtags`, as `YYYYMM`. Returns `nil` when absent or conflicting.
+    nonisolated static func statementTag(in notes: String?) -> Int? {
         guard let notes, notes.contains("#") else { return nil }
-        let months: Set<String> = Set(TagFilter.extractHashtags(from: notes).compactMap { tag -> String? in
+        let months = Set(TagFilter.extractHashtags(from: notes).compactMap { tag -> Int? in
             let range = NSRange(tag.startIndex..., in: tag)
             guard let match = statementMonthRegex.firstMatch(in: tag, range: range),
-                  let monthRange = Range(match.range(at: 1), in: tag) else {
+                  let yearRange = Range(match.range(at: 1), in: tag),
+                  let monthRange = Range(match.range(at: 2), in: tag),
+                  let year = Int(tag[yearRange]),
+                  let month = Int(tag[monthRange]) else {
                 return nil
             }
-            return String(tag[monthRange])
+            return year * 100 + month
         })
         return months.count == 1 ? months.first : nil
     }
 
-    /// Lexicographic `YYYY-MM-DD` (or `YYYY-MM` when tagged) key used to place a
-    /// transaction on or after a statement closing date (`"2026-11" <= "2026-11-15"`).
-    /// Transfers ignore statement tags so payments stay anchored to their date.
-    nonisolated static func effectiveStatementKey(date: Int, notes: String?, isTransfer: Bool) -> String {
+    /// `YYYYMMDD` key that places a transaction on or before a statement closing date.
+    /// A `#stmt-YYYY-MM` tag maps to day 00 of that month, so it sorts before every
+    /// closing date in the month (`20261100 <= 20261115`). Transfers ignore statement
+    /// tags so payments stay anchored to their date.
+    nonisolated static func effectiveStatementDate(date: Int, notes: String?, isTransfer: Bool) -> Int {
         if !isTransfer, let tag = statementTag(in: notes) {
-            return tag
+            return tag * 100
         }
-        return isoDateString(from: date)
-    }
-
-    /// Formats a `YYYYMMDD` integer as `"YYYY-MM-DD"` for comparison with `#YYYY-MM` tags.
-    nonisolated static func isoDateString(from yyyymmdd: Int) -> String {
-        let year = yyyymmdd / 10000
-        let month = (yyyymmdd / 100) % 100
-        let day = yyyymmdd % 100
-        return String(format: "%04d-%02d-%02d", year, month, day)
-    }
-
-    /// Formats a `DayDate` as `"YYYY-MM"` for matching `#YYYY-MM` statement tags.
-    nonisolated static func monthString(from date: DayDate) -> String {
-        String(format: "%04d-%02d", date.year, date.month)
+        return date
     }
 
     /// Whether a transaction belongs to the `[start, end]` billing cycle,
-    /// honouring a single non-transfer `#YYYY-MM` note tag over its date.
+    /// honouring a single non-transfer `#stmt-YYYY-MM` note tag over its date.
     nonisolated static func isTransactionInCycle(
         date: Int,
         notes: String?,
@@ -274,7 +265,7 @@ struct CreditCardCycle: Equatable, Hashable {
         end: DayDate
     ) -> Bool {
         if !isTransfer, let tag = statementTag(in: notes) {
-            return tag == monthString(from: end)
+            return tag == end.year * 100 + end.month
         }
         return date >= start.yyyymmdd && date <= end.yyyymmdd
     }

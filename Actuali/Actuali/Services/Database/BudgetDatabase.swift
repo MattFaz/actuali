@@ -1547,7 +1547,7 @@ final class BudgetDatabase: Sendable {
         let notes: String?
         let cleared: Bool
         let isTransfer: Bool
-        let statementKey: String
+        let statementDate: Int
     }
 
     // ponytail: Tag routing needs the note of every row, so the aggregate moved
@@ -1580,13 +1580,36 @@ final class BudgetDatabase: Sendable {
                 notes: notes,
                 cleared: (row["cleared"] as Int?) == 1,
                 isTransfer: isTransfer,
-                statementKey: CreditCardCycle.effectiveStatementKey(
+                statementDate: CreditCardCycle.effectiveStatementDate(
                     date: date,
                     notes: notes,
                     isTransfer: isTransfer
                 )
             )
         }
+    }
+
+    /// Raw balance at `closing`, plus cleared and uncleared payments/credits after it.
+    /// Rows on or before `closing` count whatever their cleared flag: hand-entered
+    /// payments default to uncleared, and one made during this cycle usually
+    /// settles the previous statement, so holding it back would inflate this one.
+    private static func statementTotals(
+        _ rows: [CreditCardTxProjection],
+        closing: DayDate
+    ) -> (rawBalance: Int, paymentsSince: Int, pendingPaymentsSince: Int) {
+        var totals = (rawBalance: 0, paymentsSince: 0, pendingPaymentsSince: 0)
+        for row in rows {
+            if row.statementDate <= closing.yyyymmdd {
+                totals.rawBalance += row.amount
+            } else if row.amount > 0 {
+                if row.cleared {
+                    totals.paymentsSince += row.amount
+                } else {
+                    totals.pendingPaymentsSince += row.amount
+                }
+            }
+        }
+        return totals
     }
 
     /// Statement balance, cleared/pending payments made since statement closing,
@@ -1609,31 +1632,11 @@ final class BudgetDatabase: Sendable {
                     rows = fetched
                 }
 
-                let closingKey = CreditCardCycle.isoDateString(from: req.statementDate.yyyymmdd)
-                var statementRawBalance = 0
-                var paymentsSince = 0
-                var pendingPaymentsSince = 0
-
-                for row in rows {
-                    if row.statementKey <= closingKey {
-                        if row.amount > 0, !row.cleared {
-                            pendingPaymentsSince += row.amount
-                        } else {
-                            statementRawBalance += row.amount
-                        }
-                    } else if row.amount > 0 {
-                        if row.cleared {
-                            paymentsSince += row.amount
-                        } else {
-                            pendingPaymentsSince += row.amount
-                        }
-                    }
-                }
-
+                let totals = Self.statementTotals(rows, closing: req.statementDate)
                 results[req.accountId, default: []].append(CreditCardCycle.calculateStatementDue(
-                    statementRawBalance: statementRawBalance,
-                    paymentsSince: paymentsSince,
-                    pendingPaymentsSince: pendingPaymentsSince,
+                    statementRawBalance: totals.rawBalance,
+                    paymentsSince: totals.paymentsSince,
+                    pendingPaymentsSince: totals.pendingPaymentsSince,
                     liveBalance: req.liveBalance,
                     dueDate: req.dueDate,
                     today: today
@@ -1656,28 +1659,9 @@ final class BudgetDatabase: Sendable {
             let rows = try Self.fetchCreditCardTransactions(db: db, accountId: accountId)
             var records: [CreditCardCycle.StatementRecord] = []
             for cycle in cycles {
-                let closingKey = CreditCardCycle.isoDateString(from: cycle.end.yyyymmdd)
-                var statementRawBalance = 0
-                var paymentsSince = 0
-                var pendingPaymentsSince = 0
                 var totalSpend = 0
                 var transactionCount = 0
-
                 for row in rows {
-                    if row.statementKey <= closingKey {
-                        if row.amount > 0, !row.cleared {
-                            pendingPaymentsSince += row.amount
-                        } else {
-                            statementRawBalance += row.amount
-                        }
-                    } else if row.amount > 0 {
-                        if row.cleared {
-                            paymentsSince += row.amount
-                        } else {
-                            pendingPaymentsSince += row.amount
-                        }
-                    }
-
                     if CreditCardCycle.isTransactionInCycle(
                         date: row.date,
                         notes: row.notes,
@@ -1692,10 +1676,11 @@ final class BudgetDatabase: Sendable {
                     }
                 }
 
+                let totals = Self.statementTotals(rows, closing: cycle.end)
                 let statementDue = CreditCardCycle.calculateStatementDue(
-                    statementRawBalance: statementRawBalance,
-                    paymentsSince: paymentsSince,
-                    pendingPaymentsSince: pendingPaymentsSince,
+                    statementRawBalance: totals.rawBalance,
+                    paymentsSince: totals.paymentsSince,
+                    pendingPaymentsSince: totals.pendingPaymentsSince,
                     liveBalance: liveBalance,
                     dueDate: cycle.dueDate,
                     today: today

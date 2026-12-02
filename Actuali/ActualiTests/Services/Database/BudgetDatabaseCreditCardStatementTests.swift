@@ -195,14 +195,40 @@ struct BudgetDatabaseCreditCardStatementTests {
         #expect(due1.isPaid == false)
         #expect(due1.isPending == true)
 
-        // Pre-closing uncleared payment also stays Pending rather than marking Paid.
+        // A payment on or before closing is part of the statement balance, cleared or not.
         let due2 = results["card2"]!.first!
-        #expect(due2.statementBalance == 40000)
-        #expect(due2.paymentsSince == 0)
-        #expect(due2.pendingPaymentsSince == 40000)
-        #expect(due2.remainingDue == 40000)
-        #expect(due2.isPaid == false)
-        #expect(due2.isPending == true)
+        #expect(due2.statementBalance == 0)
+        #expect(due2.pendingPaymentsSince == 0)
+        #expect(due2.remainingDue == 0)
+        #expect(due2.isPending == false)
+    }
+
+    @Test func unclearedPaymentsBeforeClosingStillReduceStatementBalance() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+
+        // Hand-entered transactions default to uncleared. The Jan 5 payment
+        // settles the Dec statement and lands inside the Jan cycle.
+        try await db.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+                INSERT INTO transactions (id, acct, amount, date, cleared, tombstone, isParent, isChild, parent_id) VALUES
+                    ('dec_charge', 'card1', -50000, 20251210, 0, 0, 0, 0, NULL),
+                    ('dec_payment', 'card1', 50000, 20260105, 0, 0, 0, 0, NULL),
+                    ('jan_charge', 'card1', -30000, 20260110, 0, 0, 0, 0, NULL);
+            """)
+        }
+
+        let due = try await db.fetchCreditCardStatementDues(for: [(
+            accountId: "card1",
+            statementDate: DayDate(year: 2026, month: 1, day: 15),
+            dueDate: DayDate(year: 2026, month: 1, day: 30),
+            liveBalance: -30000
+        )], today: DayDate(year: 2026, month: 1, day: 20))["card1"]!.first!
+
+        #expect(due.statementBalance == 30000)
+        #expect(due.pendingPaymentsSince == 0)
+        #expect(due.remainingDue == 30000)
+        #expect(due.isPending == false)
     }
 
     @Test func statementTagsMoveBoundaryAndSplitTransactionsBetweenStatements() async throws {
