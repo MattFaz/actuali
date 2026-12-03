@@ -30,6 +30,8 @@ struct AccountDetailView: View {
     /// paged transaction list, which only holds a window of the history.
     @State private var loanTotalPaid: Int?
     @State private var searchText = ""
+    @State private var isTransactionSearchActive = false
+    @FocusState private var isTransactionSearchFocused: Bool
     @State private var showingAddTransaction = false
     @State private var showingReconcile = false
     @State private var showingWalletImport = false
@@ -1081,7 +1083,13 @@ struct AccountDetailView: View {
             guard !Task.isCancelled else { return }
             loadedAccountIconImage = image
         }
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search transactions")
+        .onDemandSearch(
+            text: $searchText,
+            isPresented: $isTransactionSearchActive,
+            isFocused: $isTransactionSearchFocused,
+            prompt: "Search transactions",
+            accessibilityPrefix: "accountDetails"
+        )
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
@@ -1199,8 +1207,10 @@ struct AccountDetailView: View {
                 .environmentObject(budgetStore)
         }
         .onChange(of: account.id) {
-            // Search belongs to the selected account; don't carry its query
-            // into the next account in the iPad split view.
+            // Search belongs to the selected account; don't carry a hidden filter
+            // or an open search field into the next account in the iPad split view.
+            isTransactionSearchActive = false
+            isTransactionSearchFocused = false
             searchText = ""
         }
         .task(id: reloadID) {
