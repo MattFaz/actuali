@@ -1611,8 +1611,10 @@ struct CategoryRowContextMenu: ViewModifier {
 /// a funded one; otherwise exactly zero is gray, as the web's
 /// `makeAmountGrey` makes it, and money left is green. Both Budget styles
 /// use it as is, so an empty category reads the same in each (GH #909).
-/// A masked amount stays neutral: with Hide Balances on, the color mustn't
-/// give away whether a category is overspent, empty or short of its goal.
+/// A masked amount stays neutral, so with Hide Balances on the Available
+/// amount and its rollover arrow don't give the balance away. The rest of
+/// the row (the status dot and progress bar) still shows the status; GH #913
+/// covers that and the other places Hide Balances still shows color.
 func balanceColor(_ category: CategoryBudget, goalsEnabled: Bool, isMasked: Bool) -> Color {
     if isMasked {
         return .primary

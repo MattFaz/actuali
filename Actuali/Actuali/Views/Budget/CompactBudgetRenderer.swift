@@ -1031,9 +1031,6 @@ private struct CompactAmountText: View {
         guard isBalance else {
             return amount == 0 ? .secondary : .primary
         }
-        if budgetStore.hideBalances {
-            return .primary
-        }
         if let balanceColor {
             return balanceColor
         }
