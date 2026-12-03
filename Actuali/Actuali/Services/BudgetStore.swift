@@ -1018,6 +1018,14 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// Whether amount fields use the four-column calculator keypad instead
+    /// of the compact decimal keypad. Persisted to UserDefaults, defaults off.
+    @Published var useCalculatorKeypad = false {
+        didSet {
+            UserDefaults.standard.set(useCalculatorKeypad, forKey: "useCalculatorKeypad")
+        }
+    }
+
     /// Whether a new transaction with no chosen category takes the category of
     /// the payee's most recent transaction. Persisted to UserDefaults,
     /// defaults to on. Rules still run after the pick.
@@ -2767,13 +2775,21 @@ final class BudgetStore: ObservableObject {
     }
     #endif
 
+    static func loadPersistedBool(
+        _ key: String,
+        default defaultValue: Bool,
+        from defaults: UserDefaults
+    ) -> Bool {
+        defaults.object(forKey: key) == nil ? defaultValue : defaults.bool(forKey: key)
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         // Read stored Bool values and UI-test `YES`/`NO` launch overrides through the
         // same path. We migrated from `as? Bool` because NSArgumentDomain exposes those
         // overrides as strings; checking for existence first preserves non-false defaults.
         func persistedBool(_ key: String, default defaultValue: Bool) -> Bool {
-            defaults.object(forKey: key) == nil ? defaultValue : defaults.bool(forKey: key)
+            Self.loadPersistedBool(key, default: defaultValue, from: defaults)
         }
 
         // Restore saved state. Preferences restore through the Published
@@ -2883,6 +2899,9 @@ final class BudgetStore: ObservableObject {
         )
         _conventionalAmountEntry = Published(
             initialValue: persistedBool("conventionalAmountEntry", default: false)
+        )
+        _useCalculatorKeypad = Published(
+            initialValue: persistedBool("useCalculatorKeypad", default: false)
         )
         _suggestCategoryFromPayeeHistory = Published(
             initialValue: persistedBool("suggestCategoryFromPayeeHistory", default: true)

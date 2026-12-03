@@ -1542,13 +1542,14 @@ private struct SplitLineRow: View {
 ///
 /// `textStyle` picks the Dynamic Type text style the font scales from.
 ///
-/// The keypad (`AmountKeypadView`) also carries +, −, × and ÷ for quick
-/// math: typing 12.50, then +, then 6.00 shows "12.50 + 6.00" in the field
-/// and collapses to "18.50" when editing ends. Evaluation is strictly
-/// left-to-right with no operator precedence — this is an entry aid, not a
-/// calculator. The binding always holds the plain evaluated decimal, never
-/// the expression, so a save taken mid-expression (⌘Return on a hardware
-/// keyboard doesn't end editing) still commits a parseable amount.
+/// The amount-entry controls also carry +, −, × and ÷ for quick math: typing
+/// 12.50, then +, then 6.00 shows "12.50 + 6.00" in the field and collapses
+/// to "18.50" when editing ends. In compact mode the operators live in the
+/// accessory row; calculator mode puts them on the keypad. Evaluation is
+/// strictly left-to-right with no operator precedence — this is an entry aid,
+/// not a calculator. The binding always holds the plain evaluated decimal,
+/// never the expression, so a save taken mid-expression (⌘Return on a
+/// hardware keyboard doesn't end editing) still commits a parseable amount.
 struct AmountInputField: UIViewRepresentable {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Binding var text: String
@@ -1589,10 +1590,39 @@ struct AmountInputField: UIViewRepresentable {
             hasAutofocused = true
             becomeFirstResponder()
         }
+        func hideInputAssistant() {
+            inputAssistantItem.leadingBarButtonGroups = []
+            inputAssistantItem.trailingBarButtonGroups = []
+        }
+
+    }
+
+    /// Keeps the decimal keypad's accessory actions inside its width,
+    /// including iPad split view and the narrower iOS 26 Done pill.
+    final class AccessoryBarView: UIView {
+        var keyButtons: [UIButton] = []
+        private var keyInset: CGFloat?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let inset: CGFloat = if #available(iOS 26, *), bounds.width < 410 {
+                6
+            } else {
+                10
+            }
+            guard inset != keyInset else { return }
+            keyInset = inset
+            for button in keyButtons {
+                button.configuration?.contentInsets = NSDirectionalEdgeInsets(
+                    top: 8, leading: inset, bottom: 8, trailing: inset
+                )
+            }
+        }
     }
 
     func makeUIView(context: Context) -> UITextField {
         let field = AutofocusTextField()
+        field.accessibilityIdentifier = "amountInputField"
         field.wantsAutofocus = autofocus
         field.placeholder = budgetStore.numberFormat.format(
             number: NSNumber(value: 0), wholeUnits: conventionalAmountEntry, currencyCode: nil
@@ -1610,25 +1640,120 @@ struct AmountInputField: UIViewRepresentable {
             field.font = UIFont(descriptor: descriptor, size: 0)
         }
         field.adjustsFontForContentSizeCategory = true
-        // No predictive or shortcut bar: on a custom keypad it's an empty
-        // strip above the keys.
-        field.autocorrectionType = .no
-        field.spellCheckingType = .no
-        field.inputAssistantItem.leadingBarButtonGroups = []
-        field.inputAssistantItem.trailingBarButtonGroups = []
         let coordinator = context.coordinator
-        field.inputView = AmountKeypadView(
-            decimalSeparator: budgetStore.numberFormat.decimalSeparator,
-            onType: { [weak coordinator] in coordinator?.type($0) },
-            onOperator: { [weak coordinator] in coordinator?.pushOperator($0) },
-            onToggleSign: allowsNegative || onToggleSign != nil ? { [weak coordinator] in coordinator?.toggleSign() } : nil,
-            onDone: { [weak field] in field?.resignFirstResponder() }
-        )
-        context.coordinator.textField = field
-        context.coordinator.numberFormat = budgetStore.numberFormat
+        coordinator.textField = field
+        configureKeyboard(for: field, coordinator: coordinator)
+        coordinator.numberFormat = budgetStore.numberFormat
         context.coordinator.sync(fromDisplay: text)
         context.coordinator.renderDisplay(to: field)
         return field
+    }
+
+    private func configureKeyboard(for field: UITextField, coordinator: Coordinator) {
+        let useCalculatorKeypad = budgetStore.useCalculatorKeypad
+        // Both amount keypads own the input surface; the system's prediction
+        // and shortcut row would leave an empty strip above the keys.
+        (field as? AutofocusTextField)?.hideInputAssistant()
+
+        if useCalculatorKeypad {
+            field.keyboardType = .default
+            field.inputAccessoryView = nil
+            field.autocorrectionType = .no
+            field.spellCheckingType = .no
+            coordinator.signButton = nil
+            field.inputView = AmountKeypadView(
+                decimalSeparator: budgetStore.numberFormat.decimalSeparator,
+                onType: { [weak coordinator] in coordinator?.type($0) },
+                onOperator: { [weak coordinator] in coordinator?.pushOperator($0) },
+                onToggleSign: allowsNegative || onToggleSign != nil ? { [weak coordinator] in coordinator?.toggleSign() } : nil,
+                onDone: { [weak field] in field?.resignFirstResponder() }
+            )
+            return
+        }
+
+        // Match the system decimal pad's three-column layout, but own its
+        // height so the last row sits just above the home-indicator safe area.
+        // The accessory row keeps sign, arithmetic and Done within easy reach.
+        field.keyboardType = .default
+        field.inputView = DecimalAmountKeypadView(
+            decimalSeparator: budgetStore.numberFormat.decimalSeparator,
+            onType: { [weak coordinator] in coordinator?.type($0) }
+        )
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
+
+        let toolbar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 100, height: 44))
+        var items: [UIBarButtonItem] = []
+        var keyButtons: [UIButton] = []
+        if allowsNegative || onToggleSign != nil {
+            let item = Self.keyItem(
+                symbol: "plus.forwardslash.minus",
+                label: String(localized: "Flip sign"),
+                target: coordinator,
+                action: #selector(Coordinator.toggleSign)
+            )
+            coordinator.signButton = item.customView as? UIButton
+            coordinator.signButton?.isEnabled = canToggleSign
+            if let button = item.customView as? UIButton {
+                keyButtons.append(button)
+            }
+            items.append(item)
+        }
+        for op in Coordinator.Operator.allCases {
+            let item = Self.keyItem(
+                symbol: op.symbolName,
+                label: op.accessibilityLabel,
+                target: coordinator,
+                action: op.selector
+            )
+            if let button = item.customView as? UIButton {
+                keyButtons.append(button)
+            }
+            items.append(item)
+        }
+        items.append(UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil))
+        let doneStyle: UIBarButtonItem.Style = if #available(iOS 26, *) {
+            .prominent
+        } else {
+            .done
+        }
+        items.append(UIBarButtonItem(
+            title: String(localized: "Done"),
+            style: doneStyle,
+            target: field,
+            action: #selector(UIResponder.resignFirstResponder)
+        ))
+        toolbar.items = items
+        toolbar.sizeToFit()
+
+        let gap: CGFloat = 4
+        let container = AccessoryBarView(
+            frame: CGRect(x: 0, y: 0, width: toolbar.frame.width, height: toolbar.frame.height + gap)
+        )
+        container.keyButtons = keyButtons
+        container.backgroundColor = .clear
+        container.accessibilityIdentifier = "amountKeypad.accessory"
+        toolbar.frame = CGRect(x: 0, y: 0, width: container.frame.width, height: toolbar.frame.height)
+        toolbar.autoresizingMask = [.flexibleWidth]
+        container.addSubview(toolbar)
+        field.inputAccessoryView = container
+    }
+
+    private static func keyItem(
+        symbol: String,
+        label: String,
+        target: AnyObject?,
+        action: Selector
+    ) -> UIBarButtonItem {
+        var configuration = UIButton.Configuration.plain()
+        configuration.image = UIImage(systemName: symbol)
+        configuration.contentInsets = NSDirectionalEdgeInsets(
+            top: 8, leading: 10, bottom: 8, trailing: 10
+        )
+        let button = UIButton(configuration: configuration)
+        button.addTarget(target, action: action, for: .touchUpInside)
+        button.accessibilityLabel = label
+        return UIBarButtonItem(customView: button)
     }
 
     func updateUIView(_ uiView: UITextField, context: Context) {
@@ -1636,10 +1761,18 @@ struct AmountInputField: UIViewRepresentable {
         let formatChanged = context.coordinator.numberFormat != budgetStore.numberFormat
         context.coordinator.numberFormat = budgetStore.numberFormat
         context.coordinator.parent = self
+        if budgetStore.useCalculatorKeypad != (uiView.inputView is AmountKeypadView) {
+            configureKeyboard(for: uiView, coordinator: context.coordinator)
+            if uiView.isFirstResponder {
+                uiView.reloadInputViews()
+            }
+        }
         (uiView.inputView as? AmountKeypadView)?.isSignEnabled = canToggleSign
+        context.coordinator.signButton?.isEnabled = canToggleSign
 
         if formatChanged {
             (uiView.inputView as? AmountKeypadView)?.decimalSeparator = budgetStore.numberFormat.decimalSeparator
+            (uiView.inputView as? DecimalAmountKeypadView)?.decimalSeparator = budgetStore.numberFormat.decimalSeparator
             uiView.placeholder = budgetStore.numberFormat.format(
                 number: NSNumber(value: 0),
                 wholeUnits: conventionalAmountEntry,
@@ -1694,6 +1827,15 @@ struct AmountInputField: UIViewRepresentable {
                 }
             }
 
+            var selector: Selector {
+                switch self {
+                case .add: #selector(Coordinator.addTapped)
+                case .subtract: #selector(Coordinator.subtractTapped)
+                case .multiply: #selector(Coordinator.multiplyTapped)
+                case .divide: #selector(Coordinator.divideTapped)
+                }
+            }
+
             func apply(_ lhs: Double, _ rhs: Double) -> Double {
                 switch self {
                 case .add: lhs + rhs
@@ -1708,6 +1850,7 @@ struct AmountInputField: UIViewRepresentable {
 
         var parent: AmountInputField
         weak var textField: UITextField?
+        weak var signButton: UIButton?
         /// The last value written to the binding, so `updateUIView` can tell
         /// an outside change from the field's own echo.
         private(set) var lastPublishedText: String?
@@ -1831,7 +1974,7 @@ struct AmountInputField: UIViewRepresentable {
             _ = self.textField(textField, shouldChangeCharactersIn: range, replacementString: text)
         }
 
-        func toggleSign() {
+        @objc func toggleSign() {
             guard parent.allowsNegative else {
                 parent.onToggleSign?()
                 return
@@ -1840,6 +1983,22 @@ struct AmountInputField: UIViewRepresentable {
             if let textField {
                 applyDisplay(to: textField)
             }
+        }
+
+        @objc func addTapped() {
+            pushOperator(.add)
+        }
+
+        @objc func subtractTapped() {
+            pushOperator(.subtract)
+        }
+
+        @objc func multiplyTapped() {
+            pushOperator(.multiply)
+        }
+
+        @objc func divideTapped() {
+            pushOperator(.divide)
         }
 
         /// Folds the operand just typed into the running total and arms the

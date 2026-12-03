@@ -137,6 +137,9 @@ struct DisplaySettingsView: View {
                     }
                 }
 
+                Toggle("Use Calculator Numpad", isOn: $budgetStore.useCalculatorKeypad)
+                    .accessibilityIdentifier("displaySettings.useCalculatorKeypad")
+
                 // Meaningless with no currency selected, so hidden there.
                 if !budgetStore.currencyCode.isEmpty {
                     Toggle("Symbol Only", isOn: $budgetStore.useNarrowCurrencySymbol)

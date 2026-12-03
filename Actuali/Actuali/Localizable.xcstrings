@@ -98296,6 +98296,53 @@
         }
       }
     },
+    "Use Calculator Numpad" : {
+      "comment" : "Settings toggle for using the calculator-style amount keypad instead of the compact decimal keypad",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechner-Ziffernblock verwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Calculator Numpad"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar teclado de calculadora"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser le pavé numérique de calculatrice"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa tastierino della calcolatrice"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rekenmachine-toetsenbord gebruiken"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar teclado da calculadora"
+          }
+        }
+      }
+    },
     "Use Default Icon" : {
       "localizations" : {
         "de" : {

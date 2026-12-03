@@ -73,6 +73,19 @@ struct AmountInputFieldTests {
         key?.performPrimaryAction()
     }
 
+    private func button(withIdentifier identifier: String, in view: UIView) -> UIButton? {
+        for subview in view.subviews {
+            if let button = subview as? UIButton,
+               button.accessibilityIdentifier == identifier {
+                return button
+            }
+            if let button = button(withIdentifier: identifier, in: subview) {
+                return button
+            }
+        }
+        return nil
+    }
+
     private func makeKeypad(
         for coordinator: AmountInputField.Coordinator,
         hasSign: Bool = false
@@ -146,6 +159,29 @@ struct AmountInputFieldTests {
         #expect(signKey(in: keypad)?.isEnabled == false)
         keypad.isSignEnabled = true
         #expect(signKey(in: keypad)?.isEnabled == true)
+    }
+
+    @Test func keypadDecimalAccessibilityLabelTracksNumberFormat() {
+        let (coordinator, _, _) = makeField()
+        let calculator = makeKeypad(for: coordinator)
+        let calculatorDecimal = button(
+            withIdentifier: "amountKeypad.key.decimal",
+            in: calculator
+        )
+        #expect(calculatorDecimal?.accessibilityLabel == ".")
+        calculator.decimalSeparator = ","
+        #expect(calculatorDecimal?.configuration?.title == ",")
+        #expect(calculatorDecimal?.accessibilityLabel == ",")
+
+        let compact = DecimalAmountKeypadView(decimalSeparator: ".", onType: { _ in })
+        let compactDecimal = button(
+            withIdentifier: "amountKeypad.key.decimal",
+            in: compact
+        )
+        #expect(compactDecimal?.accessibilityLabel == ".")
+        compact.decimalSeparator = ","
+        #expect(compactDecimal?.configuration?.title == ",")
+        #expect(compactDecimal?.accessibilityLabel == ",")
     }
 
     @Test func calculatorModeShiftsDigitsIntoCents() {
