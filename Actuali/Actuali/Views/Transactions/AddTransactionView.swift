@@ -484,8 +484,11 @@ struct AddTransactionView: View {
             HStack {
                 Label("Category", systemImage: "tag")
                 Spacer()
+                // One line: the name is suggested while the payee or amount
+                // is being typed, and a wrapping one grew the row mid-entry.
                 Text(selectedCategoryName)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -627,6 +630,7 @@ struct AddTransactionView: View {
                             Spacer()
                             Text(budgetStore.accounts.first { $0.id == selectedAccountId }?.name ?? "")
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
                             Image(systemName: "chevron.right")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.tertiary)
@@ -662,6 +666,7 @@ struct AddTransactionView: View {
                             } else if !payeeName.isEmpty {
                                 Text(payeeName)
                                     .foregroundStyle(.primary)
+                                    .lineLimit(1)
                             }
                         }
                         .contentShape(Rectangle()) // Ensures the whole row is tappable
