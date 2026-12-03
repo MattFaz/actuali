@@ -123,4 +123,12 @@ struct CategoryPickerTests {
 
         #expect(abs(categoryHeight - swiftUIHeight) <= 4)
     }
+
+    /// The balance column is held only while balances are on their way: not
+    /// in the flows that show none, and not once they have loaded.
+    @Test func balanceColumnIsHeldOnlyUntilBalancesLoad() {
+        #expect(CategoryPickerView.awaitsBalances(month: "2026-12", loaded: [:]))
+        #expect(!CategoryPickerView.awaitsBalances(month: "2026-12", loaded: ["food": 100]))
+        #expect(!CategoryPickerView.awaitsBalances(month: nil, loaded: [:]))
+    }
 }

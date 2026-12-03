@@ -1430,6 +1430,7 @@ struct CleanCategoryBudgetRow: View {
                         }
                         Text(category.categoryName)
                             .font(.body)
+                            .lineLimit(2)
                     }
                 }
                 .buttonStyle(.plain)
@@ -1442,7 +1443,11 @@ struct CleanCategoryBudgetRow: View {
                 } label: {
                     Text(budgetStore.displayBalance(category.available))
                         .foregroundColor(balanceTint)
+                        .lineLimit(1)
                 }
+                // The figure keeps its width and the name gives way: a
+                // balance growing a digit must not break onto two lines.
+                .layoutPriority(1)
                 .buttonStyle(.borderless)
                 .disabled(category.available == 0)
                 .accessibilityLabel(BudgetCategoryAccessibility.balanceAction(

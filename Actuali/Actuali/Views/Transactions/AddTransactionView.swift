@@ -2194,6 +2194,11 @@ struct CategoryPickerView: View {
     @State private var searchFocused = false
     @State private var balances: [String: Int] = [:]
 
+    /// Balances were asked for and haven't arrived yet.
+    nonisolated static func awaitsBalances(month: String?, loaded: [String: Int]) -> Bool {
+        month != nil && loaded.isEmpty
+    }
+
     /// Available balance per category, hidden ones included because the
     /// browse list shows hidden categories in visible groups. Income
     /// categories have no envelope balance, so they get none.
@@ -2241,6 +2246,13 @@ struct CategoryPickerView: View {
                                         .font(.subheadline)
                                         .foregroundStyle(balanceColor(for: balance))
                                         .accessibilityIdentifier("categoryPicker.balance.\(category.id)")
+                                } else if Self.awaitsBalances(month: balanceMonth, loaded: balances) {
+                                    // Holds the column until the balances
+                                    // load, so they don't push names onto a
+                                    // second line as they arrive.
+                                    Text(budgetStore.displayBalance(0))
+                                        .font(.subheadline)
+                                        .hidden()
                                 }
                                 if selectedCategoryId == category.id {
                                     Image(systemName: "checkmark")
