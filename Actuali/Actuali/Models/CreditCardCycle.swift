@@ -198,8 +198,9 @@ struct CreditCardCycle: Equatable, Hashable {
 
     /// Computes the statement payment status given raw balances and payments.
     /// `liveBalance` in Actual already includes uncleared transactions, so hold
-    /// `pendingPaymentsSince` back only until `dueDate` passes so manually
-    /// entered payments that are never marked cleared still settle the statement.
+    /// `pendingPaymentsSince` back only until `dueDate` passes. After that they
+    /// count as payments, so manually entered payments that are never marked
+    /// cleared still settle the statement.
     static func calculateStatementDue(
         statementRawBalance: Int,
         paymentsSince: Int,
@@ -209,13 +210,14 @@ struct CreditCardCycle: Equatable, Hashable {
         today: DayDate = .today()
     ) -> StatementDue {
         let statementOwed = max(0, -statementRawBalance)
-        let unpaid = max(0, statementOwed - paymentsSince)
         let held = today <= dueDate ? pendingPaymentsSince : 0
+        let paid = paymentsSince + pendingPaymentsSince - held
+        let unpaid = max(0, statementOwed - paid)
         let remaining = min(unpaid, max(0, -liveBalance + held))
         return StatementDue(
             statementBalance: statementOwed,
-            paymentsSince: paymentsSince,
-            pendingPaymentsSince: pendingPaymentsSince,
+            paymentsSince: paid,
+            pendingPaymentsSince: held,
             remainingDue: remaining,
             dueDate: dueDate
         )

@@ -631,6 +631,22 @@ struct CreditCardCycleTests {
         #expect(settled.remainingDue == 0)
         #expect(settled.isPaid == true)
         #expect(settled.isPending == false)
+
+        // New charges after the payment keep the live balance negative; the
+        // uncleared payment still settles the statement once dueDate passes.
+        let settledWithNewSpend = CreditCardCycle.calculateStatementDue(
+            statementRawBalance: -50000,
+            paymentsSince: 0,
+            pendingPaymentsSince: 50000,
+            liveBalance: -30000,
+            dueDate: dueDate,
+            today: DayDate(year: 2026, month: 3, day: 3)
+        )
+        #expect(settledWithNewSpend.paymentsSince == 50000)
+        #expect(settledWithNewSpend.pendingPaymentsSince == 0)
+        #expect(settledWithNewSpend.remainingDue == 0)
+        #expect(settledWithNewSpend.isPaid == true)
+        #expect(settledWithNewSpend.isPending == false)
     }
 
     @Test func statementTagAndCycleMatchingRules() {
