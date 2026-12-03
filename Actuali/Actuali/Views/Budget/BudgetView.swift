@@ -1522,7 +1522,11 @@ struct CleanCategoryBudgetRow: View {
     }
 
     private var balanceTint: Color {
-        balanceColor(category, goalsEnabled: budgetStore.goalTemplatesEnabled, zero: .green)
+        balanceColor(
+            category,
+            goalsEnabled: budgetStore.goalTemplatesEnabled,
+            isMasked: budgetStore.hideBalances
+        )
     }
 }
 
@@ -1604,15 +1608,22 @@ struct CategoryRowContextMenu: ViewModifier {
 /// Balance color with goal awareness — port of the web's
 /// `makeBalanceAmountStyle`: negative is always red; with goal templates
 /// enabled and a goal on the row, orange marks an underfunded goal and green
-/// a funded one; otherwise the caller's zero-balance color applies.
-func balanceColor(_ category: CategoryBudget, goalsEnabled: Bool, zero: Color) -> Color {
+/// a funded one; otherwise exactly zero is gray, as the web's
+/// `makeAmountGrey` makes it, and money left is green. Both Budget styles
+/// use it as is, so an empty category reads the same in each (GH #909).
+/// A masked amount stays neutral: with Hide Balances on, the color mustn't
+/// give away whether a category is overspent, empty or short of its goal.
+func balanceColor(_ category: CategoryBudget, goalsEnabled: Bool, isMasked: Bool) -> Color {
+    if isMasked {
+        return .primary
+    }
     if category.isOverspent {
         return .red
     }
     if goalsEnabled, category.goal != nil {
         return category.isGoalUnderfunded ? .orange : .green
     }
-    return category.available == 0 ? zero : .green
+    return category.available == 0 ? .secondary : .green
 }
 
 extension View {

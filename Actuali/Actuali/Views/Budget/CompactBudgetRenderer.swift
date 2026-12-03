@@ -629,7 +629,7 @@ struct CompactCategoryBudgetRow: View {
         balanceColor(
             category,
             goalsEnabled: budgetStore.goalTemplatesEnabled,
-            zero: .secondary
+            isMasked: budgetStore.hideBalances
         )
     }
 
