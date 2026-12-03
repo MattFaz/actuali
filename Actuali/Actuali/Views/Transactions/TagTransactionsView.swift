@@ -93,6 +93,8 @@ struct TagTransactionsView: View {
                                 .foregroundStyle(.secondary)
                             Text(budgetStore.displayBalance(totalSpent))
                                 .font(.headline.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                         }
 
                         VStack(alignment: .leading, spacing: 2) {
@@ -101,6 +103,8 @@ struct TagTransactionsView: View {
                                 .foregroundStyle(.secondary)
                             Text(budgetStore.displayBalance(netAmount))
                                 .font(.headline.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                                 .foregroundStyle(netAmount > 0 ? .green : .primary)
                         }
 
@@ -110,6 +114,8 @@ struct TagTransactionsView: View {
                                 .foregroundStyle(.secondary)
                             Text("\(transactionCount)")
                                 .font(.headline.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                         }
                     }
 
