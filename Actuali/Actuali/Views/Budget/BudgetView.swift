@@ -728,6 +728,7 @@ struct BudgetView: View {
                     .background(headerFill, in: uncategorizedShape)
                 }
                 .accessibilityIdentifier("budgetUncategorized")
+                .transition(.opacity)
                 // With the strip hidden, clean style makes the bar the top
                 // surface, so it carries the standardized top gutter (GH #542);
                 // the summary's own padding supplies the gap below it. Compact
@@ -803,6 +804,9 @@ struct BudgetView: View {
                         }
                 )
         }
+        // The uncategorized bar comes and goes with a sync or the last
+        // transaction categorized; unanimated, the table jumped under it.
+        .animation(AppAnimation.appearance, value: budgetStore.uncategorizedCount > 0)
         // The budget table is a fixed grid of narrow amount columns;
         // stretched to iPad width it becomes a category name and its numbers
         // separated by a foot of nothing.
@@ -2239,6 +2243,10 @@ struct CategoryBudgetDetailSheet: View {
                     .disabled(isSavingName || trimmedName.isEmpty)
                 }
             }
+            // The note and the history load after the sheet is up; their
+            // rows ease in instead of knocking the sections below them down.
+            .animation(AppAnimation.appearance, value: note.supported)
+            .animation(AppAnimation.appearance, value: history.count)
             .task { await reloadSupportingDetails() }
             .sheet(isPresented: $editingNote, onDismiss: {
                 Task { note = await budgetStore.fetchNote(id: category.categoryId) }

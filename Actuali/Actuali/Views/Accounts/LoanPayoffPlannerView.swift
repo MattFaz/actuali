@@ -161,9 +161,12 @@ struct LoanPayoffPlannerView: View {
     }
 
     @ViewBuilder private var chartSection: some View {
-        if let chosen = chosenSchedule, let minimum = minimumSchedule {
+        // Stays up, empty, while a payment that covers no interest is being
+        // typed: the first digit of a new figure is one, and taking the chart
+        // and the summary away collapsed the screen until a few more landed.
+        if let minimum = minimumSchedule {
             Section(String(localized: "Balance Over Time")) {
-                let chosenPoints = chosen.balanceOverTime(openingBalance: balance)
+                let chosenPoints = chosenSchedule?.balanceOverTime(openingBalance: balance) ?? []
                 let minimumPoints = minimum.balanceOverTime(openingBalance: balance)
 
                 Chart {
@@ -207,26 +210,27 @@ struct LoanPayoffPlannerView: View {
         }
     }
 
-    @ViewBuilder private var summarySection: some View {
-        if let chosen = chosenSchedule {
-            Section(String(localized: "Remaining to Pay")) {
-                LabeledContent(
-                    String(localized: "Principal"),
-                    value: budgetStore.displayBalance(balance)
-                )
-                LabeledContent(
-                    String(localized: "Interest Remaining"),
-                    value: budgetStore.displayBalance(chosen.totalInterest)
-                )
-                LabeledContent(
-                    String(localized: "Total"),
-                    value: budgetStore.displayBalance(balance + chosen.totalInterest)
-                )
-                LabeledContent(
-                    String(localized: "Time Remaining"),
-                    value: Self.durationText(months: chosen.paymentCount)
-                )
+    private var summarySection: some View {
+        let chosen = chosenSchedule
+        return Section(String(localized: "Remaining to Pay")) {
+            LabeledContent(
+                String(localized: "Principal"),
+                value: budgetStore.displayBalance(balance)
+            )
+            LabeledContent(
+                String(localized: "Interest Remaining"),
+                value: chosen.map { budgetStore.displayBalance($0.totalInterest) } ?? "—"
+            )
+            LabeledContent(
+                String(localized: "Total"),
+                value: chosen.map { budgetStore.displayBalance(balance + $0.totalInterest) } ?? "—"
+            )
+            LabeledContent(
+                String(localized: "Time Remaining"),
+                value: chosen.map { Self.durationText(months: $0.paymentCount) } ?? "—"
+            )
 
+            if let chosen {
                 // A plan slower than the minimum saves nothing, and "Saves
                 // $0.00 … 0 mos sooner" would say so badly.
                 if let minimum = minimumSchedule, !isAtMinimum,
@@ -239,10 +243,9 @@ struct LoanPayoffPlannerView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 }
-            }
-        } else {
-            Section {
+            } else {
                 Text(String(localized: "Payment doesn't cover interest"))
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
             }
         }

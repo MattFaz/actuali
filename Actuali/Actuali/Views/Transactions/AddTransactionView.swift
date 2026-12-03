@@ -908,6 +908,10 @@ struct AddTransactionView: View {
             .navigationBarTitleDisplayMode(isEditing ? .automatic : .inline)
             .listSectionSpacing(.compact)
             .scrollDismissesKeyboard(.interactively)
+            // The split's "left to assign" line comes and goes as amounts
+            // are typed; eased, it stops knocking the rows under it about.
+            .animation(AppAnimation.appearance, value: splitRemainingCents == 0)
+            .animation(AppAnimation.appearance, value: hasBlankSplitLine)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -1514,6 +1518,8 @@ private struct SplitLineRow: View {
             NoteLinkRows(text: line.notes)
                 .font(.subheadline)
         }
+        // The "Use remaining" offer leaves on the first digit typed.
+        .animation(AppAnimation.appearance, value: line.amount.isEmpty)
         .sheet(isPresented: $showCategoryPicker) {
             NavigationStack {
                 CategoryPickerView(
