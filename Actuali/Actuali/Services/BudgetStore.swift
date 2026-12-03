@@ -7729,12 +7729,13 @@ final class BudgetStore: ObservableObject {
 
     /// Transactions within a credit card billing statement date range [startDate, endDate].
     func fetchStatementTransactions(accountId: String, startDate: Int, endDate: Int) async -> [Transaction] {
-        guard let database else { return [] }
+        guard let database,
+              let start = DayDate(yyyymmdd: startDate),
+              let end = DayDate(yyyymmdd: endDate) else { return [] }
         return await (try? database.fetchTransactions(
             accountId: accountId,
-            startDate: startDate,
-            endDate: endDate,
-            limit: .max
+            limit: .max,
+            creditCardCycle: (start: start, end: end)
         )) ?? []
     }
 
@@ -9343,7 +9344,7 @@ final class BudgetStore: ObservableObject {
             return [:]
         }
         do {
-            return try await database.fetchCreditCardStatementDues(for: requests)
+            return try await database.fetchCreditCardStatementDues(for: requests, today: today)
         } catch {
             logger.error("Failed to load credit card statement dues: \(error, privacy: .public)")
             return [:]

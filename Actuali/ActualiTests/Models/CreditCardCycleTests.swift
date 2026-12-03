@@ -561,6 +561,7 @@ struct CreditCardCycleTests {
         CreditCardCycle.StatementDue(
             statementBalance: balance,
             paymentsSince: payments,
+            pendingPaymentsSince: 0,
             remainingDue: remaining,
             dueDate: DayDate(year: year, month: month, day: day)
         )
@@ -599,5 +600,71 @@ struct CreditCardCycleTests {
     @Test func duePillTextJoinsAmountWhileOwed() {
         #expect(CreditCardCycle.duePillText(amount: "$342.18", summary: "Due in 27d", remainingDue: 34218) == "$342.18 · Due in 27d")
         #expect(CreditCardCycle.duePillText(amount: "$0.00", summary: "Due in 27d", remainingDue: 0) == "Due in 27d")
+    }
+
+    @Test func calculateStatementDueWithPendingPaymentStaysPendingUntilDueDate() {
+        let dueDate = DayDate(year: 2026, month: 3, day: 2)
+        let pending = CreditCardCycle.calculateStatementDue(
+            statementRawBalance: -50000,
+            paymentsSince: 0,
+            pendingPaymentsSince: 50000,
+            liveBalance: 0,
+            dueDate: dueDate,
+            today: DayDate(year: 2026, month: 3, day: 1)
+        )
+        #expect(pending.statementBalance == 50000)
+        #expect(pending.paymentsSince == 0)
+        #expect(pending.pendingPaymentsSince == 50000)
+        #expect(pending.remainingDue == 50000)
+        #expect(pending.isPaid == false)
+        #expect(pending.isPending == true)
+
+        // Once dueDate passes, an uncleared manual payment settles the statement.
+        let settled = CreditCardCycle.calculateStatementDue(
+            statementRawBalance: -50000,
+            paymentsSince: 0,
+            pendingPaymentsSince: 50000,
+            liveBalance: 0,
+            dueDate: dueDate,
+            today: DayDate(year: 2026, month: 3, day: 3)
+        )
+        #expect(settled.remainingDue == 0)
+        #expect(settled.isPaid == true)
+        #expect(settled.isPending == false)
+
+        // New charges after the payment keep the live balance negative; the
+        // uncleared payment still settles the statement once dueDate passes.
+        let settledWithNewSpend = CreditCardCycle.calculateStatementDue(
+            statementRawBalance: -50000,
+            paymentsSince: 0,
+            pendingPaymentsSince: 50000,
+            liveBalance: -30000,
+            dueDate: dueDate,
+            today: DayDate(year: 2026, month: 3, day: 3)
+        )
+        #expect(settledWithNewSpend.paymentsSince == 50000)
+        #expect(settledWithNewSpend.pendingPaymentsSince == 0)
+        #expect(settledWithNewSpend.remainingDue == 0)
+        #expect(settledWithNewSpend.isPaid == true)
+        #expect(settledWithNewSpend.isPending == false)
+    }
+
+    @Test func statementTagAndCycleMatchingRules() {
+        #expect(CreditCardCycle.statementTag(in: "Dinner #stmt-2026-11") == 202_611)
+        #expect(CreditCardCycle.statementTag(in: "Duplicate #stmt-2026-11 #stmt-2026-11") == 202_611)
+        #expect(CreditCardCycle.statementTag(in: "Conflicting #stmt-2026-11 #stmt-2026-12") == nil)
+        #expect(CreditCardCycle.statementTag(in: "User hashtag #2026-11") == nil)
+        #expect(CreditCardCycle.statementTag(in: "Invalid #stmt-2026-13") == nil)
+
+        let start = DayDate(year: 2026, month: 10, day: 16)
+        let end = DayDate(year: 2026, month: 11, day: 15)
+        // Dated inside cycle, tagged for next month -> excluded
+        #expect(CreditCardCycle.isTransactionInCycle(date: 20_261_114, notes: "Late post #stmt-2026-12", isTransfer: false, start: start, end: end) == false)
+        // Dated after cycle, tagged for this month -> included
+        #expect(CreditCardCycle.isTransactionInCycle(date: 20_261_116, notes: "#stmt-2026-11", isTransfer: false, start: start, end: end) == true)
+        // Plain #2026-11 user hashtag does not move the transaction
+        #expect(CreditCardCycle.isTransactionInCycle(date: 20_261_116, notes: "#2026-11", isTransfer: false, start: start, end: end) == false)
+        // Transfers ignore statement tags
+        #expect(CreditCardCycle.isTransactionInCycle(date: 20_261_116, notes: "#stmt-2026-11", isTransfer: true, start: start, end: end) == false)
     }
 }

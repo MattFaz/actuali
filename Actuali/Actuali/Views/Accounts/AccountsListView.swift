@@ -1804,7 +1804,8 @@ struct AccountRow: View {
         guard let due = CreditCardCycle.pendingStatementDue(in: closed, today: today) ?? closed.last,
               due.statementBalance > 0,
               today <= due.dueDate || due.remainingDue > 0 else { return nil }
-        return Double(due.statementBalance - due.remainingDue) / Double(due.statementBalance)
+        let settled = due.isPending ? due.statementBalance : (due.statementBalance - due.remainingDue)
+        return Double(settled) / Double(due.statementBalance)
     }
 
     /// One account is one instrument, so a bar that is neither loan nor
