@@ -1812,8 +1812,8 @@ struct AccountRow: View {
         return Double(settled) / Double(due.statementBalance)
     }
 
-    /// What the balance fades between: still readable throughout, steady when
-    /// nothing is syncing or motion is reduced.
+    /// What the balance's placeholder fades between while syncing: steady
+    /// when nothing is syncing or motion is reduced.
     nonisolated static func syncingOpacities(isSyncing: Bool, reduceMotion: Bool) -> [Double] {
         guard isSyncing else { return [1] }
         return reduceMotion ? [0.5] : [0.35, 0.8]
@@ -1968,32 +1968,48 @@ struct AccountRow: View {
                     customImage: loadedAccountIconImage
                 )
                 .accessibilityHidden(true)
+                // On the icon's corners, the way an app icon carries its
+                // count: beside the name they took its width, so the name
+                // re-wrapped whenever one came or went.
+                .overlay(alignment: .topTrailing) {
+                    if unreviewedCount > 0 {
+                        unreviewedBadge(unreviewedCount).offset(x: 6, y: -6)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if let linked, linked.needsAttention {
+                        attentionBadge(linked).offset(x: 4, y: 4)
+                    }
+                }
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
+                    // Two lines at most, and one weight whatever the state,
+                    // so the row keeps its height.
                     Text(account.name)
                         .font(.body)
-                        .fontWeight(unreviewedCount > 0 ? .semibold : .regular)
-                    if unreviewedCount > 0 {
-                        UnreviewedCountBadge(count: unreviewedCount)
-                            .accessibilityIdentifier("accountRow.unreviewed.\(account.id)")
-                    }
-                    // Only when there is something to say: a healthy link's
-                    // icon on every row is noise next to the name.
-                    if let linked, !isSyncing, linked.needsAttention {
-                        BankSyncBadge(linked: linked, isSyncing: false)
-                            .font(.caption)
-                            .accessibilityIdentifier("accountRow.bankSync.\(account.id)")
+                        .lineLimit(2)
+                    // With the icons off there is no corner to sit on.
+                    if !showAccountTypeIcons {
+                        if unreviewedCount > 0 {
+                            unreviewedBadge(unreviewedCount)
+                        }
+                        // Only when there is something to say: a healthy
+                        // link's icon on every row is noise next to the name.
+                        if let linked, linked.needsAttention {
+                            attentionBadge(linked)
+                        }
                     }
                     Spacer()
-                    // The balance itself pulses while a bank sync is about to
-                    // change it: a spinner beside it took width from the name,
-                    // so a long name re-wrapped and the row jumped taller for
-                    // as long as the sync ran.
+                    // A placeholder in the balance's own space while a bank
+                    // sync is about to change it: a spinner beside it took
+                    // width from the name, so a long name re-wrapped and the
+                    // row jumped taller for as long as the sync ran.
                     Text(balance)
                         .foregroundStyle(balanceColor(for: account.balance))
                         .animatedAmount(balance)
+                        .redacted(reason: isSyncing ? .placeholder : [])
                         .phaseAnimator(
                             Self.syncingOpacities(isSyncing: isSyncing, reduceMotion: reduceMotion)
                         ) { text, opacity in
@@ -2029,6 +2045,17 @@ struct AccountRow: View {
             }
             .disabled(renameName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+    }
+
+    private func unreviewedBadge(_ count: Int) -> some View {
+        UnreviewedCountBadge(count: count)
+            .accessibilityIdentifier("accountRow.unreviewed.\(account.id)")
+    }
+
+    private func attentionBadge(_ linked: BankSyncAccount) -> some View {
+        BankSyncBadge(linked: linked, isSyncing: false)
+            .font(.caption)
+            .accessibilityIdentifier("accountRow.bankSync.\(account.id)")
     }
 
     private var groupMenu: some View {

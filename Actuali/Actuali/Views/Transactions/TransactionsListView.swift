@@ -608,7 +608,20 @@ struct TransactionRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if let onToggleCleared, !isSelectionMode {
+            if isSelectionMode {
+                // In the status dot's slot, not a column of its own: an extra
+                // trailing column took width from the payee and notes, so
+                // every row re-wrapped on entering and leaving selection.
+                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 20))
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .frame(width: 28, height: 28)
+                    .accessibilityIdentifier("transaction.select.\(transaction.id)")
+                    .accessibilityLabel(TransactionsListLocalization.selectionLabel(
+                        isSelected: isSelected,
+                        locale: locale
+                    ))
+            } else if let onToggleCleared {
                 Button {
                     if transaction.reconciled {
                         confirmingUnlock = true
@@ -633,10 +646,8 @@ struct TransactionRow: View {
                     Button("Unlock") { onToggleCleared() }
                 }
             } else {
-                // Selection mode needs no button: the row itself toggles
-                // selection and the bulk bar acts on cleared status. Same
-                // footprint as the tappable variant so mixed lists (split
-                // children under parents) keep their columns aligned.
+                // Same footprint as the tappable variant so mixed lists
+                // (split children under parents) keep their columns aligned.
                 ClearedIndicator(cleared: transaction.cleared, reconciled: transaction.reconciled)
                     .frame(width: 28, height: 28)
             }
@@ -673,17 +684,6 @@ struct TransactionRow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            }
-            if isSelectionMode {
-                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 20))
-                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-                    .frame(width: 28, height: 28)
-                    .accessibilityIdentifier("transaction.select.\(transaction.id)")
-                    .accessibilityLabel(TransactionsListLocalization.selectionLabel(
-                        isSelected: isSelected,
-                        locale: locale
-                    ))
             }
         }
         .padding(.vertical, 2)
