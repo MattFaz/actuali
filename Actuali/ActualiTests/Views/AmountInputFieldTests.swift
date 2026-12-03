@@ -161,6 +161,28 @@ struct AmountInputFieldTests {
         #expect(signKey(in: keypad)?.isEnabled == true)
     }
 
+    @Test func preferenceSelectsTheInstalledKeypad() {
+        let (coordinator, textField, _) = makeField()
+
+        coordinator.parent.configureKeyboard(
+            for: textField,
+            coordinator: coordinator,
+            useCalculatorKeypad: false,
+            decimalSeparator: "."
+        )
+        #expect(textField.inputView is DecimalAmountKeypadView)
+        #expect(textField.inputAccessoryView?.accessibilityIdentifier == "amountKeypad.accessory")
+
+        coordinator.parent.configureKeyboard(
+            for: textField,
+            coordinator: coordinator,
+            useCalculatorKeypad: true,
+            decimalSeparator: "."
+        )
+        #expect(textField.inputView is AmountKeypadView)
+        #expect(textField.inputAccessoryView == nil)
+    }
+
     @Test func keypadDecimalAccessibilityLabelTracksNumberFormat() {
         let (coordinator, _, _) = makeField()
         let calculator = makeKeypad(for: coordinator)

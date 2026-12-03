@@ -25,10 +25,12 @@ struct TransactionAutomationSettingsView: View {
                 }
 
                 Toggle(String(localized: "Conventional Amount Entry"), isOn: $budgetStore.conventionalAmountEntry)
+                Toggle(String(localized: "Use Calculator Numpad"), isOn: $budgetStore.useCalculatorKeypad)
+                    .accessibilityIdentifier("transactionAutomation.useCalculatorKeypad")
             } header: {
                 Text(String(localized: "Defaults"))
             } footer: {
-                Text(String(localized: "New transactions, Siri Shortcuts, and Wallet automation use the Default Account when no account is chosen. Conventional Amount Entry types 324 as 324.00 instead of filling cents first."))
+                Text(String(localized: "New transactions, Siri Shortcuts, and Wallet automation use the Default Account when no account is chosen. Conventional Amount Entry types 324 as 324.00 instead of filling cents first. Use Calculator Numpad adds a 00 key and arithmetic controls to the amount keypad."))
             }
 
             Section {

@@ -98343,6 +98343,53 @@
         }
       }
     },
+    "Use Calculator Numpad adds a 00 key and arithmetic controls to the amount keypad." : {
+      "comment" : "Explains the optional calculator-style amount keypad in Transaction Automation defaults",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Rechner-Ziffernblock fügt der Betragseingabe eine 00-Taste und Rechenfunktionen hinzu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Calculator Numpad adds a 00 key and arithmetic controls to the amount keypad."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El teclado de calculadora añade una tecla 00 y controles de operaciones al teclado de importes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le pavé numérique de calculatrice ajoute une touche 00 et des commandes de calcul au clavier des montants."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tastierino della calcolatrice aggiunge un tasto 00 e i comandi per le operazioni al tastierino degli importi."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het rekenmachinetoetsenbord voegt een 00-toets en rekenfuncties toe aan het bedragentoetsenbord."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O teclado de calculadora adiciona uma tecla 00 e controles de operações ao teclado de valores."
+          }
+        }
+      }
+    },
     "Use Default Icon" : {
       "localizations" : {
         "de" : {

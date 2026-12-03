@@ -1,5 +1,107 @@
 import UIKit
 
+/// One styled key shared by the calculator and compact amount keypads.
+@MainActor
+private struct AmountKeypadKey {
+    enum Style {
+        case digit, function, done
+    }
+
+    let button: UIButton
+
+    init(
+        title: String? = nil,
+        symbol: String? = nil,
+        label: String,
+        style: Style,
+        typesText: Bool = false,
+        action: @escaping @MainActor () -> Void
+    ) {
+        var configuration = UIButton.Configuration.filled()
+        configuration.title = title
+        configuration.image = symbol.flatMap { UIImage(systemName: $0) }
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .title3)
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = .preferredFont(forTextStyle: style == .done ? .headline : .title2)
+            return attributes
+        }
+        configuration.cornerStyle = .fixed
+        configuration.background.cornerRadius = 10
+        // Opaque fills keep the tab bar hidden behind the translucent keyboard.
+        switch style {
+        case .digit:
+            configuration.baseBackgroundColor = UIColor {
+                $0.userInterfaceStyle == .dark ? UIColor(white: 0.38, alpha: 1) : .white
+            }
+            configuration.baseForegroundColor = .label
+        case .function:
+            configuration.baseBackgroundColor = UIColor {
+                $0.userInterfaceStyle == .dark ? UIColor(white: 0.24, alpha: 1) : UIColor(white: 0.78, alpha: 1)
+            }
+            configuration.baseForegroundColor = .label
+        case .done:
+            configuration.baseBackgroundColor = UIColor(named: "AccentColor")
+            configuration.baseForegroundColor = .white
+        }
+
+        button = UIButton(configuration: configuration, primaryAction: UIAction { _ in
+            UIDevice.current.playInputClick()
+            action()
+        })
+        button.accessibilityLabel = label
+        if typesText {
+            button.accessibilityTraits = .keyboardKey
+        }
+    }
+}
+
+/// Builds equally sized keypad columns. The calculator's last column reserves
+/// fixed-size rows for delete and sign, letting Done fill the remaining space.
+@MainActor
+private func installKeypadColumns(
+    _ columns: [[AmountKeypadKey]],
+    fixedRowsInLastColumn: Int = 0,
+    in inputView: UIInputView
+) {
+    let spacing: CGFloat = 6
+    let columnStacks = columns.enumerated().map { index, column in
+        let stack = UIStackView(arrangedSubviews: column.map(\.button))
+        stack.axis = .vertical
+        stack.spacing = spacing
+        stack.distribution = index == columns.count - 1 && fixedRowsInLastColumn > 0 ? .fill : .fillEqually
+        return stack
+    }
+    let keys = UIStackView(arrangedSubviews: columnStacks)
+    keys.spacing = spacing
+    keys.distribution = .fillEqually
+    keys.translatesAutoresizingMaskIntoConstraints = false
+    inputView.addSubview(keys)
+
+    let firstKey = columns[0][0].button
+    let fixedKeys = columns.last?.prefix(fixedRowsInLastColumn).map(\.button) ?? []
+    // Self-sizing reads height from the keys. Lower priority lets them give
+    // way while the input view animates in instead of logging a conflict.
+    let keyHeight = firstKey.heightAnchor.constraint(equalToConstant: 50)
+    keyHeight.priority = UILayoutPriority(999)
+    // Full width on a phone, capped on iPad so the keys don't become too wide.
+    let fullWidth = keys.widthAnchor.constraint(
+        equalTo: inputView.safeAreaLayoutGuide.widthAnchor,
+        constant: -2 * spacing
+    )
+    fullWidth.priority = .defaultHigh
+    NSLayoutConstraint.activate(fixedKeys.map {
+        $0.heightAnchor.constraint(equalTo: firstKey.heightAnchor)
+    } + [
+        keyHeight,
+        keys.topAnchor.constraint(equalTo: inputView.topAnchor, constant: spacing),
+        keys.bottomAnchor.constraint(equalTo: inputView.safeAreaLayoutGuide.bottomAnchor, constant: -spacing),
+        keys.centerXAnchor.constraint(equalTo: inputView.safeAreaLayoutGuide.centerXAnchor),
+        keys.widthAnchor.constraint(lessThanOrEqualToConstant: 540),
+        fullWidth,
+    ])
+}
+
 /// The amount field's keyboard, laid out like a calculator (and like YNAB's):
 ///
 ///     1  2  3   ÷  ⌫
@@ -36,7 +138,7 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         true
     }
 
-    /// `onType` gets one character, or "" for delete.
+    /// "onType" receives one character, or an empty string for delete.
     init(
         decimalSeparator: String,
         onType: @escaping @MainActor (String) -> Void,
@@ -49,10 +151,9 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         allowsSelfSizing = true
         accessibilityIdentifier = "amountKeypad"
 
-        func type(_ text: String) -> Key {
-            let key = Key(title: text, label: text, style: .digit, typesText: true) {
-                // 00 is two keystrokes: one replacement string longer than a
-                // character reads as a paste.
+        // "00" is two keystrokes, so it can't be read as a paste.
+        func type(_ text: String) -> AmountKeypadKey {
+            let key = AmountKeypadKey(title: text, label: text, style: .digit, typesText: true) {
                 for character in text {
                     onType(String(character))
                 }
@@ -60,128 +161,65 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
             key.button.accessibilityIdentifier = "amountKeypad.key.\(text)"
             return key
         }
-        let decimal = Key(title: decimalSeparator, label: decimalSeparator, style: .digit, typesText: true) {
+        let decimal = AmountKeypadKey(
+            title: decimalSeparator,
+            label: decimalSeparator,
+            style: .digit,
+            typesText: true
+        ) {
             onType(".")
         }
         decimal.button.accessibilityIdentifier = "amountKeypad.key.decimal"
         let operators: [AmountInputField.Coordinator.Operator] = [.divide, .multiply, .subtract, .add]
-        let columns: [[Key]] = [
+        let delete = AmountKeypadKey(
+            symbol: "delete.left",
+            label: String(localized: "Delete"),
+            style: .function,
+            typesText: true
+        ) {
+            onType("")
+        }
+        delete.button.accessibilityIdentifier = "amountKeypad.key.delete"
+        let sign = onToggleSign.map {
+            AmountKeypadKey(
+                symbol: "plus.forwardslash.minus",
+                label: String(localized: "Flip sign"),
+                style: .function,
+                action: $0
+            )
+        }
+        sign?.button.accessibilityIdentifier = "amountKeypad.key.sign"
+        let done = AmountKeypadKey(
+            title: String(localized: "Done"),
+            label: String(localized: "Done"),
+            style: .done,
+            action: onDone
+        )
+        let operatorColumn = operators.map { op in
+            AmountKeypadKey(
+                symbol: op.symbolName,
+                label: op.accessibilityLabel,
+                style: .function
+            ) {
+                onOperator(op)
+            }
+        }
+        let lastColumn = [delete] + (sign.map { [$0] } ?? []) + [done]
+        let columns: [[AmountKeypadKey]] = [
             [type("1"), type("4"), type("7"), decimal],
             [type("2"), type("5"), type("8"), type("0")],
             [type("3"), type("6"), type("9"), type("00")],
-            operators.map { op in
-                Key(symbol: op.symbolName, label: op.accessibilityLabel, style: .function) { onOperator(op) }
-            },
+            operatorColumn,
+            lastColumn,
         ]
-        let delete = Key(symbol: "delete.left", label: String(localized: "Delete"), style: .function, typesText: true) {
-            onType("")
-        }
-        let sign = onToggleSign.map {
-            Key(symbol: "plus.forwardslash.minus", label: String(localized: "Flip sign"), style: .function, action: $0)
-        }
-        sign?.button.accessibilityIdentifier = "amountKeypad.key.sign"
-        let done = Key(title: String(localized: "Done"), label: String(localized: "Done"), style: .done, action: onDone)
-
-        let spacing: CGFloat = 6
-        let columnStacks = columns.map { keys in
-            let stack = UIStackView(arrangedSubviews: keys.map(\.button))
-            stack.axis = .vertical
-            stack.spacing = spacing
-            stack.distribution = .fillEqually
-            return stack
-        }
-        // Done fills whatever rows delete and ± leave it.
-        let fixedKeys = [delete.button] + (sign.map { [$0.button] } ?? [])
-        let lastColumn = UIStackView(arrangedSubviews: fixedKeys + [done.button])
-        lastColumn.axis = .vertical
-        lastColumn.spacing = spacing
-        let keys = UIStackView(arrangedSubviews: columnStacks + [lastColumn])
-        keys.spacing = spacing
-        keys.distribution = .fillEqually
-        keys.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(keys)
-
         decimalKey = decimal.button
         signKey = sign?.button
-        let firstKey = columns[0][0].button
-        // Full width on a phone, but an iPad keyboard spans the screen and
-        // keys that wide stop reading as a keypad, so the grid caps out.
-        let fullWidth = keys.widthAnchor.constraint(equalTo: safeAreaLayoutGuide.widthAnchor, constant: -2 * spacing)
-        fullWidth.priority = .defaultHigh
-        // Self-sizing reads the keypad's height from the keys, but while it
-        // animates in, the system pins it to the initial frame's height;
-        // just under required lets the keys give way then instead of
-        // logging a constraint conflict.
-        let keyHeight = firstKey.heightAnchor.constraint(equalToConstant: 50)
-        keyHeight.priority = UILayoutPriority(999)
-        NSLayoutConstraint.activate(fixedKeys.map { $0.heightAnchor.constraint(equalTo: firstKey.heightAnchor) } + [
-            keyHeight,
-            keys.topAnchor.constraint(equalTo: topAnchor, constant: spacing),
-            keys.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -spacing),
-            keys.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
-            keys.widthAnchor.constraint(lessThanOrEqualToConstant: 540),
-            fullWidth,
-        ])
+        installKeypadColumns(columns, fixedRowsInLastColumn: 1 + (sign == nil ? 0 : 1), in: self)
     }
 
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-
-    /// One keypad key. Digits read like the system keypad's keys; operators
-    /// and delete sit on the darker function-key fill; Done takes the accent.
-    @MainActor
-    private struct Key {
-        enum Style {
-            case digit, function, done
-        }
-
-        let button: UIButton
-
-        /// `typesText` marks keys that edit the text (digits, delete) as
-        /// keyboard keys for VoiceOver; the rest are ordinary buttons.
-        init(
-            title: String? = nil,
-            symbol: String? = nil,
-            label: String,
-            style: Style,
-            typesText: Bool = false,
-            action: @escaping @MainActor () -> Void
-        ) {
-            var configuration = UIButton.Configuration.filled()
-            configuration.title = title
-            configuration.image = symbol.map { UIImage(systemName: $0) } ?? nil
-            configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .title3)
-            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-                var attributes = attributes
-                attributes.font = .preferredFont(forTextStyle: style == .done ? .headline : .title2)
-                return attributes
-            }
-            configuration.cornerStyle = .fixed
-            configuration.background.cornerRadius = 10
-            // Opaque fills: the keyboard backdrop is translucent, and a
-            // see-through key shows the tab bar hidden behind it.
-            switch style {
-            case .digit:
-                configuration.baseBackgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.38, alpha: 1) : .white }
-                configuration.baseForegroundColor = .label
-            case .function:
-                configuration.baseBackgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.24, alpha: 1) : UIColor(white: 0.78, alpha: 1) }
-                configuration.baseForegroundColor = .label
-            case .done:
-                configuration.baseBackgroundColor = UIColor(named: "AccentColor")
-                configuration.baseForegroundColor = .white
-            }
-            button = UIButton(configuration: configuration, primaryAction: UIAction { _ in
-                UIDevice.current.playInputClick()
-                action()
-            })
-            button.accessibilityLabel = label
-            if typesText {
-                button.accessibilityTraits = .keyboardKey
-            }
-        }
     }
 }
 
@@ -212,15 +250,15 @@ final class DecimalAmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         allowsSelfSizing = true
         accessibilityIdentifier = "amountKeypad"
 
-        func digit(_ value: String) -> UIButton {
-            let button = Self.key(title: value, label: value, style: .digit, typesText: true) {
+        func digit(_ value: String) -> AmountKeypadKey {
+            let key = AmountKeypadKey(title: value, label: value, style: .digit, typesText: true) {
                 onType(value)
             }
-            button.accessibilityIdentifier = "amountKeypad.key.\(value)"
-            return button
+            key.button.accessibilityIdentifier = "amountKeypad.key.\(value)"
+            return key
         }
 
-        let decimal = Self.key(
+        let decimal = AmountKeypadKey(
             title: decimalSeparator,
             label: decimalSeparator,
             style: .digit,
@@ -228,9 +266,9 @@ final class DecimalAmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         ) {
             onType(".")
         }
-        decimal.accessibilityIdentifier = "amountKeypad.key.decimal"
-        decimal.accessibilityLabel = decimalSeparator
-        let delete = Self.key(
+        decimal.button.accessibilityIdentifier = "amountKeypad.key.decimal"
+        decimal.button.accessibilityLabel = decimalSeparator
+        let delete = AmountKeypadKey(
             symbol: "delete.left",
             label: String(localized: "Delete"),
             style: .function,
@@ -238,97 +276,18 @@ final class DecimalAmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         ) {
             onType("")
         }
-        delete.accessibilityIdentifier = "amountKeypad.key.delete"
-
-        let columns: [[UIButton]] = [
+        delete.button.accessibilityIdentifier = "amountKeypad.key.delete"
+        let columns: [[AmountKeypadKey]] = [
             [digit("1"), digit("4"), digit("7"), decimal],
             [digit("2"), digit("5"), digit("8"), digit("0")],
             [digit("3"), digit("6"), digit("9"), delete],
         ]
-        let spacing: CGFloat = 6
-        let columnStacks = columns.map { buttons in
-            let stack = UIStackView(arrangedSubviews: buttons)
-            stack.axis = .vertical
-            stack.spacing = spacing
-            stack.distribution = .fillEqually
-            return stack
-        }
-        let keys = UIStackView(arrangedSubviews: columnStacks)
-        keys.spacing = spacing
-        keys.distribution = .fillEqually
-        keys.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(keys)
-        decimalKey = decimal
-
-        let firstKey = columns[0][0]
-        let keyHeight = firstKey.heightAnchor.constraint(equalToConstant: 50)
-        keyHeight.priority = UILayoutPriority(999)
-        let fullWidth = keys.widthAnchor.constraint(
-            equalTo: safeAreaLayoutGuide.widthAnchor,
-            constant: -2 * spacing
-        )
-        fullWidth.priority = .defaultHigh
-        NSLayoutConstraint.activate(columns.flatMap { $0 }.dropFirst().map {
-            $0.heightAnchor.constraint(equalTo: firstKey.heightAnchor)
-        } + [
-            keyHeight,
-            keys.topAnchor.constraint(equalTo: topAnchor, constant: spacing),
-            keys.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor, constant: -spacing),
-            keys.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
-            keys.widthAnchor.constraint(lessThanOrEqualToConstant: 540),
-            fullWidth,
-        ])
+        decimalKey = decimal.button
+        installKeypadColumns(columns, in: self)
     }
 
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-
-    private enum KeyStyle {
-        case digit, function
-    }
-
-    private static func key(
-        title: String? = nil,
-        symbol: String? = nil,
-        label: String,
-        style: KeyStyle,
-        typesText: Bool = false,
-        action: @escaping @MainActor () -> Void
-    ) -> UIButton {
-        var configuration = UIButton.Configuration.filled()
-        configuration.title = title
-        configuration.image = symbol.flatMap { UIImage(systemName: $0) }
-        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .title3)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = .preferredFont(forTextStyle: .title2)
-            return attributes
-        }
-        configuration.cornerStyle = .fixed
-        configuration.background.cornerRadius = 10
-        switch style {
-        case .digit:
-            configuration.baseBackgroundColor = UIColor {
-                $0.userInterfaceStyle == .dark ? UIColor(white: 0.38, alpha: 1) : .white
-            }
-            configuration.baseForegroundColor = .label
-        case .function:
-            configuration.baseBackgroundColor = UIColor {
-                $0.userInterfaceStyle == .dark ? UIColor(white: 0.24, alpha: 1) : UIColor(white: 0.78, alpha: 1)
-            }
-            configuration.baseForegroundColor = .label
-        }
-
-        let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in
-            UIDevice.current.playInputClick()
-            action()
-        })
-        button.accessibilityLabel = label
-        if typesText {
-            button.accessibilityTraits = .keyboardKey
-        }
-        return button
     }
 }
