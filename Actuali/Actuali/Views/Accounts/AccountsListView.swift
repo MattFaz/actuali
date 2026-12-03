@@ -1763,6 +1763,7 @@ struct AccountRow: View {
     @State private var isClosing = false
     @State private var iconPickerMode: AccountIconPickerSheet.Mode?
     @State private var loadedAccountIconImage: UIImage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var showAccountTypeIcons: Bool {
         iconStore.iconsEnabled(for: budgetStore.currentBudgetId)
@@ -1809,6 +1810,13 @@ struct AccountRow: View {
               today <= due.dueDate || due.remainingDue > 0 else { return nil }
         let settled = due.isPending ? due.statementBalance : (due.statementBalance - due.remainingDue)
         return Double(settled) / Double(due.statementBalance)
+    }
+
+    /// What the balance fades between: still readable throughout, steady when
+    /// nothing is syncing or motion is reduced.
+    nonisolated static func syncingOpacities(isSyncing: Bool, reduceMotion: Bool) -> [Double] {
+        guard isSyncing else { return [1] }
+        return reduceMotion ? [0.5] : [0.35, 0.8]
     }
 
     /// One account is one instrument, so a bar that is neither loan nor
@@ -1979,18 +1987,22 @@ struct AccountRow: View {
                             .accessibilityIdentifier("accountRow.bankSync.\(account.id)")
                     }
                     Spacer()
-                    // Beside the balance, the figure a bank sync is about to
-                    // change, and in the row's free space: next to the name
-                    // it pushed the name out of line with its neighbours.
-                    if let linked, isSyncing {
-                        BankSyncBadge(linked: linked, isSyncing: true)
-                            .accessibilityIdentifier("accountRow.bankSync.\(account.id)")
-                    }
+                    // The balance itself pulses while a bank sync is about to
+                    // change it: a spinner beside it took width from the name,
+                    // so a long name re-wrapped and the row jumped taller for
+                    // as long as the sync ran.
                     Text(balance)
                         .foregroundStyle(balanceColor(for: account.balance))
                         .animatedAmount(balance)
-                        // Still readable, but marked as about to change.
-                        .opacity(isSyncing ? 0.5 : 1)
+                        .phaseAnimator(
+                            Self.syncingOpacities(isSyncing: isSyncing, reduceMotion: reduceMotion)
+                        ) { text, opacity in
+                            text.opacity(opacity)
+                        } animation: { _ in
+                            .easeInOut(duration: 0.7)
+                        }
+                        .accessibilityValue(isSyncing ? String(localized: "Syncing...") : "")
+                        .accessibilityIdentifier("accountRow.balance.\(account.id)")
                 }
                 if let p = progress {
                     ProgressView(value: p)

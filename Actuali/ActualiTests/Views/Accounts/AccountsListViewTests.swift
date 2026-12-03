@@ -54,6 +54,17 @@ struct AccountsListViewTests {
         #expect(AccountGroupRowLayout.position(roundsTop: false, roundsBottom: false) == .middle)
     }
 
+    /// A syncing row shows it on the balance, which never goes unreadable
+    /// and holds still when there is no sync or motion is reduced.
+    @Test func syncingBalanceFadesWithoutDisappearing() {
+        #expect(AccountRow.syncingOpacities(isSyncing: false, reduceMotion: false) == [1])
+        #expect(AccountRow.syncingOpacities(isSyncing: false, reduceMotion: true) == [1])
+        #expect(AccountRow.syncingOpacities(isSyncing: true, reduceMotion: true) == [0.5])
+        let pulse = AccountRow.syncingOpacities(isSyncing: true, reduceMotion: false)
+        #expect(pulse.count == 2)
+        #expect(pulse.allSatisfy { $0 > 0.3 && $0 < 1 })
+    }
+
     @Test func lastAccountRowRoundsWhenNextGroupUsesClearBackground() {
         let nextGroupIsExpanded = true
         #expect(AccountGroupRowLayout.position(roundsTop: false, roundsBottom: nextGroupIsExpanded) == .last)
