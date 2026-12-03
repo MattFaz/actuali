@@ -125,7 +125,11 @@ struct SchedulesListView: View {
         }
         .navigationTitle(ReportStrings.text("Scheduled Transactions", locale: locale))
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, prompt: ReportStrings.text("Search schedules", locale: locale))
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: ReportStrings.text("Search schedules", locale: locale)
+        )
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {

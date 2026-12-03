@@ -127,6 +127,23 @@ Rules:
 - Add all seven supported locale values when introducing a catalog key, keep format placeholders identical, and run `python3 dev/scripts/validate-localization.py`.
 - When adding a language, update both the catalog and the Xcode `knownRegions` metadata, then extend the validator's supported locale list.
 
+### Search
+
+There are already three search implementations; pick one, don't add another.
+
+- **Pickers** (choose one item, then dismiss — payee, category, account): `PickerSearchBar` in a `.safeAreaInset(edge: .top)`, always visible. It draws the same capsule and 16 pt side margins as the system search field; don't put a bare field against the screen edge.
+- **On-demand search** (the Accounts list, an account's transactions, All Accounts): `.onDemandSearch`, so those screens keep the list's space until search is asked for (#766). It is the native minimized toolbar search on iOS 26 and 27.3+, and the `CapsuleSearchField` fallback on iOS 18 and 27.0–27.2, so every change has two paths to check. `ActualiUITests/SearchUITestHelpers.swift` drives both.
+- **Plain `.searchable`** for the rest (the category, tag and uncategorized transaction lists, plus Rules, Schedules, Tags), always with `placement: .navigationBarDrawer(displayMode: .always)` so the field doesn't hide on scroll.
+
+Rules that have already bitten:
+
+- **The fallback field is a top `safeAreaInset`, and insets stack inward.** Apply `.onDemandSearch` *after* any other top inset (a pinned summary card), or the field opens underneath it instead of at the top of the screen.
+- **A UIKit text field in a search bar must behave like a SwiftUI `TextField`.** Give it `.preferredFont(forTextStyle: .body)` with `adjustsFontForContentSizeCategory`, and size it with `sizeThatFits` rather than a fixed `.frame(height:)` (`CategorySearchField`). Otherwise it ignores Dynamic Type and makes its bar taller than the others.
+- **Prompts are "Search" plus a lowercase plural noun** ("Search accounts", "Search payees"), not title case.
+- **A query with no matches shows `ContentUnavailableView.search(text:)`**, never an empty list or the screen's "nothing here yet" state. (`AccountDetailView` keeps its own "No matching transactions" because its status filter shares the message.)
+- **Search fields we build ourselves don't capitalize or autocorrect** (`PickerSearchBar` fields, `CapsuleSearchField`); the payee picker is the exception, since its field also names a new payee. **Don't chain `.textInputAutocapitalization` / `.autocorrectionDisabled` onto `.searchable`**: they are environment values, so they leak into every sheet presented from inside that view (`UpcomingScheduleSections` opens the schedule editor from within a transaction list).
+- **The clear button's accessibility label is "Clear text"**, the label iOS gives its own.
+
 Not lazy about:
 - Input validation at trust boundaries, error handling that prevents data loss, security, accessibility, or anything explicitly requested.
 - Lazy code without its check is unfinished: every behavior change needs test coverage (Swift Testing `@Test` / `#expect`), as the Testing section states. Do not skip the test because the change is small.

@@ -2150,6 +2150,10 @@ struct CategoryPickerView: View {
                     }
                 }
             }
+
+            if filteredGroups.isEmpty, !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ContentUnavailableView.search(text: searchText)
+            }
         }
         .navigationTitle("Category")
         .tint(.primary)
@@ -2157,7 +2161,6 @@ struct CategoryPickerView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             PickerSearchBar(text: $searchText, clearButtonIdentifier: "categoryPicker.clearSearch") {
                 CategorySearchField(text: $searchText, isFocused: $searchFocused)
-                    .frame(height: 36)
             }
         }
         // The navigation transition must settle before UIKit can claim the
@@ -2202,7 +2205,7 @@ struct CategoryPickerView: View {
 /// The native `.searchFocused` path did not present the keyboard for this
 /// navigation destination on the deployment-floor simulator, so this field
 /// owns the first-responder request directly.
-private struct CategorySearchField: UIViewRepresentable {
+struct CategorySearchField: UIViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
 
@@ -2213,8 +2216,12 @@ private struct CategorySearchField: UIViewRepresentable {
     func makeUIView(context: Context) -> AmountInputField.AutofocusTextField {
         let field = AmountInputField.AutofocusTextField()
         field.placeholder = String(localized: "Search categories")
+        // Match the SwiftUI `TextField` the payee and account pickers put in
+        // the same bar: body text that follows Dynamic Type.
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
         field.accessibilityIdentifier = "categoryPicker.search"
-        field.autocapitalizationType = .words
+        field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.returnKeyType = .done
         field.delegate = context.coordinator
@@ -2225,6 +2232,17 @@ private struct CategorySearchField: UIViewRepresentable {
         )
         field.wantsAutofocus = isFocused
         return field
+    }
+
+    /// Fill the bar's width but stay one text line tall, as a SwiftUI
+    /// `TextField` does; a bare UIKit field would take all proposed height.
+    func sizeThatFits(
+        _ proposal: ProposedViewSize,
+        uiView: AmountInputField.AutofocusTextField,
+        context _: Context
+    ) -> CGSize? {
+        let fitting = uiView.intrinsicContentSize
+        return CGSize(width: proposal.width ?? fitting.width, height: fitting.height)
     }
 
     func updateUIView(_ uiView: AmountInputField.AutofocusTextField, context: Context) {

@@ -52,7 +52,11 @@ struct ScheduleLinkPickerSheet: View {
                     }
                 }
             }
-            .searchable(text: $searchText, prompt: ReportStrings.text("Search schedules", locale: locale))
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: ReportStrings.text("Search schedules", locale: locale)
+            )
             .navigationTitle(ReportStrings.text("Link Schedule", locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

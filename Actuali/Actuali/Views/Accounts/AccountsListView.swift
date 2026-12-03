@@ -622,14 +622,6 @@ struct AccountsListView: View {
                             }
                         }
                     }
-                    // Keep native search attached to the List itself so iOS can focus its search field.
-                    .onDemandSearch(
-                        text: $accountSearchText,
-                        isPresented: $isAccountSearchActive,
-                        isFocused: $isAccountSearchFocused,
-                        prompt: "Search Accounts",
-                        accessibilityPrefix: "accounts"
-                    )
                     .environment(\.editMode, .constant(isReordering ? .active : .inactive))
                     .pinnedSectionHeaders()
                     .safeAreaInset(edge: .top, spacing: 0) {
@@ -637,6 +629,17 @@ struct AccountsListView: View {
                             NavigationLink(value: AccountsRoute.allAccounts) { allAccountsCard }
                         }
                     }
+                    // Stays on the List chain (not the chrome around it) so iOS
+                    // can focus the native field, and after the summary inset so
+                    // the fallback field opens above "All Accounts", at the top
+                    // like every other screen's search.
+                    .onDemandSearch(
+                        text: $accountSearchText,
+                        isPresented: $isAccountSearchActive,
+                        isFocused: $isAccountSearchFocused,
+                        prompt: "Search accounts",
+                        accessibilityPrefix: "accounts"
+                    )
                     // Capped like the transactions this pushes to, so a
                     // narrow-iPad account list doesn't stretch a row's balance
                     // an inch away from its name. Only here: the split
@@ -726,13 +729,6 @@ struct AccountsListView: View {
                             }
                         }
                     }
-                    .onDemandSearch(
-                        text: $accountSearchText,
-                        isPresented: $isAccountSearchActive,
-                        isFocused: $isAccountSearchFocused,
-                        prompt: "Search Accounts",
-                        accessibilityPrefix: "accounts"
-                    )
                     .environment(\.editMode, .constant(isReordering ? .active : .inactive))
                     .pinnedSectionHeaders()
                     .safeAreaInset(edge: .top, spacing: 0) {
@@ -740,6 +736,13 @@ struct AccountsListView: View {
                             Button { selection = .allAccounts } label: { allAccountsCard }
                         }
                     }
+                    .onDemandSearch(
+                        text: $accountSearchText,
+                        isPresented: $isAccountSearchActive,
+                        isFocused: $isAccountSearchFocused,
+                        prompt: "Search accounts",
+                        accessibilityPrefix: "accounts"
+                    )
                 }
             }
         } detail: {
