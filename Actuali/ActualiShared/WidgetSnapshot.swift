@@ -52,6 +52,25 @@ struct WidgetTransaction: Codable, Equatable, Identifiable {
     let amount: Int // cents (negative = outflow)
     let formattedAmount: String
     let date: Int // YYYYMMDD
+
+    /// The category name's leading emoji ("🍔 Dining Out" gives "🍔"), for
+    /// rows too narrow for the name; nil when the name doesn't start with
+    /// one. A lone digit or "#" counts as emoji to Unicode, so a single
+    /// scalar has to be emoji by default, not just able to be.
+    var categoryEmoji: String? {
+        guard let first = categoryName?.first, let scalar = first.unicodeScalars.first,
+              scalar.properties.isEmoji,
+              scalar.properties.isEmojiPresentation || first.unicodeScalars.count > 1
+        else { return nil }
+        return String(first)
+    }
+
+    /// What a row can show of the category beside the payee, longest first:
+    /// the name with its emoji, then the emoji alone. Empty for a hidden
+    /// category.
+    var categoryLabels: [String] {
+        [categoryName, categoryEmoji].compactMap(\.self).filter { !$0.isEmpty }
+    }
 }
 
 /// One upcoming bill for the widget.
@@ -69,6 +88,12 @@ struct WidgetBillItem: Codable, Equatable, Identifiable {
 
     enum Status: String, Codable {
         case overdue, due, upcoming
+
+        /// The widget design standard dots these red, and every other bill
+        /// orange. `due` is ScheduleStatus.due, a bill due today.
+        var isDueOrOverdue: Bool {
+            self != .upcoming
+        }
     }
 }
 
@@ -102,6 +127,9 @@ struct WidgetSnapshot: Codable, Equatable {
     var formattedToBudget: String?
     var totalBudgeted: Int?
     var formattedTotalBudgeted: String?
+    /// totalBudgeted without cents, for the Monthly Spending Small caption,
+    /// which truncates with them. nil in snapshots written before it existed.
+    var formattedTotalBudgetedWholeUnits: String?
     /// Negative (money out), net of inflows.
     var totalSpent: Int?
     var formattedTotalSpent: String?
@@ -112,16 +140,19 @@ struct WidgetSnapshot: Codable, Equatable {
 
     // MARK: - Bills
 
-    /// Next upcoming bills, sorted by due date. Capped at 12 (the Extra
-    /// Large Portrait row count) to keep the snapshot small.
+    /// Next upcoming bills, sorted by due date. Capped at
+    /// WidgetRowLimits.fitted, the most a list is handed, to keep the
+    /// snapshot small.
     var upcomingBills: [WidgetBillItem]?
 
     // MARK: - Transactions
 
-    /// Newest first across all accounts, capped at 12. Both lists leave out
+    /// Newest first across all accounts, capped at WidgetRowLimits.fitted.
+    /// Both lists leave out
     /// transactions dated after the day the snapshot was made.
     var recentTransactions: [WidgetTransaction]?
-    /// This month's on-budget outflows, largest first, capped at 12; newest
+    /// This month's on-budget outflows, largest first, capped at
+    /// WidgetRowLimits.fitted; newest
     /// first instead when balances are hidden, so the list can't rank by size.
     /// Income, transfers and off-budget accounts are excluded.
     var largestTransactions: [WidgetTransaction]?
@@ -268,9 +299,10 @@ struct WidgetSnapshot: Codable, Equatable {
             .map(\.category)
     }
 
-    /// categoriesBySpending capped at 12, the most any widget shows.
+    /// categoriesBySpending capped at WidgetRowLimits.fitted, the most any
+    /// widget is handed.
     var rankedCategories: [WidgetCategoryBalance] {
-        Array(categoriesBySpending.prefix(12))
+        Array(categoriesBySpending.prefix(WidgetRowLimits.fitted))
     }
 
     /// The Top Spending widget's rows, capped at `limit`. Categories with no
@@ -283,9 +315,9 @@ struct WidgetSnapshot: Codable, Equatable {
     }
 
     /// The Overspent Alerts widget's rows, most spent first. Uncapped, so an
-    /// overspent category outside the top 12 spenders (say, one overspent by
+    /// overspent category outside the top spenders (say, one overspent by
     /// carryover alone) still shows and Small's count matches the Budget
-    /// tab's. When hidden, the first 12 in budget order instead: available
+    /// tab's. When hidden, rankedCategories in budget order instead: available
     /// keeps its raw cents under the mask, so filtering on it would reveal
     /// which categories are overspent.
     var overspentCategories: [WidgetCategoryBalance] {

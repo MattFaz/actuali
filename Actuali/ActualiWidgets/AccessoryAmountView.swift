@@ -12,7 +12,6 @@ struct AccessoryAmountView: View {
     let inlineFormat: String
     let color: Color
     let updateDate: Date
-    let locale: Locale
 
     var body: some View {
         switch family {
@@ -28,35 +27,13 @@ struct AccessoryAmountView: View {
         }
     }
 
+    /// The figure sits under the header label, with the footer at the
+    /// bottom.
     private var smallLayout: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label {
-                Text(label)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-            } icon: {
-                Image(systemName: icon)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            WidgetHeader(title: label, icon: icon, figure: value, figureColor: color, placeholder: placeholder)
             Spacer(minLength: 0)
-            if let value {
-                Text(value)
-                    .font(.title2.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.4)
-                    .foregroundStyle(color)
-            } else {
-                Text(placeholder)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text(String(
-                format: String(localized: "Updated %@", locale: locale),
-                WidgetDateFormatting.relative(updateDate, locale: locale)
-            ))
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
+            WidgetUpdatedFooter(date: updateDate)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }

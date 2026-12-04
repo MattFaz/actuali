@@ -8,22 +8,37 @@ import Foundation
 struct WidgetRowLimits: Equatable {
     let small: Int
     let medium: Int
-    let large: Int
-    let extraLargePortrait: Int
 
-    static let categoryBalance = WidgetRowLimits(small: 1, medium: 4, large: 8, extraLargePortrait: 12)
-    static let accountBalance = WidgetRowLimits(small: 1, medium: 4, large: 8, extraLargePortrait: 12)
-    static let netWorth = WidgetRowLimits(small: 0, medium: 3, large: 6, extraLargePortrait: 10)
-    static let toBeBudgeted = WidgetRowLimits(small: 0, medium: 0, large: 5, extraLargePortrait: 8)
-    static let spendingSummary = WidgetRowLimits(small: 0, medium: 0, large: 5, extraLargePortrait: 8)
-    static let upcomingBills = WidgetRowLimits(small: 1, medium: 3, large: 6, extraLargePortrait: 12)
-    static let recentTransactions = WidgetRowLimits(small: 3, medium: 4, large: 8, extraLargePortrait: 12)
-    static let largestTransactions = WidgetRowLimits(small: 1, medium: 3, large: 5, extraLargePortrait: 8)
-    static let topSpending = WidgetRowLimits(small: 1, medium: 3, large: 5, extraLargePortrait: 8)
+    /// Large and Extra Large Portrait show as many rows as their height fits
+    /// (WidgetFittedRows), so the provider hands them `fitted` and the view
+    /// drops what doesn't fit.
+    var large: Int {
+        Self.fitted
+    }
+
+    var extraLargePortrait: Int {
+        Self.fitted
+    }
+
+    /// The most rows a Large or Extra Large Portrait list is handed, and so
+    /// the most each capped snapshot list keeps. Above what Extra Large
+    /// Portrait fits at the smallest text size (about 20 single-line rows),
+    /// so the height, not this number, decides.
+    static let fitted = 24
+
+    static let categoryBalance = WidgetRowLimits(small: 1, medium: 4)
+    static let accountBalance = WidgetRowLimits(small: 1, medium: 4)
+    static let netWorth = WidgetRowLimits(small: 0, medium: 3)
+    static let toBeBudgeted = WidgetRowLimits(small: 0, medium: 0)
+    static let spendingSummary = WidgetRowLimits(small: 0, medium: 0)
+    static let upcomingBills = WidgetRowLimits(small: 1, medium: 3)
+    static let recentTransactions = WidgetRowLimits(small: 3, medium: 4)
+    static let largestTransactions = WidgetRowLimits(small: 1, medium: 3)
+    static let topSpending = WidgetRowLimits(small: 1, medium: 3)
     /// Small shows the overspent count with the worst category, not a list.
-    static let overspentAlerts = WidgetRowLimits(small: 1, medium: 4, large: 8, extraLargePortrait: 12)
-    /// Spending vs Last Month's category movers, listed on Large and up.
-    static let spendingMovers = WidgetRowLimits(small: 0, medium: 0, large: 1, extraLargePortrait: 4)
+    static let overspentAlerts = WidgetRowLimits(small: 1, medium: 4)
+    /// Spending vs Last Month's Biggest changes, listed on Large and up.
+    static let spendingMovers = WidgetRowLimits(small: 0, medium: 0)
 
     /// The Overview widget's section sizes. It is Extra Large Portrait only,
     /// so each section has one size rather than one per family.

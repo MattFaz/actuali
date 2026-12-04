@@ -17,6 +17,15 @@ private extension WidgetFamily {
     }
 }
 
+private extension Array {
+    /// Preview-only: `count` rows, starting over from the top once these run
+    /// out, so the Large and Extra Large Portrait previews overflow their
+    /// height and show the fit.
+    func cycled(to count: Int) -> [Element] {
+        isEmpty ? [] : (0..<count).map { self[$0 % self.count] }
+    }
+}
+
 // MARK: - CategoryBalance
 
 private extension CategoryBalanceEntry {
@@ -24,16 +33,16 @@ private extension CategoryBalanceEntry {
     /// filled to their provider limits, with one overspent category.
     static func previewSample(count: Int, balancesHidden: Bool = false) -> CategoryBalanceEntry {
         let rows: [(String, Int)] = [
-            ("Groceries", 34218), ("Dining Out", 12350), ("Rent", 0), ("Utilities", 8742),
-            ("Fun Money", -4275), ("Transport", 6000), ("Health & Fitness", 2599),
-            ("Subscriptions", 1497), ("Clothing", 15000), ("Gifts & Donations", 7525),
-            ("Home Maintenance", 22010), ("Emergency Fund", 450_000),
+            ("🛒 Groceries", 34218), ("🍽️ Dining Out", 12350), ("🏠 Rent", 0), ("💡 Utilities", 8742),
+            ("🎉 Fun Money", -4275), ("🚌 Transport", 6000), ("💪 Health & Fitness", 2599),
+            ("📺 Subscriptions", 1497), ("👕 Clothing", 15000), ("🎁 Gifts & Donations", 7525),
+            ("🔨 Home Maintenance", 22010), ("🛟 Emergency Fund", 450_000),
         ]
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))
         return CategoryBalanceEntry(
             date: .now.addingTimeInterval(-300),
             balancesHidden: balancesHidden,
-            categories: rows.prefix(count).enumerated().map { index, row in
+            categories: rows.cycled(to: count).enumerated().map { index, row in
                 WidgetCategoryBalance(
                     id: "preview-\(index)",
                     name: row.0,
@@ -65,15 +74,17 @@ private extension CategoryBalanceEntry {
 #Preview("Large", as: .systemLarge) {
     CategoryBalanceWidget()
 } timeline: {
-    CategoryBalanceEntry.previewSample(count: 8)
-    CategoryBalanceEntry.previewSample(count: 8, balancesHidden: true)
+    // Ten chosen categories, every one of which Large fits.
+    CategoryBalanceEntry.previewSample(count: 10)
+    CategoryBalanceEntry.previewSample(count: WidgetRowLimits.fitted)
+    CategoryBalanceEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 #Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
     CategoryBalanceWidget()
 } timeline: {
-    CategoryBalanceEntry.previewSample(count: 12)
-    CategoryBalanceEntry.previewSample(count: 12, balancesHidden: true)
+    CategoryBalanceEntry.previewSample(count: WidgetRowLimits.fitted)
+    CategoryBalanceEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 // MARK: - AccountBalance
@@ -94,7 +105,7 @@ private extension AccountBalanceEntry {
         return AccountBalanceEntry(
             date: .now.addingTimeInterval(-300),
             balancesHidden: balancesHidden,
-            accounts: rows.prefix(count).enumerated().map { index, row in
+            accounts: rows.cycled(to: count).enumerated().map { index, row in
                 WidgetAccountBalance(
                     id: "preview-\(index)",
                     name: row.0,
@@ -128,15 +139,15 @@ private extension AccountBalanceEntry {
 #Preview("Large", as: .systemLarge) {
     AccountBalanceWidget()
 } timeline: {
-    AccountBalanceEntry.previewSample(count: 8)
-    AccountBalanceEntry.previewSample(count: 8, balancesHidden: true)
+    AccountBalanceEntry.previewSample(count: WidgetRowLimits.fitted)
+    AccountBalanceEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 #Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
     AccountBalanceWidget()
 } timeline: {
-    AccountBalanceEntry.previewSample(count: 12)
-    AccountBalanceEntry.previewSample(count: 12, balancesHidden: true)
+    AccountBalanceEntry.previewSample(count: WidgetRowLimits.fitted)
+    AccountBalanceEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 // MARK: - NetWorth
@@ -154,7 +165,7 @@ private extension NetWorthEntry {
         ]
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))
         let masked = "\u{2022}\u{2022}\u{2022}\u{2022}"
-        let shown = rows.prefix(count)
+        let shown = rows.cycled(to: count)
         let total = shown.reduce(0) { $0 + $1.1 }
         return NetWorthEntry(
             date: .now.addingTimeInterval(-300),
@@ -197,15 +208,15 @@ private extension NetWorthEntry {
 #Preview("Large", as: .systemLarge) {
     NetWorthWidget()
 } timeline: {
-    NetWorthEntry.previewSample(count: 6)
-    NetWorthEntry.previewSample(count: 6, balancesHidden: true)
+    NetWorthEntry.previewSample(count: WidgetRowLimits.fitted)
+    NetWorthEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 #Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
     NetWorthWidget()
 } timeline: {
-    NetWorthEntry.previewSample(count: 10)
-    NetWorthEntry.previewSample(count: 10, balancesHidden: true)
+    NetWorthEntry.previewSample(count: WidgetRowLimits.fitted)
+    NetWorthEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 // MARK: - ToBeBudgeted
@@ -215,8 +226,8 @@ private extension ToBeBudgetedEntry {
     /// Portrait (8), with one overspent category.
     static func previewSample(count: Int, balancesHidden: Bool = false, tracking: Bool = false) -> ToBeBudgetedEntry {
         let rows: [(String, Int)] = [
-            ("Gifts", 0), ("Home Maintenance", 12500), ("Clothing", -2350), ("Subscriptions", 0),
-            ("Charitable Giving", 4000), ("Pet Supplies", 0), ("Vacation Fund", 60000), ("Hobbies", 1500),
+            ("🎁 Gifts", 0), ("🔨 Home Maintenance", 12500), ("👕 Clothing", -2350), ("📺 Subscriptions", 0),
+            ("🤝 Charitable Giving", 4000), ("🐾 Pet Supplies", 0), ("🏖️ Vacation Fund", 60000), ("🎨 Hobbies", 1500),
         ]
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))
         let masked = "\u{2022}\u{2022}\u{2022}\u{2022}"
@@ -230,7 +241,7 @@ private extension ToBeBudgetedEntry {
             formattedToBudget: tracking ? nil : shown(52340),
             formattedTotalBudgeted: shown(320_000),
             formattedTotalSpending: shown(184_200),
-            unbudgeted: rows.prefix(count).enumerated().map { index, row in
+            unbudgeted: rows.cycled(to: count).enumerated().map { index, row in
                 WidgetCategoryBalance(
                     id: "preview-\(index)", name: row.0, available: row.1,
                     formattedAvailable: shown(row.1), budgeted: 0
@@ -265,16 +276,16 @@ private extension ToBeBudgetedEntry {
 #Preview("Large", as: .systemLarge) {
     ToBeBudgetedWidget()
 } timeline: {
-    ToBeBudgetedEntry.previewSample(count: 5)
-    ToBeBudgetedEntry.previewSample(count: 5, balancesHidden: true)
+    ToBeBudgetedEntry.previewSample(count: WidgetRowLimits.fitted)
+    ToBeBudgetedEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
     ToBeBudgetedEntry.previewSample(count: 0)
 }
 
 #Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
     ToBeBudgetedWidget()
 } timeline: {
-    ToBeBudgetedEntry.previewSample(count: 8)
-    ToBeBudgetedEntry.previewSample(count: 8, balancesHidden: true)
+    ToBeBudgetedEntry.previewSample(count: WidgetRowLimits.fitted)
+    ToBeBudgetedEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 // MARK: - UpcomingBills
@@ -295,7 +306,7 @@ private extension UpcomingBillsEntry {
         return UpcomingBillsEntry(
             date: .now.addingTimeInterval(-300),
             balancesHidden: balancesHidden,
-            bills: rows.prefix(count).enumerated().map { index, row in
+            bills: rows.cycled(to: count).enumerated().map { index, row in
                 WidgetBillItem(
                     id: "preview-\(index)",
                     title: row.0,
@@ -331,15 +342,15 @@ private extension UpcomingBillsEntry {
 #Preview("Large", as: .systemLarge) {
     UpcomingBillsWidget()
 } timeline: {
-    UpcomingBillsEntry.previewSample(count: 6)
-    UpcomingBillsEntry.previewSample(count: 6, balancesHidden: true)
+    UpcomingBillsEntry.previewSample(count: WidgetRowLimits.fitted)
+    UpcomingBillsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 #Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
     UpcomingBillsWidget()
 } timeline: {
-    UpcomingBillsEntry.previewSample(count: 12)
-    UpcomingBillsEntry.previewSample(count: 12, balancesHidden: true)
+    UpcomingBillsEntry.previewSample(count: WidgetRowLimits.fitted)
+    UpcomingBillsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 // MARK: - SpendingSummary
@@ -350,8 +361,8 @@ private extension SpendingSummaryEntry {
     /// the budget to show the red state.
     static func previewSample(count: Int, balancesHidden: Bool = false, overbudget: Bool = false) -> SpendingSummaryEntry {
         let rows: [(String, Int)] = [
-            ("Groceries", 34218), ("Dining Out", 12350), ("Rent", 0), ("Utilities", 8742),
-            ("Fun Money", -4275), ("Transport", 6000), ("Health & Fitness", 2599), ("Subscriptions", 1497),
+            ("🛒 Groceries", 34218), ("🍽️ Dining Out", 12350), ("🏠 Rent", 0), ("💡 Utilities", 8742),
+            ("🎉 Fun Money", -4275), ("🚌 Transport", 6000), ("💪 Health & Fitness", 2599), ("📺 Subscriptions", 1497),
         ]
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))
         func shown(_ cents: Int) -> String {
@@ -368,8 +379,9 @@ private extension SpendingSummaryEntry {
             isOverbudget: snapshot.isOverbudget,
             formattedTotalSpent: shown(spent),
             formattedTotalBudgeted: shown(320_000),
+            formattedTotalBudgetedWholeUnits: balancesHidden ? "\u{2022}\u{2022}\u{2022}\u{2022}" : "$3,200",
             formattedTotalIncome: shown(450_000),
-            categories: rows.prefix(count).enumerated().map { index, row in
+            categories: rows.cycled(to: count).enumerated().map { index, row in
                 WidgetCategoryBalance(id: "preview-\(index)", name: row.0, available: row.1, formattedAvailable: shown(row.1))
             },
             hasSnapshot: true
@@ -385,7 +397,8 @@ private extension SpendingSummaryEntry {
     SpendingSummaryEntry.previewSample(count: 0, balancesHidden: true)
     SpendingSummaryEntry(
         date: .now, balancesHidden: false, spentFraction: 0, isOverbudget: false, formattedTotalSpent: nil,
-        formattedTotalBudgeted: nil, formattedTotalIncome: nil, categories: [], hasSnapshot: false
+        formattedTotalBudgeted: nil, formattedTotalBudgetedWholeUnits: nil, formattedTotalIncome: nil, categories: [],
+        hasSnapshot: false
     )
 }
 
@@ -400,18 +413,18 @@ private extension SpendingSummaryEntry {
 #Preview("Large", as: .systemLarge) {
     SpendingSummaryWidget()
 } timeline: {
-    SpendingSummaryEntry.previewSample(count: 5)
-    SpendingSummaryEntry.previewSample(count: 5, overbudget: true)
-    SpendingSummaryEntry.previewSample(count: 5, balancesHidden: true)
+    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted)
+    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted, overbudget: true)
+    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
     SpendingSummaryEntry.previewSample(count: 0)
 }
 
 #Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
     SpendingSummaryWidget()
 } timeline: {
-    SpendingSummaryEntry.previewSample(count: 8)
-    SpendingSummaryEntry.previewSample(count: 8, overbudget: true)
-    SpendingSummaryEntry.previewSample(count: 8, balancesHidden: true)
+    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted)
+    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted, overbudget: true)
+    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 // MARK: - RecentTransactions
@@ -422,24 +435,24 @@ private extension RecentTransactionsEntry {
     /// and Extra Large Portrait (12) fill to their provider limits.
     static func previewSample(count: Int, balancesHidden: Bool = false) -> RecentTransactionsEntry {
         let rows: [(String, String, Int, Int)] = [
-            ("Corner Café & Bakery", "Dining Out", -1250, 20_261_124),
-            ("Fresh Market Grocery", "Groceries", -6342, 20_261_123),
-            ("Acme Corporation Payroll", "Income", 245_000, 20_261_121),
-            ("City Transit Authority", "Transport", -275, 20_261_120),
-            ("Streaming Subscription Bundle", "Subscriptions", -2299, 20_261_118),
-            ("Hardware Depot", "Home Maintenance", -8915, 20_261_117),
-            ("Neighbourhood Pharmacy", "Health & Fitness", -1840, 20_261_116),
-            ("City Power & Light", "Utilities", -11260, 20_261_115),
-            ("Bookshop on Main", "Fun Money", -2400, 20_261_114),
-            ("Sunday Farmers Market", "Groceries", -3150, 20_261_113),
-            ("Refund: Outdoor Gear Co", "Clothing", 4999, 20_261_112),
-            ("Petrol Station", "Transport", -6020, 20_261_111),
+            ("Corner Café & Bakery", "🍽️ Dining Out", -1250, 20_261_124),
+            ("Fresh Market Grocery", "🛒 Groceries", -6342, 20_261_123),
+            ("Acme Corporation Payroll", "💰 Income", 245_000, 20_261_121),
+            ("City Transit Authority", "🚌 Transport", -275, 20_261_120),
+            ("Streaming Subscription Bundle", "📺 Subscriptions", -2299, 20_261_118),
+            ("Hardware Depot", "🔨 Home Maintenance", -8915, 20_261_117),
+            ("Neighbourhood Pharmacy", "💪 Health & Fitness", -1840, 20_261_116),
+            ("City Power & Light", "💡 Utilities", -11260, 20_261_115),
+            ("Bookshop on Main", "🎉 Fun Money", -2400, 20_261_114),
+            ("Sunday Farmers Market", "🛒 Groceries", -3150, 20_261_113),
+            ("Refund: Outdoor Gear Co", "👕 Clothing", 4999, 20_261_112),
+            ("Petrol Station", "🚌 Transport", -6020, 20_261_111),
         ]
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))
         return RecentTransactionsEntry(
             date: .now.addingTimeInterval(-300),
             balancesHidden: balancesHidden,
-            transactions: rows.prefix(count).enumerated().map { index, row in
+            transactions: rows.cycled(to: count).enumerated().map { index, row in
                 WidgetTransaction(
                     id: "preview-\(index)",
                     payeeName: row.0,
@@ -450,7 +463,6 @@ private extension RecentTransactionsEntry {
                     date: row.3
                 )
             },
-            formattedMonthTotal: balancesHidden ? "\u{2022}\u{2022}\u{2022}\u{2022}" : "$1,842.00",
             hasSnapshot: true
         )
     }
@@ -461,7 +473,7 @@ private extension RecentTransactionsEntry {
 } timeline: {
     RecentTransactionsEntry.previewSample(count: 3)
     RecentTransactionsEntry.previewSample(count: 3, balancesHidden: true)
-    RecentTransactionsEntry(date: .now, balancesHidden: false, transactions: [], formattedMonthTotal: nil, hasSnapshot: true)
+    RecentTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)
 }
 
 #Preview("Medium", as: .systemMedium) {
@@ -474,17 +486,17 @@ private extension RecentTransactionsEntry {
 #Preview("Large", as: .systemLarge) {
     RecentTransactionsWidget()
 } timeline: {
-    RecentTransactionsEntry.previewSample(count: 8)
-    RecentTransactionsEntry.previewSample(count: 8, balancesHidden: true)
+    RecentTransactionsEntry.previewSample(count: WidgetRowLimits.fitted)
+    RecentTransactionsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
     RecentTransactionsEntry.previewSample(count: 2)
-    RecentTransactionsEntry(date: .now, balancesHidden: false, transactions: [], formattedMonthTotal: nil, hasSnapshot: false)
+    RecentTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: false)
 }
 
 #Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
     RecentTransactionsWidget()
 } timeline: {
-    RecentTransactionsEntry.previewSample(count: 12)
-    RecentTransactionsEntry.previewSample(count: 12, balancesHidden: true)
+    RecentTransactionsEntry.previewSample(count: WidgetRowLimits.fitted)
+    RecentTransactionsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 // MARK: - TopSpending
@@ -495,14 +507,14 @@ private extension TopSpendingEntry {
     /// (5) and Extra Large Portrait (8) fill to their provider limits.
     static func previewSample(count: Int, balancesHidden: Bool = false) -> TopSpendingEntry {
         let rows: [(String, Int, Int)] = [
-            ("Groceries & Household Supplies", 60000, -123_456),
-            ("Dining Out", 20000, -21550),
-            ("Transport", 10000, -6000),
-            ("Utilities", 15000, -11260),
-            ("Subscriptions & Streaming", 5000, -4597),
-            ("Health & Fitness", 8000, -3840),
-            ("Home Maintenance", 10000, -2915),
-            ("Fun Money", 5000, -2400),
+            ("🛒 Groceries & Household Supplies", 60000, -123_456),
+            ("🍽️ Dining Out", 20000, -21550),
+            ("🚌 Transport", 10000, -6000),
+            ("💡 Utilities", 15000, -11260),
+            ("📺 Subscriptions & Streaming", 5000, -4597),
+            ("💪 Health & Fitness", 8000, -3840),
+            ("🔨 Home Maintenance", 10000, -2915),
+            ("🎉 Fun Money", 5000, -2400),
         ]
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))
         let mask = "\u{2022}\u{2022}\u{2022}\u{2022}"
@@ -510,7 +522,7 @@ private extension TopSpendingEntry {
         return TopSpendingEntry(
             date: .now.addingTimeInterval(-300),
             balancesHidden: balancesHidden,
-            categories: rows.prefix(count).enumerated().map { index, row in
+            categories: rows.cycled(to: count).enumerated().map { index, row in
                 WidgetCategoryBalance(
                     id: "preview-\(index)",
                     name: row.0,
@@ -522,7 +534,6 @@ private extension TopSpendingEntry {
                     formattedBudgeted: text(row.1)
                 )
             },
-            formattedTotalSpending: balancesHidden ? mask : "$1,842.00",
             hasSnapshot: true
         )
     }
@@ -532,9 +543,9 @@ private extension TopSpendingEntry {
     TopSpendingWidget()
 } timeline: {
     TopSpendingEntry.previewSample(count: 1)
-    TopSpendingEntry(date: .now, balancesHidden: false, categories: [TopSpendingEntry.sample.categories[1]], formattedTotalSpending: nil, hasSnapshot: true)
+    TopSpendingEntry(date: .now, balancesHidden: false, categories: [TopSpendingEntry.sample.categories[1]], hasSnapshot: true)
     TopSpendingEntry.previewSample(count: 1, balancesHidden: true)
-    TopSpendingEntry(date: .now, balancesHidden: false, categories: [], formattedTotalSpending: nil, hasSnapshot: true)
+    TopSpendingEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
 }
 
 #Preview("Medium", as: .systemMedium) {
@@ -542,23 +553,23 @@ private extension TopSpendingEntry {
 } timeline: {
     TopSpendingEntry.previewSample(count: 3)
     TopSpendingEntry.previewSample(count: 3, balancesHidden: true)
-    TopSpendingEntry(date: .now, balancesHidden: false, categories: [], formattedTotalSpending: nil, hasSnapshot: false)
+    TopSpendingEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
 }
 
 #Preview("Large", as: .systemLarge) {
     TopSpendingWidget()
 } timeline: {
-    TopSpendingEntry.previewSample(count: 5)
-    TopSpendingEntry.previewSample(count: 5, balancesHidden: true)
+    TopSpendingEntry.previewSample(count: WidgetRowLimits.fitted)
+    TopSpendingEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
     TopSpendingEntry.previewSample(count: 2)
-    TopSpendingEntry(date: .now, balancesHidden: false, categories: [], formattedTotalSpending: nil, hasSnapshot: true)
+    TopSpendingEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
 }
 
 #Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
     TopSpendingWidget()
 } timeline: {
-    TopSpendingEntry.previewSample(count: 8)
-    TopSpendingEntry.previewSample(count: 8, balancesHidden: true)
+    TopSpendingEntry.previewSample(count: WidgetRowLimits.fitted)
+    TopSpendingEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
 }
 
 // MARK: - DailyBurnRate
@@ -637,15 +648,16 @@ private extension SpendingComparisonEntry {
             formattedPercentChange: balancesHidden ? mask : percent,
             trend: balancesHidden ? nil : trend,
             hasSnapshot: true,
-            movers: previewMovers.map { name, change in
+            movers: previewMovers.cycled(to: WidgetRowLimits.fitted).enumerated().map { index, mover in
+                let (name, change) = mover
                 let formatted = (Double(change) / 100).formatted(.currency(code: "USD").locale(Locale(identifier: "en_US")))
-                return (
-                    WidgetCategoryBalance(
-                        id: name, name: name, available: 0, formattedAvailable: "",
+                return Mover(
+                    category: WidgetCategoryBalance(
+                        id: "preview-\(index)", name: name, available: 0, formattedAvailable: "",
                         spendingDifference: balancesHidden ? 0 : change,
                         formattedSpendingDifference: balancesHidden ? mask : formatted
                     ),
-                    balancesHidden ? nil : (change > 0 ? .more : .less)
+                    trend: balancesHidden ? nil : (change > 0 ? .more : .less)
                 )
             }
         )
@@ -653,10 +665,10 @@ private extension SpendingComparisonEntry {
 
     /// A long name so truncation lands on it, and a four-digit change.
     private static let previewMovers = [
-        ("Groceries & Household Supplies", 123_456),
-        ("Dining Out", -21550),
-        ("Transport", 6000),
-        ("Subscriptions & Streaming", -4597),
+        ("🛒 Groceries & Household Supplies", 123_456),
+        ("🍽️ Dining Out", -21550),
+        ("🚌 Transport", 6000),
+        ("📺 Subscriptions & Streaming", -4597),
     ]
 
     static let noMovers = SpendingComparisonEntry(
@@ -721,21 +733,21 @@ private extension LargestTransactionsEntry {
     static func previewSample(count: Int, balancesHidden: Bool = false) -> LargestTransactionsEntry {
         let mask = "\u{2022}\u{2022}\u{2022}\u{2022}"
         let largestFirst: [(String, String, Int, Int)] = [
-            ("Riverside Apartments Management", "Rent", -145_000, 20_261_101),
-            ("Fresh Market Grocery", "Groceries", -18342, 20_261_118),
-            ("City Power & Light Company", "Utilities", -9611, 20_261_109),
-            ("Northside Auto Repair", "Car Maintenance", -8450, 20_261_112),
-            ("Lumen Internet", "Utilities", -6999, 20_261_105),
-            ("Corner Café", "Dining Out", -4215, 20_261_120),
-            ("Metro Transit", "Transport", -3500, 20_261_103),
-            ("Bookworm Books", "Entertainment", -2899, 20_261_115),
+            ("Riverside Apartments Management", "🏠 Rent", -145_000, 20_261_101),
+            ("Fresh Market Grocery", "🛒 Groceries", -18342, 20_261_118),
+            ("City Power & Light Company", "💡 Utilities", -9611, 20_261_109),
+            ("Northside Auto Repair", "🔧 Car Maintenance", -8450, 20_261_112),
+            ("Lumen Internet", "💡 Utilities", -6999, 20_261_105),
+            ("Corner Café", "🍽️ Dining Out", -4215, 20_261_120),
+            ("Metro Transit", "🚌 Transport", -3500, 20_261_103),
+            ("Bookworm Books", "🎬 Entertainment", -2899, 20_261_115),
         ]
         let rows = balancesHidden ? largestFirst.sorted { $0.3 > $1.3 } : largestFirst
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))
         return LargestTransactionsEntry(
             date: .now.addingTimeInterval(-300),
             balancesHidden: balancesHidden,
-            transactions: rows.prefix(count).enumerated().map { index, row in
+            transactions: rows.cycled(to: count).enumerated().map { index, row in
                 WidgetTransaction(
                     id: "preview-\(index)",
                     payeeName: row.0,
@@ -773,9 +785,9 @@ private extension LargestTransactionsEntry {
 #Preview("Large", as: .systemLarge) {
     LargestTransactionsWidget()
 } timeline: {
-    LargestTransactionsEntry.previewSample(count: 5)
+    LargestTransactionsEntry.previewSample(count: WidgetRowLimits.fitted)
     LargestTransactionsEntry.previewSample(count: 2)
-    LargestTransactionsEntry.previewSample(count: 5, balancesHidden: true)
+    LargestTransactionsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
     LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)
     LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: false)
 }
@@ -783,9 +795,9 @@ private extension LargestTransactionsEntry {
 #Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
     LargestTransactionsWidget()
 } timeline: {
-    LargestTransactionsEntry.previewSample(count: 8)
+    LargestTransactionsEntry.previewSample(count: WidgetRowLimits.fitted)
     LargestTransactionsEntry.previewSample(count: 3)
-    LargestTransactionsEntry.previewSample(count: 8, balancesHidden: true)
+    LargestTransactionsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
     LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)
 }
 
@@ -797,32 +809,32 @@ private extension OverspentAlertsEntry {
     /// overspent or not, as the snapshot sends them.
     static func previewSample(count: Int, balancesHidden: Bool = false) -> OverspentAlertsEntry {
         let worstFirst: [(String, Int, Int)] = [
-            ("Groceries & Household Supplies", 60000, -183_456),
-            ("Dining Out", 20000, -21550),
-            ("Transport", 10000, -10820),
-            ("Gifts", 5000, -5100),
-            ("Pets", 3000, -3050),
-            ("Clothing", 10000, -12400),
-            ("Subscriptions", 2500, -2999),
-            ("Coffee", 4000, -4650),
-            ("Haircuts", 3500, -4000),
-            ("Books", 2000, -2350),
-            ("Hobbies", 5000, -5200),
-            ("Parking", 1500, -1600),
+            ("🛒 Groceries & Household Supplies", 60000, -183_456),
+            ("🍽️ Dining Out", 20000, -21550),
+            ("🚌 Transport", 10000, -10820),
+            ("🎁 Gifts", 5000, -5100),
+            ("🐾 Pets", 3000, -3050),
+            ("👕 Clothing", 10000, -12400),
+            ("📺 Subscriptions", 2500, -2999),
+            ("☕️ Coffee", 4000, -4650),
+            ("💇 Haircuts", 3500, -4000),
+            ("📚 Books", 2000, -2350),
+            ("🎨 Hobbies", 5000, -5200),
+            ("🅿️ Parking", 1500, -1600),
         ]
         let budgetOrder: [(String, Int, Int)] = [
-            ("Rent", 150_000, -150_000),
-            ("Groceries & Household Supplies", 60000, -183_456),
-            ("Utilities", 20000, -9611),
-            ("Dining Out", 20000, -21550),
-            ("Transport", 10000, -10820),
-            ("Gifts", 5000, -5100),
-            ("Pets", 3000, -3050),
-            ("Clothing", 10000, -12400),
-            ("Subscriptions", 2500, -2999),
-            ("Coffee", 4000, -4650),
-            ("Haircuts", 3500, -4000),
-            ("Books", 2000, -2350),
+            ("🏠 Rent", 150_000, -150_000),
+            ("🛒 Groceries & Household Supplies", 60000, -183_456),
+            ("💡 Utilities", 20000, -9611),
+            ("🍽️ Dining Out", 20000, -21550),
+            ("🚌 Transport", 10000, -10820),
+            ("🎁 Gifts", 5000, -5100),
+            ("🐾 Pets", 3000, -3050),
+            ("👕 Clothing", 10000, -12400),
+            ("📺 Subscriptions", 2500, -2999),
+            ("☕️ Coffee", 4000, -4650),
+            ("💇 Haircuts", 3500, -4000),
+            ("📚 Books", 2000, -2350),
         ]
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))
         let mask = "\u{2022}\u{2022}\u{2022}\u{2022}"
@@ -830,7 +842,7 @@ private extension OverspentAlertsEntry {
         return OverspentAlertsEntry(
             date: .now.addingTimeInterval(-300),
             balancesHidden: balancesHidden,
-            categories: (balancesHidden ? budgetOrder : worstFirst).prefix(count).enumerated().map { index, row in
+            categories: (balancesHidden ? budgetOrder : worstFirst).cycled(to: count).enumerated().map { index, row in
                 WidgetCategoryBalance(
                     id: "preview-\(index)",
                     name: row.0,
@@ -870,9 +882,9 @@ private extension OverspentAlertsEntry {
 #Preview("Large", as: .systemLarge) {
     OverspentAlertsWidget()
 } timeline: {
-    OverspentAlertsEntry.previewSample(count: 12)
+    OverspentAlertsEntry.previewSample(count: WidgetRowLimits.fitted)
     OverspentAlertsEntry.previewSample(count: 3)
-    OverspentAlertsEntry.previewSample(count: 12, balancesHidden: true)
+    OverspentAlertsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
     OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
     OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
 }
@@ -880,9 +892,9 @@ private extension OverspentAlertsEntry {
 #Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
     OverspentAlertsWidget()
 } timeline: {
-    OverspentAlertsEntry.previewSample(count: 12)
+    OverspentAlertsEntry.previewSample(count: WidgetRowLimits.fitted)
     OverspentAlertsEntry.previewSample(count: 3)
-    OverspentAlertsEntry.previewSample(count: 12, balancesHidden: true)
+    OverspentAlertsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
     OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
 }
 
