@@ -9713,7 +9713,14 @@ final class BudgetStore: ObservableObject {
 
     /// Mirror of the web's `flags.goalTemplatesEnabled` synced preference.
     /// Gates all goal UI, exactly as the web's feature flag does.
-    @Published private(set) var goalTemplatesEnabled = false
+    @Published private(set) var goalTemplatesEnabled = false {
+        didSet {
+            // With goals on, the Available tone the widgets show follows
+            // each category's goal.
+            guard oldValue != goalTemplatesEnabled else { return }
+            publishWidgetSnapshot()
+        }
+    }
 
     enum GoalTemplateAction {
         case check
