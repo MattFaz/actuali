@@ -67,9 +67,10 @@ struct WidgetTransaction: Codable, Equatable, Identifiable {
 
     /// What a row can show of the category beside the payee, longest first:
     /// the name with its emoji, then the emoji alone. Empty for a hidden
-    /// category.
+    /// category; just the name when it is only the emoji, since the row
+    /// keys its choices by label.
     var categoryLabels: [String] {
-        [categoryName, categoryEmoji].compactMap(\.self).filter { !$0.isEmpty }
+        [categoryName, categoryEmoji == categoryName ? nil : categoryEmoji].compactMap(\.self).filter { !$0.isEmpty }
     }
 }
 

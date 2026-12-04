@@ -153,23 +153,8 @@ struct OverviewWidgetView: View {
 
     private static let oneRowEach = [1, 1, 1, 1]
 
-    /// Section caps (accounts, categories, transactions, bills) from every
-    /// row down to one each, a row at a time from the longest section, the
-    /// later one on a tie, so the widget keeps as many rows as fit.
-    /// Categories counts as a row shorter than it is, so it keeps one more
-    /// row than the other sections when the height runs out.
     private var rowLimitLadder: [[Int]] {
-        var limits = [entry.accounts.count, entry.categories.count, entry.transactions.count, entry.bills.count]
-            .map { max($0, 1) }
-        var ladder = [limits]
-        let weight = { (section: Int) in limits[section] - (section == 1 ? 1 : 0) }
-        // max(by:) keeps the first of equal elements, so walking the indices
-        // backwards picks the later section on a tie.
-        while let longest = limits.indices.reversed().filter({ limits[$0] > 1 }).max(by: { weight($0) < weight($1) }) {
-            limits[longest] -= 1
-            ladder.append(limits)
-        }
-        return ladder
+        WidgetRowLimits.Overview.ladder(counts: [entry.accounts.count, entry.categories.count, entry.transactions.count, entry.bills.count])
     }
 
     /// `limits` caps each section in order: accounts, categories,

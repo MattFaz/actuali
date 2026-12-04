@@ -41,13 +41,12 @@ extension WidgetFamily {
 extension WidgetRowLimits {
     /// The row count for `family`; accessory families list nothing.
     func rows(for family: WidgetFamily) -> Int {
-        if family.isExtraLargePortrait {
-            return extraLargePortrait
+        if family.isLarge {
+            return Self.fitted
         }
         return switch family {
         case .systemSmall: small
         case .systemMedium: medium
-        case .systemLarge: large
         default: 0
         }
     }

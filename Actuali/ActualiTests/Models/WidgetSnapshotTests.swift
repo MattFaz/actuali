@@ -120,8 +120,8 @@ struct WidgetSnapshotTests {
     // MARK: - Large / Extra Large Portrait limits (#862)
 
     // CategoryBalanceProvider's per-family limits, from the table it reads.
-    private let largeLimit = WidgetRowLimits.categoryBalance.large
-    private let extraLargePortraitLimit = WidgetRowLimits.categoryBalance.extraLargePortrait
+    private let largeLimit = WidgetRowLimits.fitted
+    private let extraLargePortraitLimit = WidgetRowLimits.fitted
 
     /// More rows than any family is handed, so the caps below bite. 30, so
     /// day-of-month fixtures still fit in August.
@@ -216,8 +216,8 @@ struct WidgetSnapshotTests {
     }
 
     // AccountBalanceProvider's per-family limits, from the table it reads.
-    private let accountLargeLimit = WidgetRowLimits.accountBalance.large
-    private let accountExtraLargePortraitLimit = WidgetRowLimits.accountBalance.extraLargePortrait
+    private let accountLargeLimit = WidgetRowLimits.fitted
+    private let accountExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     private func manyAccountsSnapshot(count: Int = Self.manyCount) -> WidgetSnapshot {
         var snapshot = manyCategoriesSnapshot(count: 0)
@@ -305,8 +305,8 @@ struct WidgetSnapshotTests {
     // NetWorthProvider has no account picker; it always takes the fallback
     // rows at these per-family limits.
     private let netWorthMediumLimit = WidgetRowLimits.netWorth.medium
-    private let netWorthLargeLimit = WidgetRowLimits.netWorth.large
-    private let netWorthExtraLargePortraitLimit = WidgetRowLimits.netWorth.extraLargePortrait
+    private let netWorthLargeLimit = WidgetRowLimits.fitted
+    private let netWorthExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     @Test func netWorthShowsFirstAccountsUpToFamilyLimit() {
         let snapshot = manyAccountsSnapshot()
@@ -381,8 +381,8 @@ struct WidgetSnapshotTests {
 
     // ToBeBudgetedProvider's per-family unbudgeted-category limits; Medium
     // shows the budgeted/spending summary instead of rows.
-    private let toBudgetLargeLimit = WidgetRowLimits.toBeBudgeted.large
-    private let toBudgetExtraLargePortraitLimit = WidgetRowLimits.toBeBudgeted.extraLargePortrait
+    private let toBudgetLargeLimit = WidgetRowLimits.fitted
+    private let toBudgetExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     /// Even indices have nothing budgeted this month, odd ones do.
     private func mixedBudgetedSnapshot(count: Int = 2 * Self.manyCount) -> WidgetSnapshot {
@@ -553,8 +553,8 @@ struct WidgetSnapshotTests {
 
     // SpendingSummaryProvider's per-family category-row limits; Small and
     // Medium show totals only.
-    private let spendingLargeLimit = WidgetRowLimits.spendingSummary.large
-    private let spendingExtraLargePortraitLimit = WidgetRowLimits.spendingSummary.extraLargePortrait
+    private let spendingLargeLimit = WidgetRowLimits.fitted
+    private let spendingExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     private func spendingSnapshot(spent: Int?, budgeted: Int?, balancesHidden: Bool = false) -> WidgetSnapshot {
         var snapshot = WidgetSnapshot(
@@ -982,8 +982,8 @@ struct WidgetSnapshotTests {
     // UpcomingBillsProvider's per-family limits, from the table it reads.
     private let billsSmallLimit = WidgetRowLimits.upcomingBills.small
     private let billsMediumLimit = WidgetRowLimits.upcomingBills.medium
-    private let billsLargeLimit = WidgetRowLimits.upcomingBills.large
-    private let billsExtraLargePortraitLimit = WidgetRowLimits.upcomingBills.extraLargePortrait
+    private let billsLargeLimit = WidgetRowLimits.fitted
+    private let billsExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     private func billSchedules(count: Int) -> [ScheduleSummary] {
         (1...count).map { day in
@@ -1282,8 +1282,8 @@ struct WidgetSnapshotTests {
     }
 
     // RecentTransactionsProvider's Large / Extra Large Portrait limits (#862).
-    private let recentLargeLimit = WidgetRowLimits.recentTransactions.large
-    private let recentExtraLargePortraitLimit = WidgetRowLimits.recentTransactions.extraLargePortrait
+    private let recentLargeLimit = WidgetRowLimits.fitted
+    private let recentExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     @Test func recentTransactionsLargeAndExtraLargeShowNewestUpToFamilyLimit() {
         let snapshot = transactionSnapshot((1...Self.manyCount).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100) }.shuffled())
@@ -1430,8 +1430,8 @@ struct WidgetSnapshotTests {
     }
 
     // LargestTransactionsProvider's Large / Extra Large Portrait limits (#862).
-    private let largestLargeLimit = WidgetRowLimits.largestTransactions.large
-    private let largestExtraLargePortraitLimit = WidgetRowLimits.largestTransactions.extraLargePortrait
+    private let largestLargeLimit = WidgetRowLimits.fitted
+    private let largestExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     @Test func largestTransactionsLargeAndExtraLargeShowBiggestSpendingUpToFamilyLimit() {
         let spending = (1...Self.manyCount).map { makeTransaction(id: "s\($0)", date: 20_260_800 + $0, amount: -1000 * $0) }
@@ -1845,8 +1845,8 @@ struct WidgetSnapshotTests {
     }
 
     // TopSpendingProvider's Large / Extra Large Portrait limits (#862).
-    private let topSpendingLargeLimit = WidgetRowLimits.topSpending.large
-    private let topSpendingExtraLargePortraitLimit = WidgetRowLimits.topSpending.extraLargePortrait
+    private let topSpendingLargeLimit = WidgetRowLimits.fitted
+    private let topSpendingExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     @Test func topSpendingLargeAndExtraLargeShowLargestSpendersUpToFamilyLimit() {
         let budgets = (1...Self.manyCount).map { rankedBudget("c\($0)", order: Double($0), budgeted: 0, spent: -100 * $0) }
@@ -2034,8 +2034,8 @@ struct WidgetSnapshotTests {
     }
 
     // OverspentAlertsWidget's Large / Extra Large Portrait row caps (#862).
-    private let overspentLargeLimit = WidgetRowLimits.overspentAlerts.large
-    private let overspentExtraLargePortraitLimit = WidgetRowLimits.overspentAlerts.extraLargePortrait
+    private let overspentLargeLimit = WidgetRowLimits.fitted
+    private let overspentExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     @Test func overspentAlertsLargeAndExtraLargeShowWorstUpToFamilyLimitWithBudgeted() {
         // The last spends most, so the worst-first order runs from it down.
@@ -2394,8 +2394,8 @@ struct WidgetSnapshotTests {
 
     // SpendingComparisonWidget's Large / Extra Large Portrait mover counts,
     // from the table it reads.
-    private let moverLargeLimit = WidgetRowLimits.spendingMovers.large
-    private let moverExtraLargePortraitLimit = WidgetRowLimits.spendingMovers.extraLargePortrait
+    private let moverLargeLimit = WidgetRowLimits.fitted
+    private let moverExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     private func moverSnapshot(
         _ budgets: [CategoryBudget], last: [String: Int], balancesHidden: Bool = false
@@ -2658,6 +2658,8 @@ struct WidgetSnapshotTests {
         #expect(row("Groceries").categoryLabels == ["Groceries"])
         #expect(row("").categoryLabels.isEmpty)
         #expect(row(nil).categoryLabels.isEmpty)
+        // A name that is only the emoji gives one label, not the same twice.
+        #expect(row("🛒").categoryLabels == ["🛒"])
     }
 
     /// The bill dot reads red when due today or overdue, orange otherwise;

@@ -10,7 +10,7 @@ struct WidgetRowLimitsTests {
         ("netWorth", .netWorth), ("toBeBudgeted", .toBeBudgeted), ("spendingSummary", .spendingSummary),
         ("upcomingBills", .upcomingBills), ("recentTransactions", .recentTransactions),
         ("largestTransactions", .largestTransactions), ("topSpending", .topSpending),
-        ("overspentAlerts", .overspentAlerts), ("spendingMovers", .spendingMovers),
+        ("overspentAlerts", .overspentAlerts),
     ]
 
     /// The gallery's rows for Small and Medium. Large and Extra Large
@@ -28,12 +28,10 @@ struct WidgetRowLimitsTests {
             "largestTransactions": [1, 3],
             "topSpending": [1, 3],
             "overspentAlerts": [1, 4],
-            "spendingMovers": [0, 0],
         ]
         #expect(Set(Self.table.map(\.name)) == Set(expected.keys))
         for (name, limits) in Self.table {
             #expect([limits.small, limits.medium] == expected[name], "\(name)")
-            #expect([limits.large, limits.extraLargePortrait] == [WidgetRowLimits.fitted, WidgetRowLimits.fitted], "\(name)")
         }
     }
 
@@ -54,12 +52,24 @@ struct WidgetRowLimitsTests {
     /// larger family never shows fewer rows than a smaller one.
     @Test func noRowLimitAsksForMoreThanTheSnapshotHolds() {
         for (name, limits) in Self.table {
-            let counts = [limits.small, limits.medium, limits.large, limits.extraLargePortrait]
+            let counts = [limits.small, limits.medium, WidgetRowLimits.fitted]
             #expect(counts.allSatisfy { (0...WidgetRowLimits.fitted).contains($0) }, "\(name)")
             #expect(counts == counts.sorted(), "\(name)")
         }
         let overview = WidgetRowLimits.overview
         #expect([overview.accounts, overview.categories, overview.transactions, overview.bills]
             .allSatisfy { (1...WidgetRowLimits.fitted).contains($0) })
+    }
+
+    /// The Overview steps down a row at a time from the longest section, the
+    /// later on a tie, with Categories counted a row short so it keeps one
+    /// more; empty sections still get a row for their empty state.
+    @Test func overviewLadderDropsARowAtATimeFromTheLongestSection() {
+        #expect(WidgetRowLimits.Overview.ladder(counts: [3, 4, 3, 3]) == [
+            [3, 4, 3, 3], [3, 4, 3, 2], [3, 4, 2, 2], [3, 3, 2, 2], [2, 3, 2, 2],
+            [2, 3, 2, 1], [2, 3, 1, 1], [2, 2, 1, 1], [1, 2, 1, 1], [1, 1, 1, 1],
+        ])
+        #expect(WidgetRowLimits.Overview.ladder(counts: [0, 2, 0, 0]) == [[1, 2, 1, 1], [1, 1, 1, 1]])
+        #expect(WidgetRowLimits.Overview.ladder(counts: [0, 0, 0, 0]) == [[1, 1, 1, 1]])
     }
 }
