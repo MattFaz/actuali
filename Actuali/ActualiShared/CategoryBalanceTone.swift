@@ -13,6 +13,13 @@ enum CategoryBalanceTone: String, Codable {
     /// Exactly zero, with no goal deciding.
     case muted
 
+    /// The tone from the amount alone: the Budget tab's rule for a category
+    /// without a goal. The app's `balanceTone` ends in it, and the widgets
+    /// fall back to it when a snapshot carries no tone.
+    init(available: Int) {
+        self = available < 0 ? .overspent : available == 0 ? .muted : .positive
+    }
+
     /// Neutral when balances are hidden, in the app and on the widgets
     /// alike, so the color can't give away what the mask hides.
     func color(hidden: Bool) -> Color {
@@ -29,10 +36,12 @@ enum CategoryBalanceTone: String, Codable {
 }
 
 extension WidgetCategoryBalance {
-    /// The Budget tab's color for the amount. The widgets keep no rule of
-    /// their own for it, so a snapshot without a tone (written before an
-    /// update, until the app's next refresh) shows the amount without color.
+    /// The Budget tab's color for the amount, from the tone the app sends. A
+    /// snapshot without one (written before an update, until the app's next
+    /// refresh, which can take days with Background App Refresh off) and the
+    /// gallery samples and previews use the no-goal rule, so an overspent
+    /// amount stays red in the meantime.
     func availableColor(hidden: Bool) -> Color {
-        amountTone?.color(hidden: hidden) ?? .primary
+        (amountTone ?? CategoryBalanceTone(available: available)).color(hidden: hidden)
     }
 }

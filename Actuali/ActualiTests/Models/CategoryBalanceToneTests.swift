@@ -2,8 +2,8 @@ import SwiftUI
 import Testing
 @testable import Actuali
 
-/// The widgets draw a category's Available amount in the tone the app sends,
-/// and keep no color rule of their own for it.
+/// The widgets draw a category's Available amount in the tone the app sends.
+/// Without one they use the shared no-goal rule, never a rule of their own.
 struct CategoryBalanceToneTests {
     private func balance(available: Int, tone: CategoryBalanceTone?) -> WidgetCategoryBalance {
         WidgetCategoryBalance(
@@ -52,15 +52,16 @@ struct CategoryBalanceToneTests {
         #expect(balance(available: 5000, tone: .warning).availableColor(hidden: false) == .orange)
     }
 
-    /// A snapshot written before the app sent a tone shows the amount
-    /// without color until the app's next refresh.
-    @Test func withoutAToneTheAmountHasNoColor() {
-        for available in [-100, 0, 100] {
-            #expect(balance(available: available, tone: nil).availableColor(hidden: false) == .primary)
-        }
+    /// A snapshot written before the app sent a tone keeps the no-goal colors
+    /// until the app's next refresh, so an overspent amount stays red.
+    @Test func withoutAToneTheAmountFollowsTheNoGoalRule() {
+        #expect(balance(available: -100, tone: nil).availableColor(hidden: false) == .red)
+        #expect(balance(available: 0, tone: nil).availableColor(hidden: false) == .secondary)
+        #expect(balance(available: 100, tone: nil).availableColor(hidden: false) == .green)
     }
 
     @Test func hiddenBalancesStayNeutral() {
         #expect(balance(available: -100, tone: .overspent).availableColor(hidden: true) == .primary)
+        #expect(balance(available: -100, tone: nil).availableColor(hidden: true) == .primary)
     }
 }

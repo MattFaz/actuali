@@ -1631,7 +1631,7 @@ func balanceTone(_ category: CategoryBudget, goalsEnabled: Bool) -> CategoryBala
     if goalsEnabled, category.goal != nil {
         return category.isGoalUnderfunded ? .warning : .positive
     }
-    return category.available == 0 ? .muted : .positive
+    return CategoryBalanceTone(available: category.available)
 }
 
 /// To Budget and the tracking budget's Saved / Projected: red below zero,
