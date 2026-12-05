@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Fetch a pull request for the AI reviewer, then post its findings as one review.
+
+.github/workflows/ai-review.yml runs this on both sides of the review agent:
+
+    PR=123 ai-review.py snapshot    # writes pr.diff, review-threads.json and, for a
+                                    # follow-up, new-commits.diff; prints sha= and since=
+    PR=123 HEAD_SHA=<sha> SINCE=<since> REVIEW=<the agent's JSON> ai-review.py post
+
+The agent reads the two files and returns JSON. It has no tool that can post, so
+this script is the only thing that writes to the pull request.
+
+Tests: python3 dev/scripts/test_ai_review.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
+DIFF = Path("pr.diff")
+NEW_COMMITS = Path("new-commits.diff")
+THREADS = Path("review-threads.json")
+# Ends every review text: how many of its findings got no thread of their own.
+# new_commits() needs that number, and the script writes it last, so text the
+# model wrote after reading an untrusted diff cannot stand in for it.
+RECORD = "<!-- ai-review:no-thread={} -->"
+RECORDED = re.compile(r"<!-- ai-review:no-thread=(\d+) -->\s*\Z")
+HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+# GraphQL and REST name the workflow token's account differently.
+BOT_LOGINS = {"github-actions", "github-actions[bot]"}
+SECTIONS = {"P1": "🚨 P1", "P2": "⚠️ P2"}
+# ponytail: one page. Past 100 threads on a PR the agent can repeat an earlier
+# finding; paginate with `gh api graphql --paginate` then.
+THREADS_QUERY = """
+query($owner: String!, $name: String!, $pr: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $pr) {
+      reviewThreads(first: 100) {
+        nodes {
+          isResolved
+          path
+          line
+          comments(first: 1) { nodes { author { login } body } }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def gh(*args: str, stdin: str = "") -> str:
+    # Bytes, not text mode: text mode turns a lone \r inside a diff line into a
+    # line break, and every line number after it would be one too high.
+    # stderr is not captured, so a refusal from GitHub shows in the job log.
+    result = subprocess.run(["gh", *args], input=stdin.encode(), stdout=subprocess.PIPE, check=True)
+    return result.stdout.decode(errors="replace")
+
+
+def number(diff: str) -> str:
+    """Prefix every hunk line with its line number in the new file.
+
+    The agent then copies a line number instead of counting from the hunk
+    header, which goes wrong in a long hunk. The prefix also means no hunk line
+    can look like a header: an added line `++ b/x` reads `+++ b/x` in a raw diff.
+    """
+    out = []
+    old_left = new_left = new_line = 0
+    # Not splitlines(): it also breaks on a form feed or U+2028 inside a line.
+    for line in diff.removesuffix("\n").split("\n"):
+        if old_left <= 0 and new_left <= 0:
+            if match := HUNK.match(line):
+                old_left, new_line, new_left = (
+                    int(match[1] or 1),
+                    int(match[2]),
+                    int(match[3] or 1),
+                )
+            out.append(line)
+        elif line.startswith("-"):
+            old_left -= 1
+            out.append(" " * 7 + line)
+        elif line.startswith("\\"):
+            out.append(" " * 7 + line)
+        else:
+            # An added line, or a context line, which is in the old file too.
+            if not line.startswith("+"):
+                old_left -= 1
+            new_left -= 1
+            out.append(f"{new_line:>6} {line}")
+            new_line += 1
+    return "\n".join(out) + "\n"
+
+
+def hunks(numbered: str) -> dict[str, list[range]]:
+    """Each file's hunks as ranges of new-file lines. GitHub takes a comment only inside one."""
+    result: dict[str, list[range]] = {}
+    path = None
+    for line in numbered.split("\n"):
+        if line.startswith("diff --git "):
+            path = None
+        elif line.startswith("+++ b/"):
+            # git ends the name with a tab when it contains a space.
+            path = line[6:].rstrip("\t")
+        elif path and (match := HUNK.match(line)):
+            start = int(match[2])
+            result.setdefault(path, []).append(range(start, start + int(match[3] or 1)))
+    return result
+
+
+def threads(graphql: dict) -> list[dict]:
+    """The reviewer's own earlier findings, each with the state of its thread.
+
+    Other people's threads and all replies stay out. The agent skips an issue
+    these already list, so text that anyone can add to a pull request would be
+    a way to silence a finding.
+    """
+    nodes = graphql["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+    return [
+        {
+            "path": node["path"],
+            "line": node["line"],
+            "resolved": node["isResolved"],
+            "finding": first["body"],
+        }
+        for node in nodes
+        for first in node["comments"]["nodes"][:1]
+        # A deleted account has no author.
+        if (first["author"] or {}).get("login") in BOT_LOGINS
+    ]
+
+
+def own_reviews(repo: str, pr: str) -> list[dict]:
+    """This reviewer's reviews on the pull request, oldest first."""
+    listed = gh(
+        "api", "--paginate", f"repos/{repo}/pulls/{pr}/reviews",
+        "--jq", ".[] | {id, state, commit_id, body, login: .user.login} | @json",
+    )
+    reviews = [json.loads(line) for line in listed.split("\n") if line]
+    return [review for review in reviews if review["login"] in BOT_LOGINS]
+
+
+def new_commits(repo: str, reviews: list[dict], sha: str) -> tuple[str, str] | None:
+    """(the last reviewed commit, the diff since then), or None for a review of the whole PR.
+
+    A clean answer to the short diff turns the pull request green, so it is
+    used only when both of these hold, and any doubt means the whole PR:
+
+    - The new commits sit on top of the reviewed one. After a rebase or a
+      merge from main, "everything since" also holds main's changes.
+    - The last review recorded that every finding got a thread. Open threads
+      keep the verdict red by count; a finding that lives only in the review
+      text has nothing to bring it back.
+    """
+    if not reviews:
+        return None
+    last = reviews[-1]
+    recorded = RECORDED.search(last["body"])
+    if last["commit_id"] == sha or not recorded or int(recorded[1]):
+        return None
+    span = f"repos/{repo}/compare/{last['commit_id']}...{sha}"
+    try:
+        shape = json.loads(
+            gh("api", span, "--jq", "{status, total_commits, parents: [.commits[].parents | length]}")
+        )
+        # "ahead" alone is not enough: a merge from main is ahead too, and its
+        # commit has two parents. GitHub lists at most 250 commits.
+        if (
+            shape["status"] != "ahead"
+            or shape["total_commits"] != len(shape["parents"])
+            or set(shape["parents"]) != {1}
+        ):
+            return None
+        return last["commit_id"], gh("api", span, "-H", "Accept: application/vnd.github.diff")
+    except subprocess.CalledProcessError:
+        # HTTP 404: the reviewed commit no longer exists.
+        return None
+
+
+def place(finding: dict, file_hunks: dict[str, list[range]]) -> dict | None:
+    """The inline comment for a finding, or None when its line is not in the diff."""
+    line = finding.get("line")
+    hunk = next((h for h in file_hunks.get(finding["path"], []) if line in h), None)
+    if hunk is None:
+        return None
+    comment = {
+        "path": finding["path"],
+        "line": line,
+        "side": "RIGHT",
+        "body": f"**{SECTIONS[finding['severity']]}: {finding['title']}**\n\n{finding['body']}",
+    }
+    start = finding.get("start_line")
+    # GitHub refuses a range that leaves the hunk, so such a finding gets its last line only.
+    if start in hunk and start < line:
+        comment |= {"start_line": start, "start_side": "RIGHT"}
+    return comment
+
+
+def build(
+    review: dict,
+    file_hunks: dict[str, list[range]],
+    still_open: int,
+    sha: str,
+    inline: bool = True,
+    since: str = "",
+) -> dict:
+    """The body for GitHub's "create a review" call.
+
+    A finding on a line of the diff becomes a comment on that line. Any other
+    finding goes into the review text in full, as every finding does with
+    `inline=False`. The review approves when nothing is open, and requests
+    changes otherwise.
+    """
+    comments = []
+    in_text = 0
+    parts = ["## 📝 PR Summary", review["summary"]]
+    if since:
+        parts.append(f"This review covers the commits since `{since[:7]}`.")
+    for severity, label in SECTIONS.items():
+        entries = []
+        for finding in review["findings"]:
+            if finding["severity"] != severity:
+                continue
+            where = finding["path"] + (f" (Line {finding['line']})" if finding.get("line") else "")
+            entry = f"- **{where}:** {finding['title']}"
+            comment = place(finding, file_hunks) if inline else None
+            if comment:
+                comments.append(comment)
+            else:
+                in_text += 1
+                entry += "\n\n" + textwrap.indent(finding["body"], "    ")
+            entries.append(entry)
+        if entries:
+            parts += [f"### {label} Issues", "\n".join(entries)]
+    if still_open:
+        parts.append(
+            f"Earlier findings with an open thread: {still_open}. "
+            "Resolve each thread when its finding is fixed."
+        )
+    clean = not review["findings"] and not still_open
+    parts.append(
+        "## Review Decision: "
+        + ("Approve ✅ (no P1/P2 issues)" if clean else "Requires Changes 🔁")
+    )
+    if not clean:
+        # A push does not start a review; the comment is the workflow's
+        # issue_comment trigger, which takes exactly this text.
+        parts.append(
+            "For a new review, push your fixes, resolve the threads of the fixed "
+            "findings, and then add a comment that says only `/ai-review`."
+        )
+    return {
+        "commit_id": sha,
+        "event": "APPROVE" if clean else "REQUEST_CHANGES",
+        "body": "\n\n".join(parts + [RECORD.format(in_text)]),
+        "comments": comments,
+    }
+
+
+def snapshot(repo: str, pr: str) -> None:
+    owner, name = repo.split("/")
+    # ponytail: the head can move between these two calls. The comments then
+    # carry line numbers from a newer diff than `sha`; GitHub either refuses
+    # them (post() falls back) or shows them a few lines off.
+    sha = gh("pr", "view", pr, "--repo", repo, "--json", "headRefOid", "--jq", ".headRefOid").strip()
+    DIFF.write_bytes(number(gh("pr", "diff", pr, "--repo", repo)).encode())
+    fields = ["-f", f"query={THREADS_QUERY}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"pr={pr}"]
+    graphql = gh("api", "graphql", *fields)
+    THREADS.write_text(json.dumps(threads(json.loads(graphql)), indent=2))
+    since = ""
+    if short := new_commits(repo, own_reviews(repo, pr), sha):
+        since, diff = short
+        NEW_COMMITS.write_bytes(number(diff).encode())
+    print(f"sha={sha}\nsince={since}")
+
+
+def post(repo: str, pr: str, sha: str, raw: str, since: str = "") -> None:
+    try:
+        review = json.loads(raw)
+    except ValueError:
+        review = None
+    if not isinstance(review, dict) or not {"summary", "findings"} <= review.keys():
+        # Never read a missing answer as "no findings": that would post an approval.
+        sys.exit("The review agent returned no usable JSON, so no review was posted.")
+    file_hunks = hunks(DIFF.read_bytes().decode())
+    still_open = sum(not thread["resolved"] for thread in json.loads(THREADS.read_text()))
+
+    wanted = build(review, file_hunks, still_open, sha, since=since)
+    in_text = build(review, file_hunks, still_open, sha, inline=False, since=since)
+    # Each form asks less of GitHub than the one before. It drops a whole
+    # review for one comment it cannot place (HTTP 422), and it refuses an
+    # approval from a workflow unless the repo setting "Allow GitHub Actions to
+    # create and approve pull requests" is on (HTTP 422 too). A weaker review
+    # is better than a lost one.
+    forms = [wanted, in_text, {**in_text, "event": "COMMENT"}]
+    for index, payload in enumerate(forms):
+        if payload in forms[:index]:
+            continue
+        try:
+            gh("api", f"repos/{repo}/pulls/{pr}/reviews", "--input", "-", stdin=json.dumps(payload))
+            break
+        except subprocess.CalledProcessError:
+            print(
+                f"GitHub refused the review as {payload['event']} "
+                f"with {len(payload['comments'])} line comments.",
+                file=sys.stderr,
+            )
+    else:
+        sys.exit("GitHub refused every form of the review, so none was posted.")
+    if wanted["event"] == "APPROVE" and payload["event"] != "APPROVE":
+        withdraw_requests(repo, pr)
+
+
+def withdraw_requests(repo: str, pr: str) -> None:
+    """Dismiss this reviewer's standing requests for changes.
+
+    An approval replaces them by itself. A comment does not, so without this a
+    pull request stays "changes requested" after its findings are fixed,
+    wherever the workflow may not approve.
+    """
+    for review in own_reviews(repo, pr):
+        if review["state"] == "CHANGES_REQUESTED":
+            gh(
+                "api", "-X", "PUT", f"repos/{repo}/pulls/{pr}/reviews/{review['id']}/dismissals",
+                "-f", "message=The latest AI review found no P1/P2 issues.",
+            )
+
+
+if __name__ == "__main__":
+    repo, pr = os.environ["GITHUB_REPOSITORY"], os.environ["PR"]
+    if sys.argv[1:] == ["snapshot"]:
+        snapshot(repo, pr)
+    elif sys.argv[1:] == ["post"]:
+        post(repo, pr, os.environ["HEAD_SHA"], os.environ.get("REVIEW", ""), os.environ.get("SINCE", ""))
+    else:
+        sys.exit(__doc__)
