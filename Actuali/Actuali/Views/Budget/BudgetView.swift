@@ -1483,9 +1483,12 @@ struct CleanCategoryBudgetRow: View {
                         // read as spending (GH #102).
                         Text("Spent: \(budgetStore.displaySpentCaption(category.spent))")
                             .font(.caption)
-                            .foregroundStyle(category.spent > 0
-                                ? AnyShapeStyle(Color.green)
-                                : AnyShapeStyle(.secondary))
+                            .foregroundStyle(amountSignalColor(
+                                .green,
+                                when: category.spent > 0,
+                                otherwise: .secondary,
+                                isMasked: budgetStore.hideBalances
+                            ))
                         Image(systemName: "list.bullet")
                             .font(.caption2)
                             .foregroundStyle(.tint)
@@ -1613,8 +1616,8 @@ struct CategoryRowContextMenu: ViewModifier {
 /// use it as is, so an empty category reads the same in each (GH #909).
 /// A masked amount stays neutral, so with Hide Balances on the Available
 /// amount and its rollover arrow don't give the balance away. The rest of
-/// the row (the status dot and progress bar) still shows the status; GH #913
-/// covers that and the other places Hide Balances still shows color.
+/// the row (the status dot and progress bar) still shows the status, which
+/// GH #913 left open: it shows a status rather than an amount.
 func balanceColor(_ category: CategoryBudget, goalsEnabled: Bool, isMasked: Bool) -> Color {
     if isMasked {
         return .primary
@@ -1626,6 +1629,30 @@ func balanceColor(_ category: CategoryBudget, goalsEnabled: Bool, isMasked: Bool
         return category.isGoalUnderfunded ? .orange : .green
     }
     return category.available == 0 ? .secondary : .green
+}
+
+/// To Budget and the tracking budget's Saved / Projected: red below zero,
+/// green otherwise. Neutral with Hide Balances on, so the color can't give
+/// away the sign the mask hides (GH #913).
+func budgetResultColor(_ amount: Int, isMasked: Bool) -> Color {
+    if isMasked {
+        return .primary
+    }
+    return amount < 0 ? .red : .green
+}
+
+/// Whether To Budget is labelled "Overbudgeted": below zero, unless balances
+/// are hidden, where the label must not give the sign away either (GH #913).
+func showsOverbudgeted(_ toBudget: Int, isMasked: Bool) -> Bool {
+    toBudget < 0 && !isMasked
+}
+
+/// `signal` where the color tells something about an amount (red below zero,
+/// gray at zero, green for an inflow), `neutral` otherwise. Always `neutral`
+/// with Hide Balances on, so the color can't give away what the mask hides
+/// (GH #913).
+func amountSignalColor(_ signal: Color, when signals: Bool, otherwise neutral: Color, isMasked: Bool) -> Color {
+    signals && !isMasked ? signal : neutral
 }
 
 extension View {
@@ -1708,7 +1735,7 @@ struct CleanBudgetSummary: View {
                         label: "To Budget",
                         value: budgetStore.displayBalance(toBudget),
                         budget: budget,
-                        valueColor: toBudget >= 0 ? .green : .red,
+                        valueColor: budgetResultColor(toBudget, isMasked: budgetStore.hideBalances),
                         alignment: .trailing
                     )
                 } else {
@@ -1719,7 +1746,7 @@ struct CleanBudgetSummary: View {
                     SummaryStat(
                         label: trackingSavingsLabel(budget),
                         value: budgetStore.displayBalance(value),
-                        valueColor: value >= 0 ? .green : .red,
+                        valueColor: budgetResultColor(value, isMasked: budgetStore.hideBalances),
                         alignment: .trailing
                     )
                 }
@@ -1741,7 +1768,7 @@ struct ReadyToBudgetRow: View {
 
     var body: some View {
         let amount = budget.toBudget ?? 0
-        let label = amount < 0
+        let label = showsOverbudgeted(amount, isMasked: budgetStore.hideBalances)
             ? String(localized: "Overbudgeted", locale: locale)
             : String(localized: "Ready to Budget", locale: locale)
         let value = budgetStore.displayBalance(amount)
@@ -1757,7 +1784,7 @@ struct ReadyToBudgetRow: View {
                 Spacer(minLength: 8)
                 Text(value)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(amount < 0 ? Color.red : Color.green)
+                    .foregroundStyle(budgetResultColor(amount, isMasked: budgetStore.hideBalances))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .animatedAmount(value)
@@ -1795,7 +1822,7 @@ struct SummaryStat: View {
 
     private var displayedLabel: String {
         guard let toBudget = budget?.toBudget else { return label }
-        return toBudget < 0
+        return showsOverbudgeted(toBudget, isMasked: budgetStore.hideBalances)
             ? String(localized: "Overbudgeted", locale: locale)
             : String(localized: "To Budget", locale: locale)
     }
@@ -1903,7 +1930,7 @@ struct BudgetGroupHeader: View {
             } else if let balanceTotal {
                 Text(budgetStore.displayBalance(balanceTotal))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(balanceTotal < 0 ? Color.red : Color.secondary)
+                    .foregroundStyle(amountSignalColor(.red, when: balanceTotal < 0, otherwise: .secondary, isMasked: budgetStore.hideBalances))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -1975,7 +2002,7 @@ struct IncomeCategoryRow: View {
 
                 Button { onShowTransactions(income, income.month) } label: {
                     Text(budgetStore.displayBalance(income.received))
-                        .foregroundColor(income.received > 0 ? .green : .secondary)
+                        .foregroundColor(amountSignalColor(.green, when: income.received > 0, otherwise: .secondary, isMasked: budgetStore.hideBalances))
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(BudgetCategoryAccessibility.monthTransactions(

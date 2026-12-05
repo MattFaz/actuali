@@ -1029,7 +1029,7 @@ private struct CompactAmountText: View {
 
     private var foregroundColor: Color {
         guard isBalance else {
-            return amount == 0 ? .secondary : .primary
+            return amountSignalColor(.secondary, when: amount == 0, otherwise: .primary, isMasked: budgetStore.hideBalances)
         }
         if let balanceColor {
             return balanceColor
