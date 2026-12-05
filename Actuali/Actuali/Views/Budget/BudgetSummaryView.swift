@@ -41,7 +41,7 @@ struct BudgetBufferCompactSummaryStat: View {
     var alignment: HorizontalAlignment = .trailing
 
     private var displayedLabel: String {
-        stat.amount < 0
+        showsOverbudgeted(stat.amount, isMasked: budgetStore.hideBalances)
             ? String(localized: "Overbudgeted", locale: locale)
             : String(localized: "To Budget", locale: locale)
     }
@@ -109,7 +109,7 @@ struct BudgetSummarySheet: View {
     let month: String
 
     private var resultTitle: String {
-        (summary?.toBudget ?? 0) < 0
+        showsOverbudgeted(summary?.toBudget ?? 0, isMasked: budgetStore.hideBalances)
             ? String(localized: "Overbudgeted", locale: locale)
             : String(localized: "To Budget", locale: locale)
     }
@@ -245,17 +245,17 @@ struct BudgetSummarySheet: View {
                     summaryRow(
                         previousMonthTitle,
                         summary.lastMonthOverspent,
-                        tint: summary.lastMonthOverspent < 0 ? .red : .primary
+                        tint: amountSignalColor(.red, when: summary.lastMonthOverspent < 0, otherwise: .primary, isMasked: budgetStore.hideBalances)
                     )
                     summaryRow(
                         String(localized: "Budgeted"),
                         -summary.budgeted,
-                        tint: summary.budgeted > 0 ? .primary : .secondary
+                        tint: amountSignalColor(.secondary, when: summary.budgeted <= 0, otherwise: .primary, isMasked: budgetStore.hideBalances)
                     )
                     summaryRow(
                         String(localized: "For next month"),
                         -summary.forNextMonth,
-                        tint: summary.forNextMonth > 0 ? .primary : .secondary
+                        tint: amountSignalColor(.secondary, when: summary.forNextMonth <= 0, otherwise: .primary, isMasked: budgetStore.hideBalances)
                     )
 
                     Divider()
@@ -275,7 +275,7 @@ struct BudgetSummarySheet: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(summary.toBudget < 0 ? .red : .green)
+                    .foregroundStyle(budgetResultColor(summary.toBudget, isMasked: budgetStore.hideBalances))
                     .accessibilityIdentifier("budgetSummaryResultAction")
                 }
             } else {

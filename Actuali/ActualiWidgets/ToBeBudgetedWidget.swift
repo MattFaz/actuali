@@ -213,17 +213,20 @@ struct ToBeBudgetedWidgetView: View {
         }
     }
 
+    /// "Overbudgeted" gives the sign away, so it stays "To Budget" while
+    /// balances are hidden, like the app's Budget tab (GH #913).
+    private var isOverbudgeted: Bool {
+        (entry.toBudget ?? 0) < 0 && !entry.balancesHidden
+    }
+
     private var label: String {
-        guard let toBudget = entry.toBudget else {
-            return String(localized: "To Budget")
-        }
-        return toBudget < 0
+        isOverbudgeted
             ? String(localized: "Overbudgeted")
             : String(localized: "To Budget")
     }
 
     private var inlineFormat: String {
-        guard let toBudget = entry.toBudget, toBudget < 0 else {
+        guard isOverbudgeted else {
             return String(localized: "To Budget: %@", locale: locale)
         }
         return String(localized: "Overbudgeted: %@", locale: locale)
