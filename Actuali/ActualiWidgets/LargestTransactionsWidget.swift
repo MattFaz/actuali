@@ -185,10 +185,12 @@ struct LargestTransactionsWidgetView: View {
     }
 
     /// Hidden balances order by date, so the header says so rather than
-    /// calling the newest purchases the largest.
+    /// calling the newest purchases the largest. Small takes a shorter
+    /// title: the full one truncates there at the default text size.
     private var header: some View {
         WidgetHeader(
-            title: entry.balancesHidden ? String(localized: "Recent Spending") : String(localized: "Largest Transactions"),
+            title: entry.balancesHidden ? String(localized: "Recent Spending")
+                : family == .systemSmall ? String(localized: "Largest") : String(localized: "Largest Transactions"),
             icon: "arrow.up.right.circle"
         )
     }

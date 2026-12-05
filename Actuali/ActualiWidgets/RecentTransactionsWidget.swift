@@ -99,7 +99,11 @@ struct RecentTransactionsWidgetView: View {
     /// and three rows fit. Newest transactions win when the height runs out.
     private var listLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
-            WidgetHeader(title: String(localized: "Recent Transactions"), icon: "list.bullet.rectangle")
+            // Small's shorter title: the full one truncates there.
+            WidgetHeader(
+                title: family == .systemSmall ? String(localized: "Recent") : String(localized: "Recent Transactions"),
+                icon: "list.bullet.rectangle"
+            )
             WidgetFittedRows(items: entry.transactions, spacing: family == .systemSmall ? 4 : 6) { transaction in
                 Group {
                     if family == .systemSmall {

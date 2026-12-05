@@ -257,8 +257,13 @@ struct SpendingComparisonWidgetView: View {
         .accessibilityIdentifier("spendingComparisonWidget.mover.\(category.id)")
     }
 
+    /// Small takes a shorter title: the full one truncates there at the
+    /// default text size.
     private var header: some View {
-        WidgetHeader(title: String(localized: "Spending vs Last Month"), icon: "chart.line.uptrend.xyaxis")
+        WidgetHeader(
+            title: family == .systemSmall ? String(localized: "vs Last Month") : String(localized: "Spending vs Last Month"),
+            icon: "chart.line.uptrend.xyaxis"
+        )
     }
 
     /// trend is nil only when hidden here (no last-month data is the empty

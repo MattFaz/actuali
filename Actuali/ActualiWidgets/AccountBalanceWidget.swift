@@ -128,8 +128,13 @@ struct AccountBalanceWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
+    /// Small takes a shorter title: the full one truncates there at the
+    /// default text size.
     private var header: some View {
-        WidgetHeader(title: String(localized: "Account Balances"), icon: "building.columns")
+        WidgetHeader(
+            title: family == .systemSmall ? String(localized: "Accounts") : String(localized: "Account Balances"),
+            icon: "building.columns"
+        )
     }
 
     /// Medium, large, and extra-large portrait share this single-column list;
