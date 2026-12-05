@@ -26,6 +26,11 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     /// Zeroed when hidden, like spent; nil without last month's data.
     var spendingDifference: Int?
     var formattedSpendingDifference: String?
+    /// What this Available amount signals in the Budget tab (`balanceTone`),
+    /// so the widgets follow the app's rule rather than keeping their own
+    /// copy. nil in snapshots written before it existed. Optional so those
+    /// still decode, rather than blanking the widgets until the next refresh.
+    var amountTone: CategoryBalanceTone?
 
     var isOverspent: Bool {
         available < 0

@@ -687,6 +687,29 @@ struct WidgetSnapshotTests {
         ) == "now")
     }
 
+    // MARK: - Amount tones
+
+    /// The widgets show the tone the app gives each Available amount, and it
+    /// survives the trip through the app group file.
+    @Test func makeCarriesEachAmountsTone() throws {
+        let overspent = CategoryBudget(
+            month: "2026-08", categoryId: "dining", categoryName: "Dining Out",
+            groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
+            budgeted: 10000, spent: -12000, available: -2000, carryover: 0
+        )
+        let snapshot = WidgetSnapshot.make(
+            from: [overspent, makeBudget(id: "groceries", name: "Groceries", month: "2026-08")],
+            month: "2026-08", balancesHidden: false, generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            format: { "$\($0)" },
+            amountTone: { $0.isOverspent ? .overspent : .warning }
+        )
+        let store = try makeStore()
+        try store.write(snapshot)
+
+        #expect(snapshot.categories.map(\.amountTone) == [.overspent, .warning])
+        #expect(store.read() == snapshot)
+    }
+
     // MARK: - BudgetStore publishing
 
     private func makeBudget(id: String, name: String, month: String) -> CategoryBudget {

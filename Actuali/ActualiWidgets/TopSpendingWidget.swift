@@ -197,7 +197,7 @@ struct TopSpendingWidgetView: View {
         }
     }
 
-    /// Category Balances' colours: red when overspent, green otherwise.
+    /// Category Balances' colours: the Budget tab's Available color.
     /// Overspent adds a warning glyph, so it doesn't rest on color alone in
     /// tinted and clear modes. Hidden balances stay neutral so the mask
     /// doesn't leak the sign.
@@ -211,7 +211,7 @@ struct TopSpendingWidgetView: View {
             Text(category.formattedAvailable)
                 .monospacedDigit()
         }
-        .foregroundStyle(entry.balancesHidden ? Color.primary : overspent ? .red : .green)
+        .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
     }
 
     private var header: some View {
