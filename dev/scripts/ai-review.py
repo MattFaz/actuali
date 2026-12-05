@@ -249,7 +249,7 @@ def build(
     )
     if not clean:
         # A push does not start a review; the comment is the workflow's
-        # issue_comment trigger, which takes exactly this text.
+        # issue_comment trigger, which takes a comment that starts with this text.
         parts.append(
             "For a new review, push your fixes, resolve the threads of the fixed "
             "findings, and then add a comment that says only `/ai-review`."
