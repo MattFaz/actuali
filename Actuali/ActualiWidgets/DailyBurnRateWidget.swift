@@ -153,12 +153,15 @@ struct DailyBurnRateWidgetView: View {
 
     /// Large: the daily rates, days left and the projected month. Extra Large
     /// Portrait swaps the projection for the rates per week and the month's
-    /// progress. Rows pin to the top, leaving any spare height above the footer.
+    /// progress. The groups spread evenly down the full height, never closer
+    /// than 12pt.
     private func largeLayout(_ average: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             header
+            Spacer(minLength: 12)
             dailyRates(average)
             if family.isExtraLargePortrait {
+                Spacer(minLength: 12)
                 ratePair(
                     entry.formattedAverageSpendPerWeek ?? "—",
                     spentLabel: String(localized: "Spent per week so far"),
@@ -167,6 +170,7 @@ struct DailyBurnRateWidgetView: View {
                     identifiers: ("dailyBurnRateWidget.weeklyAverage", "dailyBurnRateWidget.weeklySafeRate")
                 )
             }
+            Spacer(minLength: 12)
             VStack(alignment: .leading, spacing: 6) {
                 if let daysRemaining = entry.daysRemaining {
                     statRow(String(localized: "Days left"), value: Text(daysRemaining, format: .number))
@@ -179,6 +183,7 @@ struct DailyBurnRateWidgetView: View {
             }
             if family.isExtraLargePortrait, let progress = entry.monthProgress,
                let elapsed = entry.daysElapsed, let remaining = entry.daysRemaining {
+                Spacer(minLength: 12)
                 // Monthly Spending's bar rather than ProgressView, so every
                 // bar in the suite has the same height, track and ends.
                 VStack(alignment: .leading, spacing: 2) {
@@ -202,7 +207,7 @@ struct DailyBurnRateWidgetView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("dailyBurnRateWidget.monthProgress")
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 12)
             WidgetUpdatedFooter(date: entry.date)
                 .lineLimit(1)
         }
@@ -256,15 +261,7 @@ struct DailyBurnRateWidgetView: View {
     }
 
     private var header: some View {
-        Label {
-            Text(String(localized: "Daily Burn Rate"))
-                .font(.caption.weight(.medium))
-        } icon: {
-            Image(systemName: "flame")
-                .font(.caption)
-        }
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+        WidgetHeader(title: String(localized: "Daily Burn Rate"), icon: "flame")
     }
 
     private func rate(_ amount: String, label: String, identifier: String, overspent: Bool = false) -> some View {

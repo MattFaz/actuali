@@ -22,6 +22,8 @@ struct SpendingSummaryEntry: TimelineEntry {
     let isOverbudget: Bool
     let formattedTotalSpent: String?
     let formattedTotalBudgeted: String?
+    /// Small's caption figure, without cents so it doesn't truncate.
+    let formattedTotalBudgetedWholeUnits: String?
     let formattedTotalIncome: String?
     /// The budget's first categories in budget order, capped per family.
     let categories: [WidgetCategoryBalance]
@@ -34,6 +36,7 @@ struct SpendingSummaryEntry: TimelineEntry {
         isOverbudget: false,
         formattedTotalSpent: "$1,842.00",
         formattedTotalBudgeted: "$3,200.00",
+        formattedTotalBudgetedWholeUnits: "$3,200",
         formattedTotalIncome: "$4,500.00",
         categories: CategoryBalanceEntry.sample.categories,
         hasSnapshot: true
@@ -66,6 +69,7 @@ struct SpendingSummaryProvider: TimelineProvider {
                 isOverbudget: false,
                 formattedTotalSpent: nil,
                 formattedTotalBudgeted: nil,
+                formattedTotalBudgetedWholeUnits: nil,
                 formattedTotalIncome: nil,
                 categories: [],
                 hasSnapshot: false
@@ -78,6 +82,7 @@ struct SpendingSummaryProvider: TimelineProvider {
             isOverbudget: snapshot.isOverbudget,
             formattedTotalSpent: snapshot.formattedTotalSpent,
             formattedTotalBudgeted: snapshot.formattedTotalBudgeted,
+            formattedTotalBudgetedWholeUnits: snapshot.formattedTotalBudgetedWholeUnits,
             formattedTotalIncome: snapshot.formattedTotalIncome,
             categories: snapshot.categories(matching: [], limit: limit),
             hasSnapshot: true
@@ -96,11 +101,21 @@ struct SpendingSummaryWidgetView: View {
             if !entry.hasSnapshot {
                 emptyState
             } else if family == .systemSmall {
+                // The wrapped label, figure, progress, two-line caption and
+                // footer outgrow Small above X Large text, truncating the
+                // label, so its text stops growing there, as Medium's does.
                 smallLayout
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
             } else if family.isLarge {
                 listLayout
             } else {
+                // The header figure over two stacked stat blocks outgrows
+                // Medium's height above X Large text and clips the header
+                // and footer, so its text stops growing there. ViewThatFits
+                // can't step it down: it measures against the uninset
+                // widget height and accepts the overflowing layout.
                 mediumLayout
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
             }
         }
         .containerBackground(.fill.tertiary, for: .widget)
@@ -119,128 +134,85 @@ struct SpendingSummaryWidgetView: View {
         }
     }
 
+    /// The spent figure rides on the header line, or under the label in
+    /// Small.
+    private var header: some View {
+        WidgetHeader(
+            title: String(localized: "Monthly Spending"),
+            icon: "creditcard",
+            figure: entry.formattedTotalSpent ?? "—",
+            figureColor: spendingColor
+        )
+        .accessibilityIdentifier("spendingSummaryWidget.spent")
+    }
+
     private var smallLayout: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label {
-                Text(String(localized: "Spending"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-            } icon: {
-                Image(systemName: "creditcard")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            header
             Spacer(minLength: 0)
-            Text(entry.formattedTotalSpent ?? "—")
-                .font(.title2.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.4)
-                .foregroundStyle(spendingColor)
-
-            if let formattedBudget = entry.formattedTotalBudgeted {
+            // Without cents, falling back to the full figure for a snapshot
+            // written before the whole-units one existed.
+            if let formattedBudget = entry.formattedTotalBudgetedWholeUnits ?? entry.formattedTotalBudgeted {
                 progressBar(height: 5)
-
-                Text(String(
-                    format: String(localized: "of %@ budgeted", locale: locale),
-                    formattedBudget
-                ))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                budgetedCaption(formattedBudget)
             } else {
                 Text(String(localized: "This Month"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+            Spacer(minLength: 0)
+            WidgetUpdatedFooter(date: entry.date)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
+    /// The header spans the width; progress sits under it on the left, with
+    /// the Income and Budgeted blocks on the right.
     private var mediumLayout: some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Label {
-                    Text(String(localized: "Monthly Spending"))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                } icon: {
-                    Image(systemName: "creditcard")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 4) {
+            header
+            Spacer(minLength: 0)
+            HStack(alignment: .bottom, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let formattedBudget = entry.formattedTotalBudgeted {
+                        progressBar(height: 6)
+                        budgetedCaption(formattedBudget)
+                    }
                 }
-                Spacer(minLength: 0)
-                Text(entry.formattedTotalSpent ?? "—")
-                    .font(.title.weight(.bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .foregroundStyle(spendingColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                if let formattedBudget = entry.formattedTotalBudgeted {
-                    progressBar(height: 6)
-
-                    Text(String(
-                        format: String(localized: "of %@ budgeted", locale: locale),
-                        formattedBudget
-                    ))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                WidgetUpdatedFooter(date: entry.date)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            VStack(alignment: .trailing, spacing: 8) {
-                if let income = entry.formattedTotalIncome {
-                    statBlock(title: String(localized: "Income"), value: income, color: .green)
-                }
-                if let budgeted = entry.formattedTotalBudgeted {
-                    statBlock(title: String(localized: "Budgeted"), value: budgeted, color: .primary)
+                VStack(alignment: .trailing, spacing: 8) {
+                    if let income = entry.formattedTotalIncome {
+                        statBlock(title: String(localized: "Income"), value: income, color: .green)
+                    }
+                    if let budgeted = entry.formattedTotalBudgeted {
+                        statBlock(title: String(localized: "Budgeted"), value: budgeted, color: .primary)
+                    }
                 }
             }
+            Spacer(minLength: 0)
+            WidgetUpdatedFooter(date: entry.date)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// Large and Extra Large Portrait: Medium's spent/budgeted progress at the
-    /// top, then the provider's category rows; only the row limit differs.
+    /// Large and Extra Large Portrait: Medium's header and progress at the
+    /// top, then as many of the budget's categories as fit.
     private var listLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label {
-                Text(String(localized: "Monthly Spending"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            } icon: {
-                Image(systemName: "creditcard")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text(entry.formattedTotalSpent ?? "—")
-                .font(.title.weight(.bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .foregroundStyle(spendingColor)
-                .accessibilityIdentifier("spendingSummaryWidget.spent")
+            header
             if let formattedBudget = entry.formattedTotalBudgeted {
                 progressBar(height: 6)
-                Text(String(
-                    format: String(localized: "of %@ budgeted", locale: locale),
-                    formattedBudget
-                ))
-                .font(.caption2)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .accessibilityIdentifier("spendingSummaryWidget.budgeted")
+                budgetedCaption(formattedBudget)
+                    .accessibilityIdentifier("spendingSummaryWidget.budgeted")
             }
             if entry.categories.isEmpty {
                 Text(String(localized: "No categories to show"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            ForEach(entry.categories) { category in
+            WidgetFittedRows(items: entry.categories) { category in
                 categoryRow(category)
                     .accessibilityIdentifier("spendingSummaryWidget.categoryRow")
             }
@@ -248,6 +220,20 @@ struct SpendingSummaryWidgetView: View {
             WidgetUpdatedFooter(date: entry.date)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func budgetedCaption(_ formattedBudget: String) -> some View {
+        Text(String(
+            format: String(localized: "of %@ budgeted", locale: locale),
+            formattedBudget
+        ))
+        .font(.caption2)
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
+        // Small's narrow caption wraps rather than truncate at large text,
+        // and claims both lines before the Spacer above it takes the height.
+        .lineLimit(family == .systemSmall ? 2 : 1)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func categoryRow(_ category: WidgetCategoryBalance) -> some View {

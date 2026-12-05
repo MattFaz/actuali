@@ -16,6 +16,7 @@ extension BudgetStore {
             balancesHidden: hideBalances,
             generatedAt: Date(),
             format: displayBalance,
+            formatWholeUnits: displayBalanceWholeUnits,
             accounts: accounts,
             budgetMonth: month,
             schedules: schedules,
@@ -70,6 +71,7 @@ extension WidgetSnapshot {
         balancesHidden: Bool,
         generatedAt: Date,
         format: (Int) -> String,
+        formatWholeUnits: ((Int) -> String)? = nil,
         accounts: [Account] = [],
         budgetMonth: BudgetMonth? = nil,
         schedules: [ScheduleSummary] = [],
@@ -139,6 +141,9 @@ extension WidgetSnapshot {
         snapshot.formattedToBudget = budgetMonth?.toBudget.map { format($0) }
         snapshot.totalBudgeted = budgetMonth?.totalBudgeted
         snapshot.formattedTotalBudgeted = budgetMonth.map { format($0.totalBudgeted) }
+        if let formatWholeUnits {
+            snapshot.formattedTotalBudgetedWholeUnits = budgetMonth.map { formatWholeUnits($0.totalBudgeted) }
+        }
         snapshot.totalSpent = budgetMonth?.totalSpent
         snapshot.formattedTotalSpent = budgetMonth.map { format($0.totalSpent) }
         snapshot.formattedTotalSpending = budgetMonth.map { format(-$0.totalSpent) }
@@ -202,7 +207,7 @@ extension WidgetSnapshot {
         let happened = transactions.filter { $0.date <= through }
         recentTransactions = happened
             .sorted(by: newestFirst)
-            .prefix(12)
+            .prefix(WidgetRowLimits.fitted)
             .map(row)
         let offBudgetIds = Set(accounts.filter(\.offBudget).map(\.id))
         let monthKey = Int(month.replacingOccurrences(of: "-", with: ""))
@@ -214,7 +219,7 @@ extension WidgetSnapshot {
                     && $0.transferAcct == nil && !offBudgetIds.contains($0.accountId)
             }
             .sorted(by: hidden ? newestFirst : { ($0.amount, -$0.date) < ($1.amount, -$1.date) })
-            .prefix(12)
+            .prefix(WidgetRowLimits.fitted)
             .map(row)
     }
 
@@ -276,7 +281,8 @@ extension WidgetSnapshot {
 
     /// Extracts the next upcoming bills from schedules. Keeps it simple:
     /// non-completed, non-paid schedules for open accounts with a nextDate,
-    /// sorted by date, capped at 12 so Extra Large Portrait can fill its rows.
+    /// sorted by date, capped at WidgetRowLimits.fitted so Extra Large
+    /// Portrait can fill its rows.
     private static func buildUpcomingBills(
         schedules: [ScheduleSummary],
         statuses: [String: ScheduleStatus],
@@ -295,7 +301,7 @@ extension WidgetSnapshot {
             }
             .compactMap { schedule in schedule.nextDate.map { (schedule, $0) } }
             .sorted { $0.1 < $1.1 }
-            .prefix(12)
+            .prefix(WidgetRowLimits.fitted)
             .map { schedule, date in
                 let title = schedule.name.flatMap { $0.isEmpty ? nil : $0 }
                     ?? schedule.payeeId.flatMap { payeeMap[$0] }

@@ -27,10 +27,10 @@ struct CategoryBalanceEntry: TimelineEntry {
         date: .now,
         balancesHidden: false,
         categories: [
-            WidgetCategoryBalance(id: "dining", name: "Dining Out", available: 12350, formattedAvailable: "$123.50"),
-            WidgetCategoryBalance(id: "groceries", name: "Groceries", available: 8020, formattedAvailable: "$80.20"),
-            WidgetCategoryBalance(id: "fun", name: "Fun Money", available: -1550, formattedAvailable: "-$15.50"),
-            WidgetCategoryBalance(id: "transport", name: "Transport", available: 4000, formattedAvailable: "$40.00"),
+            WidgetCategoryBalance(id: "dining", name: "🍽️ Dining Out", available: 12350, formattedAvailable: "$123.50"),
+            WidgetCategoryBalance(id: "groceries", name: "🛒 Groceries", available: 8020, formattedAvailable: "$80.20"),
+            WidgetCategoryBalance(id: "fun", name: "🎉 Fun Money", available: -1550, formattedAvailable: "-$15.50"),
+            WidgetCategoryBalance(id: "transport", name: "🚌 Transport", available: 4000, formattedAvailable: "$40.00"),
         ],
         hasSnapshot: true
     )
@@ -116,22 +116,31 @@ struct CategoryBalanceWidgetView: View {
             Text(String(localized: "available"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+            WidgetUpdatedFooter(date: entry.date)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
     /// Medium, large, and extra-large portrait share one single-column list;
-    /// only the provider's row limit differs per family.
+    /// Medium lists its provider's four, and the larger families as many of
+    /// the chosen categories as fit.
     private var listLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(entry.categories) { category in
+            WidgetHeader(title: String(localized: "Category Balances"), icon: "chart.pie")
+            // With the header above them, Medium's four rows fall a few
+            // points short at standard spacing, so Medium packs them a little
+            // closer and the rows, not a Spacer with its extra stack spacing,
+            // take the spare height.
+            WidgetFittedRows(items: entry.categories, spacing: family == .systemMedium ? 4 : 6) { category in
                 if let rowIdentifier {
                     categoryRow(category).accessibilityIdentifier(rowIdentifier)
                 } else {
                     categoryRow(category)
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxHeight: .infinity, alignment: .top)
             WidgetUpdatedFooter(date: entry.date)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

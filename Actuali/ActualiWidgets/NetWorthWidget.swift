@@ -90,8 +90,7 @@ struct NetWorthWidgetView: View {
                     placeholder: placeholder,
                     inlineFormat: String(localized: "Net Worth: %@", locale: locale),
                     color: netWorthColor,
-                    updateDate: entry.date,
-                    locale: locale
+                    updateDate: entry.date
                 )
             }
         }
@@ -106,48 +105,25 @@ struct NetWorthWidgetView: View {
         entry.hasSnapshot ? String(localized: "—") : String(localized: "Open Actuali to load your budget")
     }
 
-    /// Medium, large, and extra-large portrait share this layout; only the
-    /// provider's row limit differs per family. Label and total share one
-    /// line because a stacked header plus three rows overfills Medium.
+    /// Medium, large, and extra-large portrait share this layout: the total
+    /// on the header line, then Medium's three accounts or as many as fit.
     private var listLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Label {
-                    Text(String(localized: "Net Worth"))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } icon: {
-                    Image(systemName: "chart.line.uptrend.xyaxis")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                if let total = entry.formattedNetWorth {
-                    Text(total)
-                        .font(.title2.weight(.semibold))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                        .layoutPriority(1)
-                        .foregroundStyle(netWorthColor)
-                } else {
-                    Text(placeholder)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            WidgetHeader(
+                title: String(localized: "Net Worth"),
+                icon: "chart.line.uptrend.xyaxis",
+                figure: entry.formattedNetWorth,
+                figureColor: netWorthColor,
+                placeholder: placeholder
+            )
             if entry.hasSnapshot, entry.accounts.isEmpty {
                 Text(String(localized: "No accounts to show"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            ForEach(entry.accounts) { account in
+            WidgetFittedRows(items: entry.accounts) { account in
                 HStack(spacing: 6) {
-                    Image(systemName: AccountBalanceWidgetView.iconName(for: account.type))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 14)
+                    WidgetRowSymbol(systemName: AccountBalanceWidgetView.iconName(for: account.type))
                     Text(account.name)
                         .font(.subheadline)
                         .lineLimit(1)

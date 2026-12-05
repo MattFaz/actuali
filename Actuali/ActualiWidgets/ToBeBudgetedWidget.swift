@@ -40,8 +40,8 @@ struct ToBeBudgetedEntry: TimelineEntry {
         formattedTotalBudgeted: "$3,200.00",
         formattedTotalSpending: "$1,842.00",
         unbudgeted: [
-            WidgetCategoryBalance(id: "gifts", name: "Gifts", available: 0, formattedAvailable: "$0.00", budgeted: 0),
-            WidgetCategoryBalance(id: "travel", name: "Travel", available: 25000, formattedAvailable: "$250.00", budgeted: 0),
+            WidgetCategoryBalance(id: "gifts", name: "🎁 Gifts", available: 0, formattedAvailable: "$0.00", budgeted: 0),
+            WidgetCategoryBalance(id: "travel", name: "✈️ Travel", available: 25000, formattedAvailable: "$250.00", budgeted: 0),
         ],
         hasSnapshot: true,
         isTrackingBudget: false
@@ -104,13 +104,12 @@ struct ToBeBudgetedWidgetView: View {
             } else {
                 AccessoryAmountView(
                     icon: "tray.and.arrow.down",
-                    label: label,
+                    label: String(localized: "To Be Budgeted"),
                     value: entry.formattedToBudget,
                     placeholder: placeholder,
                     inlineFormat: inlineFormat,
                     color: tbbColor,
-                    updateDate: entry.date,
-                    locale: locale
+                    updateDate: entry.date
                 )
             }
         }
@@ -127,36 +126,17 @@ struct ToBeBudgetedWidgetView: View {
     }
 
     /// Medium, Large and Extra Large Portrait share the header and footer;
-    /// the body between them is the summary or the unbudgeted rows. Label and
-    /// total share one line, like Net Worth, so Medium fits its summary.
+    /// the body between them is the summary or the unbudgeted rows. The
+    /// total rides on the header line.
     private func listLayout(@ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Label {
-                    Text(label)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } icon: {
-                    Image(systemName: "tray.and.arrow.down")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                if let total = entry.formattedToBudget {
-                    Text(total)
-                        .font(.title2.weight(.semibold))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                        .layoutPriority(1)
-                        .foregroundStyle(tbbColor)
-                } else {
-                    Text(placeholder)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            WidgetHeader(
+                title: String(localized: "To Be Budgeted"),
+                icon: "tray.and.arrow.down",
+                figure: entry.formattedToBudget,
+                figureColor: tbbColor,
+                placeholder: placeholder
+            )
             content()
             Spacer(minLength: 0)
             WidgetUpdatedFooter(date: entry.date)
@@ -167,15 +147,18 @@ struct ToBeBudgetedWidgetView: View {
     @ViewBuilder
     private var summary: some View {
         if entry.hasSnapshot {
-            summaryRow(String(localized: "Budgeted"), entry.formattedTotalBudgeted)
+            summaryRow(String(localized: "Budgeted"), icon: "chart.pie", entry.formattedTotalBudgeted)
                 .accessibilityIdentifier("toBeBudgetedWidget.budgeted")
-            summaryRow(String(localized: "Spending"), entry.formattedTotalSpending)
+            summaryRow(String(localized: "Spending"), icon: "creditcard", entry.formattedTotalSpending)
                 .accessibilityIdentifier("toBeBudgetedWidget.spent")
         }
     }
 
-    private func summaryRow(_ title: String, _ amount: String?) -> some View {
-        HStack {
+    /// Led by a grey symbol like the account rows: Category Balances' for
+    /// what's budgeted, Monthly Spending's for what's spent.
+    private func summaryRow(_ title: String, icon: String, _ amount: String?) -> some View {
+        HStack(spacing: 6) {
+            WidgetRowSymbol(systemName: icon)
             Text(title)
                 .font(.subheadline)
                 .lineLimit(1)
@@ -188,6 +171,7 @@ struct ToBeBudgetedWidgetView: View {
         }
     }
 
+    /// Each name leads with its category emoji, as in Category Balances.
     @ViewBuilder
     private var unbudgetedRows: some View {
         if entry.hasSnapshot, entry.unbudgeted.isEmpty {
@@ -195,7 +179,7 @@ struct ToBeBudgetedWidgetView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
-        ForEach(entry.unbudgeted) { category in
+        WidgetFittedRows(items: entry.unbudgeted) { category in
             HStack {
                 Text(category.name)
                     .font(.subheadline)
@@ -213,16 +197,11 @@ struct ToBeBudgetedWidgetView: View {
         }
     }
 
-    /// "Overbudgeted" gives the sign away, so it stays "To Budget" while
-    /// balances are hidden, like the app's Budget tab (GH #913).
+    /// "Overbudgeted" gives the sign away, so the inline accessory stays
+    /// "To Budget" while balances are hidden, like the app's Budget tab
+    /// (GH #913).
     private var isOverbudgeted: Bool {
         (entry.toBudget ?? 0) < 0 && !entry.balancesHidden
-    }
-
-    private var label: String {
-        isOverbudgeted
-            ? String(localized: "Overbudgeted")
-            : String(localized: "To Budget")
     }
 
     private var inlineFormat: String {
