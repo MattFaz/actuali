@@ -56,6 +56,39 @@ struct BudgetStoreScheduleLoadingTests {
         #expect(store.scheduleLoadError == nil)
     }
 
+    /// GH #904: a card payment booked on the card also shows in checking.
+    @Test func transferScheduleShowsInvertedInTheOtherAccountsRegister() async throws {
+        let (database, url) = try await makeTestDatabase(TestSchema.core + [
+            TestSchema.preferences, TestSchema.rules, TestSchema.schedules, TestSchema.schedulesNextDate,
+        ])
+        defer { cleanup(url) }
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: "ALTER TABLE schedules ADD COLUMN sort_order REAL")
+            try db.execute(sql: "INSERT INTO accounts (id, name) VALUES ('checking', 'Checking'), ('card', 'Card')")
+            try db.execute(sql: "INSERT INTO payees (id, transfer_acct) VALUES ('to-checking', 'checking')")
+            try db.execute(sql: "INSERT INTO payee_mapping (id, targetId) VALUES ('to-checking', 'to-checking')")
+            try db.execute(sql: "INSERT INTO rules (id, conditions, actions) VALUES ('r', ?, '[]')", arguments: [
+                #"[{"op":"is","field":"account","value":"card"},{"op":"is","field":"payee","value":"to-checking"},{"op":"is","field":"amount","value":300}]"#,
+            ])
+            try db.execute(sql: "INSERT INTO schedules (id, rule, name) VALUES ('s', 'r', 'Card payment')")
+            try db.execute(sql: "INSERT INTO schedules_next_date (id, schedule_id, local_next_date, base_next_date) VALUES ('nd', 's', ?, ?)",
+                           arguments: [DayDate.today().yyyymmdd, DayDate.today().yyyymmdd])
+        }
+        let store = try await makeTestStore(database: database)
+        store.accounts = try await database.fetchAccounts()
+        store.payees = try await database.fetchPayees()
+        await store.loadSchedules()
+
+        let checking = store.upcomingRegisterEntries(accountId: "checking")
+        #expect(checking.map(\.schedule.id) == ["s"])
+        #expect(checking.map(\.invertedInto) == ["checking"])
+        #expect(checking.map(\.runningBalance) == [-300])
+
+        let card = store.upcomingRegisterEntries(accountId: "card")
+        #expect(card.map(\.invertedInto) == [nil])
+        #expect(card.map(\.runningBalance) == [300])
+    }
+
     @Test func changingDatabaseClearsAllScheduleState() async throws {
         let (database, url) = try await populatedDatabase()
         defer { cleanup(url) }

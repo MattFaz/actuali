@@ -29,6 +29,23 @@ struct SchedulesListLocalizationTests {
     #expect(ScheduleRow.formattedAmount("-1200.00", amountOp: .isApprox) == "~ -1200.00")
 }
 
+@Test func invertedScheduleAmountFlipsTheSignAndKeepsARangeLowToHigh() {
+    let fixed = ScheduleSummary(
+        id: "payment", amount: .fixed(-5000), amountOp: .isApprox,
+        postsTransaction: true, completed: false, isCustom: false
+    )
+    let range = ScheduleSummary(
+        id: "payment", amount: .range(-5000, -3000), amountOp: .isBetween,
+        postsTransaction: true, completed: false, isCustom: false
+    )
+    let format = { (cents: Int) in String(cents) }
+
+    #expect(ScheduleRow.amountText(fixed, inverted: false, format: format) == "~ -5000")
+    #expect(ScheduleRow.amountText(fixed, inverted: true, format: format) == "~ 5000")
+    #expect(ScheduleRow.amountText(range, inverted: false, format: format) == "-5000 – -3000")
+    #expect(ScheduleRow.amountText(range, inverted: true, format: format) == "3000 – 5000")
+}
+
 @Test func upcomingActionGoesStaleOnlyWhenItsRowLeaves() {
     #expect(!UpcomingScheduleSections.hasStaleAction(nil, visibleIds: []))
     #expect(!UpcomingScheduleSections.hasStaleAction("rent", visibleIds: ["rent", "gym"]))

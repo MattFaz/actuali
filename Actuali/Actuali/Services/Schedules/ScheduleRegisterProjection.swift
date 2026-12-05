@@ -4,6 +4,19 @@ struct UpcomingScheduleEntry: Identifiable {
     let schedule: ScheduleSummary
     let date: DayDate
     let runningBalance: Int?
+    /// Set when the row is a transfer booked on another account, shown
+    /// inverted in this account's register (upstream `inverseBasedOnAccount`).
+    var invertedInto: String?
+
+    /// The account and payee names the row shows. An inverted transfer names
+    /// this register's account, with the schedule's account as the payee
+    /// (upstream swaps in that account's transfer payee).
+    func names(account: (String) -> String?, payee: (String) -> String?) -> (account: String?, payee: String?) {
+        guard let invertedInto else {
+            return (schedule.accountId.flatMap(account), schedule.payeeId.flatMap(payee))
+        }
+        return (account(invertedInto), schedule.accountId.flatMap(account))
+    }
 
     /// A recurring schedule shows once per occurrence, so the date keeps rows
     /// apart (upstream's `preview/<schedule>/<date>`).
@@ -19,26 +32,43 @@ struct UpcomingScheduleEntry: Identifiable {
 }
 
 enum ScheduleRegisterProjection {
+    /// `transferPayeeIds` are the payees that transfer into `accountId`.
     static func upcomingEntries(
         schedules: [ScheduleSummary],
         statuses: [String: ScheduleStatus],
         accountId: String? = nil,
         activeAccountIds: Set<String>,
+        transferPayeeIds: Set<String> = [],
         startingBalance: Int? = nil,
         upcomingLength: String? = nil,
         today: DayDate = .today()
     ) -> [UpcomingScheduleEntry] {
-        let upcoming = schedules.flatMap { schedule -> [(schedule: ScheduleSummary, date: DayDate)] in
+        let upcoming = schedules.flatMap { schedule -> [(schedule: ScheduleSummary, date: DayDate, invertedInto: String?)] in
             guard let date = schedule.nextDate,
                   let scheduleAccountId = schedule.accountId,
                   !schedule.completed,
                   activeAccountIds.contains(scheduleAccountId),
-                  [.upcoming, .due, .missed].contains(statuses[schedule.id]),
-                  accountId == nil || scheduleAccountId == accountId
+                  [.upcoming, .due, .missed].contains(statuses[schedule.id])
             else { return [] }
 
+            // A transfer booked on the other account belongs here too, inverted
+            // (upstream `isScheduleRelevantToAccount`).
+            // ponytail: split schedules stay whole. Upstream inverts only the split
+            // lines whose payee transfers here, so a split line with its own
+            // transfer payee is missed, and a split whose parent payee transfers
+            // here is inverted in full. Fixing it needs the register to expand
+            // split schedules first, which it doesn't yet.
+            let invertedInto: String?
+            if accountId == nil || scheduleAccountId == accountId {
+                invertedInto = nil
+            } else if let payeeId = schedule.payeeId, transferPayeeIds.contains(payeeId) {
+                invertedInto = accountId
+            } else {
+                return []
+            }
+
             return occurrences(of: schedule, from: date, upcomingLength: upcomingLength, today: today)
-                .map { (schedule, $0) }
+                .map { (schedule, $0, invertedInto) }
         }.sorted { first, second in
             if first.date != second.date {
                 return first.date < second.date
@@ -51,15 +81,21 @@ enum ScheduleRegisterProjection {
         var balance = startingBalance
         return upcoming.map { item in
             if item.date < today {
-                return UpcomingScheduleEntry(schedule: item.schedule, date: item.date, runningBalance: nil)
+                return UpcomingScheduleEntry(
+                    schedule: item.schedule, date: item.date, runningBalance: nil, invertedInto: item.invertedInto
+                )
             }
             if let current = balance {
-                balance = current + item.schedule.postAmount
+                // Negate the rounded amount, not the range: upstream inverts the
+                // preview's amount after `getScheduledAmount` has rounded it.
+                let amount = item.schedule.postAmount
+                balance = current + (item.invertedInto == nil ? amount : -amount)
             }
             return UpcomingScheduleEntry(
                 schedule: item.schedule,
                 date: item.date,
-                runningBalance: balance
+                runningBalance: balance,
+                invertedInto: item.invertedInto
             )
         }.reversed()
     }
