@@ -25,7 +25,7 @@ extension BudgetStore {
             payees: payees,
             transactions: transactions,
             monthToDateSpending: widgetMonthToDateSpending,
-            amountTone: { balanceTone($0, goalsEnabled: goalTemplatesEnabled) }
+            goalsEnabled: goalTemplatesEnabled
         )
         // Keep the footer's refresh time current without reloading unchanged balances.
         var comparable = snapshot
@@ -81,7 +81,7 @@ extension WidgetSnapshot {
         payees: [Payee] = [],
         transactions: [Transaction] = [],
         monthToDateSpending: MonthToDateSpending? = nil,
-        amountTone: (CategoryBudget) -> CategoryBalanceTone? = { _ in nil }
+        goalsEnabled: Bool = false
     ) -> WidgetSnapshot {
         let comparison = monthToDateSpending.flatMap { $0.lastMonth.isEmpty ? nil : $0 }
         let sortedCategories = budgets
@@ -102,7 +102,7 @@ extension WidgetSnapshot {
                     formattedBudgeted: format($0.budgeted),
                     spendingDifference: balancesHidden ? difference.map { _ in 0 } : difference,
                     formattedSpendingDifference: difference.map(format),
-                    amountTone: amountTone($0)
+                    amountTone: balanceTone($0, goalsEnabled: goalsEnabled)
                 )
             }
 

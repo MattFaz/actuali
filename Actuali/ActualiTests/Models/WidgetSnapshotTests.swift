@@ -697,11 +697,13 @@ struct WidgetSnapshotTests {
             groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
             budgeted: 10000, spent: -12000, available: -2000, carryover: 0
         )
+        var underfunded = makeBudget(id: "groceries", name: "Groceries", month: "2026-08")
+        underfunded.goal = underfunded.budgeted + 1
         let snapshot = WidgetSnapshot.make(
-            from: [overspent, makeBudget(id: "groceries", name: "Groceries", month: "2026-08")],
+            from: [overspent, underfunded],
             month: "2026-08", balancesHidden: false, generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
             format: { "$\($0)" },
-            amountTone: { $0.isOverspent ? .overspent : .warning }
+            goalsEnabled: true
         )
         let store = try makeStore()
         try store.write(snapshot)
@@ -815,15 +817,15 @@ struct WidgetSnapshotTests {
         #expect(snapshot.categories == [
             WidgetCategoryBalance(
                 id: "rent", name: "Rent", available: 0, formattedAvailable: "<0>", budgeted: 100_000,
-                spent: -100_000, formattedSpent: "<100000>", formattedBudgeted: "<100000>"
+                spent: -100_000, formattedSpent: "<100000>", formattedBudgeted: "<100000>", amountTone: .muted
             ),
             WidgetCategoryBalance(
                 id: "dining", name: "Dining Out", available: 12345, formattedAvailable: "<12345>", budgeted: 30000,
-                spent: -17655, formattedSpent: "<17655>", formattedBudgeted: "<30000>"
+                spent: -17655, formattedSpent: "<17655>", formattedBudgeted: "<30000>", amountTone: .positive
             ),
             WidgetCategoryBalance(
                 id: "grocery", name: "Groceries", available: -2000, formattedAvailable: "<-2000>", budgeted: 40000,
-                spent: -42000, formattedSpent: "<42000>", formattedBudgeted: "<40000>"
+                spent: -42000, formattedSpent: "<42000>", formattedBudgeted: "<40000>", amountTone: .overspent
             ),
         ])
     }
