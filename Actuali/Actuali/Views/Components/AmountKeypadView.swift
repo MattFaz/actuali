@@ -138,7 +138,7 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         true
     }
 
-    /// "onType" receives one character, or an empty string for delete.
+    /// `onType` gets one character, or "" for delete.
     init(
         decimalSeparator: String,
         onType: @escaping @MainActor (String) -> Void,
@@ -151,9 +151,10 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         allowsSelfSizing = true
         accessibilityIdentifier = "amountKeypad"
 
-        // "00" is two keystrokes, so it can't be read as a paste.
         func type(_ text: String) -> AmountKeypadKey {
             let key = AmountKeypadKey(title: text, label: text, style: .digit, typesText: true) {
+                // 00 is two keystrokes: one replacement string longer than a
+                // character reads as a paste.
                 for character in text {
                     onType(String(character))
                 }
@@ -267,7 +268,6 @@ final class DecimalAmountKeypadView: UIInputView, UIInputViewAudioFeedback {
             onType(".")
         }
         decimal.button.accessibilityIdentifier = "amountKeypad.key.decimal"
-        decimal.button.accessibilityLabel = decimalSeparator
         let delete = AmountKeypadKey(
             symbol: "delete.left",
             label: String(localized: "Delete"),

@@ -1590,11 +1590,6 @@ struct AmountInputField: UIViewRepresentable {
             hasAutofocused = true
             becomeFirstResponder()
         }
-
-        func hideInputAssistant() {
-            inputAssistantItem.leadingBarButtonGroups = []
-            inputAssistantItem.trailingBarButtonGroups = []
-        }
     }
 
     func makeUIView(context: Context) -> UITextField {
@@ -1617,6 +1612,12 @@ struct AmountInputField: UIViewRepresentable {
             field.font = UIFont(descriptor: descriptor, size: 0)
         }
         field.adjustsFontForContentSizeCategory = true
+        // No predictive or shortcut bar: on a custom keypad it's an empty
+        // strip above the keys.
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
+        field.inputAssistantItem.leadingBarButtonGroups = []
+        field.inputAssistantItem.trailingBarButtonGroups = []
         let coordinator = context.coordinator
         coordinator.textField = field
         configureKeyboard(
@@ -1637,14 +1638,10 @@ struct AmountInputField: UIViewRepresentable {
         useCalculatorKeypad: Bool,
         decimalSeparator: String
     ) {
-        (field as? AutofocusTextField)?.hideInputAssistant()
         coordinator.signButton = nil
 
         if useCalculatorKeypad {
-            field.keyboardType = .default
             field.inputAccessoryView = nil
-            field.autocorrectionType = .no
-            field.spellCheckingType = .no
             field.inputView = AmountKeypadView(
                 decimalSeparator: decimalSeparator,
                 onType: { [weak coordinator] in coordinator?.type($0) },
@@ -1657,13 +1654,10 @@ struct AmountInputField: UIViewRepresentable {
 
         // The compact keypad keeps arithmetic, sign and Done actions in the
         // accessory row while preserving a three-column decimal layout.
-        field.keyboardType = .default
         field.inputView = DecimalAmountKeypadView(
             decimalSeparator: decimalSeparator,
             onType: { [weak coordinator] in coordinator?.type($0) }
         )
-        field.autocorrectionType = .no
-        field.spellCheckingType = .no
 
         let toolbar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 100, height: 44))
         var items: [UIBarButtonItem] = []
@@ -1713,6 +1707,10 @@ struct AmountInputField: UIViewRepresentable {
     ) -> UIBarButtonItem {
         var configuration = UIButton.Configuration.plain()
         configuration.image = UIImage(systemName: symbol)
+        // Six keys plus the Done pill only fit a 375 pt bar (iPhone 13 mini)
+        // with tight insets; the default ones push Done into an overflow
+        // menu up to 402 pt (GH #746).
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 6, bottom: 8, trailing: 6)
         let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in
             action()
         })

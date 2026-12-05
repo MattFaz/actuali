@@ -30,7 +30,7 @@ struct TransactionAutomationSettingsView: View {
             } header: {
                 Text(String(localized: "Defaults"))
             } footer: {
-                Text(String(localized: "New transactions, Siri Shortcuts, and Wallet automation use the Default Account when no account is chosen. Conventional Amount Entry types 324 as 324.00 instead of filling cents first. Use Calculator Numpad adds a 00 key and arithmetic controls to the amount keypad."))
+                Text(String(localized: "New transactions, Siri Shortcuts, and Wallet automation use the Default Account when no account is chosen. Conventional Amount Entry types 324 as 324.00 instead of filling cents first.") + " " + String(localized: "Use Calculator Numpad puts the arithmetic and sign keys on the keypad and adds a 00 key."))
             }
 
             Section {
