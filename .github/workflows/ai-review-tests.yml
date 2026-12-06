@@ -1,0 +1,25 @@
+name: AI review script tests
+
+# ai-review.yml runs dev/scripts/ai-review.py from main, so a pull request
+# cannot show there whether it breaks the script: the break would first show
+# after the merge, as a failed review on every PR. This runs the script's
+# tests on the pull request that changes it.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/ai-review-tests.yml"
+      - "dev/scripts/ai-review.py"
+      - "dev/scripts/test_ai_review.py"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: AI review script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 dev/scripts/test_ai_review.py
