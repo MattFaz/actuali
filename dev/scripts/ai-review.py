@@ -35,6 +35,13 @@ HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 # GraphQL and REST name the workflow token's account differently.
 BOT_LOGINS = {"github-actions", "github-actions[bot]"}
 SECTIONS = {"P1": "🚨 P1", "P2": "⚠️ P2"}
+# Above this many diff lines a review sets no verdict: an answer without
+# findings could come from the first part of the file only, and the script
+# cannot tell that apart from a clean review.
+# ponytail: 2000 is what the agent's Read tool says it returns in one call, not
+# a measured limit. Raise or drop it once a run shows that the agent reads a
+# longer file to the end.
+READ_LINES = 2000
 # ponytail: one page. Past 100 threads on a PR the agent can repeat an earlier
 # finding; paginate with `gh api graphql --paginate` then.
 THREADS_QUERY = """
@@ -208,13 +215,15 @@ def build(
     sha: str,
     inline: bool = True,
     since: str = "",
+    lines: int = 0,
 ) -> dict:
     """The body for GitHub's "create a review" call.
 
     A finding on a line of the diff becomes a comment on that line. Any other
     finding goes into the review text in full, as every finding does with
     `inline=False`. The review approves when nothing is open, and requests
-    changes otherwise.
+    changes otherwise. When the reviewed diff has more than READ_LINES `lines`,
+    it is a comment in both cases.
     """
     comments = []
     in_text = 0
@@ -243,10 +252,21 @@ def build(
             "Resolve each thread when its finding is fixed."
         )
     clean = not review["findings"] and not still_open
-    parts.append(
-        "## Review Decision: "
-        + ("Approve ✅ (no P1/P2 issues)" if clean else "Requires Changes 🔁")
-    )
+    long = lines > READ_LINES
+    if not clean:
+        decision = "Requires Changes 🔁"
+    elif long:
+        decision = "No verdict ⚪ (no P1/P2 issues found)"
+    else:
+        decision = "Approve ✅ (no P1/P2 issues)"
+    parts.append("## Review Decision: " + decision)
+    if long:
+        # Not red either: only an approval of a later review could clear it,
+        # and a diff this long never gets one. The line comments still stand.
+        parts.append(
+            f"The diff has {lines} lines, more than the reviewer reads in one pass, "
+            "so this review sets no review status."
+        )
     if not clean:
         # A push does not start a review; the comment is the workflow's
         # issue_comment trigger, which takes a comment that starts with this text.
@@ -254,10 +274,14 @@ def build(
             "For a new review, push your fixes, resolve the threads of the fixed "
             "findings, and then add a comment that says only `/ai-review`."
         )
+    if not long:
+        # Without the record the next review covers the whole PR again. A short
+        # follow-up could otherwise approve what this review read only in part.
+        parts.append(RECORD.format(in_text))
     return {
         "commit_id": sha,
-        "event": "APPROVE" if clean else "REQUEST_CHANGES",
-        "body": "\n\n".join(parts + [RECORD.format(in_text)]),
+        "event": "COMMENT" if long else "APPROVE" if clean else "REQUEST_CHANGES",
+        "body": "\n\n".join(parts),
         "comments": comments,
     }
 
@@ -290,8 +314,11 @@ def post(repo: str, pr: str, sha: str, raw: str, since: str = "") -> None:
     file_hunks = hunks(DIFF.read_bytes().decode())
     still_open = sum(not thread["resolved"] for thread in json.loads(THREADS.read_text()))
 
-    wanted = build(review, file_hunks, still_open, sha, since=since)
-    in_text = build(review, file_hunks, still_open, sha, inline=False, since=since)
+    # The length of the file the agent was told to review.
+    lines = (NEW_COMMITS if since else DIFF).read_bytes().count(b"\n")
+
+    wanted = build(review, file_hunks, still_open, sha, since=since, lines=lines)
+    in_text = build(review, file_hunks, still_open, sha, inline=False, since=since, lines=lines)
     # Each form asks less of GitHub than the one before. It drops a whole
     # review for one comment it cannot place (HTTP 422), and it refuses an
     # approval from a workflow unless the repo setting "Allow GitHub Actions to

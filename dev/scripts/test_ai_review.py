@@ -165,8 +165,8 @@ class ThreadTests(unittest.TestCase):
 
 
 class BuildTests(unittest.TestCase):
-    def build(self, *findings, still_open=0, inline=True):
-        return AI_REVIEW.build(review(*findings), HUNKS, still_open, "abc123", inline)
+    def build(self, *findings, still_open=0, inline=True, lines=0):
+        return AI_REVIEW.build(review(*findings), HUNKS, still_open, "abc123", inline, lines=lines)
 
     def test_a_finding_on_a_diff_line_becomes_an_inline_comment(self):
         payload = self.build(finding(line=41, severity="P1"))
@@ -255,6 +255,38 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.recorded(self.build(fake)), 1)
         self.assertIsNone(AI_REVIEW.RECORDED.search("<!-- ai-review:no-thread=0 --> and then more text"))
 
+    def test_a_diff_at_the_line_limit_still_gets_a_verdict(self):
+        at_limit = AI_REVIEW.READ_LINES
+        self.assertEqual(self.build(lines=at_limit), self.build())
+        self.assertEqual(self.build(finding(line=41), lines=at_limit), self.build(finding(line=41)))
+        self.assertEqual(self.build(lines=at_limit)["event"], "APPROVE")
+
+    def test_a_clean_review_of_a_longer_diff_does_not_approve(self):
+        payload = self.build(lines=AI_REVIEW.READ_LINES + 1)
+        self.assertEqual(payload["event"], "COMMENT")
+        self.assertEqual(payload["body"], (
+            "## 📝 PR Summary\n\nAdds a total.\n\n"
+            "## Review Decision: No verdict ⚪ (no P1/P2 issues found)\n\n"
+            "The diff has 2001 lines, more than the reviewer reads in one pass, "
+            "so this review sets no review status."
+        ))
+
+    def test_findings_in_a_longer_diff_keep_their_comments_but_set_no_verdict(self):
+        over = AI_REVIEW.READ_LINES + 1
+        for payload in (self.build(finding(line=41), lines=over), self.build(still_open=1, lines=over)):
+            self.assertEqual(payload["event"], "COMMENT")
+            self.assertIn("## Review Decision: Requires Changes 🔁\n\nThe diff has 2001 lines", payload["body"])
+            self.assertIn("a comment that says only `/ai-review`.", payload["body"])
+        self.assertEqual(len(self.build(finding(line=41), lines=over)["comments"]), 1)
+
+    def test_a_review_of_a_longer_diff_leaves_no_record_so_the_next_one_covers_the_whole_pr(self):
+        over = AI_REVIEW.READ_LINES + 1
+        for payload in (self.build(lines=over), self.build(finding(line=41), lines=over), self.build(finding(), lines=over)):
+            self.assertIsNone(AI_REVIEW.RECORDED.search(payload["body"]))
+            last = {**past_review("old111"), "body": payload["body"]}
+            with mock.patch.object(AI_REVIEW, "gh", side_effect=AssertionError("asked GitHub for a short diff")):
+                self.assertIsNone(AI_REVIEW.new_commits("MattFaz/actuali", [last], "new222"))
+
     def test_a_follow_up_names_the_commit_it_starts_from(self):
         body = AI_REVIEW.build(review(), HUNKS, 0, "abc123", since="0123456789abcdef")["body"]
         self.assertIn("Adds a total.\n\nThis review covers the commits since `0123456`.\n\n", body)
@@ -326,9 +358,11 @@ class CommandTests(unittest.TestCase):
         with mock.patch.object(AI_REVIEW, "gh", gh):
             return function(*args)
 
-    def write_snapshot(self, threads=()):
+    def write_snapshot(self, threads=(), new_commits=None):
         AI_REVIEW.DIFF.write_bytes(NUMBERED.encode())
         AI_REVIEW.THREADS.write_text(json.dumps(list(threads)))
+        if new_commits is not None:
+            AI_REVIEW.NEW_COMMITS.write_bytes(new_commits.encode())
 
     def posted(self):
         return [json.loads(stdin) for args, stdin in self.calls if "--input" in args]
@@ -420,7 +454,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
 
     def test_post_says_which_commits_a_follow_up_covers(self):
-        self.write_snapshot()
+        self.write_snapshot(new_commits=NUMBERED)
         self.run_with_gh(lambda args, stdin: "", AI_REVIEW.post, "MattFaz/actuali", "7", "abc123", json.dumps(review()), "old111")
         self.assertIn("This review covers the commits since `old111`.", self.posted()[0]["body"])
 
@@ -453,6 +487,23 @@ class CommandTests(unittest.TestCase):
             "repos/MattFaz/actuali/pulls/7/reviews/1/dismissals",
             "repos/MattFaz/actuali/pulls/7/reviews/5/dismissals",
         ])
+
+    def test_post_sets_no_verdict_and_dismisses_nothing_when_the_diff_is_too_long(self):
+        self.write_snapshot()
+        reviews = listing(past_review(id=1, state="CHANGES_REQUESTED"))
+        with mock.patch.object(AI_REVIEW, "READ_LINES", NUMBERED.count("\n") - 1):
+            self.post(lambda args, stdin: reviews if "--paginate" in args else "")
+        self.assertEqual([p["event"] for p in self.posted()], ["COMMENT"])
+        self.assertIn("No verdict ⚪", self.posted()[0]["body"])
+        self.assertEqual(len(self.calls), 1)
+
+    def test_post_measures_the_file_the_agent_was_told_to_review(self):
+        short = "".join(NUMBERED.splitlines(True)[:5])
+        with mock.patch.object(AI_REVIEW, "READ_LINES", 5):
+            self.write_snapshot(new_commits=short)
+            self.run_with_gh(lambda args, stdin: "", AI_REVIEW.post, "MattFaz/actuali", "7", "abc123", json.dumps(review()), "old111")
+            self.post(lambda args, stdin: "")
+        self.assertEqual([p["event"] for p in self.posted()], ["APPROVE", "COMMENT"])
 
     def test_post_tries_every_dismissal_and_then_fails_when_github_refuses_one(self):
         self.write_snapshot()

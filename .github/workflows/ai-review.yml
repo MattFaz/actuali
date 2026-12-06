@@ -167,7 +167,9 @@ jobs:
 
       # Posts the answer as one review: a comment on each finding's line, the
       # rest in the review text. The review requests changes while a finding is
-      # open and approves when none is. Where the repo setting "Allow GitHub
+      # open and approves when none is. A diff of more than 2000 lines gets a
+      # comment without a verdict, because the script cannot tell whether the
+      # agent read all of it. Where the repo setting "Allow GitHub
       # Actions to create and approve pull requests" is off, the approval goes
       # out as a comment and the reviewer's earlier requests are dismissed.
       # The answer goes in through env, never as
