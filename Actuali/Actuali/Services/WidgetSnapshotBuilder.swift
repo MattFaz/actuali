@@ -4,8 +4,9 @@ import WidgetKit
 extension BudgetStore {
     /// Writes the category-balance snapshot to the app group container and
     /// asks WidgetKit to redraw. Called after every data refresh and when a
-    /// setting that changes amount formatting flips. No-op until a budget
-    /// month is loaded, or when the build's provisioning lacks the app group.
+    /// setting the widgets show flips: amount formatting and goal templates.
+    /// No-op until a budget month is loaded, or when the build's provisioning
+    /// lacks the app group.
     func publishWidgetSnapshot() {
         guard !isPublishingReload, let store = widgetSnapshotStore,
               let month = widgetBudgetMonth else { return }
@@ -23,7 +24,8 @@ extension BudgetStore {
             scheduleStatuses: scheduleStatuses,
             payees: payees,
             transactions: transactions,
-            monthToDateSpending: widgetMonthToDateSpending
+            monthToDateSpending: widgetMonthToDateSpending,
+            goalsEnabled: goalTemplatesEnabled
         )
         // Keep the footer's refresh time current without reloading unchanged balances.
         var comparable = snapshot
@@ -78,7 +80,8 @@ extension WidgetSnapshot {
         scheduleStatuses: [String: ScheduleStatus] = [:],
         payees: [Payee] = [],
         transactions: [Transaction] = [],
-        monthToDateSpending: MonthToDateSpending? = nil
+        monthToDateSpending: MonthToDateSpending? = nil,
+        goalsEnabled: Bool = false
     ) -> WidgetSnapshot {
         let comparison = monthToDateSpending.flatMap { $0.lastMonth.isEmpty ? nil : $0 }
         let sortedCategories = budgets
@@ -98,7 +101,8 @@ extension WidgetSnapshot {
                     formattedSpent: format(-$0.spent),
                     formattedBudgeted: format($0.budgeted),
                     spendingDifference: balancesHidden ? difference.map { _ in 0 } : difference,
-                    formattedSpendingDifference: difference.map(format)
+                    formattedSpendingDifference: difference.map(format),
+                    amountTone: balanceTone($0, goalsEnabled: goalsEnabled)
                 )
             }
 

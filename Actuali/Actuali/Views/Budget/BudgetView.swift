@@ -1619,16 +1619,19 @@ struct CategoryRowContextMenu: ViewModifier {
 /// the row (the status dot and progress bar) still shows the status, which
 /// GH #913 left open: it shows a status rather than an amount.
 func balanceColor(_ category: CategoryBudget, goalsEnabled: Bool, isMasked: Bool) -> Color {
-    if isMasked {
-        return .primary
-    }
+    balanceTone(category, goalsEnabled: goalsEnabled).color(hidden: isMasked)
+}
+
+/// What `balanceColor` shows, as a tone rather than a color, so the widgets
+/// can be sent the same answer and follow the Budget tab.
+func balanceTone(_ category: CategoryBudget, goalsEnabled: Bool) -> CategoryBalanceTone {
     if category.isOverspent {
-        return .red
+        return .overspent
     }
     if goalsEnabled, category.goal != nil {
-        return category.isGoalUnderfunded ? .orange : .green
+        return category.isGoalUnderfunded ? .warning : .positive
     }
-    return category.available == 0 ? .secondary : .green
+    return CategoryBalanceTone(available: category.available)
 }
 
 /// To Budget and the tracking budget's Saved / Projected: red below zero,
