@@ -147,7 +147,9 @@ final class QuickAddButtonUITests: XCTestCase {
         app.tabBars.buttons["More"].tap()
         app.buttons["Display"].tap()
         let toggle = app.switches["displaySettings.quickAddButton"]
-        for _ in 0..<8 where !toggle.exists {
+        // Until it can be tapped, not just until it exists: on a tall phone the
+        // list loads the last row while it still sits under the tab bar.
+        for _ in 0..<8 where !(toggle.exists && toggle.isHittable) {
             app.swipeUp()
         }
         XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Show Quick Add Button switch not found in Display")
