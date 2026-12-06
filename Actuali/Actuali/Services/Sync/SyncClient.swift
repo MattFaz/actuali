@@ -450,6 +450,22 @@ actor SyncClient {
             }
         }
 
+        // A rule that set a transfer payee made this a transfer, so write the
+        // partner leg too — upstream transfer.ts `onInsert` → `addTransfer`
+        // (#923). Financial-id imports keep their dedupe write below.
+        if applyRules, transaction.transferId == nil, !finalTransaction.isParent,
+           finalTransaction.financialId == nil,
+           var transfer = try scheduledTransfer(for: finalTransaction, in: database) {
+            // Upstream `clearCategory`: a category stays only when one leg is
+            // on-budget and the other off-budget.
+            if try database.isOffBudget(accountId: transfer.source.accountId)
+                == database.isOffBudget(accountId: transfer.target.accountId) {
+                transfer.source.categoryId = nil
+            }
+            try await createTransfer(source: transfer.source, target: transfer.target)
+            return .inserted(transfer.source.id)
+        }
+
         // 1. Generate CRDT messages before persistence so a generation failure
         // cannot leave a financial-id row that looks like a completed import.
         var messages = try await messageGenerator.messagesForInsert(finalTransaction)
