@@ -1812,11 +1812,11 @@ struct AccountRow: View {
         return Double(settled) / Double(due.statementBalance)
     }
 
-    /// What the balance's placeholder fades between while syncing: steady
-    /// when nothing is syncing or motion is reduced.
+    /// What the balance fades between while syncing, never so far it can't
+    /// be read: steady when nothing is syncing or motion is reduced.
     nonisolated static func syncingOpacities(isSyncing: Bool, reduceMotion: Bool) -> [Double] {
         guard isSyncing else { return [1] }
-        return reduceMotion ? [0.5] : [0.35, 0.8]
+        return reduceMotion ? [0.5] : [0.45, 0.9]
     }
 
     /// One account is one instrument, so a bar that is neither loan nor
@@ -2002,20 +2002,19 @@ struct AccountRow: View {
                         }
                     }
                     Spacer()
-                    // A placeholder in the balance's own space while a bank
-                    // sync is about to change it: a spinner beside it took
+                    // The balance itself pulses while a bank sync is about to
+                    // change it, still readable: a spinner beside it took
                     // width from the name, so a long name re-wrapped and the
                     // row jumped taller for as long as the sync ran.
                     Text(balance)
                         .foregroundStyle(balanceColor(for: account.balance))
                         .animatedAmount(balance)
-                        .redacted(reason: isSyncing ? .placeholder : [])
                         .phaseAnimator(
                             Self.syncingOpacities(isSyncing: isSyncing, reduceMotion: reduceMotion)
                         ) { text, opacity in
                             text.opacity(opacity)
                         } animation: { _ in
-                            .easeInOut(duration: 0.7)
+                            AppAnimation.pulse
                         }
                         .accessibilityValue(isSyncing ? String(localized: "Syncing...") : "")
                         .accessibilityIdentifier("accountRow.balance.\(account.id)")
