@@ -446,6 +446,14 @@ struct CompactBudgetPresentationTests {
         }
     }
 
+    @Test func uncategorizedBannerFillUsesWhiteInLightModeAndBlackInDarkMode() {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            let expected = style == .dark ? UIColor.black : UIColor.white
+            #expect(BudgetView.uncategorizedFill.resolvedColor(with: traits) == expected)
+        }
+    }
+
     /// Fusing squares corners, never the card's size. The corners themselves are
     /// asserted in `cardShapeSquaresOnlyTheEdgeThatDocks`; a pixel diff of the
     /// header isn't reliable under `ImageRenderer`.
