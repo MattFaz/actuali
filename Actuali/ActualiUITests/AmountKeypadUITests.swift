@@ -12,11 +12,11 @@ private extension XCUIApplication {
 
 final class AmountKeypadUITests: XCTestCase {
     @MainActor
-    private func launchAddTab(calculatorKeypad: Bool) -> XCUIApplication {
+    private func launchAddSheet(calculatorKeypad: Bool) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-loadDemoData",
-            "-initialTab", "2",
+            "-presentAddTransaction",
             "-AppleLanguages", "(en)",
             "-AppleLocale", "en_US",
             "-conventionalAmountEntry", "NO",
@@ -28,7 +28,7 @@ final class AmountKeypadUITests: XCTestCase {
 
     @MainActor
     func testCompactKeypadSupportsArithmeticAndDone() {
-        let app = launchAddTab(calculatorKeypad: false)
+        let app = launchAddSheet(calculatorKeypad: false)
         let amount = app.keypadAmountField
 
         XCTAssertTrue(amount.waitForExistence(timeout: 10), "amount field not found")
@@ -55,7 +55,7 @@ final class AmountKeypadUITests: XCTestCase {
 
     @MainActor
     func testCalculatorKeypadSupportsCentsAndSign() {
-        let app = launchAddTab(calculatorKeypad: true)
+        let app = launchAddSheet(calculatorKeypad: true)
         let amount = app.keypadAmountField
 
         XCTAssertTrue(amount.waitForExistence(timeout: 10), "amount field not found")

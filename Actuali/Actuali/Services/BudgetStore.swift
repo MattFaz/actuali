@@ -736,6 +736,15 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// Whether Budget, Accounts and Reports float an add-transaction button.
+    /// The Home Screen quick action and the widget link open the form whatever
+    /// this says. Persisted to UserDefaults, defaults to on.
+    @Published var showsQuickAddButton: Bool = true {
+        didSet {
+            UserDefaults.standard.set(showsQuickAddButton, forKey: "showsQuickAddButton")
+        }
+    }
+
     /// How the Budget tab lays out its summary and category rows
     /// (actios-96wa). Persisted to UserDefaults; defaults to the clean
     /// card look from the App Store screenshots.
@@ -2839,6 +2848,7 @@ final class BudgetStore: ObservableObject {
             _appearanceMode = Published(initialValue: mode)
         }
         _startTab = Published(initialValue: StartTab.persisted)
+        _showsQuickAddButton = Published(initialValue: persistedBool("showsQuickAddButton", default: true))
         _budgetDisplayStyle = Published(initialValue: BudgetDisplayStyle.resolved(
             from: defaults.string(forKey: "budgetDisplayStyle")
         ))
@@ -2994,6 +3004,9 @@ final class BudgetStore: ObservableObject {
     private init(forPreview mode: PreviewMode) {
         switch mode {
         case .loadPersistedPreferences:
+            _showsQuickAddButton = Published(
+                initialValue: Self.loadPersistedBool("showsQuickAddButton", default: true, from: UserDefaults.standard)
+            )
             _categoryStatusDotColors = Published(
                 initialValue: Self.loadCategoryStatusDotColors(from: UserDefaults.standard)
             )

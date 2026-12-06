@@ -107,8 +107,8 @@ extension View {
     }
 
     /// For a `Form` that would otherwise draw its rows under a side bar. Needed
-    /// by every tab root that is a Form — the More hub and the Add tab — and by
-    /// nothing presented as a sheet.
+    /// by every tab root that is a Form — the More hub — and by nothing
+    /// presented as a sheet, such as the add-transaction form.
     func clearOfSideBar() -> some View {
         modifier(ClearOfSideBar())
     }
