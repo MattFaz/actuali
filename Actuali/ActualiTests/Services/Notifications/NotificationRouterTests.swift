@@ -109,6 +109,38 @@ struct NotificationRouterTests {
         #expect(destination == .tag(Tag(id: "tag1", tag: "Holiday")))
     }
 
+    /// The app labels tags `#holiday`, so a link built from that label
+    /// (`actuali://tag/%23holiday`) still has to find the tag.
+    @Test func tagRouteIgnoresLeadingHashAndWhitespace() async throws {
+        let store = try await makeStore()
+        store.tags = [Tag(id: "tag1", tag: "holiday")]
+        let route = try NotificationRouter.route(deepLink: #require(URL(string: "actuali://tag/%23holiday%20")))
+
+        let destination = try await NotificationRouter.destination(for: #require(route), in: store)
+
+        #expect(destination == .tag(Tag(id: "tag1", tag: "holiday")))
+    }
+
+    @Test func openingMissingTagKeepsTheOpenSheet() async throws {
+        let store = try await makeStore()
+        let router = NotificationRouter()
+        router.destination = .uncategorized
+
+        await router.open(.tag(name: "groceries"), in: store)
+
+        #expect(router.destination == .uncategorized)
+    }
+
+    @Test func openingExistingTagShowsIt() async throws {
+        let store = try await makeStore()
+        store.tags = [Tag(id: "tag1", tag: "holiday")]
+        let router = NotificationRouter()
+
+        await router.open(.tag(name: "holiday"), in: store)
+
+        #expect(router.destination == .tag(Tag(id: "tag1", tag: "holiday")))
+    }
+
     @Test func missingTagRouteResolvesToNothing() async throws {
         let store = try await makeStore()
         store.tags = [Tag(id: "tag1", tag: "Holiday")]

@@ -103,7 +103,15 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
             return .uncategorized
         case .tag(let name):
             await store.ensureBudgetReady()
-            return store.tagsByName[name.lowercased()].map { .tag($0) }
+            return store.tagsByName[Tag.normalizeTagName(name).lowercased()].map { .tag($0) }
+        }
+    }
+
+    /// Shows the route's screen. A route that resolves to nothing leaves an
+    /// open sheet alone rather than dismissing it (and any edit in progress).
+    func open(_ route: Route, in store: BudgetStore) async {
+        if let destination = await Self.destination(for: route, in: store) {
+            self.destination = destination
         }
     }
 
@@ -119,7 +127,7 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
         let content = response.notification.request.content
         if let newTransactionRoute = Self.route(categoryIdentifier: content.categoryIdentifier,
                                                 userInfo: content.userInfo) {
-            destination = await Self.destination(for: newTransactionRoute, in: BudgetStore.shared)
+            await open(newTransactionRoute, in: BudgetStore.shared)
             return
         }
         if content.categoryIdentifier == CreditCardDueNotifier.categoryIdentifier {
