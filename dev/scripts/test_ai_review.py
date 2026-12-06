@@ -454,6 +454,25 @@ class CommandTests(unittest.TestCase):
             "repos/MattFaz/actuali/pulls/7/reviews/5/dismissals",
         ])
 
+    def test_post_tries_every_dismissal_and_then_fails_when_github_refuses_one(self):
+        self.write_snapshot()
+        reviews = listing(
+            past_review(id=1, state="CHANGES_REQUESTED"),
+            past_review(id=5, state="CHANGES_REQUESTED"),
+        )
+
+        def answer(args, stdin):
+            refused_approval = "--input" in args and json.loads(stdin)["event"] == "APPROVE"
+            if refused_approval or args[-3].endswith("/reviews/1/dismissals"):
+                raise subprocess.CalledProcessError(1, "gh")
+            return reviews if "--paginate" in args else ""
+
+        with self.assertRaises(SystemExit) as raised:
+            self.post(answer)
+        self.assertIn("The review was posted, but GitHub refused to dismiss 1 of", str(raised.exception.code))
+        self.assertEqual([p["event"] for p in self.posted()], ["APPROVE", "COMMENT"])
+        self.assertEqual([args[3].split("/")[-2] for args, stdin in self.calls if "PUT" in args], ["1", "5"])
+
     def test_post_keeps_its_requests_when_a_review_with_findings_goes_out_as_a_comment(self):
         self.write_snapshot()
 

@@ -323,12 +323,23 @@ def withdraw_requests(repo: str, pr: str) -> None:
     pull request stays "changes requested" after its findings are fixed,
     wherever the workflow may not approve.
     """
+    refused = 0
     for review in own_reviews(repo, pr):
         if review["state"] == "CHANGES_REQUESTED":
-            gh(
-                "api", "-X", "PUT", f"repos/{repo}/pulls/{pr}/reviews/{review['id']}/dismissals",
-                "-f", "message=The latest AI review found no P1/P2 issues.",
-            )
+            try:
+                gh(
+                    "api", "-X", "PUT", f"repos/{repo}/pulls/{pr}/reviews/{review['id']}/dismissals",
+                    "-f", "message=The latest AI review found no P1/P2 issues.",
+                )
+            except subprocess.CalledProcessError:
+                refused += 1
+    if refused:
+        # The review is out, but the job still fails: nothing else shows why
+        # the pull request keeps reading "changes requested".
+        sys.exit(
+            f"The review was posted, but GitHub refused to dismiss {refused} of this "
+            "reviewer's earlier requests for changes, so the pull request still shows them."
+        )
 
 
 if __name__ == "__main__":
