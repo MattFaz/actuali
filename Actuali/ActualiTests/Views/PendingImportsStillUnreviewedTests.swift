@@ -56,7 +56,8 @@ struct PendingImportsStillUnreviewedTests {
         let afterReview = PendingImportsView.stillUnreviewed(fetched, marks: ["b": "y", "c": "x"])
         #expect(PendingImportsView.groupedByAccount(afterReview, accountOrder: order).map(\.accountId) == ["x", "y"])
 
-        let unlisted = fetched + [makeTxn("d", account: "z")]
-        #expect(PendingImportsView.groupedByAccount(unlisted, accountOrder: ["y", "x"]).map(\.accountId) == ["y", "x", "z"])
+        // Accounts missing from the order go last, in the order fetched.
+        let unlisted = fetched + [makeTxn("d", account: "z"), makeTxn("e", account: "w"), makeTxn("f", account: "z")]
+        #expect(PendingImportsView.groupedByAccount(unlisted, accountOrder: ["y", "x"]).map(\.accountId) == ["y", "x", "z", "w"])
     }
 }

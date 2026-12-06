@@ -452,11 +452,12 @@ struct PendingImportsView: View {
         let byAccount = Dictionary(grouping: transactions, by: \.accountId)
         let rank = Dictionary(accountOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
-        // `sorted` is stable, so accounts missing from the order keep theirs.
-        return transactions.map(\.accountId)
-            .filter { seen.insert($0).inserted }
-            .sorted { rank[$0] ?? .max < rank[$1] ?? .max }
-            .map { ($0, byAccount[$0] ?? []) }
+        let fetchedOrder = transactions.map(\.accountId).filter { seen.insert($0).inserted }
+        // Ties (accounts missing from the order) break on fetched order, so
+        // nothing rests on `sorted` being stable, which isn't promised.
+        return fetchedOrder.enumerated()
+            .sorted { (rank[$0.element] ?? .max, $0.offset) < (rank[$1.element] ?? .max, $1.offset) }
+            .map { ($0.element, byAccount[$0.element] ?? []) }
     }
 
     nonisolated static func bulkApprovalDisposition(
@@ -967,7 +968,11 @@ private struct ImportedAccountHeader: View {
         .task(id: customization?.photoFilename.map { "\($0)|\(iconStore.photoRevision)" }) {
             photo = nil
             guard let budgetID = budgetStore.currentBudgetId, customization?.photoFilename != nil else { return }
-            photo = await iconStore.loadImage(for: budgetID, accountID: accountId)
+            let image = await iconStore.loadImage(for: budgetID, accountID: accountId)
+            // A run the id change cancelled still finishes; it mustn't
+            // overwrite what the newer run set.
+            guard !Task.isCancelled else { return }
+            photo = image
         }
     }
 }
