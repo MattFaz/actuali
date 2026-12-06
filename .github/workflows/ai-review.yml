@@ -143,6 +143,7 @@ jobs:
             - `summary`: a concise, 2-3 sentence summary of what this code
               introduces or alters (the new commits, when you review only those).
             - `findings`: one entry for each issue, or an empty list. In each:
+                - `severity`: `P1` or `P2`, the rating of the issue.
                 - `title`: brief description of the issue.
                 - `path`: the file, from the repo root.
                 - `line`: the number `pr.diff` shows for the line the issue is
