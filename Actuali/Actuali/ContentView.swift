@@ -74,6 +74,10 @@ struct ContentView: View {
             .onOpenURL { url in
                 if let tab = Self.tab(forDeepLink: url) {
                     notificationRouter.pendingTabNavigation = tab
+                } else if let route = NotificationRouter.route(deepLink: url) {
+                    Task {
+                        notificationRouter.destination = await NotificationRouter.destination(for: route, in: budgetStore)
+                    }
                 }
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: budgetStore.shakeFeedbackTrigger)
@@ -133,6 +137,11 @@ struct ContentView: View {
                 case .uncategorized:
                     NavigationStack {
                         UncategorizedTransactionsView()
+                    }
+                    .environmentObject(budgetStore)
+                case .tag(let tag):
+                    NavigationStack {
+                        TagTransactionsView(tag: tag)
                     }
                     .environmentObject(budgetStore)
                 }
