@@ -609,18 +609,28 @@ struct TransactionRow: View {
     var body: some View {
         HStack(spacing: 10) {
             if isSelectionMode {
-                // In the status dot's slot, not a column of its own: an extra
-                // trailing column took width from the payee and notes, so
-                // every row re-wrapped on entering and leaving selection.
-                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 20))
-                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                // The status stays in view: Mark Cleared skips reconciled
+                // rows, and the lock is the only sign of which those are.
+                // The mark rides its corner, not a column of its own: an
+                // extra column took width from the payee and notes, so every
+                // row re-wrapped on entering and leaving selection.
+                ClearedIndicator(cleared: transaction.cleared, reconciled: transaction.reconciled)
                     .frame(width: 28, height: 28)
-                    .accessibilityIdentifier("transaction.select.\(transaction.id)")
-                    .accessibilityLabel(TransactionsListLocalization.selectionLabel(
-                        isSelected: isSelected,
-                        locale: locale
-                    ))
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                            .padding(1)
+                            .background(.background, in: RoundedRectangle(cornerRadius: 4))
+                            // Out to the slot's corner, clear of the glyph,
+                            // within the gap before the payee.
+                            .offset(x: 6, y: 6)
+                            .accessibilityIdentifier("transaction.select.\(transaction.id)")
+                            .accessibilityLabel(TransactionsListLocalization.selectionLabel(
+                                isSelected: isSelected,
+                                locale: locale
+                            ))
+                    }
             } else if let onToggleCleared {
                 Button {
                     if transaction.reconciled {

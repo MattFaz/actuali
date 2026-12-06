@@ -57,7 +57,7 @@ final class TransactionLongPressSelectUITests: XCTestCase {
         return [rows.element(boundBy: 0), rows.element(boundBy: 1)]
     }
 
-    /// The selection box takes the cleared dot's place on the leading edge,
+    /// The selection box rides the cleared dot's corner on the leading edge,
     /// so it costs the row no width, and tracks the row's selected state.
     @MainActor
     func testSelectionIndicatorSitsLeadingAndTracksSelection() {

@@ -199,6 +199,26 @@ struct TransactionRowTests {
         #expect(UIImage(cgImage: tallPayee).pngData() == UIImage(cgImage: shortPayee).pngData())
     }
 
+    /// Selection marks the status dot's corner: the lock that says Mark
+    /// Cleared will skip a reconciled row stays in view, and the row gives
+    /// the payee and amount the same width it did before selection began.
+    @Test @MainActor func selectionKeepsTheStatusAndTheRowsWidth() throws {
+        let reconciled = try renderedRow(reconciled: true, isSelectionMode: true)
+        let open = try renderedRow(isSelectionMode: true)
+        let slot = CGRect(x: 0, y: 0, width: 28, height: reconciled.height)
+        let reconciledSlot = try #require(reconciled.cropping(to: slot))
+        let openSlot = try #require(open.cropping(to: slot))
+        #expect(UIImage(cgImage: reconciledSlot).pngData() != UIImage(cgImage: openSlot).pngData())
+
+        let browsing = try renderedRow(notes: "Team lunch after the offsite #work")
+        let selecting = try renderedRow(notes: "Team lunch after the offsite #work", isSelectionMode: true, isSelected: true)
+        #expect(selecting.height == browsing.height)
+        let content = CGRect(x: 38, y: 0, width: CGFloat(browsing.width) - 38, height: CGFloat(browsing.height))
+        let browsingContent = try #require(browsing.cropping(to: content))
+        let selectingContent = try #require(selecting.cropping(to: content))
+        #expect(UIImage(cgImage: selectingContent).pngData() == UIImage(cgImage: browsingContent).pngData())
+    }
+
     @MainActor
     private func renderedRow(
         accountName: String = "A",
@@ -206,7 +226,10 @@ struct TransactionRowTests {
         categoryName: String = "Food",
         width: CGFloat = 390,
         size: DynamicTypeSize = .large,
-        tagColor: String = "#ff0000"
+        tagColor: String = "#ff0000",
+        reconciled: Bool = false,
+        isSelectionMode: Bool = false,
+        isSelected: Bool = false
     ) throws -> CGImage {
         let store = BudgetStore.previewInstance()
         store.accounts = [Account(
@@ -220,15 +243,18 @@ struct TransactionRowTests {
         let transaction = Transaction(
             id: "transaction", accountId: "account", date: 20_261_004, amount: -100,
             payeeId: nil, payeeName: "Cafe", categoryId: "category", categoryName: categoryName,
-            notes: notes, cleared: false, reconciled: false, transferId: nil,
+            notes: notes, cleared: reconciled, reconciled: reconciled, transferId: nil,
             isParent: false, parentId: nil, tombstone: false, sortOrder: nil, importedPayee: nil
         )
-        let renderer = ImageRenderer(content: TransactionRow(transaction: transaction, showDate: false)
-            .environmentObject(store)
-            .environment(\.locale, locale)
-            .environment(\.colorScheme, .light)
-            .dynamicTypeSize(size)
-            .frame(width: width))
+        let renderer = ImageRenderer(content: TransactionRow(
+            transaction: transaction, showDate: false,
+            isSelectionMode: isSelectionMode, isSelected: isSelected
+        )
+        .environmentObject(store)
+        .environment(\.locale, locale)
+        .environment(\.colorScheme, .light)
+        .dynamicTypeSize(size)
+        .frame(width: width))
         renderer.scale = 1
         return try #require(renderer.uiImage?.cgImage)
     }
