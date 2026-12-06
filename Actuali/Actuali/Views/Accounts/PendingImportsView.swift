@@ -231,8 +231,7 @@ struct PendingImportsView: View {
         // on a data change, and clearing a mark isn't one.
         let groups = Self.groupedByAccount(
             Self.stillUnreviewed(newTransactions, marks: budgetStore.unreviewedTransactions),
-            accountOrder: (budgetStore.accounts.filter { !$0.offBudget } + budgetStore.accounts.filter(\.offBudget))
-                .map(\.id)
+            accountOrder: Self.accountsListOrder(budgetStore.accounts, groups: budgetStore.accountGroups)
         )
         return List {
             // A section per account, as the account's own list reads: the
@@ -458,6 +457,18 @@ struct PendingImportsView: View {
         return fetchedOrder.enumerated()
             .sorted { (rank[$0.element] ?? .max, $0.offset) < (rank[$1.element] ?? .max, $1.offset) }
             .map { ($0.element, byAccount[$0.element] ?? []) }
+    }
+
+    /// Open accounts as the Accounts list shows them: on budget then off,
+    /// each ungrouped first and then group by group. Closed ones are left
+    /// out, so they go last.
+    nonisolated static func accountsListOrder(_ accounts: [Account], groups: [AccountGroup]) -> [String] {
+        [false, true].flatMap { offBudget in
+            AccountListBucket.buckets(
+                for: accounts.filter { $0.offBudget == offBudget && !$0.closed },
+                groups: groups
+            ).flatMap(\.accounts)
+        }.map(\.id)
     }
 
     nonisolated static func bulkApprovalDisposition(

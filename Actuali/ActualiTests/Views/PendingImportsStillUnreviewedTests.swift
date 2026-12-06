@@ -60,4 +60,17 @@ struct PendingImportsStillUnreviewedTests {
         let unlisted = fetched + [makeTxn("d", account: "z"), makeTxn("e", account: "w"), makeTxn("f", account: "z")]
         #expect(PendingImportsView.groupedByAccount(unlisted, accountOrder: ["y", "x"]).map(\.accountId) == ["y", "x", "z", "w"])
     }
+
+    /// The Accounts list puts ungrouped accounts before grouped ones and
+    /// off-budget after on-budget, whatever order the store holds them in.
+    @Test func sectionOrderFollowsTheAccountsListsGroups() {
+        func account(_ id: String, offBudget: Bool = false, closed: Bool = false, group: String? = nil) -> Account {
+            Account(id: id, name: id, type: .checking, offBudget: offBudget, closed: closed, sortOrder: 0, groupId: group, balance: 0)
+        }
+        let accounts = [
+            account("grouped", group: "g"), account("off", offBudget: true), account("closed", closed: true), account("loose"),
+        ]
+        let groups = [AccountGroup(id: "g", name: "G", sortOrder: 0, tombstone: false)]
+        #expect(PendingImportsView.accountsListOrder(accounts, groups: groups) == ["loose", "grouped", "off"])
+    }
 }
