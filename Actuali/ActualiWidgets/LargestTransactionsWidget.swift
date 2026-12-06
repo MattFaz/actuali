@@ -32,9 +32,9 @@ struct LargestTransactionsEntry: TimelineEntry {
         date: .now,
         balancesHidden: false,
         transactions: [
-            WidgetTransaction(id: "1", payeeName: "Landlord", categoryName: "Rent", amount: -145_000, formattedAmount: "-$1,450.00", date: 20_261_101),
-            WidgetTransaction(id: "2", payeeName: "Fresh Market", categoryName: "Groceries", amount: -18342, formattedAmount: "-$183.42", date: 20_261_118),
-            WidgetTransaction(id: "3", payeeName: "City Power", categoryName: "Utilities", amount: -9611, formattedAmount: "-$96.11", date: 20_261_109),
+            WidgetTransaction(id: "1", payeeName: "Landlord", categoryName: "🏠 Rent", amount: -145_000, formattedAmount: "-$1,450.00", date: 20_261_101),
+            WidgetTransaction(id: "2", payeeName: "Fresh Market", categoryName: "🛒 Groceries", amount: -18342, formattedAmount: "-$183.42", date: 20_261_118),
+            WidgetTransaction(id: "3", payeeName: "City Power", categoryName: "💡 Utilities", amount: -9611, formattedAmount: "-$96.11", date: 20_261_109),
         ],
         hasSnapshot: true,
         formattedTotalSpending: "$1,842.00"
@@ -84,10 +84,8 @@ struct LargestTransactionsWidgetView: View {
             if let largest = entry.transactions.first {
                 if family == .systemSmall {
                     smallLayout(largest)
-                } else if family.isLarge {
-                    largeLayout
                 } else {
-                    mediumLayout
+                    listLayout
                 }
             } else {
                 emptyState
@@ -125,7 +123,7 @@ struct LargestTransactionsWidgetView: View {
                 Text(transaction.payeeName ?? "")
                     .font(.caption.weight(.medium))
                     .lineLimit(1)
-                Text(detail(transaction))
+                Text(transaction.detail(locale: locale))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -139,77 +137,26 @@ struct LargestTransactionsWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    private var mediumLayout: some View {
+    /// Medium's three rows, or on Large and Extra Large Portrait the month's
+    /// total and then as many rows as fit. The largest wins when the
+    /// height runs out.
+    private var listLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
-            // Drop trailing rows rather than clip them when Dynamic Type
-            // leaves less height than three rows need. The largest wins.
-            ViewThatFits(in: .vertical) {
-                ForEach((1...entry.transactions.count).reversed(), id: \.self) { count in
-                    mediumRows(entry.transactions.prefix(count))
-                }
+            if family.isLarge, let total = entry.formattedTotalSpending {
+                totalSpentHeader(total)
             }
-            // Claim the height before the Spacer below, or the VStack splits
-            // it between them and drops a row that fits.
-            .layoutPriority(1)
-            Spacer(minLength: 0)
-            WidgetUpdatedFooter(date: entry.date)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    /// One line per row: three two-line rows plus header and footer overrun
-    /// Medium's height at the default text size and lose the third row.
-    private func mediumRows(_ transactions: ArraySlice<WidgetTransaction>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(transactions) { transaction in
-                HStack(spacing: 6) {
-                    Text(transaction.payeeName ?? "")
-                        .font(.subheadline)
-                        .lineLimit(1)
-                    Text(transaction.categoryName ?? "")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(WidgetDateFormatting.shortDate(transaction.date, locale: locale) ?? "")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    // Truncate the payee and category, never the amount.
-                    Text(transaction.formattedAmount)
-                        .foregroundStyle(transaction.amountColor(hidden: entry.balancesHidden))
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
-                        .layoutPriority(1)
-                }
+            WidgetFittedRows(items: entry.transactions) { transaction in
+                WidgetDatedRow(
+                    title: transaction.payeeName ?? "",
+                    categoryLabels: transaction.categoryLabels,
+                    date: transaction.formattedDate(locale: locale),
+                    amount: transaction.formattedAmount,
+                    amountColor: transaction.amountColor(hidden: entry.balancesHidden)
+                )
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("largestTransactionsWidget.transactionRow")
             }
-        }
-    }
-
-    /// Large and Extra Large Portrait: the month's total, then the rows
-    /// pinned to the top, leaving any spare height above the footer as
-    /// Category Balances does.
-    private var largeLayout: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            header
-            if let total = entry.formattedTotalSpending {
-                totalSpentHeader(total)
-            }
-            // Drop trailing rows rather than clip them when Dynamic Type (the
-            // widget cap is XXX Large) leaves less height than the provider's
-            // row limit needs. The largest wins.
-            ViewThatFits(in: .vertical) {
-                ForEach((1...entry.transactions.count).reversed(), id: \.self) { count in
-                    largeRows(entry.transactions.prefix(count))
-                }
-            }
-            .layoutPriority(1)
             Spacer(minLength: 0)
             WidgetUpdatedFooter(date: entry.date)
                 .lineLimit(1)
@@ -237,65 +184,14 @@ struct LargestTransactionsWidgetView: View {
         .accessibilityIdentifier("largestTransactionsWidget.totalSpent")
     }
 
-    /// Two lines per row, the width Medium lacks: payee and amount, then
-    /// category and date, so long names keep more of themselves.
-    private func largeRows(_ transactions: ArraySlice<WidgetTransaction>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(transactions) { transaction in
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(transaction.payeeName ?? "")
-                            .font(.subheadline)
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        // Truncate the payee, never the amount.
-                        Text(transaction.formattedAmount)
-                            .foregroundStyle(transaction.amountColor(hidden: entry.balancesHidden))
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .fixedSize()
-                            .layoutPriority(1)
-                    }
-                    Text(detail(transaction))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("largestTransactionsWidget.transactionRow")
-            }
-        }
-    }
-
-    /// Small drops "Transactions", which otherwise truncates at default text
-    /// size. Hidden balances order by date, so the header says so rather
-    /// than calling the newest purchases the largest.
+    /// Hidden balances order by date, so the header says so rather than
+    /// calling the newest purchases the largest. Small takes a shorter
+    /// title: the full one truncates there at the default text size.
     private var header: some View {
-        Label {
-            Text(headerTitle)
-                .font(.caption.weight(.medium))
-        } icon: {
-            Image(systemName: "arrow.up.right.circle")
-                .font(.caption)
-        }
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-    }
-
-    private var headerTitle: String {
-        if entry.balancesHidden {
-            return String(localized: "Recent Spending")
-        }
-        return family == .systemSmall ? String(localized: "Largest") : String(localized: "Largest Transactions")
-    }
-
-    /// Category and date on one line; a hidden category arrives nil,
-    /// leaving just the date.
-    private func detail(_ transaction: WidgetTransaction) -> String {
-        [transaction.categoryName, WidgetDateFormatting.shortDate(transaction.date, locale: locale)]
-            .compactMap(\.self)
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
+        WidgetHeader(
+            title: entry.balancesHidden ? String(localized: "Recent Spending")
+                : family == .systemSmall ? String(localized: "Largest") : String(localized: "Largest Transactions"),
+            icon: "arrow.up.right.circle"
+        )
     }
 }

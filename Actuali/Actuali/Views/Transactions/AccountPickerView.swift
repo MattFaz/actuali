@@ -27,7 +27,7 @@ struct AccountPickerView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             PickerSearchBar(text: $searchText, clearButtonIdentifier: "accountPicker.clearSearch") {
-                TextField(String(localized: "Search Accounts"), text: $searchText)
+                TextField(String(localized: "Search accounts"), text: $searchText)
                     .focused($isSearchFocused)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

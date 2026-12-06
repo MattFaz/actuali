@@ -629,7 +629,7 @@ struct CompactCategoryBudgetRow: View {
         balanceColor(
             category,
             goalsEnabled: budgetStore.goalTemplatesEnabled,
-            zero: .secondary
+            isMasked: budgetStore.hideBalances
         )
     }
 
@@ -1029,10 +1029,7 @@ private struct CompactAmountText: View {
 
     private var foregroundColor: Color {
         guard isBalance else {
-            return amount == 0 ? .secondary : .primary
-        }
-        if budgetStore.hideBalances {
-            return .primary
+            return amountSignalColor(.secondary, when: amount == 0, otherwise: .primary, isMasked: budgetStore.hideBalances)
         }
         if let balanceColor {
             return balanceColor

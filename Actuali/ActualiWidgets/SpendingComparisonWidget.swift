@@ -29,7 +29,16 @@ struct SpendingComparisonEntry: TimelineEntry {
     /// Large and Extra Large Portrait only, biggest change first; each trend
     /// is already nil when balances are hidden. Defaulted so the Small and
     /// Medium entries don't have to spell it out.
-    var movers: [(category: WidgetCategoryBalance, trend: WidgetSnapshot.SpendingTrend?)] = []
+    var movers: [Mover] = []
+
+    struct Mover: Identifiable {
+        let category: WidgetCategoryBalance
+        let trend: WidgetSnapshot.SpendingTrend?
+
+        var id: String {
+            category.id
+        }
+    }
 
     static let sample = SpendingComparisonEntry(
         date: .now,
@@ -40,14 +49,14 @@ struct SpendingComparisonEntry: TimelineEntry {
         trend: .more,
         hasSnapshot: true,
         movers: [
-            (WidgetCategoryBalance(
-                id: "dining", name: "Dining Out", available: 0, formattedAvailable: "",
+            Mover(category: WidgetCategoryBalance(
+                id: "dining", name: "🍽️ Dining Out", available: 0, formattedAvailable: "",
                 spendingDifference: 18000, formattedSpendingDifference: "$180.00"
-            ), .more),
-            (WidgetCategoryBalance(
-                id: "groceries", name: "Groceries", available: 0, formattedAvailable: "",
+            ), trend: .more),
+            Mover(category: WidgetCategoryBalance(
+                id: "groceries", name: "🛒 Groceries", available: 0, formattedAvailable: "",
                 spendingDifference: -6000, formattedSpendingDifference: "-$60.00"
-            ), .less),
+            ), trend: .less),
         ]
     )
 
@@ -86,8 +95,11 @@ struct SpendingComparisonProvider: TimelineProvider {
             formattedPercentChange: snapshot.formattedSpendingPercentChange,
             trend: snapshot.spendingTrend,
             hasSnapshot: true,
-            // The Extra Large Portrait count; Large shows fewer.
-            movers: snapshot.categoryMovers(limit: WidgetRowLimits.spendingMovers.extraLargePortrait).map { ($0, snapshot.spendingTrend(of: $0)) }
+            // As many as Large and Extra Large Portrait could fit; the view
+            // drops what doesn't.
+            movers: snapshot.categoryMovers(limit: WidgetRowLimits.fitted).map {
+                SpendingComparisonEntry.Mover(category: $0, trend: snapshot.spendingTrend(of: $0))
+            }
         )
     }
 }
@@ -166,15 +178,15 @@ struct SpendingComparisonWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// Large: the comparison plus the top mover. Extra Large Portrait lists
-    /// up to four movers. Rows pin to the top, leaving any spare height above
-    /// the footer.
+    /// Large and Extra Large Portrait: the comparison, then as many of the
+    /// Biggest changes as fit. Rows pin to the top, leaving any spare height
+    /// above the footer.
     private func largeLayout(_ difference: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             comparisonColumns(difference)
             VStack(alignment: .leading, spacing: 6) {
-                Text(family.isExtraLargePortrait ? String(localized: "Biggest changes") : String(localized: "Top mover"))
+                Text(String(localized: "Biggest changes"))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -184,11 +196,12 @@ struct SpendingComparisonWidgetView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 } else {
-                    ForEach(entry.movers.prefix(WidgetRowLimits.spendingMovers.rows(for: family)), id: \.category.id) { mover in
+                    WidgetFittedRows(items: entry.movers) { mover in
                         moverRow(mover.category, trend: mover.trend)
                     }
                 }
             }
+            .layoutPriority(1)
             Spacer(minLength: 0)
             WidgetUpdatedFooter(date: entry.date)
                 .lineLimit(1)
@@ -244,17 +257,13 @@ struct SpendingComparisonWidgetView: View {
         .accessibilityIdentifier("spendingComparisonWidget.mover.\(category.id)")
     }
 
-    /// Small drops "Spending", which otherwise truncates at default text size.
+    /// Small takes a shorter title: the full one truncates there at the
+    /// default text size.
     private var header: some View {
-        Label {
-            Text(family == .systemSmall ? String(localized: "vs Last Month") : String(localized: "Spending vs Last Month"))
-                .font(.caption.weight(.medium))
-        } icon: {
-            Image(systemName: "chart.line.uptrend.xyaxis")
-                .font(.caption)
-        }
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+        WidgetHeader(
+            title: family == .systemSmall ? String(localized: "vs Last Month") : String(localized: "Spending vs Last Month"),
+            icon: "chart.line.uptrend.xyaxis"
+        )
     }
 
     /// trend is nil only when hidden here (no last-month data is the empty

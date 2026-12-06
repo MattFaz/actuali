@@ -42,6 +42,23 @@ struct BudgetStoreCreateAccountTests {
         }
     }
 
+    /// #893: upstream rules lowercase a transaction's account and payee before
+    /// comparing them with the id a rule stores, so uppercase ids never match.
+    @Test func createUsesLowercaseIdsForAccountAndPayees() async throws {
+        let (database, url) = try await makeTestDatabase(TestSchema.core)
+        defer { cleanup(url) }
+        let store = try await makeTestStore(database: database)
+
+        let account = try await store.createAccount(
+            name: "Savings", offBudget: false, startingBalanceCents: 100
+        )
+
+        #expect(account.id == account.id.lowercased())
+        let payeeIds = try rows(path: url, sql: "SELECT id FROM payees").map { $0["id"] as String }
+        #expect(payeeIds.count == 2) // transfer payee + "Starting Balance"
+        #expect(payeeIds == payeeIds.map { $0.lowercased() })
+    }
+
     @Test func createPersistsAccountTransferPayeeAndOpeningBalance() async throws {
         let (database, url) = try await makeTestDatabase(TestSchema.core)
         defer { cleanup(url) }

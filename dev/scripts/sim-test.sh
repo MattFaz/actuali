@@ -3,13 +3,15 @@
 # a simulator at a time, or runs cancel each other out; everything else waits.
 #
 # Usage (from anywhere in a checkout or worktree):
-#   dev/scripts/sim-test.sh <iosN|any> [extra xcodebuild args, e.g. -only-testing:ActualiTests/FooTests]
+#   dev/scripts/sim-test.sh <iosN|any|duo> [extra xcodebuild args, e.g. -only-testing:ActualiTests/FooTests]
 #     (UI tests only run when named: -only-testing:ActualiUITests/FooUITests)
-#   dev/scripts/sim-test.sh run <iosN|any> [driver command...]
+#   dev/scripts/sim-test.sh run <iosN|any|duo> [driver command...]
 #
 # Candidates are every available iPhone simulator on iOS major N (e.g. ios18
 # for the deployment floor), or on any iOS for `any`; booted ones come first,
-# then newest OS, and the first free one wins.
+# then newest OS, and the first free one wins. iPhone Duo devices are only
+# candidates for `duo`, so a run that asked for a plain iPhone never lands on
+# the Duo's different screen.
 # Test mode builds in one of BUILD_SLOTS (default 3) CPU slots, then holds a
 # simulator only for test-without-building.
 # Run mode builds Debug, installs, and launches the app with -loadDemoData (a
@@ -28,17 +30,17 @@ mkdir -p "$LOCKROOT"
 
 mode=test
 [ "${1:-}" = run ] && { mode=run; shift; }
-want=${1:?usage: sim-test.sh [run] <iosN|any> [xcodebuild args | driver command]}
+want=${1:?usage: sim-test.sh [run] <iosN|any|duo> [xcodebuild args | driver command]}
 shift
 case $want in
-  ios[0-9]* | any) ;;
-  *) echo "unknown target $want: use iosN (e.g. ios18) or any" >&2; exit 2 ;;
+  ios[0-9]* | any | duo) ;;
+  *) echo "unknown target $want: use iosN (e.g. ios18), any, or duo" >&2; exit 2 ;;
 esac
 # "0|1 major udid" per iPhone (0 = booted), sorted booted-first then newest OS.
 cands=($(xcrun simctl list devices available | awk -v want="$want" '
   /^-- iOS / { split($3, v, "."); major = v[1]; next }
   /^-- / { major = ""; next }
-  major != "" && /iPhone/ && (want == "any" || want == "ios" major) {
+  major != "" && /iPhone/ && (want == "duo" ? /iPhone Duo/ : !/iPhone Duo/ && (want == "any" || want == "ios" major)) {
     for (i = 1; i <= NF; i++) if ($i ~ /^\([0-9A-F-]+\)$/ && length($i) == 38) udid = substr($i, 2, 36)
     print (/\(Booted\)/ ? 0 : 1), major, udid
   }' | sort -k1,1n -k2,2nr | awk '{ print $3 }'))

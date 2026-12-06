@@ -2,6 +2,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
+#if canImport(WidgetKit, _version: 749)
 /// One at-a-glance summary of every other widget's headline data, so it
 /// only makes sense at Extra Large Portrait — itself iOS 27-only, hence the
 /// availability on the whole widget rather than a family check.
@@ -20,6 +21,7 @@ struct OverviewWidget: Widget {
         .supportedFamilies([.systemExtraLargePortrait])
     }
 }
+#endif
 
 struct OverviewEntry: TimelineEntry {
     let date: Date
@@ -108,6 +110,7 @@ struct OverviewProvider: AppIntentTimelineProvider {
 }
 
 struct OverviewWidgetView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
 
     let entry: OverviewEntry
@@ -121,12 +124,12 @@ struct OverviewWidgetView: View {
                 // toward one row, the longest first. Only if a row per
                 // section still overflows does the text step down.
                 ViewThatFits(in: .vertical) {
-                    ForEach([nil, 3, 2, 1], id: \.self) { rowLimit in
-                        content(rowLimit: rowLimit)
+                    ForEach(rowLimitLadder, id: \.self) { limits in
+                        content(limits: limits)
                     }
-                    content(rowLimit: 1).dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    content(rowLimit: 1).dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    content(rowLimit: 1).dynamicTypeSize(...DynamicTypeSize.large)
+                    content(limits: Self.oneRowEach).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    content(limits: Self.oneRowEach).dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    content(limits: Self.oneRowEach).dynamicTypeSize(...DynamicTypeSize.large)
                 }
             } else {
                 emptyState
@@ -148,37 +151,37 @@ struct OverviewWidgetView: View {
         }
     }
 
-    /// `rowLimit` caps every section; nil shows each in full.
-    private func content(rowLimit: Int?) -> some View {
+    private static let oneRowEach = [1, 1, 1, 1]
+
+    private var rowLimitLadder: [[Int]] {
+        WidgetRowLimits.Overview.ladder(counts: [entry.accounts.count, entry.categories.count, entry.transactions.count, entry.bills.count])
+    }
+
+    /// `limits` caps each section in order: accounts, categories,
+    /// transactions, bills.
+    private func content(limits: [Int]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            WidgetHeader(title: String(localized: "Overview"), icon: "square.grid.2x2")
             headline
-            section(String(localized: "Accounts"), icon: "building.columns", empty: String(localized: "No accounts to show"), rows: entry.accounts, limit: rowLimit) { account in
+            section(String(localized: "Accounts"), icon: "building.columns", empty: String(localized: "No accounts to show"), rows: entry.accounts, limit: limits[0]) { account in
                 row(account.name, amount: account.formattedBalance, color: signColor(account.balance < 0 ? .red : .primary)) {
-                    Image(systemName: AccountBalanceWidgetView.iconName(for: account.type))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 14)
+                    WidgetRowSymbol(systemName: AccountBalanceWidgetView.iconName(for: account.type))
                 }
                 .accessibilityIdentifier("overviewWidget.accountRow")
             }
-            section(String(localized: "Categories"), icon: "chart.pie", empty: String(localized: "No categories to show"), rows: entry.categories, limit: rowLimit) { category in
+            section(String(localized: "Categories"), icon: "chart.pie", empty: String(localized: "No categories to show"), rows: entry.categories, limit: limits[1]) { category in
                 row(category.name, amount: category.formattedAvailable, color: category.availableColor(hidden: entry.balancesHidden))
                     .accessibilityIdentifier("overviewWidget.categoryRow")
             }
-            section(String(localized: "Recent Transactions"), icon: "list.bullet.rectangle", empty: String(localized: "No transactions yet"), rows: entry.transactions, limit: rowLimit) { transaction in
-                row(transaction.payeeName ?? "", detail: WidgetDateFormatting.shortDate(transaction.date, locale: locale) ?? "",
-                    amount: transaction.formattedAmount, color: transaction.amountColor(hidden: entry.balancesHidden))
+            section(String(localized: "Recent Transactions"), icon: "list.bullet.rectangle", empty: String(localized: "No transactions yet"), rows: entry.transactions, limit: limits[2]) { transaction in
+                WidgetDatedRow(title: transaction.payeeName ?? "", categoryLabels: transaction.categoryLabels,
+                               date: transaction.formattedDate(locale: locale), amount: transaction.formattedAmount,
+                               amountColor: transaction.amountColor(hidden: entry.balancesHidden))
                     .accessibilityIdentifier("overviewWidget.transactionRow")
             }
-            section(String(localized: "Upcoming Bills"), icon: "calendar.badge.clock", empty: String(localized: "No upcoming bills"), rows: entry.bills, limit: rowLimit) { bill in
-                row(bill.title, detail: WidgetDateFormatting.shortDate(bill.dueYear * 10000 + bill.dueMonth * 100 + bill.dueDay, locale: locale) ?? "",
-                    amount: bill.formattedAmount, color: bill.amountColor(hidden: entry.balancesHidden)) {
-                        Circle()
-                            .fill(bill.statusColor)
-                            .frame(width: 6, height: 6)
-                            // Upcoming Bills' 8pt gap between dot and title.
-                            .padding(.trailing, 2)
-                    }
+            section(String(localized: "Upcoming Bills"), icon: "calendar.badge.clock", empty: String(localized: "No upcoming bills"), rows: entry.bills, limit: limits[3]) { bill in
+                WidgetDatedRow(title: bill.title, date: bill.formattedDueDate(locale: locale), amount: bill.formattedAmount,
+                               amountColor: bill.amountColor(hidden: entry.balancesHidden), dot: bill.statusColor)
                     .accessibilityIdentifier("overviewWidget.billRow")
             }
             Spacer(minLength: 0)
@@ -188,60 +191,63 @@ struct OverviewWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// Net Worth leads; To Budget and Spent sit side by side under it, with
-    /// Monthly Spending's progress bar below Spent.
+    /// Net Worth and To Budget as a matching pair of rows, then Spent with
+    /// its budgeted caption and Monthly Spending's progress bar under it.
     private var headline: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            VStack(alignment: .leading, spacing: 0) {
-                sectionLabel(String(localized: "Net Worth"), icon: "chart.line.uptrend.xyaxis")
-                Text(entry.formattedNetWorth ?? "—")
-                    .font(.title.weight(.bold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .foregroundStyle(signColor(entry.netWorth.map { $0 < 0 ? .red : .green } ?? .primary))
+        VStack(alignment: .leading, spacing: 4) {
+            stat(String(localized: "Net Worth"), value: entry.formattedNetWorth,
+                 color: signColor(entry.netWorth.map { $0 < 0 ? .red : .green } ?? .primary))
+                .accessibilityIdentifier("overviewWidget.netWorth")
+            stat(String(localized: "To Budget"), value: entry.formattedToBudget,
+                 color: signColor(entry.toBudget.map { $0 < 0 ? .red : .green } ?? .primary))
+                .accessibilityIdentifier("overviewWidget.toBudget")
+            VStack(alignment: .leading, spacing: 2) {
+                // At AX 5 the caption has no room beside the amount, so it
+                // goes rather than truncating (design standard, decision 10).
+                // Read from this view, outside the fitting's text caps, so it
+                // follows the user's setting.
+                stat(String(localized: "Spent"), value: entry.formattedTotalSpending, color: signColor(entry.isOverbudget ? .red : .primary),
+                     caption: dynamicTypeSize == .accessibility5 ? nil
+                         : entry.formattedTotalBudgeted.map { String(format: String(localized: "of %@ budgeted", locale: locale), $0) })
+                if entry.formattedTotalBudgeted != nil {
+                    progressBar
+                }
             }
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("overviewWidget.netWorth")
-            HStack(alignment: .top, spacing: 16) {
-                stat(String(localized: "To Budget"), value: entry.formattedToBudget,
-                     color: signColor(entry.toBudget.map { $0 < 0 ? .red : .green } ?? .primary))
-                    .accessibilityIdentifier("overviewWidget.toBudget")
-                VStack(alignment: .leading, spacing: 2) {
-                    stat(String(localized: "Spent"), value: entry.formattedTotalSpending, color: signColor(entry.isOverbudget ? .red : .primary))
-                    if let budgeted = entry.formattedTotalBudgeted {
-                        progressBar
-                        Text(String(format: String(localized: "of %@ budgeted", locale: locale), budgeted))
-                            .font(.caption2)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("overviewWidget.spent")
-            }
-            // Ideal height, or minimumScaleFactor shrinks Spent below To Budget.
-            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("overviewWidget.spent")
         }
+        // Ideal height, so a tight fit drops rows below rather than squashing
+        // these figures.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Monthly Spending Medium's Income and Budgeted blocks.
-    private func stat(_ title: String, value: String?, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+    /// One full-width header row: the label left, the figure (and Spent's
+    /// budgeted caption) right aligned on the same line.
+    private func stat(_ title: String, value: String?, color: Color, caption: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(title)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            Spacer(minLength: 8)
+            // No minimumScaleFactor: at the largest text sizes the widget
+            // drops rows rather than shrinking text, and the caption gives way
+            // before the figure.
             Text(value ?? "—")
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .layoutPriority(1)
                 .foregroundStyle(value == nil ? .secondary : color)
+            if let caption {
+                Text(caption)
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private var progressBar: some View {
@@ -259,7 +265,7 @@ struct OverviewWidgetView: View {
     }
 
     private func section<Row: Identifiable>(
-        _ title: String, icon: String, empty: String, rows: [Row], limit: Int?,
+        _ title: String, icon: String, empty: String, rows: [Row], limit: Int,
         @ViewBuilder row: @escaping (Row) -> some View
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -269,7 +275,7 @@ struct OverviewWidgetView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            ForEach(rows.prefix(limit ?? rows.count), content: row)
+            ForEach(rows.prefix(limit), content: row)
         }
     }
 
@@ -286,10 +292,9 @@ struct OverviewWidgetView: View {
         }
     }
 
-    /// The leading view is the account's symbol or the bill's status dot,
-    /// as in Account Balances and Upcoming Bills.
+    /// The leading view is the account's symbol, as in Account Balances.
     private func row(
-        _ title: String, detail: String? = nil, amount: String, color: Color,
+        _ title: String, amount: String, color: Color,
         @ViewBuilder leading: () -> some View = { EmptyView() }
     ) -> some View {
         HStack(spacing: 6) {
@@ -297,12 +302,6 @@ struct OverviewWidgetView: View {
             Text(title)
                 .font(.subheadline)
                 .lineLimit(1)
-            if let detail {
-                Text(detail)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
             Spacer(minLength: 8)
             Text(amount)
                 .font(.subheadline.weight(.semibold))

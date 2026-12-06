@@ -593,6 +593,98 @@
         }
       }
     },
+    "App Icon Badge" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Symbol-Kennzeichen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Icon Badge"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Globo en el icono de la app"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastille sur l'icône de l'app"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Badge sull'icona dell'app"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Badge op appsymbool"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indicador no ícone do app"
+          }
+        }
+      }
+    },
+    "Badges are turned off for Actuali in the Settings app, so the count can't be shown." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kennzeichen sind für Actuali in der Einstellungen-App deaktiviert, daher kann die Anzahl nicht angezeigt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Badges are turned off for Actuali in the Settings app, so the count can't be shown."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los globos están desactivados para Actuali en la app Ajustes, así que no se puede mostrar el número."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les pastilles sont désactivées pour Actuali dans l'app Réglages, le nombre ne peut donc pas être affiché."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I badge sono disattivati per Actuali nell'app Impostazioni, quindi il numero non può essere mostrato."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Badges zijn uitgeschakeld voor Actuali in de app Instellingen, dus het aantal kan niet worden getoond."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os indicadores estão desativados para o Actuali no app Ajustes, então o número não pode ser exibido."
+          }
+        }
+      }
+    },
     "Reauthorize" : {
       "comment" : "Enable Banking menu action on a linked account: send the person to its bank to approve access again",
       "extractionState" : "stale",
@@ -731,6 +823,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abra Conexão e dados para baixar ou desbloquear o orçamento e tente novamente."
+          }
+        }
+      }
+    },
+    "Show the number of uncategorized transactions on the app icon." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt die Anzahl der nicht kategorisierten Transaktionen auf dem App-Symbol an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the number of uncategorized transactions on the app icon."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra el número de transacciones sin categoría en el icono de la app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche le nombre de transactions non catégorisées sur l'icône de l'app."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra il numero di transazioni senza categoria sull'icona dell'app."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toon het aantal transacties zonder categorie op het appsymbool."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra o número de transações sem categoria no ícone do app."
           }
         }
       }
@@ -30542,53 +30680,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limpar local de casa"
-          }
-        }
-      }
-    },
-    "Clear Search" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suche löschen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear Search"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Borrar búsqueda"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Effacer la recherche"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancella ricerca"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zoekopdracht wissen"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpar busca"
           }
         }
       }
@@ -64901,6 +64992,98 @@
         }
       }
     },
+    "Pending" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausstehend"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pending"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendiente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In sospeso"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In behandeling"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendente"
+          }
+        }
+      }
+    },
+    "Pending Payments" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausstehende Zahlungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pending Payments"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagos pendientes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paiements en attente"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagamenti in sospeso"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Openstaande betalingen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagamentos pendentes"
+          }
+        }
+      }
+    },
     "Percent" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -74735,7 +74918,7 @@
         }
       }
     },
-    "Search Accounts" : {
+    "Search accounts" : {
       "extractionState" : "stale",
       "localizations" : {
         "de" : {
@@ -74747,7 +74930,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search Accounts"
+            "value" : "Search accounts"
           }
         },
         "es" : {
@@ -74778,6 +74961,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buscar contas"
+          }
+        }
+      }
+    },
+    "Search banks" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Banken durchsuchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search banks"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar bancos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher des banques"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca banche"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Banken zoeken"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar bancos"
           }
         }
       }
@@ -94760,53 +94989,6 @@
         }
       }
     },
-    "Search tagged transactions" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search tagged transactions"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechercher des transactions associées"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar transacciones etiquetadas"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar transações marcadas"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Getaggte Transaktionen durchsuchen"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cerca transazioni con tag"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zoek getagde transacties"
-          }
-        }
-      }
-    },
     "Search tags" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -98202,6 +98384,100 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível cortar esta foto. Tente outra imagem."
+          }
+        }
+      }
+    },
+    "Use Calculator Numpad" : {
+      "comment" : "Settings toggle for using the calculator-style amount keypad instead of the compact decimal keypad",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechner-Ziffernblock verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Calculator Numpad"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar teclado de calculadora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser le pavé numérique de calculatrice"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa tastierino della calcolatrice"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rekenmachine-toetsenbord gebruiken"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar teclado da calculadora"
+          }
+        }
+      }
+    },
+    "Use Calculator Numpad puts the arithmetic and sign keys on the keypad and adds a 00 key." : {
+      "comment" : "Explains the optional calculator-style amount keypad in Transaction Automation defaults",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Rechner-Ziffernblock legt die Rechen- und Vorzeichentasten auf den Ziffernblock und fügt eine 00-Taste hinzu."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Calculator Numpad puts the arithmetic and sign keys on the keypad and adds a 00 key."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El teclado de calculadora coloca las teclas de operaciones y de signo en el teclado y añade una tecla 00."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le pavé numérique de calculatrice place les touches de calcul et de signe sur le pavé et ajoute une touche 00."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tastierino della calcolatrice porta i tasti delle operazioni e del segno sul tastierino e aggiunge un tasto 00."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het rekenmachinetoetsenbord zet de reken- en tekentoetsen op het toetsenbord en voegt een 00-toets toe."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teclado de calculadora coloca as teclas de operações e de sinal no teclado e adiciona uma tecla 00."
           }
         }
       }

@@ -16,9 +16,11 @@ struct ActualiWidgetsBundle: WidgetBundle {
         SpendingComparisonWidget()
         LargestTransactionsWidget()
         OverspentAlertsWidget()
+        #if canImport(WidgetKit, _version: 749)
         if #available(iOS 27.0, *) {
             OverviewWidget()
         }
+        #endif
         QuickAddTransactionWidget()
     }
 }

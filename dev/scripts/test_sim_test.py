@@ -18,12 +18,14 @@ SCRIPT = Path(__file__).with_name("sim-test.sh")
 IOS18 = "6E0E6B50-70D1-40D4-A0AD-E2903266BAD1"
 IOS27 = "A6E1A97A-06FC-4AF2-BB11-E3118549122E"
 IOS27_BOOTED = "BC522296-7945-4DEC-AAB3-EF6A35D69912"
+DUO = "3C1F2E0A-5B7D-4E8F-9A61-0D2C4B6E8F13"
 DEVICES = f"""== Devices ==
 -- iOS 18.5 --
     iPhone 16 Pro ({IOS18}) (Shutdown)
 -- iOS 27.0 --
     iPhone 18 Pro Max ({IOS27}) (Shutdown)
     iPhone 18 Pro Max - Agent 2 ({IOS27_BOOTED}) (Booted)
+    iPhone Duo - Sim 4 ({DUO}) (Booted)
     iPad Pro 13-inch (M5) (11111111-1111-1111-1111-111111111111) (Booted)
 -- watchOS 12.0 --
     Apple Watch Series 11 (46mm) (22222222-2222-2222-2222-222222222222) (Booted)
@@ -132,6 +134,8 @@ class SimTestGateTests(unittest.TestCase):
             ("any", (IOS27_BOOTED, IOS27), IOS18),
             ("ios27", (IOS27_BOOTED,), IOS27),
             ("ios18", (), IOS18),
+            # The booted Duo is never picked unless asked for by name.
+            ("duo", (), DUO),
         ]:
             with self.subTest(target=target, busy=busy):
                 handles = self.hold(*busy)

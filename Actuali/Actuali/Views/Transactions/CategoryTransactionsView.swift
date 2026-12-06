@@ -217,8 +217,7 @@ struct CategoryTransactionsView: View {
             // header of its own above the date sections.
             Section {
                 if !transactions.isEmpty, filteredTransactions.isEmpty {
-                    Text("No matching transactions")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView.search(text: searchText)
                 }
             } header: {
                 scopeHeader
@@ -233,8 +232,7 @@ struct CategoryTransactionsView: View {
         } else {
             Section {
                 if !transactions.isEmpty, filteredTransactions.isEmpty {
-                    Text("No matching transactions")
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView.search(text: searchText)
                 }
                 ForEach(filteredTransactions) { transaction in
                     transactionRow(transaction, showDate: true)

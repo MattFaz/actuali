@@ -120,10 +120,14 @@ struct WidgetSnapshotTests {
     // MARK: - Large / Extra Large Portrait limits (#862)
 
     // CategoryBalanceProvider's per-family limits, from the table it reads.
-    private let largeLimit = WidgetRowLimits.categoryBalance.large
-    private let extraLargePortraitLimit = WidgetRowLimits.categoryBalance.extraLargePortrait
+    private let largeLimit = WidgetRowLimits.fitted
+    private let extraLargePortraitLimit = WidgetRowLimits.fitted
 
-    private func manyCategoriesSnapshot(count: Int = 15) -> WidgetSnapshot {
+    /// More rows than any family is handed, so the caps below bite. 30, so
+    /// day-of-month fixtures still fit in August.
+    private static let manyCount = WidgetRowLimits.fitted + 6
+
+    private func manyCategoriesSnapshot(count: Int = Self.manyCount) -> WidgetSnapshot {
         WidgetSnapshot(
             month: "2026-08",
             generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
@@ -134,39 +138,41 @@ struct WidgetSnapshotTests {
         )
     }
 
-    @Test(arguments: [0, 1, 4, 7, 8])
-    func largeShowsChosenCategoriesUpToEight(chosen: Int) {
+    /// Every chosen row reaches Large, ten included (the 8-of-10 report the
+    /// old fixed cap caused); the view then fits them to its height.
+    @Test(arguments: [0, 1, 4, 8, 10, WidgetRowLimits.fitted])
+    func largeShowsEveryChosenCategoriesUpToFitted(chosen: Int) {
         let ids = (0..<chosen).reversed().map { "c\($0)" }
 
         let picked = manyCategoriesSnapshot().categories(matching: ids, limit: largeLimit)
 
-        // No selection falls back to the budget's first eight.
-        #expect(picked.map(\.id) == (chosen == 0 ? (0..<8).map { "c\($0)" } : ids))
+        // No selection falls back to the first rows in order.
+        #expect(picked.map(\.id) == (chosen == 0 ? (0..<largeLimit).map { "c\($0)" } : ids))
     }
 
-    @Test func largeCapsAtEightWhenMoreChosen() {
-        let ids = (0..<12).map { "c\($0)" }
+    @Test func largeCapsAtFittedWhenMoreChosen() {
+        let ids = (0..<Self.manyCount).map { "c\($0)" }
 
         let picked = manyCategoriesSnapshot().categories(matching: ids, limit: largeLimit)
 
-        #expect(picked.map(\.id) == Array(ids.prefix(8)))
+        #expect(picked.map(\.id) == Array(ids.prefix(WidgetRowLimits.fitted)))
     }
 
-    @Test(arguments: [0, 1, 6, 11, 12])
-    func extraLargePortraitShowsChosenCategoriesUpToTwelve(chosen: Int) {
+    @Test(arguments: [0, 1, 6, 12, WidgetRowLimits.fitted])
+    func extraLargePortraitShowsEveryChosenCategoriesUpToFitted(chosen: Int) {
         let ids = (0..<chosen).reversed().map { "c\($0)" }
 
         let picked = manyCategoriesSnapshot().categories(matching: ids, limit: extraLargePortraitLimit)
 
-        #expect(picked.map(\.id) == (chosen == 0 ? (0..<12).map { "c\($0)" } : ids))
+        #expect(picked.map(\.id) == (chosen == 0 ? (0..<extraLargePortraitLimit).map { "c\($0)" } : ids))
     }
 
-    @Test func extraLargePortraitCapsAtTwelveWhenMoreChosen() {
-        let ids = (0..<15).map { "c\($0)" }
+    @Test func extraLargePortraitCapsAtFittedWhenMoreChosen() {
+        let ids = (0..<Self.manyCount).map { "c\($0)" }
 
         let picked = manyCategoriesSnapshot().categories(matching: ids, limit: extraLargePortraitLimit)
 
-        #expect(picked.map(\.id) == Array(ids.prefix(12)))
+        #expect(picked.map(\.id) == Array(ids.prefix(WidgetRowLimits.fitted)))
     }
 
     @Test func fewerCategoriesThanLimitShowsOnlyWhatExists() {
@@ -180,12 +186,12 @@ struct WidgetSnapshotTests {
     @Test func limitAppliesAfterDroppingUnknownIds() {
         // Unknown IDs interleaved ahead of each real one: capping before
         // matching would leave only half the rows.
-        let known = (0..<15).map { "c\($0)" }
+        let known = (0..<Self.manyCount).map { "c\($0)" }
         let ids = known.flatMap { ["deleted-\($0)", $0] }
         let snapshot = manyCategoriesSnapshot()
 
-        #expect(snapshot.categories(matching: ids, limit: largeLimit).map(\.id) == Array(known.prefix(8)))
-        #expect(snapshot.categories(matching: ids, limit: extraLargePortraitLimit).map(\.id) == Array(known.prefix(12)))
+        #expect(snapshot.categories(matching: ids, limit: largeLimit).map(\.id) == Array(known.prefix(WidgetRowLimits.fitted)))
+        #expect(snapshot.categories(matching: ids, limit: extraLargePortraitLimit).map(\.id) == Array(known.prefix(WidgetRowLimits.fitted)))
     }
 
     @Test @MainActor func hiddenBalancesMaskEveryLargeAndExtraLargeAmount() throws {
@@ -194,7 +200,7 @@ struct WidgetSnapshotTests {
         budgetStore.widgetSnapshotStore = store
         budgetStore.widgetBudgetMonth = BudgetMonth(
             month: "2026-08",
-            categoryBudgets: (0..<15).map { makeBudget(id: "c\($0)", name: "Category \($0)", month: "2026-08") }
+            categoryBudgets: (0..<Self.manyCount).map { makeBudget(id: "c\($0)", name: "Category \($0)", month: "2026-08") }
         )
         budgetStore.hideBalances = true
         defer { budgetStore.hideBalances = false }
@@ -210,10 +216,10 @@ struct WidgetSnapshotTests {
     }
 
     // AccountBalanceProvider's per-family limits, from the table it reads.
-    private let accountLargeLimit = WidgetRowLimits.accountBalance.large
-    private let accountExtraLargePortraitLimit = WidgetRowLimits.accountBalance.extraLargePortrait
+    private let accountLargeLimit = WidgetRowLimits.fitted
+    private let accountExtraLargePortraitLimit = WidgetRowLimits.fitted
 
-    private func manyAccountsSnapshot(count: Int = 15) -> WidgetSnapshot {
+    private func manyAccountsSnapshot(count: Int = Self.manyCount) -> WidgetSnapshot {
         var snapshot = manyCategoriesSnapshot(count: 0)
         snapshot.accounts = (0..<count).map {
             WidgetAccountBalance(id: "a\($0)", name: "Account \($0)", balance: $0 * 100, formattedBalance: "$\($0).00", type: "checking", offBudget: false)
@@ -221,39 +227,41 @@ struct WidgetSnapshotTests {
         return snapshot
     }
 
-    @Test(arguments: [0, 1, 4, 7, 8])
-    func largeShowsChosenAccountsUpToEight(chosen: Int) {
+    /// Every chosen row reaches Large, ten included (the 8-of-10 report the
+    /// old fixed cap caused); the view then fits them to its height.
+    @Test(arguments: [0, 1, 4, 8, 10, WidgetRowLimits.fitted])
+    func largeShowsEveryChosenAccountsUpToFitted(chosen: Int) {
         let ids = (0..<chosen).reversed().map { "a\($0)" }
 
         let picked = manyAccountsSnapshot().accounts(matching: ids, limit: accountLargeLimit)
 
-        // No selection falls back to the first eight on-budget accounts.
-        #expect(picked.map(\.id) == (chosen == 0 ? (0..<8).map { "a\($0)" } : ids))
+        // No selection falls back to the first rows in order.
+        #expect(picked.map(\.id) == (chosen == 0 ? (0..<accountLargeLimit).map { "a\($0)" } : ids))
     }
 
-    @Test func largeCapsAccountsAtEightWhenMoreChosen() {
-        let ids = (0..<12).map { "a\($0)" }
+    @Test func largeCapsAccountsAtFittedWhenMoreChosen() {
+        let ids = (0..<Self.manyCount).map { "a\($0)" }
 
         let picked = manyAccountsSnapshot().accounts(matching: ids, limit: accountLargeLimit)
 
-        #expect(picked.map(\.id) == Array(ids.prefix(8)))
+        #expect(picked.map(\.id) == Array(ids.prefix(WidgetRowLimits.fitted)))
     }
 
-    @Test(arguments: [0, 1, 6, 11, 12])
-    func extraLargePortraitShowsChosenAccountsUpToTwelve(chosen: Int) {
+    @Test(arguments: [0, 1, 6, 12, WidgetRowLimits.fitted])
+    func extraLargePortraitShowsEveryChosenAccountsUpToFitted(chosen: Int) {
         let ids = (0..<chosen).reversed().map { "a\($0)" }
 
         let picked = manyAccountsSnapshot().accounts(matching: ids, limit: accountExtraLargePortraitLimit)
 
-        #expect(picked.map(\.id) == (chosen == 0 ? (0..<12).map { "a\($0)" } : ids))
+        #expect(picked.map(\.id) == (chosen == 0 ? (0..<accountExtraLargePortraitLimit).map { "a\($0)" } : ids))
     }
 
-    @Test func extraLargePortraitCapsAccountsAtTwelveWhenMoreChosen() {
-        let ids = (0..<15).map { "a\($0)" }
+    @Test func extraLargePortraitCapsAccountsAtFittedWhenMoreChosen() {
+        let ids = (0..<Self.manyCount).map { "a\($0)" }
 
         let picked = manyAccountsSnapshot().accounts(matching: ids, limit: accountExtraLargePortraitLimit)
 
-        #expect(picked.map(\.id) == Array(ids.prefix(12)))
+        #expect(picked.map(\.id) == Array(ids.prefix(WidgetRowLimits.fitted)))
     }
 
     @Test func fewerAccountsThanLimitShowsOnlyWhatExists() {
@@ -265,12 +273,12 @@ struct WidgetSnapshotTests {
     }
 
     @Test func accountLimitAppliesAfterDroppingUnknownIds() {
-        let known = (0..<15).map { "a\($0)" }
+        let known = (0..<Self.manyCount).map { "a\($0)" }
         let ids = known.flatMap { ["deleted-\($0)", $0] }
         let snapshot = manyAccountsSnapshot()
 
-        #expect(snapshot.accounts(matching: ids, limit: accountLargeLimit).map(\.id) == Array(known.prefix(8)))
-        #expect(snapshot.accounts(matching: ids, limit: accountExtraLargePortraitLimit).map(\.id) == Array(known.prefix(12)))
+        #expect(snapshot.accounts(matching: ids, limit: accountLargeLimit).map(\.id) == Array(known.prefix(WidgetRowLimits.fitted)))
+        #expect(snapshot.accounts(matching: ids, limit: accountExtraLargePortraitLimit).map(\.id) == Array(known.prefix(WidgetRowLimits.fitted)))
     }
 
     @Test @MainActor func hiddenBalancesMaskEveryLargeAndExtraLargeAccount() throws {
@@ -278,7 +286,7 @@ struct WidgetSnapshotTests {
         let store = try makeStore()
         budgetStore.widgetSnapshotStore = store
         budgetStore.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [])
-        budgetStore.accounts = (0..<15).map {
+        budgetStore.accounts = (0..<Self.manyCount).map {
             Account(id: "a\($0)", name: "Account \($0)", type: .checking, offBudget: false, closed: false, sortOrder: $0, balance: 10000)
         }
         budgetStore.hideBalances = true
@@ -297,15 +305,15 @@ struct WidgetSnapshotTests {
     // NetWorthProvider has no account picker; it always takes the fallback
     // rows at these per-family limits.
     private let netWorthMediumLimit = WidgetRowLimits.netWorth.medium
-    private let netWorthLargeLimit = WidgetRowLimits.netWorth.large
-    private let netWorthExtraLargePortraitLimit = WidgetRowLimits.netWorth.extraLargePortrait
+    private let netWorthLargeLimit = WidgetRowLimits.fitted
+    private let netWorthExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     @Test func netWorthShowsFirstAccountsUpToFamilyLimit() {
         let snapshot = manyAccountsSnapshot()
 
         #expect(snapshot.accounts(matching: [], limit: netWorthMediumLimit).map(\.id) == ["a0", "a1", "a2"])
-        #expect(snapshot.accounts(matching: [], limit: netWorthLargeLimit).map(\.id) == (0..<6).map { "a\($0)" })
-        #expect(snapshot.accounts(matching: [], limit: netWorthExtraLargePortraitLimit).map(\.id) == (0..<10).map { "a\($0)" })
+        #expect(snapshot.accounts(matching: [], limit: netWorthLargeLimit).map(\.id) == (0..<netWorthLargeLimit).map { "a\($0)" })
+        #expect(snapshot.accounts(matching: [], limit: netWorthExtraLargePortraitLimit).map(\.id) == (0..<netWorthExtraLargePortraitLimit).map { "a\($0)" })
     }
 
     @Test func netWorthFewerAccountsThanLimitShowsOnlyWhatExists() {
@@ -354,7 +362,7 @@ struct WidgetSnapshotTests {
         let store = try makeStore()
         budgetStore.widgetSnapshotStore = store
         budgetStore.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [])
-        budgetStore.accounts = (0..<15).map {
+        budgetStore.accounts = (0..<Self.manyCount).map {
             Account(id: "a\($0)", name: "Account \($0)", type: .checking, offBudget: false, closed: false, sortOrder: $0, balance: 10000)
         }
         budgetStore.hideBalances = true
@@ -373,11 +381,11 @@ struct WidgetSnapshotTests {
 
     // ToBeBudgetedProvider's per-family unbudgeted-category limits; Medium
     // shows the budgeted/spending summary instead of rows.
-    private let toBudgetLargeLimit = WidgetRowLimits.toBeBudgeted.large
-    private let toBudgetExtraLargePortraitLimit = WidgetRowLimits.toBeBudgeted.extraLargePortrait
+    private let toBudgetLargeLimit = WidgetRowLimits.fitted
+    private let toBudgetExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     /// Even indices have nothing budgeted this month, odd ones do.
-    private func mixedBudgetedSnapshot(count: Int = 20) -> WidgetSnapshot {
+    private func mixedBudgetedSnapshot(count: Int = 2 * Self.manyCount) -> WidgetSnapshot {
         WidgetSnapshot(
             month: "2026-08",
             generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
@@ -450,16 +458,16 @@ struct WidgetSnapshotTests {
         #expect(snapshot.unbudgetedCategories(limit: toBudgetLargeLimit).map(\.id) == ["carry"])
     }
 
-    @Test func toBudgetLargeShowsFirstFiveUnbudgetedCategories() {
+    @Test func toBudgetLargeShowsFirstUnbudgetedCategoriesUpToFitted() {
         let picked = mixedBudgetedSnapshot().unbudgetedCategories(limit: toBudgetLargeLimit)
 
-        #expect(picked.map(\.id) == ["c0", "c2", "c4", "c6", "c8"])
+        #expect(picked.map(\.id) == (0..<toBudgetLargeLimit).map { "c\($0 * 2)" })
     }
 
-    @Test func toBudgetExtraLargePortraitShowsFirstEightUnbudgetedCategories() {
+    @Test func toBudgetExtraLargePortraitShowsFirstUnbudgetedCategoriesUpToFitted() {
         let picked = mixedBudgetedSnapshot().unbudgetedCategories(limit: toBudgetExtraLargePortraitLimit)
 
-        #expect(picked.map(\.id) == (0..<8).map { "c\($0 * 2)" })
+        #expect(picked.map(\.id) == (0..<toBudgetExtraLargePortraitLimit).map { "c\($0 * 2)" })
     }
 
     @Test func toBudgetFewerUnbudgetedThanLimitShowsOnlyWhatExists() {
@@ -484,7 +492,7 @@ struct WidgetSnapshotTests {
         budgetStore.widgetSnapshotStore = store
         budgetStore.widgetBudgetMonth = BudgetMonth(
             month: "2026-08",
-            categoryBudgets: (0..<15).map {
+            categoryBudgets: (0..<Self.manyCount).map {
                 CategoryBudget(
                     month: "2026-08", categoryId: "c\($0)", categoryName: "Category \($0)",
                     groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: Double($0),
@@ -519,7 +527,7 @@ struct WidgetSnapshotTests {
         budgetStore.widgetSnapshotStore = store
         budgetStore.widgetBudgetMonth = BudgetMonth(
             month: "2026-08",
-            categoryBudgets: (0..<15).map {
+            categoryBudgets: (0..<Self.manyCount).map {
                 CategoryBudget(
                     month: "2026-08", categoryId: "c\($0)", categoryName: "Category \($0)",
                     groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: Double($0),
@@ -540,13 +548,13 @@ struct WidgetSnapshotTests {
         budgetStore.hideBalances = false
         budgetStore.publishWidgetSnapshot()
         let shown = try #require(store.read())
-        #expect(shown.unbudgetedCategories(limit: toBudgetLargeLimit).map(\.id) == ["c0", "c2", "c4", "c6", "c8"])
+        #expect(shown.unbudgetedCategories(limit: toBudgetLargeLimit).map(\.id) == (0..<Self.manyCount / 2).map { "c\($0 * 2)" })
     }
 
     // SpendingSummaryProvider's per-family category-row limits; Small and
     // Medium show totals only.
-    private let spendingLargeLimit = WidgetRowLimits.spendingSummary.large
-    private let spendingExtraLargePortraitLimit = WidgetRowLimits.spendingSummary.extraLargePortrait
+    private let spendingLargeLimit = WidgetRowLimits.fitted
+    private let spendingExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     private func spendingSnapshot(spent: Int?, budgeted: Int?, balancesHidden: Bool = false) -> WidgetSnapshot {
         var snapshot = WidgetSnapshot(
@@ -561,8 +569,8 @@ struct WidgetSnapshotTests {
     @Test func spendingLargeAndExtraLargeShowFirstCategoriesInBudgetOrder() {
         let snapshot = manyCategoriesSnapshot()
 
-        #expect(snapshot.categories(matching: [], limit: spendingLargeLimit).map(\.id) == (0..<5).map { "c\($0)" })
-        #expect(snapshot.categories(matching: [], limit: spendingExtraLargePortraitLimit).map(\.id) == (0..<8).map { "c\($0)" })
+        #expect(snapshot.categories(matching: [], limit: spendingLargeLimit).map(\.id) == (0..<spendingLargeLimit).map { "c\($0)" })
+        #expect(snapshot.categories(matching: [], limit: spendingExtraLargePortraitLimit).map(\.id) == (0..<spendingExtraLargePortraitLimit).map { "c\($0)" })
     }
 
     @Test func spendingFewerCategoriesThanLimitShowsOnlyWhatExists() {
@@ -610,7 +618,7 @@ struct WidgetSnapshotTests {
         budgetStore.widgetSnapshotStore = store
         budgetStore.widgetBudgetMonth = BudgetMonth(
             month: "2026-08",
-            categoryBudgets: (0..<15).map { makeBudget(id: "c\($0)", name: "Category \($0)", month: "2026-08") },
+            categoryBudgets: (0..<Self.manyCount).map { makeBudget(id: "c\($0)", name: "Category \($0)", month: "2026-08") },
             incomeCategories: [
                 IncomeCategory(
                     month: "2026-08", categoryId: "i1", categoryName: "Salary",
@@ -677,6 +685,31 @@ struct WidgetSnapshotTests {
             relativeTo: reference,
             locale: Locale(identifier: "en_US")
         ) == "now")
+    }
+
+    // MARK: - Amount tones
+
+    /// The widgets show the tone the app gives each Available amount, and it
+    /// survives the trip through the app group file.
+    @Test func makeCarriesEachAmountsTone() throws {
+        let overspent = CategoryBudget(
+            month: "2026-08", categoryId: "dining", categoryName: "Dining Out",
+            groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
+            budgeted: 10000, spent: -12000, available: -2000, carryover: 0
+        )
+        var underfunded = makeBudget(id: "groceries", name: "Groceries", month: "2026-08")
+        underfunded.goal = underfunded.budgeted + 1
+        let snapshot = WidgetSnapshot.make(
+            from: [overspent, underfunded],
+            month: "2026-08", balancesHidden: false, generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            format: { "$\($0)" },
+            goalsEnabled: true
+        )
+        let store = try makeStore()
+        try store.write(snapshot)
+
+        #expect(snapshot.categories.map(\.amountTone) == [.overspent, .warning])
+        #expect(store.read() == snapshot)
     }
 
     // MARK: - BudgetStore publishing
@@ -784,15 +817,15 @@ struct WidgetSnapshotTests {
         #expect(snapshot.categories == [
             WidgetCategoryBalance(
                 id: "rent", name: "Rent", available: 0, formattedAvailable: "<0>", budgeted: 100_000,
-                spent: -100_000, formattedSpent: "<100000>", formattedBudgeted: "<100000>"
+                spent: -100_000, formattedSpent: "<100000>", formattedBudgeted: "<100000>", amountTone: .muted
             ),
             WidgetCategoryBalance(
                 id: "dining", name: "Dining Out", available: 12345, formattedAvailable: "<12345>", budgeted: 30000,
-                spent: -17655, formattedSpent: "<17655>", formattedBudgeted: "<30000>"
+                spent: -17655, formattedSpent: "<17655>", formattedBudgeted: "<30000>", amountTone: .positive
             ),
             WidgetCategoryBalance(
                 id: "grocery", name: "Groceries", available: -2000, formattedAvailable: "<-2000>", budgeted: 40000,
-                spent: -42000, formattedSpent: "<42000>", formattedBudgeted: "<40000>"
+                spent: -42000, formattedSpent: "<42000>", formattedBudgeted: "<40000>", amountTone: .overspent
             ),
         ])
     }
@@ -963,19 +996,19 @@ struct WidgetSnapshotTests {
         #expect(snapshot.upcomingBills?[2].title == "Netflix") // empty name fell back to payee
     }
 
-    @Test func upcomingBillsMarkMissedOverdueAndCapAtTwelve() {
-        let snapshot = manyBillsSnapshot(count: 15, statuses: ["s1": .missed])
+    @Test func upcomingBillsMarkMissedOverdueAndCapAtFitted() {
+        let snapshot = manyBillsSnapshot(count: Self.manyCount, statuses: ["s1": .missed])
 
-        // Extra Large Portrait shows up to 12, so the snapshot keeps 12.
-        #expect(snapshot.upcomingBills?.map(\.id) == (1...12).map { "s\($0)" })
+        // Large and Extra Large Portrait are handed `fitted`, so the snapshot keeps that many.
+        #expect(snapshot.upcomingBills?.map(\.id) == (1...WidgetRowLimits.fitted).map { "s\($0)" })
         #expect(snapshot.upcomingBills?.first?.status == .overdue)
     }
 
     // UpcomingBillsProvider's per-family limits, from the table it reads.
     private let billsSmallLimit = WidgetRowLimits.upcomingBills.small
     private let billsMediumLimit = WidgetRowLimits.upcomingBills.medium
-    private let billsLargeLimit = WidgetRowLimits.upcomingBills.large
-    private let billsExtraLargePortraitLimit = WidgetRowLimits.upcomingBills.extraLargePortrait
+    private let billsLargeLimit = WidgetRowLimits.fitted
+    private let billsExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     private func billSchedules(count: Int) -> [ScheduleSummary] {
         (1...count).map { day in
@@ -994,7 +1027,7 @@ struct WidgetSnapshotTests {
     private let billAccount = Account(id: "a1", name: "Checking", type: .checking, offBudget: false, closed: false, sortOrder: 1, balance: 0)
 
     /// Schedules arrive reversed so every test also checks the due-date sort.
-    private func manyBillsSnapshot(count: Int = 15, statuses: [String: ScheduleStatus] = [:]) -> WidgetSnapshot {
+    private func manyBillsSnapshot(count: Int = Self.manyCount, statuses: [String: ScheduleStatus] = [:]) -> WidgetSnapshot {
         WidgetSnapshot.make(
             from: [],
             month: "2026-08",
@@ -1012,8 +1045,8 @@ struct WidgetSnapshotTests {
 
         #expect(snapshot.nextBills(limit: billsSmallLimit).map(\.id) == ["s1"])
         #expect(snapshot.nextBills(limit: billsMediumLimit).map(\.id) == ["s1", "s2", "s3"])
-        #expect(snapshot.nextBills(limit: billsLargeLimit).map(\.id) == (1...6).map { "s\($0)" })
-        #expect(snapshot.nextBills(limit: billsExtraLargePortraitLimit).map(\.id) == (1...12).map { "s\($0)" })
+        #expect(snapshot.nextBills(limit: billsLargeLimit).map(\.id) == (1...billsLargeLimit).map { "s\($0)" })
+        #expect(snapshot.nextBills(limit: billsExtraLargePortraitLimit).map(\.id) == (1...billsExtraLargePortraitLimit).map { "s\($0)" })
     }
 
     @Test func upcomingBillsFewerThanLimitShowsOnlyWhatExists() {
@@ -1060,7 +1093,7 @@ struct WidgetSnapshotTests {
         budgetStore.widgetSnapshotStore = store
         budgetStore.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [])
         budgetStore.accounts = [billAccount]
-        budgetStore.schedules = billSchedules(count: 15)
+        budgetStore.schedules = billSchedules(count: Self.manyCount)
         budgetStore.hideBalances = true
         defer { budgetStore.hideBalances = false }
 
@@ -1104,27 +1137,27 @@ struct WidgetSnapshotTests {
         )
     }
 
-    @Test func recentTransactionsAreNewestFirstAndCappedAtTwelve() throws {
+    @Test func recentTransactionsAreNewestFirstAndCappedAtFitted() throws {
         // Shuffled, with two same-day rows that only sort order separates —
         // BudgetStore appends new saves to the end of its list.
-        let transactions = (1...15).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100) }
-            + [makeTransaction(id: "late", date: 20_260_815, amount: -100, sortOrder: 2),
-               makeTransaction(id: "early", date: 20_260_815, amount: -100, sortOrder: 1)]
+        let transactions = (1...Self.manyCount).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100) }
+            + [makeTransaction(id: "late", date: 20_260_830, amount: -100, sortOrder: 2),
+               makeTransaction(id: "early", date: 20_260_830, amount: -100, sortOrder: 1)]
 
         let snapshot = transactionSnapshot(transactions.shuffled())
 
         let recent = try #require(snapshot.recentTransactions)
-        #expect(recent.map(\.id) == ["late", "early", "t15", "t14", "t13", "t12", "t11", "t10", "t9", "t8", "t7", "t6"])
+        #expect(recent.map(\.id) == Array((["late", "early"] + (1...Self.manyCount).reversed().map { "t\($0)" }).prefix(WidgetRowLimits.fitted)))
         let first = try #require(recent.first)
         #expect(first.payeeName == "Payee late")
         #expect(first.categoryName == "Groceries")
         #expect(first.amount == -100)
         #expect(first.formattedAmount == "$-100")
-        #expect(first.date == 20_260_815)
+        #expect(first.date == 20_260_830)
     }
 
-    @Test func largestTransactionsAreThisMonthsSpendingOnlyAndCappedAtTwelve() throws {
-        let spending = (1...15).map { makeTransaction(id: "s\($0)", date: 20_260_810, amount: -1000 * $0) }
+    @Test func largestTransactionsAreThisMonthsSpendingOnlyAndCappedAtFitted() throws {
+        let spending = (1...Self.manyCount).map { makeTransaction(id: "s\($0)", date: 20_260_810, amount: -1000 * $0) }
         let excluded = [
             makeTransaction(id: "income", date: 20_260_810, amount: 999_999),
             makeTransaction(id: "last-month", date: 20_260_731, amount: -999_999),
@@ -1135,19 +1168,19 @@ struct WidgetSnapshotTests {
         let snapshot = transactionSnapshot((spending + excluded).shuffled())
 
         let largest = try #require(snapshot.largestTransactions)
-        #expect(largest.map(\.id) == (4...15).reversed().map { "s\($0)" })
+        #expect(largest.map(\.id) == Array((1...Self.manyCount).reversed().map { "s\($0)" }.prefix(WidgetRowLimits.fitted)))
         #expect(largest.allSatisfy { $0.amount < 0 })
     }
 
     @Test func hiddenBalancesPickLargestTransactionsByDateNotAmount() throws {
         // The biggest purchases are the oldest, so an amount ranking would
         // surface s1...s3; under the mask only recency may choose the rows.
-        let spending = (1...15).map { makeTransaction(id: "s\($0)", date: 20_260_800 + $0, amount: -100_000 + 1000 * $0) }
+        let spending = (1...Self.manyCount).map { makeTransaction(id: "s\($0)", date: 20_260_800 + $0, amount: -100_000 + 1000 * $0) }
 
         let snapshot = transactionSnapshot(spending.shuffled(), balancesHidden: true)
 
         let largest = try #require(snapshot.largestTransactions)
-        #expect(largest.map(\.id) == (4...15).reversed().map { "s\($0)" })
+        #expect(largest.map(\.id) == Array((1...Self.manyCount).reversed().map { "s\($0)" }.prefix(WidgetRowLimits.fitted)))
         #expect(largest.allSatisfy { $0.amount == 0 && $0.formattedAmount == "••••" })
     }
 
@@ -1208,7 +1241,7 @@ struct WidgetSnapshotTests {
         let store = try makeStore()
         budgetStore.widgetSnapshotStore = store
         budgetStore.accounts = [onBudgetAccount]
-        budgetStore.transactions = (1...15).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: $0.isMultiple(of: 2) ? 500 : -500) }
+        budgetStore.transactions = (1...Self.manyCount).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: $0.isMultiple(of: 2) ? 500 : -500) }
         budgetStore.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [])
         budgetStore.hideBalances = true
         defer { budgetStore.hideBalances = false }
@@ -1217,8 +1250,9 @@ struct WidgetSnapshotTests {
         let recent = try #require(snapshot.recentTransactions)
         let largest = try #require(snapshot.largestTransactions)
 
-        #expect(recent.count == 12)
-        #expect(largest.count == 8)
+        #expect(recent.count == WidgetRowLimits.fitted)
+        // The odd days are the outflows.
+        #expect(largest.count == Self.manyCount / 2)
         // Raw cents are zeroed too, so neither the amount nor an income sign
         // can leak through the mask.
         for row in recent + largest {
@@ -1232,10 +1266,10 @@ struct WidgetSnapshotTests {
     private let recentMediumLimit = WidgetRowLimits.recentTransactions.medium
 
     @Test func recentTransactionsShowNewestUpToFamilyLimit() {
-        let snapshot = transactionSnapshot((1...15).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100) }.shuffled())
+        let snapshot = transactionSnapshot((1...Self.manyCount).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100) }.shuffled())
 
-        #expect(snapshot.latestTransactions(limit: recentSmallLimit).map(\.id) == ["t15", "t14", "t13"])
-        #expect(snapshot.latestTransactions(limit: recentMediumLimit).map(\.id) == ["t15", "t14", "t13", "t12"])
+        #expect(snapshot.latestTransactions(limit: recentSmallLimit).map(\.id) == ["t30", "t29", "t28"])
+        #expect(snapshot.latestTransactions(limit: recentMediumLimit).map(\.id) == ["t30", "t29", "t28", "t27"])
     }
 
     @Test func recentTransactionsFewerThanLimitShowsOnlyWhatExists() {
@@ -1257,7 +1291,7 @@ struct WidgetSnapshotTests {
         budgetStore.widgetSnapshotStore = store
         budgetStore.accounts = [onBudgetAccount]
         // Amounts grow with age, so only a date ordering yields t15 first.
-        budgetStore.transactions = (1...15).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100_000 + 1000 * $0) }
+        budgetStore.transactions = (1...Self.manyCount).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100_000 + 1000 * $0) }
         budgetStore.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [])
         budgetStore.hideBalances = true
         defer { budgetStore.hideBalances = false }
@@ -1267,21 +1301,21 @@ struct WidgetSnapshotTests {
         #expect(snapshot.balancesHidden)
         for limit in [recentSmallLimit, recentMediumLimit] {
             let shown = snapshot.latestTransactions(limit: limit)
-            #expect(shown.map(\.id) == (16 - limit...15).reversed().map { "t\($0)" })
+            #expect(shown.map(\.id) == (Self.manyCount + 1 - limit...Self.manyCount).reversed().map { "t\($0)" })
             #expect(shown.allSatisfy { $0.formattedAmount == BudgetStore.hiddenBalanceText && $0.amount == 0 })
         }
     }
 
     // RecentTransactionsProvider's Large / Extra Large Portrait limits (#862).
-    private let recentLargeLimit = WidgetRowLimits.recentTransactions.large
-    private let recentExtraLargePortraitLimit = WidgetRowLimits.recentTransactions.extraLargePortrait
+    private let recentLargeLimit = WidgetRowLimits.fitted
+    private let recentExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     @Test func recentTransactionsLargeAndExtraLargeShowNewestUpToFamilyLimit() {
-        let snapshot = transactionSnapshot((1...15).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100) }.shuffled())
+        let snapshot = transactionSnapshot((1...Self.manyCount).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100) }.shuffled())
 
-        #expect(snapshot.latestTransactions(limit: recentLargeLimit).map(\.id) == (8...15).reversed().map { "t\($0)" })
-        // The snapshot itself caps at 12, so Extra Large Portrait is exactly full.
-        #expect(snapshot.latestTransactions(limit: recentExtraLargePortraitLimit).map(\.id) == (4...15).reversed().map { "t\($0)" })
+        #expect(snapshot.latestTransactions(limit: recentLargeLimit).map(\.id) == Array((1...Self.manyCount).reversed().map { "t\($0)" }.prefix(recentLargeLimit)))
+        // The snapshot itself caps at `fitted`, so Extra Large Portrait is exactly full.
+        #expect(snapshot.latestTransactions(limit: recentExtraLargePortraitLimit).map(\.id) == Array((1...Self.manyCount).reversed().map { "t\($0)" }.prefix(recentExtraLargePortraitLimit)))
     }
 
     @Test func recentTransactionsLargeAndExtraLargeFewerThanLimitShowsOnlyWhatExists() {
@@ -1313,7 +1347,7 @@ struct WidgetSnapshotTests {
         budgetStore.widgetSnapshotStore = store
         budgetStore.accounts = [onBudgetAccount]
         // Amounts grow with age, so only a date ordering yields t15 first.
-        budgetStore.transactions = (1...15).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100_000 + 1000 * $0) }
+        budgetStore.transactions = (1...Self.manyCount).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100_000 + 1000 * $0) }
         budgetStore.widgetBudgetMonth = spendingMonth("2026-08", spent: -42000)
         budgetStore.hideBalances = true
         defer { budgetStore.hideBalances = false }
@@ -1324,7 +1358,7 @@ struct WidgetSnapshotTests {
         #expect(snapshot.formattedTotalSpent == BudgetStore.hiddenBalanceText)
         for limit in [recentLargeLimit, recentExtraLargePortraitLimit] {
             let shown = snapshot.latestTransactions(limit: limit)
-            #expect(shown.map(\.id) == (16 - limit...15).reversed().map { "t\($0)" })
+            #expect(shown.map(\.id) == (Self.manyCount + 1 - limit...Self.manyCount).reversed().map { "t\($0)" })
             #expect(shown.allSatisfy { $0.formattedAmount == BudgetStore.hiddenBalanceText && $0.amount == 0 })
         }
     }
@@ -1406,7 +1440,7 @@ struct WidgetSnapshotTests {
         budgetStore.accounts = [onBudgetAccount]
         // Amounts shrink with recency, so an amount ranking would put t1
         // first; under the mask only the newest may lead.
-        budgetStore.transactions = (1...15).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100_000 + 1000 * $0) }
+        budgetStore.transactions = (1...Self.manyCount).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100_000 + 1000 * $0) }
         budgetStore.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [])
         budgetStore.hideBalances = true
         defer { budgetStore.hideBalances = false }
@@ -1415,25 +1449,25 @@ struct WidgetSnapshotTests {
 
         for limit in [largestSmallLimit, largestMediumLimit] {
             let shown = snapshot.largestTransactions(limit: limit)
-            #expect(shown.map(\.id) == (16 - limit...15).reversed().map { "t\($0)" })
+            #expect(shown.map(\.id) == (Self.manyCount + 1 - limit...Self.manyCount).reversed().map { "t\($0)" })
             #expect(shown.allSatisfy { $0.formattedAmount == BudgetStore.hiddenBalanceText && $0.amount == 0 })
         }
     }
 
     // LargestTransactionsProvider's Large / Extra Large Portrait limits (#862).
-    private let largestLargeLimit = WidgetRowLimits.largestTransactions.large
-    private let largestExtraLargePortraitLimit = WidgetRowLimits.largestTransactions.extraLargePortrait
+    private let largestLargeLimit = WidgetRowLimits.fitted
+    private let largestExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     @Test func largestTransactionsLargeAndExtraLargeShowBiggestSpendingUpToFamilyLimit() {
-        let spending = (1...10).map { makeTransaction(id: "s\($0)", date: 20_260_800 + $0, amount: -1000 * $0) }
+        let spending = (1...Self.manyCount).map { makeTransaction(id: "s\($0)", date: 20_260_800 + $0, amount: -1000 * $0) }
         let income = makeTransaction(id: "income", date: 20_260_810, amount: 999_999)
 
         let snapshot = transactionSnapshot((spending + [income]).shuffled())
 
-        #expect(snapshot.largestTransactions(limit: largestLargeLimit).map(\.id) == (6...10).reversed().map { "s\($0)" })
-        #expect(snapshot.largestTransactions(limit: largestExtraLargePortraitLimit).map(\.id) == (3...10).reversed().map { "s\($0)" })
+        #expect(snapshot.largestTransactions(limit: largestLargeLimit).map(\.id) == Array((1...Self.manyCount).reversed().map { "s\($0)" }.prefix(largestLargeLimit)))
+        #expect(snapshot.largestTransactions(limit: largestExtraLargePortraitLimit).map(\.id) == Array((1...Self.manyCount).reversed().map { "s\($0)" }.prefix(largestExtraLargePortraitLimit)))
         // Amounts arrive pre-formatted, so the widget never formats them itself.
-        #expect(snapshot.largestTransactions(limit: largestLargeLimit).first?.formattedAmount == "$-10000")
+        #expect(snapshot.largestTransactions(limit: largestLargeLimit).first?.formattedAmount == "$-\(1000 * Self.manyCount)")
     }
 
     @Test func largestTransactionsLargeAndExtraLargeFewerThanLimitShowsOnlyWhatExists() {
@@ -1470,7 +1504,7 @@ struct WidgetSnapshotTests {
         budgetStore.accounts = [onBudgetAccount]
         // Amounts shrink with recency, so an amount ranking would put t1
         // first; under the mask only the newest may lead.
-        budgetStore.transactions = (1...15).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100_000 + 1000 * $0) }
+        budgetStore.transactions = (1...Self.manyCount).map { makeTransaction(id: "t\($0)", date: 20_260_800 + $0, amount: -100_000 + 1000 * $0) }
         budgetStore.widgetBudgetMonth = spendingMonth("2026-08", spent: -42000)
         budgetStore.hideBalances = true
         defer { budgetStore.hideBalances = false }
@@ -1481,7 +1515,7 @@ struct WidgetSnapshotTests {
         #expect(snapshot.formattedTotalSpent == BudgetStore.hiddenBalanceText)
         for limit in [largestLargeLimit, largestExtraLargePortraitLimit] {
             let shown = snapshot.largestTransactions(limit: limit)
-            #expect(shown.map(\.id) == (16 - limit...15).reversed().map { "t\($0)" })
+            #expect(shown.map(\.id) == (Self.manyCount + 1 - limit...Self.manyCount).reversed().map { "t\($0)" })
             #expect(shown.allSatisfy { $0.formattedAmount == BudgetStore.hiddenBalanceText && $0.amount == 0 })
         }
     }
@@ -1742,14 +1776,14 @@ struct WidgetSnapshotTests {
         #expect(Set(ranked.map(\.id)) == Set(snapshot.categories.map(\.id)))
     }
 
-    @Test func rankedCategoriesCapAtTwelve() {
-        let budgets = (0..<15).map { rankedBudget("c\($0)", order: Double($0), budgeted: 0, spent: -100 * $0) }
+    @Test func rankedCategoriesCapAtFitted() {
+        let budgets = (0..<Self.manyCount).map { rankedBudget("c\($0)", order: Double($0), budgeted: 0, spent: -100 * $0) }
 
         let snapshot = WidgetSnapshot.make(
             from: budgets, month: "2026-08", balancesHidden: false, generatedAt: Date(), format: { "$\($0)" }
         )
 
-        #expect(snapshot.rankedCategories.map(\.id) == (3..<15).reversed().map { "c\($0)" })
+        #expect(snapshot.rankedCategories.map(\.id) == Array((0..<Self.manyCount).reversed().map { "c\($0)" }.prefix(WidgetRowLimits.fitted)))
     }
 
     @Test func hiddenBalancesMaskRankedCategoriesAndKeepBudgetOrder() {
@@ -1836,18 +1870,18 @@ struct WidgetSnapshotTests {
     }
 
     // TopSpendingProvider's Large / Extra Large Portrait limits (#862).
-    private let topSpendingLargeLimit = WidgetRowLimits.topSpending.large
-    private let topSpendingExtraLargePortraitLimit = WidgetRowLimits.topSpending.extraLargePortrait
+    private let topSpendingLargeLimit = WidgetRowLimits.fitted
+    private let topSpendingExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     @Test func topSpendingLargeAndExtraLargeShowLargestSpendersUpToFamilyLimit() {
-        let budgets = (1...10).map { rankedBudget("c\($0)", order: Double($0), budgeted: 0, spent: -100 * $0) }
+        let budgets = (1...Self.manyCount).map { rankedBudget("c\($0)", order: Double($0), budgeted: 0, spent: -100 * $0) }
 
         let snapshot = WidgetSnapshot.make(
             from: budgets.shuffled(), month: "2026-08", balancesHidden: false, generatedAt: Date(), format: { "$\($0)" }
         )
 
-        #expect(snapshot.topSpendingCategories(limit: topSpendingLargeLimit).map(\.id) == (6...10).reversed().map { "c\($0)" })
-        #expect(snapshot.topSpendingCategories(limit: topSpendingExtraLargePortraitLimit).map(\.id) == (3...10).reversed().map { "c\($0)" })
+        #expect(snapshot.topSpendingCategories(limit: topSpendingLargeLimit).map(\.id) == Array((1...Self.manyCount).reversed().map { "c\($0)" }.prefix(topSpendingLargeLimit)))
+        #expect(snapshot.topSpendingCategories(limit: topSpendingExtraLargePortraitLimit).map(\.id) == Array((1...Self.manyCount).reversed().map { "c\($0)" }.prefix(topSpendingExtraLargePortraitLimit)))
     }
 
     @Test func topSpendingLargeAndExtraLargeFewerSpendersThanLimitShowsOnlyWhatExists() {
@@ -1884,7 +1918,7 @@ struct WidgetSnapshotTests {
         let store = try makeStore()
         budgetStore.widgetSnapshotStore = store
         // Spending grows against budget order, so only budget order yields c1 first.
-        let budgets = (1...10).map { rankedBudget("c\($0)", order: Double($0), budgeted: 100, spent: -100 * $0) }
+        let budgets = (1...Self.manyCount).map { rankedBudget("c\($0)", order: Double($0), budgeted: 100, spent: -100 * $0) }
         budgetStore.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: budgets)
         budgetStore.hideBalances = true
         defer { budgetStore.hideBalances = false }
@@ -1952,19 +1986,20 @@ struct WidgetSnapshotTests {
         #expect(sampleSnapshot().overspentCategories.isEmpty)
     }
 
-    /// Twelve big spenders, none overspent, crowd the top 12. Gifts ($40
-    /// spent, nothing budgeted) and Repairs (overspent by carryover alone)
-    /// sit below them, and must still show and count.
+    /// `fitted` big spenders, none overspent, fill rankedCategories. Gifts
+    /// ($40 spent, nothing budgeted) and Repairs (overspent by carryover
+    /// alone) sit below them, and must still show and count.
     private var crowdedBudgets: [CategoryBudget] {
-        (0..<12).map { rankedBudget("big\($0)", order: Double($0), budgeted: 100_000, spent: -50000 - $0) }
+        let big = WidgetRowLimits.fitted
+        return (0..<big).map { rankedBudget("big\($0)", order: Double($0), budgeted: 100_000, spent: -50000 - $0) }
             + [
-                rankedBudget("gifts", order: 12, budgeted: 0, spent: -4000),
-                rankedBudget("repairs", order: 13, budgeted: 0, spent: 0, carryover: -2500),
+                rankedBudget("gifts", order: Double(big), budgeted: 0, spent: -4000),
+                rankedBudget("repairs", order: Double(big + 1), budgeted: 0, spent: 0, carryover: -2500),
             ]
-            + (14..<20).map { rankedBudget("quiet\($0)", order: Double($0), budgeted: 1000, spent: -100) }
+            + (big + 2..<big + 8).map { rankedBudget("quiet\($0)", order: Double($0), budgeted: 1000, spent: -100) }
     }
 
-    @Test func overspentAlertsFindOverspentCategoriesOutsideTheTopTwelveSpenders() {
+    @Test func overspentAlertsFindOverspentCategoriesOutsideTheTopSpenders() {
         let snapshot = WidgetSnapshot.make(
             from: crowdedBudgets, month: "2026-08", balancesHidden: false, generatedAt: Date(), format: { "$\($0)" }
         )
@@ -1977,27 +2012,28 @@ struct WidgetSnapshotTests {
         let budgetStore = BudgetStore.previewInstance()
         let store = try makeStore()
         budgetStore.widgetSnapshotStore = store
-        // 14 overspent of 20: more than the 12 the ranked list keeps.
-        let month = BudgetMonth(month: "2026-08", categoryBudgets: (0..<20).map {
-            rankedBudget("c\($0)", order: Double($0), budgeted: 1000, spent: $0 < 14 ? -2000 - $0 : -500)
+        // More overspent than the `fitted` the ranked list keeps.
+        let overspentCount = WidgetRowLimits.fitted + 2
+        let month = BudgetMonth(month: "2026-08", categoryBudgets: (0..<overspentCount + 6).map {
+            rankedBudget("c\($0)", order: Double($0), budgeted: 1000, spent: $0 < overspentCount ? -2000 - $0 : -500)
         })
         budgetStore.widgetBudgetMonth = month
 
         budgetStore.publishWidgetSnapshot()
 
         let snapshot = try #require(store.read())
-        #expect(month.overspentCount == 14)
+        #expect(month.overspentCount == overspentCount)
         #expect(snapshot.overspentCategories.count == month.overspentCount)
     }
 
-    /// The mask still lists the first 12 in budget order, never the
+    /// The mask still lists the first `fitted` in budget order, never the
     /// overspent ones, however many there are.
-    @Test func hiddenBalancesKeepOverspentAlertsToTheFirstTwelveInBudgetOrder() {
+    @Test func hiddenBalancesKeepOverspentAlertsToTheFirstFittedInBudgetOrder() {
         let snapshot = WidgetSnapshot.make(
             from: crowdedBudgets, month: "2026-08", balancesHidden: true, generatedAt: Date(), format: { _ in "••••" }
         )
 
-        #expect(snapshot.overspentCategories.map(\.id) == (0..<12).map { "big\($0)" })
+        #expect(snapshot.overspentCategories.map(\.id) == (0..<WidgetRowLimits.fitted).map { "big\($0)" })
     }
 
     @Test func hiddenBalancesKeepOverspentAlertsInBudgetOrderMasked() {
@@ -2023,24 +2059,24 @@ struct WidgetSnapshotTests {
     }
 
     // OverspentAlertsWidget's Large / Extra Large Portrait row caps (#862).
-    private let overspentLargeLimit = WidgetRowLimits.overspentAlerts.large
-    private let overspentExtraLargePortraitLimit = WidgetRowLimits.overspentAlerts.extraLargePortrait
+    private let overspentLargeLimit = WidgetRowLimits.fitted
+    private let overspentExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     @Test func overspentAlertsLargeAndExtraLargeShowWorstUpToFamilyLimitWithBudgeted() {
-        // c14 spends most, so the worst-first order runs c14 down.
-        let budgets = (0..<15).map { rankedBudget("c\($0)", order: Double($0), budgeted: 500, spent: -1000 * ($0 + 1)) }
+        // The last spends most, so the worst-first order runs from it down.
+        let budgets = (0..<Self.manyCount).map { rankedBudget("c\($0)", order: Double($0), budgeted: 500, spent: -1000 * ($0 + 1)) }
 
         let snapshot = WidgetSnapshot.make(
             from: budgets.shuffled(), month: "2026-08", balancesHidden: false, generatedAt: Date(), format: { "$\($0)" }
         )
 
         let overspent = snapshot.overspentCategories
-        #expect(overspent.prefix(overspentLargeLimit).map(\.id) == (7...14).reversed().map { "c\($0)" })
-        // rankedCategories' cap of 12 is exactly what Extra Large Portrait shows.
-        #expect(overspent.prefix(overspentExtraLargePortraitLimit).map(\.id) == (3...14).reversed().map { "c\($0)" })
+        let worstFirst = (0..<Self.manyCount).reversed().map { "c\($0)" }
+        #expect(overspent.prefix(overspentLargeLimit).map(\.id) == Array(worstFirst.prefix(overspentLargeLimit)))
+        #expect(overspent.prefix(overspentExtraLargePortraitLimit).map(\.id) == Array(worstFirst.prefix(overspentExtraLargePortraitLimit)))
         // The budgeted amount beside each row arrives pre-formatted.
         #expect(overspent.prefix(overspentExtraLargePortraitLimit).allSatisfy { $0.formattedBudgeted == "$500" })
-        #expect(overspent.first?.formattedAvailable == "$-14500")
+        #expect(overspent.first?.formattedAvailable == "$\(500 - 1000 * Self.manyCount)")
     }
 
     @Test func overspentAlertsLargeAndExtraLargeFewerThanLimitShowsOnlyWhatExists() {
@@ -2060,17 +2096,19 @@ struct WidgetSnapshotTests {
     }
 
     @Test func hiddenBalancesKeepLargeAndExtraLargeOverspentAlertsInBudgetOrderMasked() {
-        // Only c13 is overspent; under the mask every category shows in
+        // Only the last is overspent; under the mask every category shows in
         // budget order so the rows can't single it out.
-        let budgets = (0..<14).map { rankedBudget("c\($0)", order: Double($0), budgeted: 1000, spent: $0 == 13 ? -90000 : -100) }
+        let budgets = (0..<Self.manyCount).map {
+            rankedBudget("c\($0)", order: Double($0), budgeted: 1000, spent: $0 == Self.manyCount - 1 ? -90000 : -100)
+        }
 
         let snapshot = WidgetSnapshot.make(
             from: budgets.shuffled(), month: "2026-08", balancesHidden: true, generatedAt: Date(), format: { _ in "••••" }
         )
 
         let overspent = snapshot.overspentCategories
-        #expect(overspent.prefix(overspentLargeLimit).map(\.id) == (0..<8).map { "c\($0)" })
-        #expect(overspent.prefix(overspentExtraLargePortraitLimit).map(\.id) == (0..<12).map { "c\($0)" })
+        #expect(overspent.prefix(overspentLargeLimit).map(\.id) == (0..<overspentLargeLimit).map { "c\($0)" })
+        #expect(overspent.prefix(overspentExtraLargePortraitLimit).map(\.id) == (0..<overspentExtraLargePortraitLimit).map { "c\($0)" })
         for category in overspent.prefix(overspentExtraLargePortraitLimit) {
             #expect(category.formattedBudgeted == "••••")
             #expect(category.formattedAvailable == "••••")
@@ -2381,8 +2419,8 @@ struct WidgetSnapshotTests {
 
     // SpendingComparisonWidget's Large / Extra Large Portrait mover counts,
     // from the table it reads.
-    private let moverLargeLimit = WidgetRowLimits.spendingMovers.large
-    private let moverExtraLargePortraitLimit = WidgetRowLimits.spendingMovers.extraLargePortrait
+    private let moverLargeLimit = WidgetRowLimits.fitted
+    private let moverExtraLargePortraitLimit = WidgetRowLimits.fitted
 
     private func moverSnapshot(
         _ budgets: [CategoryBudget], last: [String: Int], balancesHidden: Bool = false
@@ -2426,19 +2464,23 @@ struct WidgetSnapshotTests {
     @Test func moversRankByLargestChangeEitherWayAndDropUnchanged() {
         let snapshot = moverSnapshot(moverBudgets, last: moverLastMonth)
 
-        // Large's top mover is the biggest swing, up or down.
-        #expect(snapshot.categoryMovers(limit: moverLargeLimit).map(\.id) == ["food"])
-        // Fewer movers than Extra Large's limit shows only what moved.
+        // Biggest swing first, up or down; fewer movers than the limit shows
+        // only what moved.
+        #expect(snapshot.categoryMovers(limit: moverLargeLimit).map(\.id) == ["food", "fun", "new"])
         #expect(snapshot.categoryMovers(limit: moverExtraLargePortraitLimit).map(\.id) == ["food", "fun", "new"])
     }
 
     @Test func moversCapAtTheLimitAndTiesKeepBudgetOrder() {
-        let budgets = (0..<6).map { rankedBudget("c\($0)", order: Double($0), budgeted: 0, spent: $0 < 2 ? -900 : -100 * $0) }
+        // c0 and c1 tie for the biggest change; the rest shrink with index.
+        let budgets = (0..<Self.manyCount).map {
+            rankedBudget("c\($0)", order: Double($0), budgeted: 0, spent: $0 < 2 ? -100 * Self.manyCount : -100 * $0)
+        }
 
         // One zero row last month is enough to switch the comparison on.
         let snapshot = moverSnapshot(budgets.shuffled(), last: ["c0": 0])
 
-        #expect(snapshot.categoryMovers(limit: moverExtraLargePortraitLimit).map(\.id) == ["c0", "c1", "c5", "c4"])
+        let expected = ["c0", "c1"] + (2..<Self.manyCount).reversed().map { "c\($0)" }
+        #expect(snapshot.categoryMovers(limit: moverExtraLargePortraitLimit).map(\.id) == Array(expected.prefix(moverExtraLargePortraitLimit)))
     }
 
     @Test func moverTrendFollowsEachCategorysDifference() throws {
@@ -2474,7 +2516,7 @@ struct WidgetSnapshotTests {
         // Ranking or dropping the unchanged would reveal which categories moved
         // most, so hidden keeps budget order, unchanged ones included.
         #expect(movers.map(\.id) == ["idle", "fun", "new", "food"])
-        #expect(snapshot.categoryMovers(limit: moverLargeLimit).map(\.id) == ["idle"])
+        #expect(snapshot.categoryMovers(limit: moverLargeLimit).map(\.id) == ["idle", "fun", "new", "food"])
         for mover in movers {
             #expect(mover.spendingDifference == 0)
             #expect(mover.formattedSpendingDifference == "••••")
@@ -2597,5 +2639,102 @@ struct WidgetSnapshotTests {
         let bills = snapshot.nextBills(limit: overviewBillLimit)
         #expect(bills.count == overviewBillLimit)
         #expect(bills.allSatisfy { $0.formattedAmount == hidden })
+    }
+
+    // MARK: - UI refinement (#862 follow-up)
+
+    /// Recent Transactions Small shows only the category's emoji, so the
+    /// payee gets the width.
+    @Test(arguments: [
+        ("🛒 Groceries", "🛒"),
+        ("☕️ Coffee", "☕️"), // emoji plus variation selector, one character
+        ("👨‍👩‍👧 Family", "👨‍👩‍👧"), // ZWJ sequence, one character
+        ("1️⃣ First", "1️⃣"), // keycap
+    ])
+    func categoryEmojiIsTheNamesLeadingEmoji(name: String, emoji: String) {
+        let transaction = WidgetTransaction(
+            id: "t", payeeName: "P", categoryName: name, amount: -100, formattedAmount: "-$1.00", date: 20_260_801
+        )
+
+        #expect(transaction.categoryEmoji == emoji)
+    }
+
+    /// A digit or "#" counts as emoji to Unicode, but a name starting with
+    /// one has no emoji to show; a hidden category arrives nil.
+    @Test(arguments: ["Groceries", "1st Car", "#Fun", "", nil] as [String?])
+    func categoryEmojiIsNilWithoutALeadingEmoji(name: String?) {
+        let transaction = WidgetTransaction(
+            id: "t", payeeName: "P", categoryName: name, amount: -100, formattedAmount: "-$1.00", date: 20_260_801
+        )
+
+        #expect(transaction.categoryEmoji == nil)
+    }
+
+    /// A transaction row's name line falls back from the category's name
+    /// to its emoji alone, so a narrow row never cuts the emoji in half.
+    @Test func categoryLabelsGoFromTheFullNameToTheEmoji() {
+        let row = { (name: String?) in
+            WidgetTransaction(
+                id: "t", payeeName: "P", categoryName: name, amount: -100, formattedAmount: "-$1.00", date: 20_260_801
+            )
+        }
+
+        #expect(row("🛒 Groceries").categoryLabels == ["🛒 Groceries", "🛒"])
+        #expect(row("Groceries").categoryLabels == ["Groceries"])
+        #expect(row("").categoryLabels.isEmpty)
+        #expect(row(nil).categoryLabels.isEmpty)
+        // A name that is only the emoji gives one label, not the same twice.
+        #expect(row("🛒").categoryLabels == ["🛒"])
+    }
+
+    /// The bill dot reads red when due today or overdue, orange otherwise;
+    /// the snapshot maps ScheduleStatus.due (today) and .missed onto these.
+    @Test func dueTodayAndOverdueBillsAreTheUrgentOnes() {
+        #expect(WidgetBillItem.Status.overdue.isDueOrOverdue)
+        #expect(WidgetBillItem.Status.due.isDueOrOverdue)
+        #expect(!WidgetBillItem.Status.upcoming.isDueOrOverdue)
+    }
+
+    /// Monthly Spending Small's caption takes the budget without cents so it
+    /// never truncates; the full figure stays for every other layout.
+    @Test func totalBudgetedCarriesAWholeUnitsFigure() {
+        let snapshot = WidgetSnapshot.make(
+            from: [], month: "2026-08", balancesHidden: false, generatedAt: Date(),
+            format: { "$\($0 / 100).\($0 % 100)" }, formatWholeUnits: { "$\($0 / 100)" },
+            budgetMonth: spendingMonth("2026-08", spent: -42000, budgeted: 320_000)
+        )
+
+        #expect(snapshot.formattedTotalBudgeted == "$3200.0")
+        #expect(snapshot.formattedTotalBudgetedWholeUnits == "$3200")
+    }
+
+    @Test func totalBudgetedWholeUnitsIsNilWithoutAFormatter() {
+        let snapshot = WidgetSnapshot.make(
+            from: [], month: "2026-08", balancesHidden: false, generatedAt: Date(), format: { "$\($0)" },
+            budgetMonth: spendingMonth("2026-08", spent: -42000)
+        )
+
+        #expect(snapshot.formattedTotalBudgeted == "$100000")
+        #expect(snapshot.formattedTotalBudgetedWholeUnits == nil)
+    }
+
+    /// The published snapshot formats the whole-units figure with the
+    /// store's own currency settings, and masks it like every other amount.
+    @Test @MainActor func publishCarriesTheWholeUnitsBudgetAndMasksIt() throws {
+        let budgetStore = BudgetStore.previewInstance()
+        let store = try makeStore()
+        budgetStore.widgetSnapshotStore = store
+        budgetStore.widgetBudgetMonth = spendingMonth("2026-08", spent: -42000, budgeted: 320_050)
+
+        budgetStore.publishWidgetSnapshot()
+        let shown = try #require(store.read())
+        #expect(shown.formattedTotalBudgetedWholeUnits == budgetStore.displayBalanceWholeUnits(320_050))
+        #expect(shown.formattedTotalBudgetedWholeUnits != shown.formattedTotalBudgeted)
+
+        budgetStore.hideBalances = true
+        defer { budgetStore.hideBalances = false }
+        budgetStore.publishWidgetSnapshot()
+        let hidden = try #require(store.read())
+        #expect(hidden.formattedTotalBudgetedWholeUnits == BudgetStore.hiddenBalanceText)
     }
 }

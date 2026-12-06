@@ -30,7 +30,7 @@ struct OverspentAlertsEntry: TimelineEntry {
         balancesHidden: false,
         categories: [
             WidgetCategoryBalance(
-                id: "dining", name: "Dining Out", available: -1550, formattedAvailable: "-$15.50",
+                id: "dining", name: "🍽️ Dining Out", available: -1550, formattedAvailable: "-$15.50",
                 budgeted: 20000, spent: -21550, formattedSpent: "$215.50", formattedBudgeted: "$200.00"
             ),
             WidgetCategoryBalance(
@@ -295,7 +295,8 @@ struct OverspentAlertsWidgetView: View {
         }
     }
 
-    /// Large and Extra Large Portrait's row cap, nil for the smaller families.
+    /// Large and Extra Large Portrait's row cap (WidgetRowLimits.fitted, so
+    /// the height decides), nil for the smaller families.
     private var largeFamilyLimit: Int? {
         family.isLarge ? WidgetRowLimits.overspentAlerts.rows(for: family) : nil
     }
@@ -303,15 +304,10 @@ struct OverspentAlertsWidgetView: View {
     /// Hidden rows are every category, not the overspent ones, so the title
     /// stops calling them overspent.
     private var header: some View {
-        Label {
-            Text(entry.balancesHidden ? String(localized: "Categories") : String(localized: "Overspent"))
-                .font(.caption.weight(.medium))
-        } icon: {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.caption)
-        }
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+        WidgetHeader(
+            title: entry.balancesHidden ? String(localized: "Categories") : String(localized: "Overspent Alerts"),
+            icon: "exclamationmark.triangle"
+        )
     }
 
     /// Overspent reads red with a warning glyph, so it doesn't rest on color

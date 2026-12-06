@@ -19,10 +19,6 @@ struct TopSpendingEntry: TimelineEntry {
     let date: Date
     let balancesHidden: Bool
     let categories: [WidgetCategoryBalance]
-    /// This month's total spending as a positive amount, like the rows,
-    /// shown as the Large and Extra Large Portrait header; masked upstream
-    /// when balances are hidden.
-    let formattedTotalSpending: String?
     let hasSnapshot: Bool
 
     static let sample = TopSpendingEntry(
@@ -30,19 +26,18 @@ struct TopSpendingEntry: TimelineEntry {
         balancesHidden: false,
         categories: [
             WidgetCategoryBalance(
-                id: "groceries", name: "Groceries", available: 8020, formattedAvailable: "$80.20",
+                id: "groceries", name: "🛒 Groceries", available: 8020, formattedAvailable: "$80.20",
                 budgeted: 50000, spent: -41980, formattedSpent: "$419.80", formattedBudgeted: "$500.00"
             ),
             WidgetCategoryBalance(
-                id: "dining", name: "Dining Out", available: -1550, formattedAvailable: "-$15.50",
+                id: "dining", name: "🍽️ Dining Out", available: -1550, formattedAvailable: "-$15.50",
                 budgeted: 20000, spent: -21550, formattedSpent: "$215.50", formattedBudgeted: "$200.00"
             ),
             WidgetCategoryBalance(
-                id: "transport", name: "Transport", available: 4000, formattedAvailable: "$40.00",
+                id: "transport", name: "🚌 Transport", available: 4000, formattedAvailable: "$40.00",
                 budgeted: 10000, spent: -6000, formattedSpent: "$60.00", formattedBudgeted: "$100.00"
             ),
         ],
-        formattedTotalSpending: "$1,842.00",
         hasSnapshot: true
     )
 }
@@ -65,13 +60,12 @@ struct TopSpendingProvider: TimelineProvider {
         let limit = WidgetRowLimits.topSpending.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {
-            return TopSpendingEntry(date: .now, balancesHidden: false, categories: [], formattedTotalSpending: nil, hasSnapshot: false)
+            return TopSpendingEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
         }
         return TopSpendingEntry(
             date: snapshot.generatedAt,
             balancesHidden: snapshot.balancesHidden,
             categories: snapshot.topSpendingCategories(limit: limit),
-            formattedTotalSpending: snapshot.formattedTotalSpending,
             hasSnapshot: true
         )
     }
@@ -149,14 +143,10 @@ struct TopSpendingWidgetView: View {
         .accessibilityIdentifier("topSpendingWidget.categoryRow")
     }
 
+    /// Medium's three rows, or as many as fit on Large and Extra Large
+    /// Portrait. Top spenders win when the height runs out.
     private var mediumLayout: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if family.isLarge, let total = entry.formattedTotalSpending {
-                totalSpentHeader(total)
-            }
-            // Drop trailing rows rather than clip them when Dynamic Type
-            // leaves less height than the provider's row limit needs. Top
-            // spenders win.
             ViewThatFits(in: .vertical) {
                 ForEach((1...entry.categories.count).reversed(), id: \.self) { count in
                     categoryGrid(entry.categories.prefix(count))
@@ -172,41 +162,11 @@ struct TopSpendingWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// Same header as Recent Transactions. Black and unsigned, like the
-    /// Spent column beneath it and Monthly Spending under budget.
-    private func totalSpentHeader(_ total: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Label {
-                Text(String(localized: "Monthly Spending"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            } icon: {
-                Image(systemName: "creditcard")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            Text(total)
-                .font(.title2.weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize()
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("topSpendingWidget.totalSpent")
-    }
-
     /// A grid so the amount columns line up whatever the name lengths.
     private func categoryGrid(_ categories: ArraySlice<WidgetCategoryBalance>) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
             GridRow {
-                // Large's header line is Monthly Spending; one icon header per widget.
-                if family.isLarge {
-                    Text(String(localized: "Top Spending"))
-                } else {
-                    header
-                }
+                header
                 Text(String(localized: "Spent"))
                     .gridColumnAlignment(.trailing)
                 Text(String(localized: "Available"))
@@ -237,7 +197,7 @@ struct TopSpendingWidgetView: View {
         }
     }
 
-    /// Category Balances' colours: red when overspent, green otherwise.
+    /// Category Balances' colours: the Budget tab's Available color.
     /// Overspent adds a warning glyph, so it doesn't rest on color alone in
     /// tinted and clear modes. Hidden balances stay neutral so the mask
     /// doesn't leak the sign.
@@ -251,18 +211,10 @@ struct TopSpendingWidgetView: View {
             Text(category.formattedAvailable)
                 .monospacedDigit()
         }
-        .foregroundStyle(entry.balancesHidden ? Color.primary : overspent ? .red : .green)
+        .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
     }
 
     private var header: some View {
-        Label {
-            Text(String(localized: "Top Spending"))
-                .font(.caption.weight(.medium))
-        } icon: {
-            Image(systemName: "chart.bar")
-                .font(.caption)
-        }
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+        WidgetHeader(title: String(localized: "Top Spending"), icon: "chart.bar")
     }
 }

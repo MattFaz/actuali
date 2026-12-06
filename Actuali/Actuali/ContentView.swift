@@ -11,14 +11,18 @@ import UIKit
 struct ContentView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @StateObject private var notificationRouter = NotificationRouter.shared
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// What the window measures, read once per layout pass: width and horizontal
+    /// insets together, so a fold resizes the layout in one go.
+    private struct WindowMetrics: Equatable {
+        var width: CGFloat = 0
+        var insets = WindowInsets()
+    }
 
     /// Window width, measured here rather than deeper in the hierarchy so it
     /// doesn't move when a sidebar expands. Feeds `\.isWideLayout`.
-    @State private var windowWidth: CGFloat = 0
-
-    /// Below this the iPad's split views can't lay out real columns and the
-    /// sidebar becomes an overlay drawer instead; see `\.isWideLayout`.
-    private static let wideLayoutThreshold: CGFloat = 1000
+    @State private var metrics = WindowMetrics()
 
     private nonisolated static func host(ofDeepLink url: URL) -> String {
         url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -55,8 +59,20 @@ struct ContentView: View {
 
     var body: some View {
         MainTabView()
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
-            .environment(\.isWideLayout, windowWidth >= Self.wideLayoutThreshold)
+            .onGeometryChange(for: WindowMetrics.self) { proxy in
+                WindowMetrics(
+                    width: proxy.size.width,
+                    insets: WindowInsets(
+                        leading: proxy.safeAreaInsets.leading,
+                        trailing: proxy.safeAreaInsets.trailing
+                    )
+                )
+            } action: { metrics = $0 }
+            .environment(\.windowHorizontalInsets, metrics.insets)
+            .environment(\.isWideLayout, WideLayout.isWide(
+                sizeClass: sizeClass,
+                width: metrics.width
+            ))
             .background(ShakeResponder(
                 isEnabled: budgetStore.shakeToHideBalances,
                 onShake: budgetStore.handleDeviceShake
@@ -66,6 +82,8 @@ struct ContentView: View {
                     notificationRouter.pendingAddTransaction = true
                 } else if let tab = Self.tab(forDeepLink: url) {
                     notificationRouter.pendingTabNavigation = tab
+                } else if let route = NotificationRouter.route(deepLink: url) {
+                    Task { await notificationRouter.open(route, in: budgetStore) }
                 }
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: budgetStore.shakeFeedbackTrigger)
@@ -125,6 +143,11 @@ struct ContentView: View {
                 case .uncategorized:
                     NavigationStack {
                         UncategorizedTransactionsView()
+                    }
+                    .environmentObject(budgetStore)
+                case .tag(let tag):
+                    NavigationStack {
+                        TagTransactionsView(tag: tag)
                     }
                     .environmentObject(budgetStore)
                 }

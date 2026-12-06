@@ -133,12 +133,14 @@ struct TagTransactionsView: View {
                         ProgressView()
                         Spacer()
                     }
-                } else if filteredTransactions.isEmpty {
+                } else if transactions.isEmpty {
                     ContentUnavailableView(
                         String(localized: "No Transactions"),
                         systemImage: "number",
                         description: Text(String(format: String(localized: "No transactions tagged with %@"), tag.displayName))
                     )
+                } else if filteredTransactions.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
                 } else {
                     ForEach(filteredTransactions) { transaction in
                         // Split lines display only, as in CategoryTransactionsView:
@@ -162,11 +164,7 @@ struct TagTransactionsView: View {
         }
         .navigationTitle(tag.displayName)
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(
-            text: $searchText,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: Text(String(localized: "Search tagged transactions"))
-        )
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search transactions")
         .refreshable {
             await budgetStore.refreshTagSummaries()
             await loadTransactions()

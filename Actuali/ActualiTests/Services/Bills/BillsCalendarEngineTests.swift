@@ -290,6 +290,44 @@ struct BillsCalendarEngineTests {
         #expect(items[0].isCreditCard == true)
     }
 
+    @Test func itemsForCreditCardsShowsPendingWhenUnclearPaymentCoversDue() {
+        let account = Account(
+            id: "acc-cc",
+            name: "Amex Gold",
+            type: .credit,
+            offBudget: false,
+            closed: false,
+            sortOrder: 0,
+            balance: 0
+        )
+        let cycle = CreditCardCycle(statementDay: 15, paymentDue: .daysAfter(15))
+        let dueDate = DayDate(year: 2026, month: 9, day: 30)
+        let dues: [String: [CreditCardCycle.StatementDue]] = [
+            "acc-cc": [
+                CreditCardCycle.StatementDue(
+                    statementBalance: 45000,
+                    paymentsSince: 0,
+                    pendingPaymentsSince: 45000,
+                    remainingDue: 45000,
+                    dueDate: dueDate
+                ),
+            ],
+        ]
+
+        let items = BillsCalendarEngine.itemsForCreditCards(
+            accounts: [account],
+            cycles: ["acc-cc": cycle],
+            statementDues: dues,
+            year: 2026,
+            month: 9,
+            today: DayDate(year: 2026, month: 10, day: 2)
+        )
+
+        #expect(items.count == 1)
+        #expect(items[0].status == .upcoming)
+        #expect(items[0].relativeDueText == String(localized: "Pending"))
+    }
+
     @Test func skipWeekendAndBeforeSolveModeDoesNotLoopInfinitely() {
         // September 6, 2026 is Sunday.
         // With skipWeekend: true and weekendSolveMode: "before", the occurrence shifts to Friday, Sept 4.
@@ -469,6 +507,49 @@ struct BillsCalendarEngineTests {
         )
 
         #expect(items.map(\.status) == [.paid])
+    }
+
+    @Test func accountFilterScopesSchedulesAndCardBillsByAccount() {
+        let today = DayDate(year: 2026, month: 9, day: 4)
+        let checking = Account(id: "acc-chk", name: "Checking", type: .checking, offBudget: false, closed: false, sortOrder: 0, balance: 0)
+        let mortgage = Account(id: "acc-mtg", name: "Mortgage", type: .mortgage, offBudget: true, closed: false, sortOrder: 1, balance: 0)
+        let card = Account(id: "acc-cc", name: "Amex", type: .credit, offBudget: false, closed: false, sortOrder: 2, balance: -45000)
+        let accounts = [checking, mortgage, card]
+
+        func schedule(_ id: String, accountId: String?) -> ScheduleSummary {
+            ScheduleSummary(
+                id: id, nextDate: DayDate(year: 2026, month: 9, day: 20), accountId: accountId,
+                amountOp: .isExactly, dateCondition: .fixed(DayDate(year: 2026, month: 9, day: 20)),
+                postsTransaction: true, completed: false, isCustom: false
+            )
+        }
+        let scheduleItems = BillsCalendarEngine.itemsForSchedules(
+            schedules: [schedule("rent", accountId: "acc-chk"), schedule("loan", accountId: "acc-mtg"), schedule("orphan", accountId: nil), schedule("gone", accountId: "acc-deleted")],
+            statuses: [:], accounts: accounts, payees: [], categoryGroups: [], year: 2026, month: 9, today: today
+        )
+        let cardItems = BillsCalendarEngine.itemsForCreditCards(
+            accounts: accounts, cycles: ["acc-cc": CreditCardCycle(statementDay: 15, paymentDue: .daysAfter(15))],
+            year: 2026, month: 9, today: today
+        )
+        let items = scheduleItems + cardItems
+
+        func ids(_ filter: BillAccountFilter) -> Set<String> {
+            Set(BillsCalendarEngine.filter(items: items, account: filter, accounts: accounts).map(\.id))
+        }
+        let cardId = cardItems[0].id
+        #expect(ids(.all) == Set(items.map(\.id)))
+        // No account, or an account that no longer exists, has no budget status: both scopes keep it.
+        #expect(ids(.onBudget) == ["rent_20260920", "orphan_20260920", "gone_20260920", cardId])
+        #expect(ids(.offBudget) == ["loan_20260920", "orphan_20260920", "gone_20260920"])
+        #expect(ids(.account("acc-chk")) == ["rent_20260920"])
+        #expect(ids(.account("acc-cc")) == [cardId])
+    }
+
+    @Test func accountFilterFallsBackToAllWhenItsAccountIsGone() {
+        let checking = Account(id: "acc-chk", name: "Checking", type: .checking, offBudget: false, closed: false, sortOrder: 0, balance: 0)
+        #expect(BillAccountFilter.account("acc-chk").resolved(in: [checking]) == .account("acc-chk"))
+        #expect(BillAccountFilter.account("acc-chk").resolved(in: []) == .all)
+        #expect(BillAccountFilter.offBudget.resolved(in: []) == .offBudget)
     }
 
     @Test func onlyTheCurrentOccurrenceAllowsScheduleActions() {
@@ -659,12 +740,14 @@ struct BillsCalendarEngineTests {
         let paidJanuary = CreditCardCycle.StatementDue(
             statementBalance: 50000,
             paymentsSince: 50000,
+            pendingPaymentsSince: 0,
             remainingDue: 0,
             dueDate: DayDate(year: 2026, month: 3, day: 1)
         )
         let unpaidFebruary = CreditCardCycle.StatementDue(
             statementBalance: 30000,
             paymentsSince: 0,
+            pendingPaymentsSince: 0,
             remainingDue: 30000,
             dueDate: DayDate(year: 2026, month: 4, day: 1)
         )

@@ -65,7 +65,6 @@ struct UpcomingBillsProvider: TimelineProvider {
 struct UpcomingBillsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.locale) private var locale
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let entry: UpcomingBillsEntry
 
@@ -97,28 +96,28 @@ struct UpcomingBillsWidgetView: View {
         }
     }
 
+    /// Largest Transactions Small's order: the amount, then the bill's row
+    /// with its date (and how due it is) on the line under the name.
     private func smallLayout(bill: WidgetBillItem) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label {
-                Text(String(localized: "Next Bill"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-            } icon: {
-                Image(systemName: "calendar.badge.clock")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            header
             Spacer(minLength: 0)
-            Text(bill.title)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
             Text(bill.formattedAmount)
                 .font(.title2.weight(.semibold))
+                .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .foregroundStyle(bill.amountColor(hidden: entry.balancesHidden))
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(bill.statusColor)
+                    .frame(width: 6, height: 6)
+                Text(bill.title)
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+            }
             HStack(spacing: 4) {
-                Text(dateString(for: bill))
+                Text(bill.formattedDueDate(locale: locale))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 if bill.status == .overdue {
@@ -131,90 +130,39 @@ struct UpcomingBillsWidgetView: View {
                         .foregroundStyle(.orange)
                 }
             }
+            .lineLimit(1)
+            // Under the name, past the dot, as in the list rows.
+            .padding(.leading, 14)
+            Spacer(minLength: 0)
+            WidgetUpdatedFooter(date: entry.date)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    /// Medium, large, and extra-large portrait share this list; only the
-    /// provider's row limit differs per family. Medium keeps "Updated" in the
-    /// header because a footer line under three two-line rows overfills it.
+    /// Medium, large, and extra-large portrait share this list: Medium's
+    /// three bills, or as many as fit. Soonest bills win.
     private var listLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label {
-                    Text(String(localized: "Upcoming Bills"))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                } icon: {
-                    Image(systemName: "calendar.badge.clock")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if family == .systemMedium {
-                    WidgetUpdatedFooter(date: entry.date)
-                }
-            }
-
-            if family == .systemMedium, dynamicTypeSize <= .large {
-                // Unchanged from before Large existed: three rows that lean
-                // a few points into the bottom content margin, which a fit
-                // check below would count as overflow and cut to two. Above
-                // the default size they overflow outright and clip the
-                // header, so those sizes take the fit check instead.
-                billRows(entry.bills[...])
-            } else {
-                // Drop trailing bills rather than clip them when Dynamic Type
-                // (the widget cap is XXX Large) or a smaller device leaves less
-                // height than the provider's row limit needs. Soonest bills win.
-                ViewThatFits(in: .vertical) {
-                    ForEach((1...entry.bills.count).reversed(), id: \.self) { count in
-                        billRows(entry.bills.prefix(count))
-                    }
-                }
-                // Claim the height before the Spacer below, or the VStack
-                // splits it between them and drops a row that fits.
-                .layoutPriority(1)
+            header
+            WidgetFittedRows(items: entry.bills) { bill in
+                WidgetDatedRow(
+                    title: bill.title,
+                    date: bill.formattedDueDate(locale: locale),
+                    amount: bill.formattedAmount,
+                    amountColor: bill.amountColor(hidden: entry.balancesHidden),
+                    dot: bill.statusColor
+                )
+                .accessibilityIdentifier("upcomingBillsWidget.billRow")
             }
             Spacer(minLength: 0)
-            if family != .systemMedium {
-                WidgetUpdatedFooter(date: entry.date)
-            }
+            WidgetUpdatedFooter(date: entry.date)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func billRows(_ bills: ArraySlice<WidgetBillItem>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(bills) { bill in
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(bill.statusColor)
-                        .frame(width: 6, height: 6)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(bill.title)
-                            .font(.subheadline)
-                            .lineLimit(1)
-                        Text(dateString(for: bill))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    Text(bill.formattedAmount)
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        // Truncate the title, never the amount, at large Dynamic Type sizes.
-                        .layoutPriority(1)
-                        .foregroundStyle(bill.amountColor(hidden: entry.balancesHidden))
-                }
-                .accessibilityIdentifier("upcomingBillsWidget.billRow")
-            }
-        }
-    }
-
-    private func dateString(for bill: WidgetBillItem) -> String {
-        WidgetDateFormatting.shortDate(bill.dueYear * 10000 + bill.dueMonth * 100 + bill.dueDay, locale: locale)
-            ?? "\(bill.dueMonth)/\(bill.dueDay)"
+    private var header: some View {
+        WidgetHeader(title: String(localized: "Upcoming Bills"), icon: "calendar.badge.clock")
     }
 }

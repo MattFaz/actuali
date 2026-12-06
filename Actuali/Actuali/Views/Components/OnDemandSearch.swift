@@ -9,9 +9,7 @@ struct CapsuleSearchField: View {
     let accessibilityPrefix: String
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+        PickerSearchBar(text: $text, clearButtonIdentifier: "\(accessibilityPrefix).searchClear") {
             TextField(prompt, text: $text)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -21,26 +19,7 @@ struct CapsuleSearchField: View {
                 .onSubmit { isFocused = false }
                 // The field is inserted only when search is presented.
                 .task { isFocused = true }
-            if !text.isEmpty {
-                Button {
-                    text = ""
-                    isFocused = true
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Clear Search"))
-                .accessibilityIdentifier("\(accessibilityPrefix).searchClear")
-            }
         }
-        .frame(minHeight: 44)
-        .padding(.horizontal, 12)
-        .background(.quaternary, in: Capsule())
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
     }
 }
 

@@ -64,13 +64,26 @@ struct AmountInputFieldTests {
     }
 
     /// Presses a keypad key the way a tap does, found by what VoiceOver reads.
-    private func press(_ label: String, on keypad: AmountKeypadView) {
+    private func press(_ label: String, on keypad: UIView) {
         func buttons(in view: UIView) -> [UIButton] {
             view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) }
         }
         let key = buttons(in: keypad).first { $0.accessibilityLabel == label }
         #expect(key != nil, "no \(label) key on the keypad")
         key?.performPrimaryAction()
+    }
+
+    private func button(withIdentifier identifier: String, in view: UIView) -> UIButton? {
+        for subview in view.subviews {
+            if let button = subview as? UIButton,
+               button.accessibilityIdentifier == identifier {
+                return button
+            }
+            if let button = button(withIdentifier: identifier, in: subview) {
+                return button
+            }
+        }
+        return nil
     }
 
     private func makeKeypad(
@@ -146,6 +159,97 @@ struct AmountInputFieldTests {
         #expect(signKey(in: keypad)?.isEnabled == false)
         keypad.isSignEnabled = true
         #expect(signKey(in: keypad)?.isEnabled == true)
+    }
+
+    @Test func preferenceSelectsTheInstalledKeypad() {
+        let (coordinator, textField, _) = makeField()
+
+        coordinator.parent.configureKeyboard(
+            for: textField,
+            coordinator: coordinator,
+            useCalculatorKeypad: false,
+            decimalSeparator: "."
+        )
+        #expect(textField.inputView is DecimalAmountKeypadView)
+        #expect(textField.inputAccessoryView?.accessibilityIdentifier == "amountKeypad.accessory")
+
+        coordinator.parent.configureKeyboard(
+            for: textField,
+            coordinator: coordinator,
+            useCalculatorKeypad: true,
+            decimalSeparator: "."
+        )
+        #expect(textField.inputView is AmountKeypadView)
+        #expect(textField.inputAccessoryView == nil)
+    }
+
+    /// The compact keypad types digits, and its bar carries the operators and
+    /// a ± that goes dead while the caller's sign can't flip.
+    @Test func compactKeypadAndBarRunTheFieldsEntryLogic() throws {
+        let (coordinator, textField, box) = makeField(allowsNegative: true)
+        coordinator.parent.canToggleSign = false
+        coordinator.parent.configureKeyboard(
+            for: textField, coordinator: coordinator, useCalculatorKeypad: false, decimalSeparator: "."
+        )
+        let keypad = try #require(textField.inputView)
+        // A toolbar only adds its items' views on layout, so press them through the items.
+        let barKeys = try #require(textField.inputAccessoryView as? UIToolbar).items?
+            .compactMap { $0.customView as? UIButton } ?? []
+        press("1", on: keypad)
+        press("2", on: keypad)
+        try #require(barKeys.first { $0.accessibilityLabel == "Add" }).performPrimaryAction()
+        press("3", on: keypad)
+        #expect(box.value == "0.15")
+        #expect(textField.text == "0.12 + 0.03")
+        #expect(coordinator.signButton?.accessibilityLabel == "Flip sign")
+        #expect(coordinator.signButton?.isEnabled == false)
+    }
+
+    /// GH #746: the bar's six keys and the Done pill must fit the narrowest
+    /// supported phone (375 pt) without Done falling into an overflow menu.
+    @Test func compactBarFitsANarrowPhone() throws {
+        let (coordinator, textField, _) = makeField(allowsNegative: true)
+        coordinator.parent.configureKeyboard(
+            for: textField, coordinator: coordinator, useCalculatorKeypad: false, decimalSeparator: "."
+        )
+        let bar = try #require(textField.inputAccessoryView)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 800))
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        bar.frame.size.width = 375
+        window.rootViewController?.view.addSubview(bar)
+        bar.layoutIfNeeded()
+        func visible(_ view: UIView) -> [UIView] {
+            view.isHidden || view.alpha == 0 ? [] : [view] + view.subviews.flatMap(visible)
+        }
+        let views = visible(bar)
+        let labels = Set(views.compactMap { ($0 as? UIButton)?.accessibilityLabel })
+        #expect(labels.isSuperset(of: ["Flip sign", "Add", "Subtract", "Multiply", "Divide"]))
+        #expect(views.contains { ($0 as? UILabel)?.text == "Done" })
+    }
+
+    @Test func keypadDecimalAccessibilityLabelTracksNumberFormat() {
+        let (coordinator, _, _) = makeField()
+        let calculator = makeKeypad(for: coordinator)
+        let calculatorDecimal = button(
+            withIdentifier: "amountKeypad.key.decimal",
+            in: calculator
+        )
+        #expect(calculatorDecimal?.accessibilityLabel == ".")
+        calculator.decimalSeparator = ","
+        #expect(calculatorDecimal?.configuration?.title == ",")
+        #expect(calculatorDecimal?.accessibilityLabel == ",")
+
+        let compact = DecimalAmountKeypadView(decimalSeparator: ".", onType: { _ in })
+        let compactDecimal = button(
+            withIdentifier: "amountKeypad.key.decimal",
+            in: compact
+        )
+        #expect(compactDecimal?.accessibilityLabel == ".")
+        compact.decimalSeparator = ","
+        #expect(compactDecimal?.configuration?.title == ",")
+        #expect(compactDecimal?.accessibilityLabel == ",")
     }
 
     @Test func calculatorModeShiftsDigitsIntoCents() {

@@ -399,8 +399,23 @@ final class BudgetStore: ObservableObject {
     @Published var accountGroups: [AccountGroup] = []
     @Published var transactions: [Transaction] = []
     /// How many transactions still need a category (drives the Budget tab
-    /// link to UncategorizedTransactionsView).
-    @Published var uncategorizedCount: Int = 0
+    /// link to UncategorizedTransactionsView, and the opt-in app icon badge).
+    @Published var uncategorizedCount: Int = 0 {
+        didSet {
+            // No oldValue guard: each launch starts at 0, so a load that reads
+            // 0 must still clear a badge iOS kept from the last session.
+            // Chained so writes land in order; the system call runs off-actor.
+            let count = uncategorizedCount
+            badgeWrite = Task { [previous = badgeWrite] in
+                await previous?.value
+                await AppIconBadge.update(count: count)
+            }
+        }
+    }
+
+    /// Tail of the badge-write chain; awaited by syncInBackground and tests.
+    private(set) var badgeWrite: Task<Void, Never>?
+
     @Published var categoryGroups: [CategoryGroup] = []
     @Published var payees: [Payee] = []
     @Published var tags: [Tag] = [] {
@@ -1009,6 +1024,14 @@ final class BudgetStore: ObservableObject {
     @Published var conventionalAmountEntry: Bool = false {
         didSet {
             UserDefaults.standard.set(conventionalAmountEntry, forKey: "conventionalAmountEntry")
+        }
+    }
+
+    /// Whether amount fields use the four-column calculator keypad instead
+    /// of the compact decimal keypad. Persisted to UserDefaults, defaults off.
+    @Published var useCalculatorKeypad = false {
+        didSet {
+            UserDefaults.standard.set(useCalculatorKeypad, forKey: "useCalculatorKeypad")
         }
     }
 
@@ -2761,17 +2784,21 @@ final class BudgetStore: ObservableObject {
     }
     #endif
 
-    /// Reads stored Bool values and UI-test `YES`/`NO` launch overrides through the
-    /// same path. We migrated from `as? Bool` because NSArgumentDomain exposes those
-    /// overrides as strings; checking for existence first preserves non-false defaults.
-    private static func persistedBool(_ key: String, default defaultValue: Bool, in defaults: UserDefaults) -> Bool {
+    static func loadPersistedBool(
+        _ key: String,
+        default defaultValue: Bool,
+        from defaults: UserDefaults
+    ) -> Bool {
         defaults.object(forKey: key) == nil ? defaultValue : defaults.bool(forKey: key)
     }
 
     private init() {
         let defaults = UserDefaults.standard
+        // Read stored Bool values and UI-test `YES`/`NO` launch overrides through the
+        // same path. We migrated from `as? Bool` because NSArgumentDomain exposes those
+        // overrides as strings; checking for existence first preserves non-false defaults.
         func persistedBool(_ key: String, default defaultValue: Bool) -> Bool {
-            Self.persistedBool(key, default: defaultValue, in: defaults)
+            Self.loadPersistedBool(key, default: defaultValue, from: defaults)
         }
 
         // Restore saved state. Preferences restore through the Published
@@ -2883,6 +2910,9 @@ final class BudgetStore: ObservableObject {
         _conventionalAmountEntry = Published(
             initialValue: persistedBool("conventionalAmountEntry", default: false)
         )
+        _useCalculatorKeypad = Published(
+            initialValue: persistedBool("useCalculatorKeypad", default: false)
+        )
         _suggestCategoryFromPayeeHistory = Published(
             initialValue: persistedBool("suggestCategoryFromPayeeHistory", default: true)
         )
@@ -2975,7 +3005,7 @@ final class BudgetStore: ObservableObject {
         switch mode {
         case .loadPersistedPreferences:
             _showsQuickAddButton = Published(
-                initialValue: Self.persistedBool("showsQuickAddButton", default: true, in: UserDefaults.standard)
+                initialValue: Self.loadPersistedBool("showsQuickAddButton", default: true, from: UserDefaults.standard)
             )
             _categoryStatusDotColors = Published(
                 initialValue: Self.loadCategoryStatusDotColors(from: UserDefaults.standard)
@@ -4545,7 +4575,7 @@ final class BudgetStore: ObservableObject {
 
         // Create new payee
         let newPayee = Payee(
-            id: UUID().uuidString,
+            id: UUID().uuidString.lowercased(),
             name: name,
             transferAccountId: nil,
             tombstone: false
@@ -4852,7 +4882,7 @@ final class BudgetStore: ObservableObject {
         let sortOrder = Int(Date().timeIntervalSince1970 * 1000)
 
         let account = Account(
-            id: UUID().uuidString,
+            id: UUID().uuidString.lowercased(),
             name: trimmedName,
             type: type,
             offBudget: offBudget,
@@ -4862,7 +4892,7 @@ final class BudgetStore: ObservableObject {
         )
 
         let transferPayee = Payee(
-            id: UUID().uuidString,
+            id: UUID().uuidString.lowercased(),
             name: "",
             transferAccountId: account.id,
             tombstone: false
@@ -4945,7 +4975,7 @@ final class BudgetStore: ObservableObject {
         let group: CategoryGroup
         do {
             group = try await syncClient.createCategoryGroup(
-                id: UUID().uuidString,
+                id: UUID().uuidString.lowercased(),
                 name: trimmedName
             )
         } catch let error as BudgetDatabase.CategoryWriteError {
@@ -4975,7 +5005,7 @@ final class BudgetStore: ObservableObject {
         let category: Category
         do {
             category = try await syncClient.createCategory(
-                id: UUID().uuidString,
+                id: UUID().uuidString.lowercased(),
                 name: trimmedName,
                 categoryGroupId: groupId
             )
@@ -6697,7 +6727,7 @@ final class BudgetStore: ObservableObject {
             if openingAmount != 0 {
                 let payee = try await database.fetchPayees().first {
                     $0.name.caseInsensitiveCompare("Starting Balance") == .orderedSame
-                } ?? Payee(id: UUID().uuidString, name: "Starting Balance", transferAccountId: nil)
+                } ?? Payee(id: UUID().uuidString.lowercased(), name: "Starting Balance", transferAccountId: nil)
                 let category = target.offBudget ? nil : startingBalanceCategory()
                 let transaction = Transaction(
                     id: UUID().uuidString,
@@ -7731,12 +7761,13 @@ final class BudgetStore: ObservableObject {
 
     /// Transactions within a credit card billing statement date range [startDate, endDate].
     func fetchStatementTransactions(accountId: String, startDate: Int, endDate: Int) async -> [Transaction] {
-        guard let database else { return [] }
+        guard let database,
+              let start = DayDate(yyyymmdd: startDate),
+              let end = DayDate(yyyymmdd: endDate) else { return [] }
         return await (try? database.fetchTransactions(
             accountId: accountId,
-            startDate: startDate,
-            endDate: endDate,
-            limit: .max
+            limit: .max,
+            creditCardCycle: (start: start, end: end)
         )) ?? []
     }
 
@@ -9106,6 +9137,9 @@ final class BudgetStore: ObservableObject {
         // reaches the budget — and can notify — without the app being opened.
         let walletTransactions = await autoSyncAppleWalletAccounts()
         await notifyAboutSyncedTransactions(additional: walletTransactions)
+        // Drain the didSet badge writes before BackgroundRefresh calls
+        // setTaskCompleted and iOS suspends us.
+        await badgeWrite?.value
         return true
     }
 
@@ -9279,6 +9313,7 @@ final class BudgetStore: ObservableObject {
             statuses: scheduleStatuses,
             accountId: accountId,
             activeAccountIds: Set(accounts.filter { !$0.closed }.map(\.id)),
+            transferPayeeIds: Set(accountId.map { id in payees.filter { $0.transferAccountId == id }.map(\.id) } ?? []),
             startingBalance: accountId.flatMap { id in accounts.first { $0.id == id }?.balance },
             upcomingLength: upcomingScheduledTransactionLength
         )
@@ -9342,7 +9377,7 @@ final class BudgetStore: ObservableObject {
             return [:]
         }
         do {
-            return try await database.fetchCreditCardStatementDues(for: requests)
+            return try await database.fetchCreditCardStatementDues(for: requests, today: today)
         } catch {
             logger.error("Failed to load credit card statement dues: \(error, privacy: .public)")
             return [:]
@@ -9692,7 +9727,14 @@ final class BudgetStore: ObservableObject {
 
     /// Mirror of the web's `flags.goalTemplatesEnabled` synced preference.
     /// Gates all goal UI, exactly as the web's feature flag does.
-    @Published private(set) var goalTemplatesEnabled = false
+    @Published private(set) var goalTemplatesEnabled = false {
+        didSet {
+            // With goals on, the Available tone the widgets show follows
+            // each category's goal.
+            guard oldValue != goalTemplatesEnabled else { return }
+            publishWidgetSnapshot()
+        }
+    }
 
     enum GoalTemplateAction {
         case check

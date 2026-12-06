@@ -98,19 +98,20 @@ struct AccountBalanceWidgetView: View {
         }
     }
 
+    /// The widget's header like every size, then Top Spending Small's
+    /// pattern: the name, led by its account symbol, sits over its amount.
     private func smallLayout(_ account: WidgetAccountBalance) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label {
-                Text(account.name)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            } icon: {
+            header
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
                 Image(systemName: Self.iconName(for: account.type))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text(account.name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
             Text(account.formattedBalance)
                 .font(.title2.weight(.semibold))
                 .monospacedDigit()
@@ -120,20 +121,32 @@ struct AccountBalanceWidgetView: View {
             Text(String(localized: "balance"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+            WidgetUpdatedFooter(date: entry.date)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
+    /// Small takes a shorter title: the full one truncates there at the
+    /// default text size.
+    private var header: some View {
+        WidgetHeader(
+            title: family == .systemSmall ? String(localized: "Accounts") : String(localized: "Account Balances"),
+            icon: "building.columns"
+        )
+    }
+
     /// Medium, large, and extra-large portrait share this single-column list;
-    /// only the provider's row limit differs per family.
+    /// Medium lists its provider's four, and the larger families as many as fit.
     private var mediumLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(entry.accounts) { account in
+            header
+            // Medium's four rows fall a few points short under the header at
+            // standard spacing, so Medium packs them as Category Balances does.
+            WidgetFittedRows(items: entry.accounts, spacing: family == .systemMedium ? 4 : 6) { account in
                 HStack(spacing: 6) {
-                    Image(systemName: Self.iconName(for: account.type))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 14)
+                    WidgetRowSymbol(systemName: Self.iconName(for: account.type))
                     Text(account.name)
                         .font(.subheadline)
                         .lineLimit(1)
@@ -147,7 +160,7 @@ struct AccountBalanceWidgetView: View {
                         .foregroundStyle(balanceColor(for: account))
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxHeight: .infinity, alignment: .top)
             WidgetUpdatedFooter(date: entry.date)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -1507,13 +1507,14 @@ private struct SplitLineRow: View {
 ///
 /// `textStyle` picks the Dynamic Type text style the font scales from.
 ///
-/// The keypad (`AmountKeypadView`) also carries +, −, × and ÷ for quick
-/// math: typing 12.50, then +, then 6.00 shows "12.50 + 6.00" in the field
-/// and collapses to "18.50" when editing ends. Evaluation is strictly
-/// left-to-right with no operator precedence — this is an entry aid, not a
-/// calculator. The binding always holds the plain evaluated decimal, never
-/// the expression, so a save taken mid-expression (⌘Return on a hardware
-/// keyboard doesn't end editing) still commits a parseable amount.
+/// The amount-entry controls also carry +, −, × and ÷ for quick math: typing
+/// 12.50, then +, then 6.00 shows "12.50 + 6.00" in the field and collapses
+/// to "18.50" when editing ends. In compact mode the operators live in the
+/// accessory row; calculator mode puts them on the keypad. Evaluation is
+/// strictly left-to-right with no operator precedence — this is an entry aid,
+/// not a calculator. The binding always holds the plain evaluated decimal,
+/// never the expression, so a save taken mid-expression (⌘Return on a
+/// hardware keyboard doesn't end editing) still commits a parseable amount.
 struct AmountInputField: UIViewRepresentable {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Binding var text: String
@@ -1558,6 +1559,7 @@ struct AmountInputField: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextField {
         let field = AutofocusTextField()
+        field.accessibilityIdentifier = "amountInputField"
         field.wantsAutofocus = autofocus
         field.placeholder = budgetStore.numberFormat.format(
             number: NSNumber(value: 0), wholeUnits: conventionalAmountEntry, currencyCode: nil
@@ -1582,18 +1584,103 @@ struct AmountInputField: UIViewRepresentable {
         field.inputAssistantItem.leadingBarButtonGroups = []
         field.inputAssistantItem.trailingBarButtonGroups = []
         let coordinator = context.coordinator
-        field.inputView = AmountKeypadView(
-            decimalSeparator: budgetStore.numberFormat.decimalSeparator,
-            onType: { [weak coordinator] in coordinator?.type($0) },
-            onOperator: { [weak coordinator] in coordinator?.pushOperator($0) },
-            onToggleSign: allowsNegative || onToggleSign != nil ? { [weak coordinator] in coordinator?.toggleSign() } : nil,
-            onDone: { [weak field] in field?.resignFirstResponder() }
+        coordinator.textField = field
+        configureKeyboard(
+            for: field,
+            coordinator: coordinator,
+            useCalculatorKeypad: budgetStore.useCalculatorKeypad,
+            decimalSeparator: budgetStore.numberFormat.decimalSeparator
         )
-        context.coordinator.textField = field
-        context.coordinator.numberFormat = budgetStore.numberFormat
+        coordinator.numberFormat = budgetStore.numberFormat
         context.coordinator.sync(fromDisplay: text)
         context.coordinator.renderDisplay(to: field)
         return field
+    }
+
+    func configureKeyboard(
+        for field: UITextField,
+        coordinator: Coordinator,
+        useCalculatorKeypad: Bool,
+        decimalSeparator: String
+    ) {
+        coordinator.signButton = nil
+
+        if useCalculatorKeypad {
+            field.inputAccessoryView = nil
+            field.inputView = AmountKeypadView(
+                decimalSeparator: decimalSeparator,
+                onType: { [weak coordinator] in coordinator?.type($0) },
+                onOperator: { [weak coordinator] in coordinator?.pushOperator($0) },
+                onToggleSign: allowsNegative || onToggleSign != nil ? { [weak coordinator] in coordinator?.toggleSign() } : nil,
+                onDone: { [weak field] in field?.resignFirstResponder() }
+            )
+            return
+        }
+
+        // The compact keypad keeps arithmetic, sign and Done actions in the
+        // accessory row while preserving a three-column decimal layout.
+        field.inputView = DecimalAmountKeypadView(
+            decimalSeparator: decimalSeparator,
+            onType: { [weak coordinator] in coordinator?.type($0) }
+        )
+
+        let toolbar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 100, height: 44))
+        var items: [UIBarButtonItem] = []
+        if allowsNegative || onToggleSign != nil {
+            let item = Self.keyItem(
+                symbol: "plus.forwardslash.minus",
+                label: String(localized: "Flip sign")
+            ) { [weak coordinator] in
+                coordinator?.toggleSign()
+            }
+            coordinator.signButton = item.customView as? UIButton
+            coordinator.signButton?.isEnabled = canToggleSign
+            items.append(item)
+        }
+        for op in Coordinator.Operator.allCases {
+            items.append(Self.keyItem(
+                symbol: op.symbolName,
+                label: op.accessibilityLabel
+            ) { [weak coordinator] in
+                coordinator?.pushOperator(op)
+            })
+        }
+        items.append(UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil))
+        let doneStyle: UIBarButtonItem.Style = if #available(iOS 26, *) {
+            .prominent
+        } else {
+            .done
+        }
+        items.append(UIBarButtonItem(
+            title: String(localized: "Done"),
+            style: doneStyle,
+            target: field,
+            action: #selector(UIResponder.resignFirstResponder)
+        ))
+        toolbar.items = items
+        toolbar.sizeToFit()
+        toolbar.frame.size.height += 4
+        toolbar.autoresizingMask = [.flexibleWidth]
+        toolbar.accessibilityIdentifier = "amountKeypad.accessory"
+        field.inputAccessoryView = toolbar
+    }
+
+    private static func keyItem(
+        symbol: String,
+        label: String,
+        action: @escaping @MainActor () -> Void
+    ) -> UIBarButtonItem {
+        var configuration = UIButton.Configuration.plain()
+        configuration.image = UIImage(systemName: symbol)
+        // Six keys plus the Done pill only fit a 375 pt bar (iPhone 13 mini)
+        // with tight insets; the default ones push Done into an overflow
+        // menu up to 402 pt (GH #746).
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 6, bottom: 8, trailing: 6)
+        let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in
+            action()
+        })
+        button.accessibilityLabel = label
+        return UIBarButtonItem(customView: button)
     }
 
     func updateUIView(_ uiView: UITextField, context: Context) {
@@ -1601,10 +1688,23 @@ struct AmountInputField: UIViewRepresentable {
         let formatChanged = context.coordinator.numberFormat != budgetStore.numberFormat
         context.coordinator.numberFormat = budgetStore.numberFormat
         context.coordinator.parent = self
+        if budgetStore.useCalculatorKeypad != (uiView.inputView is AmountKeypadView) {
+            configureKeyboard(
+                for: uiView,
+                coordinator: context.coordinator,
+                useCalculatorKeypad: budgetStore.useCalculatorKeypad,
+                decimalSeparator: budgetStore.numberFormat.decimalSeparator
+            )
+            if uiView.isFirstResponder {
+                uiView.reloadInputViews()
+            }
+        }
         (uiView.inputView as? AmountKeypadView)?.isSignEnabled = canToggleSign
+        context.coordinator.signButton?.isEnabled = canToggleSign
 
         if formatChanged {
             (uiView.inputView as? AmountKeypadView)?.decimalSeparator = budgetStore.numberFormat.decimalSeparator
+            (uiView.inputView as? DecimalAmountKeypadView)?.decimalSeparator = budgetStore.numberFormat.decimalSeparator
             uiView.placeholder = budgetStore.numberFormat.format(
                 number: NSNumber(value: 0),
                 wholeUnits: conventionalAmountEntry,
@@ -1673,6 +1773,7 @@ struct AmountInputField: UIViewRepresentable {
 
         var parent: AmountInputField
         weak var textField: UITextField?
+        weak var signButton: UIButton?
         /// The last value written to the binding, so `updateUIView` can tell
         /// an outside change from the field's own echo.
         private(set) var lastPublishedText: String?
@@ -2115,6 +2216,10 @@ struct CategoryPickerView: View {
                     }
                 }
             }
+
+            if filteredGroups.isEmpty, !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                ContentUnavailableView.search(text: searchText)
+            }
         }
         .navigationTitle("Category")
         .tint(.primary)
@@ -2122,7 +2227,6 @@ struct CategoryPickerView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             PickerSearchBar(text: $searchText, clearButtonIdentifier: "categoryPicker.clearSearch") {
                 CategorySearchField(text: $searchText, isFocused: $searchFocused)
-                    .frame(height: 36)
             }
         }
         // The navigation transition must settle before UIKit can claim the
@@ -2167,7 +2271,7 @@ struct CategoryPickerView: View {
 /// The native `.searchFocused` path did not present the keyboard for this
 /// navigation destination on the deployment-floor simulator, so this field
 /// owns the first-responder request directly.
-private struct CategorySearchField: UIViewRepresentable {
+struct CategorySearchField: UIViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
 
@@ -2178,8 +2282,12 @@ private struct CategorySearchField: UIViewRepresentable {
     func makeUIView(context: Context) -> AmountInputField.AutofocusTextField {
         let field = AmountInputField.AutofocusTextField()
         field.placeholder = String(localized: "Search categories")
+        // Match the SwiftUI `TextField` the payee and account pickers put in
+        // the same bar: body text that follows Dynamic Type.
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
         field.accessibilityIdentifier = "categoryPicker.search"
-        field.autocapitalizationType = .words
+        field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.returnKeyType = .done
         field.delegate = context.coordinator
@@ -2190,6 +2298,17 @@ private struct CategorySearchField: UIViewRepresentable {
         )
         field.wantsAutofocus = isFocused
         return field
+    }
+
+    /// Fill the bar's width but stay one text line tall, as a SwiftUI
+    /// `TextField` does; a bare UIKit field would take all proposed height.
+    func sizeThatFits(
+        _ proposal: ProposedViewSize,
+        uiView: AmountInputField.AutofocusTextField,
+        context _: Context
+    ) -> CGSize? {
+        let fitting = uiView.intrinsicContentSize
+        return CGSize(width: proposal.width ?? fitting.width, height: fitting.height)
     }
 
     func updateUIView(_ uiView: AmountInputField.AutofocusTextField, context: Context) {

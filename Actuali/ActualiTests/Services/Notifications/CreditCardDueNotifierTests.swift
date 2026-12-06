@@ -165,6 +165,8 @@ struct CreditCardDueNotifierTests {
         )
 
         #expect(center.authorizationRequested == true)
+        // iOS prompts once, so every request must carry .badge (GH #781).
+        #expect(center.requestedOptions == [[.alert, .sound, .badge]])
         #expect(center.added.isEmpty)
         let expectedCancelled = [7, 5, 3, 1].map { CreditCardDueNotifier.requestIdentifier(accountId: "card1", offsetDays: $0) }
         #expect(center.removedIdentifiers == expectedCancelled)
@@ -270,6 +272,7 @@ struct CreditCardDueNotifierTests {
         let statementDue = CreditCardCycle.StatementDue(
             statementBalance: 50000,
             paymentsSince: 50000,
+            pendingPaymentsSince: 0,
             remainingDue: 0,
             dueDate: cycle.upcomingDueDate()
         )
@@ -296,6 +299,7 @@ struct CreditCardDueNotifierTests {
         let statementDue = CreditCardCycle.StatementDue(
             statementBalance: 50000,
             paymentsSince: 0,
+            pendingPaymentsSince: 0,
             remainingDue: 50000,
             dueDate: DayDate(year: 2026, month: 3, day: 2)
         )
@@ -331,12 +335,14 @@ struct CreditCardDueNotifierTests {
             CreditCardCycle.StatementDue(
                 statementBalance: 50000,
                 paymentsSince: 50000,
+                pendingPaymentsSince: 0,
                 remainingDue: 0,
                 dueDate: DayDate(year: 2026, month: 3, day: 1)
             ),
             CreditCardCycle.StatementDue(
                 statementBalance: 30000,
                 paymentsSince: 0,
+                pendingPaymentsSince: 0,
                 remainingDue: 30000,
                 dueDate: DayDate(year: 2026, month: 4, day: 1)
             ),
@@ -365,11 +371,43 @@ struct CreditCardDueNotifierTests {
         #expect(firstTrigger?.dateComponents.month == 3)
         #expect(firstTrigger?.dateComponents.day == 25)
     }
+
+    @Test func pendingStatementPaymentCancelsRemindersAndSchedulesNothing() async {
+        let center = FakeCreditCardNotificationCenter()
+        let card = account(id: "card1", name: "Visa", balance: 0)
+        let cycle = CreditCardCycle(statementDay: 15, paymentDue: .daysAfter(15))
+        let dues = [
+            CreditCardCycle.StatementDue(
+                statementBalance: 50000,
+                paymentsSince: 0,
+                pendingPaymentsSince: 50000,
+                remainingDue: 50000,
+                dueDate: DayDate(year: 2026, month: 3, day: 2)
+            ),
+        ]
+        let cal = fixedCalendar()
+        let now = cal.date(from: DateComponents(year: 2026, month: 2, day: 20, hour: 8))!
+
+        await CreditCardDueNotifier().scheduleNotifications(
+            accounts: [card],
+            cycles: ["card1": cycle],
+            statementDues: ["card1": dues],
+            currencyCode: "USD",
+            settings: makeDefaults(enabled: true),
+            center: center,
+            now: now,
+            calendar: cal
+        )
+
+        #expect(center.added.isEmpty)
+        #expect(center.removedIdentifiers.count == 4)
+    }
 }
 
 private final class FakeCreditCardNotificationCenter: NotificationPosting, @unchecked Sendable {
     var authorizationRequested = false
     var authorizationRequests = 0
+    var requestedOptions: [UNAuthorizationOptions] = []
     var failAdds = false
     var status: UNAuthorizationStatus = .notDetermined
     var added: [UNNotificationRequest] = []
@@ -382,6 +420,7 @@ private final class FakeCreditCardNotificationCenter: NotificationPosting, @unch
     func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
         authorizationRequested = true
         authorizationRequests += 1
+        requestedOptions.append(options)
         status = .authorized
         return true
     }

@@ -218,6 +218,8 @@ struct NewTransactionNotifierTests {
         )
 
         #expect(center.added.map(\.identifier) == [NewTransactionNotifier.requestIdentifier])
+        // iOS prompts once, so every request must carry .badge (GH #781).
+        #expect(center.requestedOptions == [[.alert, .sound, .badge]])
     }
 
     /// Tracking-account movements aren't budget activity, so users can mute
@@ -264,6 +266,7 @@ struct NewTransactionNotifierTests {
 
 private final class NotificationCenterSpy: NotificationPosting, @unchecked Sendable {
     var authorizationRequested = false
+    var requestedOptions: [UNAuthorizationOptions] = []
     var status: UNAuthorizationStatus = .notDetermined
     var added: [UNNotificationRequest] = []
 
@@ -273,6 +276,7 @@ private final class NotificationCenterSpy: NotificationPosting, @unchecked Senda
 
     func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
         authorizationRequested = true
+        requestedOptions.append(options)
         status = .authorized
         return true
     }
