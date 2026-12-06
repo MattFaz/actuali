@@ -5255,6 +5255,12 @@ final class BudgetDatabase: Sendable {
         }
     }
 
+    func isOffBudget(accountId: String) throws -> Bool {
+        try dbQueue.read { db in
+            try Bool.fetchOne(db, sql: "SELECT offbudget = 1 FROM accounts WHERE id = ?", arguments: [accountId]) ?? false
+        }
+    }
+
     func transferPayeeId(forAccountId accountId: String) throws -> String? {
         try dbQueue.read { db in
             try String.fetchOne(db, sql: """

@@ -450,6 +450,34 @@ actor SyncClient {
             }
         }
 
+        // A rule that set a transfer payee made this a transfer, so write the
+        // partner leg too — upstream transfer.ts `onInsert` → `addTransfer`
+        // (#923). A payee pointing back at this account, or an account with no
+        // transfer payee, isn't a transfer, so it falls through to a plain
+        // insert rather than failing the write.
+        // ponytail: financial-id imports (bank sync, Wallet) keep their
+        // single-row dedupe write below, so a rule-made transfer on an
+        // imported row still lands one-legged. Upgrade path: commit
+        // `insertBankSyncTransactionWithMessages` and the partner leg in one
+        // SQLite transaction, then drop the `financialId` guard.
+        if applyRules, transaction.transferId == nil, !finalTransaction.isParent,
+           finalTransaction.financialId == nil,
+           let partnerAccountId = try database.transferAccountId(forPayeeId: finalTransaction.payeeId),
+           partnerAccountId != finalTransaction.accountId,
+           try database.transferPayeeId(forAccountId: finalTransaction.accountId) != nil,
+           var transfer = try scheduledTransfer(for: finalTransaction, in: database) {
+            let legs = [transfer.source.accountId, partnerAccountId]
+            if try !BudgetStore.transferLegTakesCategory(
+                leg: transfer.source.accountId,
+                partner: partnerAccountId,
+                offBudgetAccountIds: Set(legs.filter { try database.isOffBudget(accountId: $0) })
+            ) {
+                transfer.source.categoryId = nil
+            }
+            try await createTransfer(source: transfer.source, target: transfer.target)
+            return .inserted(transfer.source.id)
+        }
+
         // 1. Generate CRDT messages before persistence so a generation failure
         // cannot leave a financial-id row that looks like a completed import.
         var messages = try await messageGenerator.messagesForInsert(finalTransaction)
