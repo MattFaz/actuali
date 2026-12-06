@@ -9,6 +9,7 @@ struct ScheduleRegisterProjectionTests {
         _ id: String,
         date: DayDate?,
         accountId: String? = "account-1",
+        payeeId: String? = nil,
         amount: Int,
         completed: Bool = false,
         postsTransaction: Bool = true,
@@ -19,7 +20,7 @@ struct ScheduleRegisterProjectionTests {
         ScheduleSummary(
             id: id, name: id, ruleId: nil,
             nextDate: date, nextDateRowId: nil, baseNextDateTs: nil,
-            accountId: accountId, payeeId: nil,
+            accountId: accountId, payeeId: payeeId,
             amount: .fixed(amount), amountOp: .isExactly, dateOp: nil,
             dateCondition: repeats.map { .recurring($0) }, postsTransaction: postsTransaction, completed: completed,
             customUpcomingLength: customUpcomingLength, sortOrder: sortOrder, isCustom: false,
@@ -235,5 +236,131 @@ struct ScheduleRegisterProjectionTests {
 
         // Each Saturday solves back to the Friday already listed; the loop steps past it.
         #expect(entries.map(\.date) == [23, 16, 9].map { DayDate(year: 2026, month: 10, day: $0) })
+    }
+
+    // MARK: - Transfers (GH #904)
+
+    /// A card payment booked on the card, paid from checking.
+    private func cardPayment(date: DayDate, amount: Int = 300, repeats: RecurConfig? = nil) -> ScheduleSummary {
+        schedule("card-payment", date: date, accountId: "card", payeeId: "to-checking", amount: amount, repeats: repeats)
+    }
+
+    @Test func transfersShowInvertedInTheOtherAccount() {
+        let schedules = [
+            cardPayment(date: today.adding(days: 2)),
+            schedule("rent", date: today.adding(days: 1), accountId: "checking", amount: -100),
+            schedule("card-to-savings", date: today.adding(days: 1), accountId: "card", payeeId: "to-savings", amount: 50),
+        ]
+        let statuses: [String: ScheduleStatus] = ["card-payment": .upcoming, "rent": .upcoming, "card-to-savings": .upcoming]
+
+        let checking = ScheduleRegisterProjection.upcomingEntries(
+            schedules: schedules,
+            statuses: statuses,
+            accountId: "checking",
+            activeAccountIds: ["checking", "card", "savings"],
+            transferPayeeIds: ["to-checking"],
+            startingBalance: 1000,
+            today: today
+        )
+
+        #expect(checking.map(\.schedule.id) == ["card-payment", "rent"])
+        #expect(checking.map(\.invertedInto) == ["checking", nil])
+        // The payment leaves checking, so its balance goes down.
+        #expect(checking.map(\.runningBalance) == [600, 900])
+
+        let card = ScheduleRegisterProjection.upcomingEntries(
+            schedules: schedules,
+            statuses: statuses,
+            accountId: "card",
+            activeAccountIds: ["checking", "card", "savings"],
+            startingBalance: -500,
+            today: today
+        )
+
+        #expect(card.map(\.schedule.id) == ["card-payment", "card-to-savings"])
+        #expect(card.allSatisfy { $0.invertedInto == nil })
+        #expect(card.map(\.runningBalance) == [-150, -450])
+    }
+
+    @Test func invertedRepeatsCarryTheBalanceDownAndMissedOnesStayOutOfIt() {
+        let start = today.adding(days: -2)
+        let daily = cardPayment(date: start, repeats: RecurConfig(frequency: .daily, start: start))
+
+        let entries = ScheduleRegisterProjection.upcomingEntries(
+            schedules: [daily],
+            statuses: ["card-payment": .missed],
+            accountId: "checking",
+            activeAccountIds: ["checking", "card"],
+            transferPayeeIds: ["to-checking"],
+            startingBalance: 1000,
+            upcomingLength: "2",
+            today: today
+        )
+
+        #expect(entries.map(\.date) == (-2...2).reversed().map { today.adding(days: $0) })
+        #expect(entries.allSatisfy { $0.invertedInto == "checking" })
+        #expect(entries.map(\.runningBalance) == [100, 400, 700, nil, nil])
+    }
+
+    @Test func allAccountsListsATransferOnceUninverted() {
+        let entries = ScheduleRegisterProjection.upcomingEntries(
+            schedules: [cardPayment(date: today.adding(days: 2))],
+            statuses: ["card-payment": .upcoming],
+            activeAccountIds: ["checking", "card"],
+            transferPayeeIds: ["to-checking"],
+            today: today
+        )
+
+        #expect(entries.map(\.schedule.id) == ["card-payment"])
+        #expect(entries.map(\.invertedInto) == [nil])
+    }
+
+    @Test func invertedRangeNegatesTheRoundedAmount() {
+        var payment = cardPayment(date: today.adding(days: 2))
+        // Posts 4: half a cent rounds up. Negating the range first would post -3.
+        payment.amount = .range(3, 4)
+
+        let entries = ScheduleRegisterProjection.upcomingEntries(
+            schedules: [payment],
+            statuses: ["card-payment": .upcoming],
+            accountId: "checking",
+            activeAccountIds: ["checking", "card"],
+            transferPayeeIds: ["to-checking"],
+            startingBalance: 1000,
+            today: today
+        )
+
+        #expect(entries.map(\.runningBalance) == [996])
+    }
+
+    /// As upstream, only the schedule's own account being closed hides it.
+    @Test(arguments: [(Set(["checking"]), false), (Set(["card"]), true)])
+    func onlyTheSchedulesOwnClosedAccountHidesATransfer(activeAccountIds: Set<String>, shown: Bool) {
+        let entries = ScheduleRegisterProjection.upcomingEntries(
+            schedules: [cardPayment(date: today.adding(days: 2))],
+            statuses: ["card-payment": .upcoming],
+            accountId: "checking",
+            activeAccountIds: activeAccountIds,
+            transferPayeeIds: ["to-checking"],
+            today: today
+        )
+
+        #expect(entries.map(\.invertedInto) == (shown ? ["checking"] : []))
+    }
+
+    @Test func invertedEntryNamesThisAccountWithTheScheduleAccountAsPayee() {
+        let accounts = ["checking": "Checking", "card": "Card"]
+        let payees = ["to-checking": "Transfer payee"]
+        let payment = cardPayment(date: today)
+
+        let own = UpcomingScheduleEntry(schedule: payment, date: today, runningBalance: nil)
+            .names(account: { accounts[$0] }, payee: { payees[$0] })
+        let inverted = UpcomingScheduleEntry(schedule: payment, date: today, runningBalance: nil, invertedInto: "checking")
+            .names(account: { accounts[$0] }, payee: { payees[$0] })
+
+        #expect(own.account == "Card")
+        #expect(own.payee == "Transfer payee")
+        #expect(inverted.account == "Checking")
+        #expect(inverted.payee == "Card")
     }
 }
