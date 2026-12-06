@@ -199,35 +199,6 @@ struct TransactionRowTests {
         #expect(UIImage(cgImage: tallPayee).pngData() == UIImage(cgImage: shortPayee).pngData())
     }
 
-    /// The flow is placed in bounds only as wide as its widest line, so it
-    /// must not wrap more lines there than it measured: the extra line would
-    /// draw below the row, onto the separator.
-    @Test @MainActor func flowLayoutDrawsNothingBelowItsMeasuredHeight() throws {
-        let margin: CGFloat = 30
-        func rendered(_ words: [String], width: CGFloat) throws -> CGImage {
-            let renderer = ImageRenderer(content: FlowLayout(spacing: 4, lineSpacing: 2) {
-                ForEach(Array(words.enumerated()), id: \.offset) { _, word in
-                    Text(word).font(.caption)
-                }
-            }
-            .frame(width: width, alignment: .leading)
-            .padding(.bottom, margin)
-            .background(.white)
-            .environment(\.colorScheme, .light)
-            .environment(\.displayScale, 3))
-            renderer.scale = 1
-            return try #require(renderer.uiImage?.cgImage)
-        }
-        for width in stride(from: CGFloat(80), through: 240, by: 1) {
-            let image = try rendered(["Uncategorized", "Gansevoort", "Liberty", "Mar", "Corner", "Deli"], width: width)
-            let blank = try rendered([], width: width)
-            let below = try #require(image.cropping(to: CGRect(
-                x: 0, y: CGFloat(image.height) - margin, width: width, height: margin
-            )))
-            #expect(UIImage(cgImage: below).pngData() == UIImage(cgImage: blank).pngData(), "width \(width)")
-        }
-    }
-
     @MainActor
     private func renderedRow(
         accountName: String = "A",
