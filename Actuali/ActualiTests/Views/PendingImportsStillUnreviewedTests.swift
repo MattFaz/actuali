@@ -34,12 +34,29 @@ struct PendingImportsStillUnreviewedTests {
     }
 
     /// The account is named once, in a section header, so every row has to
-    /// sit under its own account without the list being reordered.
+    /// sit under its own account, rows in the order fetched.
     @Test func importedRowsGroupByAccountInFetchedOrder() {
         let fetched = [makeTxn("a", account: "x"), makeTxn("b", account: "y"), makeTxn("c", account: "x")]
-        let groups = PendingImportsView.groupedByAccount(fetched)
+        let groups = PendingImportsView.groupedByAccount(fetched, accountOrder: ["x", "y"])
         #expect(groups.map(\.accountId) == ["x", "y"])
         #expect(groups.map { $0.transactions.map(\.id) } == [["a", "c"], ["b"]])
-        #expect(PendingImportsView.groupedByAccount([]).isEmpty)
+        #expect(PendingImportsView.groupedByAccount([], accountOrder: ["x"]).isEmpty)
+    }
+
+    /// Sections follow the Accounts list, not whose transaction is newest,
+    /// so marking a section's newest row reviewed doesn't move it past
+    /// another; an account missing from the list goes last.
+    @Test func sectionsHoldTheirPlaceAsRowsAreReviewed() {
+        // Newest first, as fetched: x's newest row is the newest of all.
+        let fetched = [makeTxn("a", account: "x"), makeTxn("b", account: "y"), makeTxn("c", account: "x")]
+        let order = ["x", "y"]
+        #expect(PendingImportsView.groupedByAccount(fetched, accountOrder: order).map(\.accountId) == ["x", "y"])
+
+        // With "a" reviewed, y's row is now the newest; x stays first.
+        let afterReview = PendingImportsView.stillUnreviewed(fetched, marks: ["b": "y", "c": "x"])
+        #expect(PendingImportsView.groupedByAccount(afterReview, accountOrder: order).map(\.accountId) == ["x", "y"])
+
+        let unlisted = fetched + [makeTxn("d", account: "z")]
+        #expect(PendingImportsView.groupedByAccount(unlisted, accountOrder: ["y", "x"]).map(\.accountId) == ["y", "x", "z"])
     }
 }

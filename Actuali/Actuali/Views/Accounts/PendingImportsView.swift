@@ -230,7 +230,9 @@ struct PendingImportsView: View {
         // Filtered by the live marks: the fetched list only reloads
         // on a data change, and clearing a mark isn't one.
         let groups = Self.groupedByAccount(
-            Self.stillUnreviewed(newTransactions, marks: budgetStore.unreviewedTransactions)
+            Self.stillUnreviewed(newTransactions, marks: budgetStore.unreviewedTransactions),
+            accountOrder: (budgetStore.accounts.filter { !$0.offBudget } + budgetStore.accounts.filter(\.offBudget))
+                .map(\.id)
         )
         return List {
             // A section per account, as the account's own list reads: the
@@ -264,8 +266,7 @@ struct PendingImportsView: View {
                         }
                     }
                 } header: {
-                    Text(budgetStore.accounts.first { $0.id == group.accountId }?.name
-                        ?? String(localized: TransactionsListLocalization.unknownAccount))
+                    ImportedAccountHeader(accountId: group.accountId, count: group.transactions.count)
                 } footer: {
                     if showsNote, group.accountId == groups.last?.accountId {
                         Text(String(localized: "Already in your budget."))
@@ -440,14 +441,21 @@ struct PendingImportsView: View {
         transactions.filter { marks[$0.id] != nil }
     }
 
-    /// One group per account, accounts and rows both in the order fetched.
+    /// One group per account, in the Accounts list's order rather than by
+    /// whose transaction is newest: that order moved a section past another
+    /// as its newest row was marked reviewed. Rows keep the order fetched; an
+    /// account missing from the order goes last.
     nonisolated static func groupedByAccount(
-        _ transactions: [Transaction]
+        _ transactions: [Transaction],
+        accountOrder: [String]
     ) -> [(accountId: String, transactions: [Transaction])] {
         let byAccount = Dictionary(grouping: transactions, by: \.accountId)
+        let rank = Dictionary(accountOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
+        // `sorted` is stable, so accounts missing from the order keep theirs.
         return transactions.map(\.accountId)
             .filter { seen.insert($0).inserted }
+            .sorted { rank[$0] ?? .max < rank[$1] ?? .max }
             .map { ($0, byAccount[$0] ?? []) }
     }
 
@@ -902,5 +910,64 @@ extension PendingImportsView {
             numberFormat: numberFormat,
             locale: locale
         )
+    }
+}
+
+/// An account's section in Review's Imported list: which account, with the
+/// icon its row on the Accounts list carries, how many of its transactions
+/// are left, and a way to clear just that account.
+private struct ImportedAccountHeader: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
+    @ObservedObject private var iconStore = AccountIconCustomizationStore.shared
+    let accountId: String
+    let count: Int
+    @State private var photo: UIImage?
+
+    private var customization: AccountIconCustomization? {
+        iconStore.customization(for: budgetStore.currentBudgetId, accountID: accountId)
+    }
+
+    var body: some View {
+        let account = budgetStore.accounts.first { $0.id == accountId }
+        HStack(spacing: 8) {
+            if let account, iconStore.iconsEnabled(for: budgetStore.currentBudgetId) {
+                AccountTypeAvatar(
+                    account: account,
+                    hasLoan: budgetStore.activeLoanConfig(for: accountId) != nil,
+                    hasDeposit: budgetStore.activeDepositConfig(for: accountId) != nil,
+                    hasCreditCard: budgetStore.activeCreditCardCycle(for: accountId) != nil,
+                    customSymbol: customization?.symbolName,
+                    customTintHex: customization?.tintHex,
+                    customImage: photo,
+                    size: 22
+                )
+                .accessibilityHidden(true)
+            }
+            // Only the name gives way: the count and the button keep their
+            // width, so a long name can't push either out of the header.
+            Text(account?.name ?? String(localized: TransactionsListLocalization.unknownAccount))
+                .lineLimit(1)
+            Text(verbatim: "· \(count)")
+                .fixedSize()
+            Spacer(minLength: 8)
+            // The account screen's symbol for the same action. Icon only: a
+            // header's type is large, and a worded button left the name
+            // little more than half the row.
+            Button {
+                budgetStore.markAccountReviewed(accountId)
+            } label: {
+                Label(String(localized: "Mark Reviewed"), systemImage: "checkmark.circle")
+                    .labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .accessibilityIdentifier("review.markAccountReviewed.\(accountId)")
+        }
+        .textCase(nil)
+        .task(id: customization?.photoFilename.map { "\($0)|\(iconStore.photoRevision)" }) {
+            photo = nil
+            guard let budgetID = budgetStore.currentBudgetId, customization?.photoFilename != nil else { return }
+            photo = await iconStore.loadImage(for: budgetID, accountID: accountId)
+        }
     }
 }

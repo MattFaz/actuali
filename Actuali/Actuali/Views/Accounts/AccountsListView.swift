@@ -1601,6 +1601,8 @@ struct AccountTypeAvatar: View {
     var customSymbol: String?
     var customTintHex: String?
     var customImage: UIImage?
+    /// The circle's diameter; the symbol keeps its proportion to it.
+    var size: CGFloat = 36
 
     // ponytail: icon derived from account.type and active configs only.
     // Ceiling: no vehicle/personal split for loans. Upgrade path: store
@@ -1678,7 +1680,7 @@ struct AccountTypeAvatar: View {
                 Image(uiImage: customImage)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 36, height: 36)
+                    .frame(width: size, height: size)
                     .clipShape(Circle())
             } else {
                 Image(systemName: customSymbol ?? Self.icon(
@@ -1687,11 +1689,11 @@ struct AccountTypeAvatar: View {
                     hasLoan: hasLoan,
                     hasCreditCard: hasCreditCard
                 ))
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: size * 15 / 36, weight: .semibold))
                 .foregroundStyle(color)
             }
         }
-        .frame(width: 36, height: 36)
+        .frame(width: size, height: size)
     }
 }
 
