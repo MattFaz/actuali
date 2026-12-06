@@ -609,27 +609,32 @@ struct TransactionRow: View {
     var body: some View {
         HStack(spacing: 10) {
             if isSelectionMode {
-                // The status stays in view: Mark Cleared skips reconciled
-                // rows, and the lock is the only sign of which those are.
-                // The mark rides its corner, not a column of its own: an
-                // extra column took width from the payee and notes, so every
-                // row re-wrapped on entering and leaving selection.
-                ClearedIndicator(cleared: transaction.cleared, reconciled: transaction.reconciled)
+                // In the status dot's slot, not a column of its own: an extra
+                // column took width from the payee and notes, so every row
+                // re-wrapped on entering and leaving selection.
+                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 20))
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
                     .frame(width: 28, height: 28)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-                            .padding(1)
-                            .background(.background, in: RoundedRectangle(cornerRadius: 4))
-                            // Out to the slot's corner, clear of the glyph,
-                            // within the gap before the payee.
-                            .offset(x: 6, y: 6)
-                            .accessibilityIdentifier("transaction.select.\(transaction.id)")
-                            .accessibilityLabel(TransactionsListLocalization.selectionLabel(
-                                isSelected: isSelected,
-                                locale: locale
-                            ))
+                    .accessibilityIdentifier("transaction.select.\(transaction.id)")
+                    .accessibilityLabel(TransactionsListLocalization.selectionLabel(
+                        isSelected: isSelected,
+                        locale: locale
+                    ))
+                    // A cleared or reconciled status rides the box's corner,
+                    // the way a count rides an app icon: Mark Cleared skips
+                    // reconciled rows, and the lock is the only sign of which
+                    // those are. Uncleared says nothing, so it shows nothing.
+                    .overlay(alignment: .topTrailing) {
+                        if transaction.cleared || transaction.reconciled {
+                            ClearedIndicator(cleared: transaction.cleared, reconciled: transaction.reconciled)
+                                .padding(2)
+                                .background(.background, in: Circle())
+                                .scaleEffect(0.75)
+                                // Out past the box's corner, clear of its
+                                // check, within the gap before the payee.
+                                .offset(x: 8, y: -7)
+                        }
                     }
             } else if let onToggleCleared {
                 Button {

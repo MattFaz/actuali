@@ -199,9 +199,10 @@ struct TransactionRowTests {
         #expect(UIImage(cgImage: tallPayee).pngData() == UIImage(cgImage: shortPayee).pngData())
     }
 
-    /// Selection marks the status dot's corner: the lock that says Mark
-    /// Cleared will skip a reconciled row stays in view, and the row gives
-    /// the payee and amount the same width it did before selection began.
+    /// Selection takes the status dot's slot with the status on its corner:
+    /// the lock that says Mark Cleared will skip a reconciled row stays in
+    /// view, and the row gives the payee and amount the same width it did
+    /// before selection began.
     @Test @MainActor func selectionKeepsTheStatusAndTheRowsWidth() throws {
         let reconciled = try renderedRow(reconciled: true, isSelectionMode: true)
         let open = try renderedRow(isSelectionMode: true)
