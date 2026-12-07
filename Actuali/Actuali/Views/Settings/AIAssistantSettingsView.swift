@@ -8,8 +8,6 @@ struct AIAssistantSettingsView: View {
 
     @State private var provider = LLMSettings().provider
     @State private var apiKey = ""
-    /// What a request is costed at; refreshed from the public price list.
-    @State private var prices = LLMProvider.anthropic.defaultPrices
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
 
@@ -39,7 +37,7 @@ struct AIAssistantSettingsView: View {
                 .accessibilityIdentifier("aiAssistant.model")
                 LabeledContent(
                     String(localized: "Estimated cost per photo"),
-                    value: Self.dollars(usageLog.estimatedCostPerImage(prices: prices))
+                    value: Self.dollars(usageLog.estimatedCostPerImage(provider: provider))
                 )
             } footer: {
                 Text(keySaveFailed
@@ -73,18 +71,12 @@ struct AIAssistantSettingsView: View {
                     String(localized: "Tokens"),
                     value: (month.inputTokens + month.outputTokens).formatted()
                 )
-                LabeledContent(String(localized: "Estimated cost"), value: Self.dollars(month.costUSD))
             }
         }
         .readableWidth()
         .navigationTitle(String(localized: "AI Assistant"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
-        .task(id: provider) {
-            prices = settings.prices(for: provider)
-            await settings.refreshPricesIfStale()
-            prices = settings.prices(for: provider)
-        }
         .onChange(of: provider) {
             check = .idle
             settings.provider = provider

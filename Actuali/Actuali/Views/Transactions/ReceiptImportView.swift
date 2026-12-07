@@ -31,7 +31,6 @@ struct ReceiptImportView: View {
         NavigationStack {
             content
                 .navigationTitle(String(localized: "Add from Photos"))
-                .task { await settings.refreshPricesIfStale() }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -106,15 +105,10 @@ struct ReceiptImportView: View {
     }
 
     /// What reading the selected photos is likely to cost. Nil with nothing
-    /// selected, and for a provider that reports its own cost before it has
-    /// reported one: there are no token prices to estimate from.
+    /// selected.
     private var estimate: String? {
         guard !selection.isEmpty else { return nil }
-        let provider = settings.provider
-        if provider.reportsCost, usageLog.month().averageCostPerImage == nil {
-            return nil
-        }
-        let cost = usageLog.estimatedCostPerImage(prices: settings.prices(for: provider)) * Double(selection.count)
+        let cost = usageLog.estimatedCostPerImage(provider: settings.provider) * Double(selection.count)
         return String(localized: "Estimated cost: \(AIAssistantSettingsView.dollars(cost))")
     }
 
@@ -138,7 +132,7 @@ struct ReceiptImportView: View {
                 images: images,
                 categories: ReceiptImport.categoryOptions(from: budgetStore.categoryGroups)
             )
-            usageLog.record(analysis.usage, imageCount: images.count, prices: settings.prices(for: provider))
+            usageLog.record(analysis.usage, imageCount: images.count, prices: provider.prices)
             var found: [ReceiptDraft] = []
             for order in analysis.orders {
                 // Searching by the amount reaches the whole history, not just

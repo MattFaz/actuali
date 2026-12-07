@@ -18,10 +18,10 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// List prices of Anthropic's model in US dollars per million tokens, as
-    /// published in December 2026. Used until `LLMPriceCatalog` has looked
-    /// them up; OpenRouter reports each request's cost itself.
-    var defaultPrices: LLMPrices {
+    /// List prices in US dollars per million tokens, as published in December
+    /// 2026, for costing a request from its token counts. OpenRouter reports
+    /// each request's cost itself.
+    var prices: LLMPrices {
         switch self {
         case .anthropic: LLMPrices(inputPerMillion: 2, outputPerMillion: 10)
         case .openRouter: LLMPrices(inputPerMillion: 0, outputPerMillion: 0)
@@ -37,9 +37,14 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Whether responses carry the request's cost, making token prices moot.
-    var reportsCost: Bool {
-        self == .openRouter
+    /// What one photo cost, in US dollars, when we read a four-item order
+    /// screenshot with this provider in December 2026. Shown until the user's
+    /// own photos give a real average.
+    var referenceCostPerImage: Double {
+        switch self {
+        case .anthropic: 0.0047
+        case .openRouter: 0.0006
+        }
     }
 
     func makeAnalyzer(apiKey: String) -> any ReceiptAnalyzer {
@@ -74,45 +79,6 @@ struct LLMSettings {
     var provider: LLMProvider {
         get { defaults.string(forKey: Self.providerKey).flatMap(LLMProvider.init(rawValue:)) ?? .anthropic }
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.providerKey) }
-    }
-
-    /// The prices to cost a request with: the looked-up list price when there
-    /// is one, otherwise the built-in one.
-    func prices(for provider: LLMProvider) -> LLMPrices {
-        lookedUpPrices(for: provider) ?? provider.defaultPrices
-    }
-
-    private func priceLookup(for provider: LLMProvider) -> [String: Any]? {
-        defaults.dictionary(forKey: "llm.priceLookup.\(provider.rawValue)")
-    }
-
-    /// The list price `LLMPriceCatalog` last found, if it found one.
-    func lookedUpPrices(for provider: LLMProvider) -> LLMPrices? {
-        let lookup = priceLookup(for: provider)
-        guard let input = lookup?["input"] as? Double, let output = lookup?["output"] as? Double else { return nil }
-        return LLMPrices(inputPerMillion: input, outputPerMillion: output)
-    }
-
-    /// Looks Anthropic's prices up again once they are a day old. A lookup
-    /// that finds nothing is remembered too, so it isn't repeated all day; a
-    /// failed one keeps what was there and is retried next time.
-    @MainActor
-    func refreshPricesIfStale(session: URLSession = LLMTransport.session, now: Date = Date()) async {
-        guard provider == .anthropic else { return }
-        if let at = priceLookup(for: .anthropic)?["at"] as? Double,
-           now.timeIntervalSince1970 - at < LLMPriceCatalog.maxAge {
-            return
-        }
-        let found: LLMPrices?
-        do {
-            found = try await LLMPriceCatalog.fetchPrices(for: AnthropicClient.model, session: session)
-        } catch {
-            return
-        }
-        var lookup: [String: Any] = ["at": now.timeIntervalSince1970]
-        lookup["input"] = found?.inputPerMillion
-        lookup["output"] = found?.outputPerMillion
-        defaults.set(lookup, forKey: "llm.priceLookup.anthropic")
     }
 
     private func keychainKey(for provider: LLMProvider) -> String {
@@ -164,13 +130,6 @@ struct LLMUsageLog {
 
     static let key = "llm.usageByMonth"
 
-    /// A phone screenshot plus the prompt and category list comes to roughly
-    /// this many input tokens per photo, and the answer (the model's thinking
-    /// included) to roughly this many output tokens. Only used for an
-    /// estimate before any real usage has been recorded.
-    static let assumedInputTokensPerImage = 3000
-    static let assumedOutputTokensPerImage = 1000
-
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -206,20 +165,13 @@ struct LLMUsageLog {
     }
 
     /// What one more photo is likely to cost: this month's average once there
-    /// is one, otherwise the assumed token counts at the given prices.
+    /// is one, otherwise what the provider cost us in testing.
     func estimatedCostPerImage(
-        prices: LLMPrices,
+        provider: LLMProvider,
         date: Date = Date(),
         calendar: Calendar = .current
     ) -> Double {
-        month(containing: date, calendar: calendar).averageCostPerImage
-            ?? LLMUsage(
-                inputTokens: Self.assumedInputTokensPerImage,
-                outputTokens: Self.assumedOutputTokensPerImage
-            ).costUSD(
-                inputPricePerMillion: prices.inputPerMillion,
-                outputPricePerMillion: prices.outputPerMillion
-            )
+        month(containing: date, calendar: calendar).averageCostPerImage ?? provider.referenceCostPerImage
     }
 
     static func monthKey(for date: Date, calendar: Calendar) -> String {

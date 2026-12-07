@@ -18,7 +18,6 @@ struct LLMSettingsTests {
         let settings = try makeSettings()
 
         #expect(settings.provider == .anthropic)
-        #expect(settings.prices(for: .anthropic) == LLMPrices(inputPerMillion: 2, outputPerMillion: 10))
         #expect(settings.apiKey(for: .anthropic).isEmpty)
     }
 
@@ -128,21 +127,21 @@ struct LLMUsageLogTests {
         #expect(try log.month(containing: date(2026, 11, 15), calendar: calendar) == LLMUsageLog.Month())
     }
 
-    /// Before any real usage the estimate comes from assumed token counts;
-    /// after, from what photos actually cost this month.
-    @Test func estimatePerPhotoMovesFromTheAssumptionToTheMonthsAverage() throws {
+    /// Before any real usage the estimate is what the provider cost in
+    /// testing; after, what photos actually cost this month.
+    @Test func estimatePerPhotoMovesFromTheReferenceToTheMonthsAverage() throws {
         let log = try makeLog()
         let today = try date(2026, 12, 7)
 
-        let assumed = log.estimatedCostPerImage(prices: prices, date: today, calendar: calendar)
-        #expect(abs(assumed - 0.032) < 1e-12)
+        #expect(log.estimatedCostPerImage(provider: .anthropic, date: today, calendar: calendar) == 0.0047)
+        #expect(log.estimatedCostPerImage(provider: .openRouter, date: today, calendar: calendar) == 0.0006)
 
         log.record(
             LLMUsage(inputTokens: 0, outputTokens: 0, reportedCostUSD: 0.05),
             imageCount: 5, prices: prices, date: today, calendar: calendar
         )
 
-        let measured = log.estimatedCostPerImage(prices: prices, date: today, calendar: calendar)
+        let measured = log.estimatedCostPerImage(provider: .anthropic, date: today, calendar: calendar)
         #expect(abs(measured - 0.01) < 1e-12)
     }
 }
