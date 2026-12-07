@@ -24,7 +24,6 @@ struct ReceiptImportView: View {
     @State private var selection: [PhotosPickerItem] = []
     @State private var drafts: [ReceiptDraft] = []
     @State private var errorMessage: String?
-    @State private var needsSetup = false
     @State private var isSaving = false
     @State private var detent = PresentationDetent.medium
 
@@ -48,31 +47,15 @@ struct ReceiptImportView: View {
                         }
                     }
                 }
-                // Also runs on the way back from the settings screen, so
-                // adding a key there clears the setup prompt.
-                .onAppear { needsSetup = (try? settings.makeAnalyzer()) == nil }
         }
         .presentationDetents([.medium, .large], selection: $detent)
     }
 
     @ViewBuilder private var content: some View {
-        if needsSetup {
-            ContentUnavailableView {
-                Label(String(localized: "Set Up AI Assistant"), systemImage: "sparkles")
-            } description: {
-                Text(String(localized: "Add your own AI provider API key to read receipts and order screenshots."))
-            } actions: {
-                NavigationLink(String(localized: "Open AI Assistant")) {
-                    AIAssistantSettingsView()
-                }
-                .accessibilityIdentifier("receiptImport.openSettings")
-            }
-        } else {
-            switch phase {
-            case .picking: picker
-            case .reading: ProgressView(String(localized: "Reading photos…"))
-            case .review: review
-            }
+        switch phase {
+        case .picking: picker
+        case .reading: ProgressView(String(localized: "Reading photos…"))
+        case .review: review
         }
     }
 
@@ -155,8 +138,16 @@ struct ReceiptImportView: View {
                 categories: ReceiptImport.categoryOptions(from: budgetStore.categoryGroups)
             )
             usageLog.record(analysis.usage, imageCount: images.count, prices: settings.prices(for: provider))
-            let uncategorized = await budgetStore.fetchUncategorizedTransactions()
-            drafts = analysis.orders.map { ReceiptDraft(order: $0, uncategorized: uncategorized) }
+            var found: [ReceiptDraft] = []
+            for order in analysis.orders {
+                // Searching by the amount reaches the whole history, not just
+                // a recent page; the draft keeps only exact, usable matches.
+                let sameAmount = await budgetStore.fetchTransactions(
+                    limit: 200, search: SplitEntryMath.amountString(fromCents: order.totalCents)
+                )
+                found.append(ReceiptDraft(order: order, transactions: sameAmount))
+            }
+            drafts = found
             detent = .large
             phase = .review
         } catch is CancellationError {
@@ -245,9 +236,13 @@ struct ReceiptImportView: View {
     }
 
     private func candidateLabel(_ transaction: Transaction) -> String {
-        [transaction.payeeName ?? "", Transaction.formattedDate(from: transaction.date)]
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
+        [
+            transaction.payeeName ?? "",
+            Transaction.formattedDate(from: transaction.date),
+            transaction.categoryName ?? "",
+        ]
+        .filter { !$0.isEmpty }
+        .joined(separator: " · ")
     }
 
     /// Applies each draft and drops it from the list as it lands, so a retry

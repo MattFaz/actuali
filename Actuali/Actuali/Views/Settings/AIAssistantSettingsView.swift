@@ -11,6 +11,14 @@ struct AIAssistantSettingsView: View {
     @State private var model = ""
     @State private var prices = LLMPrices(inputPerMillion: 0, outputPerMillion: 0)
     @State private var keySaveFailed = false
+    @State private var check = ConnectionCheck.idle
+
+    private enum ConnectionCheck: Equatable {
+        case idle
+        case running
+        case passed
+        case failed(String)
+    }
 
     var body: some View {
         Form {
@@ -33,6 +41,25 @@ struct AIAssistantSettingsView: View {
                 Text(keySaveFailed
                     ? String(localized: "Couldn't save the API key.")
                     : String(localized: "Photos you choose are sent to this provider with your own API key, along with your category names. Nothing is sent until you pick photos."))
+            }
+
+            Section {
+                Button(String(localized: "Test Connection")) {
+                    Task { await testConnection() }
+                }
+                .disabled(check == .running)
+                .accessibilityIdentifier("aiAssistant.testConnection")
+            } footer: {
+                switch check {
+                case .idle: EmptyView()
+                case .running: ProgressView()
+                case .passed:
+                    Label(String(localized: "Connected. The key and model work."), systemImage: "checkmark.circle")
+                        .foregroundStyle(.green)
+                case .failed(let message):
+                    Label(message, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
+                }
             }
 
             if provider.reportsCost {
@@ -75,10 +102,12 @@ struct AIAssistantSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
         .onChange(of: provider) {
+            check = .idle
             settings.provider = provider
             load()
         }
         .onChange(of: apiKey) {
+            check = .idle
             do {
                 try settings.setAPIKey(apiKey, for: provider)
                 keySaveFailed = false
@@ -86,7 +115,10 @@ struct AIAssistantSettingsView: View {
                 keySaveFailed = true
             }
         }
-        .onChange(of: model) { settings.setModel(model, for: provider) }
+        .onChange(of: model) {
+            check = .idle
+            settings.setModel(model, for: provider)
+        }
         .onChange(of: prices) { settings.setPrices(prices, for: provider) }
     }
 
@@ -94,6 +126,18 @@ struct AIAssistantSettingsView: View {
         TextField(String(localized: "Price"), value: value, format: .number)
             .keyboardType(.decimalPad)
             .multilineTextAlignment(.trailing)
+    }
+
+    /// Asks the provider whether the key and model as saved are usable. No
+    /// photo is sent and no tokens are spent.
+    private func testConnection() async {
+        check = .running
+        do {
+            try await settings.makeAnalyzer().checkAccess()
+            check = .passed
+        } catch {
+            check = .failed(error.localizedDescription)
+        }
     }
 
     private func load() {

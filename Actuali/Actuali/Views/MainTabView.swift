@@ -145,6 +145,9 @@ struct AddTransactionSheet: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @State private var showingDefaultAccountAlert = false
     @State private var showingReceiptImport = false
+    /// The photo importer is only offered once an AI provider is set up, so
+    /// the button can't be hit by accident by someone who doesn't use it.
+    @State private var canImportFromPhotos = false
 
     private func handleManualTransactionSaved(_ savedTransactionId: String?) {
         CategoryFundingAutomation.processIfNeeded(savedTransactionId, using: budgetStore)
@@ -161,8 +164,9 @@ struct AddTransactionSheet: View {
             AddTransactionView(
                 accountId: account.id,
                 onSaved: handleManualTransactionSaved,
-                onImportFromPhotos: { showingReceiptImport = true }
+                onImportFromPhotos: canImportFromPhotos ? { showingReceiptImport = true } : nil
             )
+            .onAppear { canImportFromPhotos = LLMSettings().isConfigured }
             .sheet(isPresented: $showingReceiptImport) {
                 ReceiptImportView(accountId: account.id)
             }

@@ -3,6 +3,38 @@ import Foundation
 /// OpenAI's models through its Chat Completions API.
 struct OpenAIClient: ReceiptAnalyzer {
     static let endpoint = URL(string: "https://api.openai.com/v1/chat/completions")!
+    static let modelsEndpoint = URL(string: "https://api.openai.com/v1/models")!
+
+    let apiKey: String
+    let model: String
+    var session: URLSession = LLMTransport.session
+
+    func analyze(
+        images: [ReceiptImage],
+        categories: [ReceiptCategoryOption]
+    ) async throws -> ReceiptAnalysis {
+        try await ChatCompletions.analyze(
+            url: Self.endpoint, apiKey: apiKey, model: model,
+            images: images, categories: categories, session: session
+        )
+    }
+
+    func checkAccess() async throws {
+        try await LLMTransport.lookUp(
+            Self.modelsEndpoint.appending(path: model),
+            headers: ["Authorization": "Bearer \(apiKey)"],
+            session: session
+        )
+    }
+}
+
+/// Any model OpenRouter routes to. It speaks the Chat Completions format and
+/// additionally reports what each request cost.
+struct OpenRouterClient: ReceiptAnalyzer {
+    static let endpoint = URL(string: "https://openrouter.ai/api/v1/chat/completions")!
+    static let keyEndpoint = URL(string: "https://openrouter.ai/api/v1/key")!
+    /// The public model list, narrowed to models that accept images.
+    static let imageModelsEndpoint = URL(string: "https://openrouter.ai/api/v1/models?input_modalities=image")!
 
     let apiKey: String
     let model: String
@@ -19,23 +51,31 @@ struct OpenAIClient: ReceiptAnalyzer {
     }
 }
 
-/// Any model OpenRouter routes to. It speaks the Chat Completions format and
-/// additionally reports what each request cost.
-struct OpenRouterClient: ReceiptAnalyzer {
-    static let endpoint = URL(string: "https://openrouter.ai/api/v1/chat/completions")!
-
-    let apiKey: String
-    let model: String
-    var session: URLSession = LLMTransport.session
-
-    func analyze(
-        images: [ReceiptImage],
-        categories: [ReceiptCategoryOption]
-    ) async throws -> ReceiptAnalysis {
-        try await ChatCompletions.analyze(
-            url: Self.endpoint, apiKey: apiKey, model: model,
-            images: images, categories: categories, session: session
+extension OpenRouterClient {
+    /// The key and the model are separate lookups here: OpenRouter's model
+    /// list is public, so only the key endpoint says whether the key works.
+    func checkAccess() async throws {
+        try await LLMTransport.lookUp(
+            Self.keyEndpoint, headers: ["Authorization": "Bearer \(apiKey)"], session: session
         )
+        let data = try await LLMTransport.lookUp(Self.imageModelsEndpoint, headers: [:], session: session)
+        guard let list = try? JSONDecoder().decode(ModelList.self, from: data) else {
+            throw LLMError.invalidResponse
+        }
+        // A routing suffix (`:nitro`, `:floor`) picks among a model's hosts
+        // and isn't listed; variants that are listed (`:free`) match whole.
+        let base = model.split(separator: ":").first.map(String.init) ?? model
+        guard list.data.contains(where: { $0.id == model || $0.id == base }) else {
+            throw LLMError.modelUnavailable
+        }
+    }
+
+    private struct ModelList: Decodable {
+        struct Model: Decodable {
+            let id: String
+        }
+
+        let data: [Model]
     }
 }
 

@@ -122,6 +122,11 @@ struct LLMSettings {
         }
     }
 
+    /// Whether a key and a model are set, so the AI features can be offered.
+    var isConfigured: Bool {
+        (try? makeAnalyzer()) != nil
+    }
+
     /// The analyzer for the selected provider, or the reason there isn't one.
     func makeAnalyzer() throws -> any ReceiptAnalyzer {
         let selected = provider

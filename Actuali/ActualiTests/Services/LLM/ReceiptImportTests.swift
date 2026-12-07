@@ -94,20 +94,22 @@ struct ReceiptImportTests {
 
     // MARK: matching
 
-    @Test func candidatesAreUncategorisedOutflowsOfExactlyTheTotalNearestFirst() {
+    @Test func candidatesArePlainOutflowsOfExactlyTheTotalNearestFirst() {
         let found = ReceiptImport.candidates(for: order(total: 4218), among: [
             transaction("far", date: 20_261_220),
             transaction("near", date: 20_261_206),
             transaction("other-amount", amount: -4219),
             transaction("inflow", amount: 4218),
-            transaction("categorised", categoryId: "food"),
+            transaction("categorised", date: 20_261_206, categoryId: "food"),
             transaction("reconciled", reconciled: true),
             transaction("split-parent", isParent: true),
             transaction("split-child", parentId: "split-parent"),
             transaction("transfer", transferId: "other-leg"),
         ])
 
-        #expect(found.map(\.id) == ["near", "far"])
+        // A wrong category is fixable too, so categorised rows are offered;
+        // on the same day the one still needing a category comes first.
+        #expect(found.map(\.id) == ["near", "categorised", "far"])
     }
 
     @Test func undatedOrdersListCandidatesNewestFirst() {
@@ -135,6 +137,23 @@ struct ReceiptImportTests {
         #expect(ReceiptImport.bestMatch(for: order(total: 4218), among: candidates)?.id == expected)
     }
 
+    /// Two purchases of the same amount a few days apart: the one already
+    /// categorised has been dealt with, so the receipt is for the other.
+    @Test func bestMatchPrefersATransactionStillNeedingACategory() {
+        let candidates = ReceiptImport.candidates(for: order(total: 4218), among: [
+            transaction("done", date: 20_261_205, categoryId: "food"),
+            transaction("open", date: 20_261_209),
+        ])
+
+        #expect(ReceiptImport.bestMatch(for: order(total: 4218), among: candidates)?.id == "open")
+    }
+
+    @Test func bestMatchFallsBackToACategorisedTransactionSoItCanBeCorrected() {
+        let candidates = [transaction("done", date: 20_261_206, categoryId: "food")]
+
+        #expect(ReceiptImport.bestMatch(for: order(total: 4218), among: candidates)?.id == "done")
+    }
+
     @Test func anUndatedOrderOnlyMatchesWhenThereIsNoChoiceToMake() {
         let undated = order(total: 4218, date: nil)
 
@@ -146,8 +165,8 @@ struct ReceiptImportTests {
     // MARK: review drafts
 
     @Test func aDraftPreselectsAConfidentMatchAndOtherwiseANewTransaction() {
-        let matched = ReceiptDraft(order: order(total: 4218), uncategorized: [transaction("tx")])
-        let unmatched = ReceiptDraft(order: order(total: 4218), uncategorized: [transaction("tx", amount: -1)])
+        let matched = ReceiptDraft(order: order(total: 4218), transactions: [transaction("tx")])
+        let unmatched = ReceiptDraft(order: order(total: 4218), transactions: [transaction("tx", amount: -1)])
 
         #expect(matched.target == .existing(transactionId: "tx"))
         #expect(matched.candidates.map(\.id) == ["tx"])

@@ -59,6 +59,7 @@ struct LLMSettingsTests {
         defer { clearKeys(settings) }
 
         #expect(throws: LLMError.missingAPIKey) { _ = try settings.makeAnalyzer() }
+        #expect(!settings.isConfigured)
 
         settings.provider = .openRouter
         try settings.setAPIKey("sk-or-1", for: .openRouter)
@@ -66,6 +67,7 @@ struct LLMSettingsTests {
 
         settings.setModel("moonshotai/kimi", for: .openRouter)
         #expect(try settings.makeAnalyzer() is OpenRouterClient)
+        #expect(settings.isConfigured)
     }
 
     @Test func eachProviderMakesItsOwnClient() {

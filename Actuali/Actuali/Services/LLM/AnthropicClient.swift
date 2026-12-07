@@ -3,6 +3,7 @@ import Foundation
 /// Claude through Anthropic's Messages API.
 struct AnthropicClient: ReceiptAnalyzer {
     static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
+    static let modelsEndpoint = URL(string: "https://api.anthropic.com/v1/models")!
 
     let apiKey: String
     let model: String
@@ -56,6 +57,14 @@ struct AnthropicClient: ReceiptAnalyzer {
                 inputTokens: reply.usage.inputTokens,
                 outputTokens: reply.usage.outputTokens
             )
+        )
+    }
+
+    func checkAccess() async throws {
+        try await LLMTransport.lookUp(
+            Self.modelsEndpoint.appending(path: model),
+            headers: ["x-api-key": apiKey, "anthropic-version": "2026-10-21"],
+            session: session
         )
     }
 

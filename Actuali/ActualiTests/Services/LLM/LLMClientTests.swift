@@ -257,3 +257,102 @@ struct ChatCompletionsClientTests {
         }
     }
 }
+
+/// "Test Connection": each provider is asked about the key and the model
+/// through a lookup that sends no photo and spends no tokens.
+struct LLMClientAccessCheckTests {
+    @Test func anthropicLooksTheModelUpWithTheKey() async throws {
+        let captured = CapturedRequests()
+        let client = AnthropicClient(
+            apiKey: "sk-test", model: "claude-opus-5-5",
+            session: stubSession(body: #"{"type":"model","id":"claude-opus-5-5"}"#, captured: captured)
+        )
+
+        try await client.checkAccess()
+
+        let request = try #require(captured.all.withLock { $0.first?.request })
+        #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/models/claude-opus-5-5")
+        #expect(request.httpMethod == "GET")
+        #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-test")
+        #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
+    }
+
+    @Test func openAILooksTheModelUpWithTheKey() async throws {
+        let captured = CapturedRequests()
+        let client = OpenAIClient(
+            apiKey: "sk-test", model: "gpt-5.6-terra",
+            session: stubSession(body: #"{"object":"model","id":"gpt-5.6-terra"}"#, captured: captured)
+        )
+
+        try await client.checkAccess()
+
+        let request = try #require(captured.all.withLock { $0.first?.request })
+        #expect(request.url?.absoluteString == "https://api.openai.com/v1/models/gpt-5.6-terra")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test")
+    }
+
+    @Test(arguments: [(401, LLMError.unauthorized), (404, LLMError.modelUnavailable)])
+    func aRejectedKeyOrUnknownModelIsReported(_ status: Int, _ expected: LLMError) async {
+        let body = #"{"type":"error","error":{"type":"not_found_error","message":"nope"}}"#
+        let anthropic = AnthropicClient(apiKey: "k", model: "m", session: stubSession(status: status, body: body))
+        let openAI = OpenAIClient(apiKey: "k", model: "m", session: stubSession(status: status, body: body))
+
+        await #expect(throws: expected) { try await anthropic.checkAccess() }
+        await #expect(throws: expected) { try await openAI.checkAccess() }
+    }
+
+    /// OpenRouter's model list is public, so the key is checked on its own
+    /// endpoint and the model against the list of image-capable models.
+    private func openRouterSession(keyStatus: Int = 200, captured: CapturedRequests = CapturedRequests()) -> URLSession {
+        StubTransport.session { request in
+            captured.all.withLock { $0.append((request, request.bodyData)) }
+            let isKeyLookup = request.url?.path == "/api/v1/key"
+            let body = isKeyLookup
+                ? #"{"data":{"label":"test"}}"#
+                : #"{"data":[{"id":"moonshotai/kimi"},{"id":"vendor/free-model:free"}]}"#
+            return StubTransport.Response(
+                status: isKeyLookup ? keyStatus : 200, contentType: "application/json", body: Data(body.utf8)
+            )
+        }
+    }
+
+    @Test func openRouterChecksTheKeyThenTheImageCapableModelList() async throws {
+        let captured = CapturedRequests()
+        let client = OpenRouterClient(
+            apiKey: "sk-or-test", model: "moonshotai/kimi", session: openRouterSession(captured: captured)
+        )
+
+        try await client.checkAccess()
+
+        let requests = captured.all.withLock { $0.map(\.request) }
+        #expect(requests.map(\.url?.absoluteString) == [
+            "https://openrouter.ai/api/v1/key",
+            "https://openrouter.ai/api/v1/models?input_modalities=image",
+        ])
+        #expect(requests.first?.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test")
+    }
+
+    /// `:nitro` only picks among a model's hosts, so it isn't in the list;
+    /// `:free` is a listed variant and must match as written.
+    @Test(arguments: [
+        ("moonshotai/kimi:nitro", true),
+        ("vendor/free-model:free", true),
+        ("vendor/text-only", false),
+        ("moonshotai/kimi-typo", false),
+    ])
+    func openRouterAcceptsOnlyListedModels(_ model: String, _ accepted: Bool) async {
+        let client = OpenRouterClient(apiKey: "k", model: model, session: openRouterSession())
+
+        if accepted {
+            await #expect(throws: Never.self) { try await client.checkAccess() }
+        } else {
+            await #expect(throws: LLMError.modelUnavailable) { try await client.checkAccess() }
+        }
+    }
+
+    @Test func openRouterReportsARejectedKey() async {
+        let client = OpenRouterClient(apiKey: "k", model: "moonshotai/kimi", session: openRouterSession(keyStatus: 401))
+
+        await #expect(throws: LLMError.unauthorized) { try await client.checkAccess() }
+    }
+}

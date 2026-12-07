@@ -27,11 +27,11 @@ struct ReceiptDraft: Identifiable {
     let candidates: [Transaction]
     var target: ReceiptTarget
 
-    /// - Parameter uncategorized: every transaction still needing a category.
-    init(order: ReceiptOrder, uncategorized: [Transaction]) {
+    /// - Parameter transactions: the budget's transactions to match against.
+    init(order: ReceiptOrder, transactions: [Transaction]) {
         self.order = order
         lines = ReceiptImport.lines(for: order)
-        candidates = ReceiptImport.candidates(for: order, among: uncategorized)
+        candidates = ReceiptImport.candidates(for: order, among: transactions)
         target = ReceiptImport.bestMatch(for: order, among: candidates)
             .map { .existing(transactionId: $0.id) } ?? .new
     }
@@ -107,32 +107,43 @@ enum ReceiptImport {
         return result
     }
 
-    /// Uncategorised transactions the order could be: a plain outflow of
-    /// exactly the order's total. Nearest the order date first, or newest
-    /// first when the order has no date.
+    /// Transactions the order could be: a plain outflow of exactly the
+    /// order's total, whether or not it has a category yet (a wrong category
+    /// is as good a reason to read a receipt as a missing one). Nearest the
+    /// order date first, or newest first when the order has no date;
+    /// uncategorised ones win ties.
     static func candidates(for order: ReceiptOrder, among transactions: [Transaction]) -> [Transaction] {
         let matching = transactions.filter {
             $0.amount == -order.totalCents && order.totalCents > 0
-                && $0.categoryId == nil && !$0.isParent && $0.parentId == nil
+                && !$0.isParent && $0.parentId == nil
                 && $0.transferId == nil && $0.transferAcct == nil
                 && !$0.reconciled && !$0.tombstone
         }
-        guard let orderDate = order.date else {
-            return matching.sorted { $0.date > $1.date }
-        }
-        return matching.sorted {
-            abs(days(from: orderDate, to: $0.date)) < abs(days(from: orderDate, to: $1.date))
+        return matching.sorted { lhs, rhs in
+            if let orderDate = order.date {
+                let left = abs(days(from: orderDate, to: lhs.date))
+                let right = abs(days(from: orderDate, to: rhs.date))
+                if left != right {
+                    return left < right
+                }
+            } else if lhs.date != rhs.date {
+                return lhs.date > rhs.date
+            }
+            return lhs.categoryId == nil && rhs.categoryId != nil
         }
     }
 
-    /// The candidate to preselect, when one is a confident match: the nearest
-    /// one inside the window for a dated order, the only one for an undated
-    /// order. Anything less certain is left for the user to pick.
+    /// The candidate to preselect, when one is a confident match. For a dated
+    /// order that is the nearest one inside the window, taking a transaction
+    /// that still needs a category over one that already has one; for an
+    /// undated order, the only candidate. Anything less certain is left for
+    /// the user to pick.
     static func bestMatch(for order: ReceiptOrder, among candidates: [Transaction]) -> Transaction? {
         guard let orderDate = order.date else {
             return candidates.count == 1 ? candidates[0] : nil
         }
-        return candidates.first { matchWindowDays.contains(days(from: orderDate, to: $0.date)) }
+        let inWindow = candidates.filter { matchWindowDays.contains(days(from: orderDate, to: $0.date)) }
+        return inWindow.first { $0.categoryId == nil } ?? inWindow.first
     }
 
     /// The form that adds the order as a new transaction.

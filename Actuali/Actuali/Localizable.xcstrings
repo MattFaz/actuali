@@ -685,52 +685,6 @@
         }
       }
     },
-    "Add your own AI provider API key to read receipts and order screenshots." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fügen Sie den API-Schlüssel Ihres eigenen KI-Anbieters hinzu, um Belege und Screenshots von Bestellungen zu lesen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add your own AI provider API key to read receipts and order screenshots."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añada la clave de API de su propio proveedor de IA para leer recibos y capturas de pedidos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajoutez la clé API de votre propre fournisseur d’IA pour lire les reçus et les captures d’écran de commandes."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiungi la chiave API del tuo fornitore di IA per leggere ricevute e screenshot degli ordini."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voeg de API-sleutel van uw eigen AI-aanbieder toe om bonnen en schermafbeeldingen van bestellingen te lezen."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicione a chave de API do seu próprio provedor de IA para ler recibos e capturas de tela de pedidos."
-          }
-        }
-      }
-    },
     "AI Assistant" : {
       "localizations" : {
         "de" : {
@@ -1003,6 +957,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Primeiro escolha um modelo em Mais → Assistente de IA."
+          }
+        }
+      }
+    },
+    "Connected. The key and model work." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbunden. Schlüssel und Modell funktionieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected. The key and model work."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectado. La clave y el modelo funcionan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecté. La clé et le modèle fonctionnent."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connesso. La chiave e il modello funzionano."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbonden. De sleutel en het model werken."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectado. A chave e o modelo funcionam."
           }
         }
       }
@@ -1509,52 +1509,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nenhum pedido encontrado"
-          }
-        }
-      }
-    },
-    "Open AI Assistant" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Assistent öffnen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open AI Assistant"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir el Asistente de IA"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrir l’Assistant IA"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apri Assistente IA"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AI-assistent openen"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir o Assistente de IA"
           }
         }
       }
@@ -2115,52 +2069,6 @@
         }
       }
     },
-    "Set Up AI Assistant" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Assistent einrichten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set Up AI Assistant"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configurar el Asistente de IA"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configurer l’Assistant IA"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configura l’Assistente IA"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AI-assistent instellen"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configurar o Assistente de IA"
-          }
-        }
-      }
-    },
     "Show the number of uncategorized transactions on the app icon." : {
       "localizations" : {
         "de" : {
@@ -2297,6 +2205,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mudar para %@"
+          }
+        }
+      }
+    },
+    "Test Connection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung testen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test Connection"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probar conexión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tester la connexion"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica connessione"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinding testen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Testar conexão"
           }
         }
       }
@@ -2481,6 +2435,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A conta do provedor de IA está sem crédito."
+          }
+        }
+      }
+    },
+    "The AI provider has no model with that name that can read photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der KI-Anbieter hat kein Modell mit diesem Namen, das Fotos lesen kann."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI provider has no model with that name that can read photos."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El proveedor de IA no tiene ningún modelo con ese nombre que pueda leer fotos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fournisseur d’IA n’a aucun modèle de ce nom capable de lire des photos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il fornitore di IA non ha alcun modello con quel nome in grado di leggere foto."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De AI-aanbieder heeft geen model met die naam dat foto’s kan lezen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O provedor de IA não tem nenhum modelo com esse nome capaz de ler fotos."
           }
         }
       }
