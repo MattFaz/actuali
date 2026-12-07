@@ -1,0 +1,259 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import Actuali
+
+/// The requests one client sent, body included.
+private final class CapturedRequests: Sendable {
+    let all = Mutex<[(request: URLRequest, body: Data)]>([])
+
+    func first() throws -> (request: URLRequest, body: [String: Any]) {
+        let sent = try #require(all.withLock { $0.first })
+        let body = try #require(JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
+        return (sent.request, body)
+    }
+}
+
+private let categories = [ReceiptCategoryOption(id: "cat-food", name: "Everyday: Groceries")]
+private let images = [
+    ReceiptImage(data: Data("first".utf8), mediaType: "image/jpeg"),
+    ReceiptImage(data: Data("second".utf8), mediaType: "image/png"),
+]
+private let ordersJSON = #"{"orders":[{"payee":"Amazon","date":"2026-12-05","total":12.99,"items":[{"name":"Olive oil","amount":12.99,"category_id":"cat-food"}]}]}"#
+private let expectedOrders = [ReceiptOrder(
+    payee: "Amazon",
+    date: 20_261_205,
+    totalCents: 1299,
+    items: [ReceiptItem(name: "Olive oil", amountCents: 1299, categoryId: "cat-food")]
+)]
+
+private func stubSession(
+    status: Int = 200,
+    body: String,
+    captured: CapturedRequests = CapturedRequests()
+) -> URLSession {
+    StubTransport.session { request in
+        captured.all.withLock { $0.append((request, request.bodyData)) }
+        return StubTransport.Response(status: status, contentType: "application/json", body: Data(body.utf8))
+    }
+}
+
+/// `value` as a JSON string literal, quotes included.
+private func jsonString(_ value: String) throws -> String {
+    try #require(String(data: JSONEncoder().encode(value), encoding: .utf8))
+}
+
+struct AnthropicClientTests {
+    private func response(stopReason: String = "end_turn", text: String = ordersJSON) throws -> String {
+        // A thinking block precedes the answer on current models and carries
+        // no `text`.
+        try #"{"content":[{"type":"thinking","thinking":""},{"type":"text","text":\#(jsonString(text))}],"stop_reason":"\#(stopReason)","usage":{"input_tokens":2900,"output_tokens":850}}"#
+    }
+
+    @Test func sendsImagesPromptAndSchemaToTheMessagesAPI() async throws {
+        let captured = CapturedRequests()
+        let client = try AnthropicClient(
+            apiKey: "sk-test", model: "claude-opus-5-5",
+            session: stubSession(body: response(), captured: captured)
+        )
+
+        _ = try await client.analyze(images: images, categories: categories)
+
+        let (request, body) = try captured.first()
+        #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/messages")
+        #expect(request.httpMethod == "POST")
+        #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-test")
+        #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
+        #expect(body["model"] as? String == "claude-opus-5-5")
+        #expect(body["system"] as? String == ReceiptPrompt.system)
+
+        let message = try #require((body["messages"] as? [[String: Any]])?.first)
+        let content = try #require(message["content"] as? [[String: Any]])
+        #expect(content.map { $0["type"] as? String } == ["image", "image", "text"])
+        let source = try #require(content[1]["source"] as? [String: String])
+        #expect(source == [
+            "type": "base64",
+            "media_type": "image/png",
+            "data": Data("second".utf8).base64EncodedString(),
+        ])
+        #expect(content[2]["text"] as? String == ReceiptPrompt.userText(categories: categories))
+
+        let format = try #require((body["output_config"] as? [String: Any])?["format"] as? [String: Any])
+        #expect(format["type"] as? String == "json_schema")
+        #expect(format["schema"] is [String: Any])
+    }
+
+    @Test func returnsTheOrdersAndTokenUsage() async throws {
+        let client = try AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: response()))
+
+        let analysis = try await client.analyze(images: images, categories: categories)
+
+        #expect(analysis.orders == expectedOrders)
+        #expect(analysis.usage == LLMUsage(inputTokens: 2900, outputTokens: 850))
+    }
+
+    @Test(arguments: [("refusal", LLMError.refused), ("max_tokens", LLMError.truncated)])
+    func aStopReasonThatIsNotAnAnswerIsAnError(_ stopReason: String, _ expected: LLMError) async throws {
+        let client = try AnthropicClient(
+            apiKey: "k", model: "m", session: stubSession(body: response(stopReason: stopReason, text: ""))
+        )
+
+        await #expect(throws: expected) {
+            _ = try await client.analyze(images: images, categories: categories)
+        }
+    }
+
+    @Test(arguments: [
+        (401, LLMError.unauthorized),
+        (402, LLMError.insufficientCredits),
+        (429, LLMError.rateLimited),
+        (400, LLMError.httpError(statusCode: 400, message: "model: not found")),
+    ])
+    func anErrorStatusMapsToItsError(_ status: Int, _ expected: LLMError) async {
+        let body = #"{"type":"error","error":{"type":"invalid_request_error","message":"model: not found"}}"#
+        let client = AnthropicClient(apiKey: "k", model: "m", session: stubSession(status: status, body: body))
+
+        await #expect(throws: expected) {
+            _ = try await client.analyze(images: images, categories: categories)
+        }
+    }
+
+    @Test func aBodyThatIsNotAMessageIsAnInvalidResponse() async {
+        let client = AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: "<html>"))
+
+        await #expect(throws: LLMError.invalidResponse) {
+            _ = try await client.analyze(images: images, categories: categories)
+        }
+    }
+
+    @Test func aTransportFailureIsANetworkError() async {
+        let session = StubTransport.session { _ in throw URLError(.notConnectedToInternet) }
+        let client = AnthropicClient(apiKey: "k", model: "m", session: session)
+
+        do {
+            _ = try await client.analyze(images: images, categories: categories)
+            Issue.record("expected a network error")
+        } catch LLMError.networkError {
+            // Expected: the message is the system's, so only the case matters.
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+    }
+}
+
+struct ChatCompletionsClientTests {
+    private func response(
+        content: String = ordersJSON,
+        finishReason: String = "stop",
+        refusal: String? = nil,
+        usage: String = #"{"prompt_tokens":3100,"completion_tokens":400}"#
+    ) throws -> String {
+        let refusalJSON = try refusal.map(jsonString) ?? "null"
+        return try #"{"choices":[{"message":{"content":\#(jsonString(content)),"refusal":\#(refusalJSON)},"finish_reason":"\#(finishReason)"}],"usage":\#(usage)}"#
+    }
+
+    @Test func openAISendsImagesPromptAndStrictSchema() async throws {
+        let captured = CapturedRequests()
+        let client = try OpenAIClient(
+            apiKey: "sk-test", model: "gpt-5.6-terra",
+            session: stubSession(body: response(), captured: captured)
+        )
+
+        _ = try await client.analyze(images: images, categories: categories)
+
+        let (request, body) = try captured.first()
+        #expect(request.url?.absoluteString == "https://api.openai.com/v1/chat/completions")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test")
+        #expect(body["model"] as? String == "gpt-5.6-terra")
+
+        let messages = try #require(body["messages"] as? [[String: Any]])
+        #expect(messages.map { $0["role"] as? String } == ["system", "user"])
+        #expect(messages[0]["content"] as? String == ReceiptPrompt.system)
+        let content = try #require(messages[1]["content"] as? [[String: Any]])
+        #expect(content.map { $0["type"] as? String } == ["text", "image_url", "image_url"])
+        #expect(content[2]["image_url"] as? [String: String] == [
+            "url": "data:image/png;base64,\(Data("second".utf8).base64EncodedString())",
+        ])
+
+        let format = try #require(body["response_format"] as? [String: Any])
+        #expect(format["type"] as? String == "json_schema")
+        let jsonSchema = try #require(format["json_schema"] as? [String: Any])
+        #expect(jsonSchema["strict"] as? Bool == true)
+        #expect(jsonSchema["schema"] is [String: Any])
+    }
+
+    @Test func openAIReturnsTheOrdersAndTokenUsage() async throws {
+        let client = try OpenAIClient(apiKey: "k", model: "m", session: stubSession(body: response()))
+
+        let analysis = try await client.analyze(images: images, categories: categories)
+
+        #expect(analysis.orders == expectedOrders)
+        #expect(analysis.usage == LLMUsage(inputTokens: 3100, outputTokens: 400))
+    }
+
+    @Test func openRouterUsesItsOwnEndpointAndReportsTheCost() async throws {
+        let captured = CapturedRequests()
+        let usage = #"{"prompt_tokens":3100,"completion_tokens":400,"cost":0.0042}"#
+        let client = try OpenRouterClient(
+            apiKey: "sk-or-test", model: "moonshotai/kimi",
+            session: stubSession(body: response(usage: usage), captured: captured)
+        )
+
+        let analysis = try await client.analyze(images: images, categories: categories)
+
+        let (request, body) = try captured.first()
+        #expect(request.url?.absoluteString == "https://openrouter.ai/api/v1/chat/completions")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test")
+        #expect(body["model"] as? String == "moonshotai/kimi")
+        #expect(analysis.orders == expectedOrders)
+        #expect(analysis.usage == LLMUsage(inputTokens: 3100, outputTokens: 400, reportedCostUSD: 0.0042))
+    }
+
+    @Test func aRefusalIsAnError() async throws {
+        let client = try OpenAIClient(
+            apiKey: "k", model: "m", session: stubSession(body: response(refusal: "I can't help with that."))
+        )
+
+        await #expect(throws: LLMError.refused) {
+            _ = try await client.analyze(images: images, categories: categories)
+        }
+    }
+
+    @Test func anAnswerCutOffAtTheTokenLimitIsAnError() async throws {
+        let client = try OpenAIClient(
+            apiKey: "k", model: "m", session: stubSession(body: response(finishReason: "length"))
+        )
+
+        await #expect(throws: LLMError.truncated) {
+            _ = try await client.analyze(images: images, categories: categories)
+        }
+    }
+
+    /// OpenRouter answers 200 when the model it routed to fails mid-request.
+    @Test func openRouterErrorInsideASuccessfulResponseIsAnError() async {
+        let body = #"{"error":{"code":502,"message":"Provider returned error"}}"#
+        let client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: body))
+
+        await #expect(throws: LLMError.httpError(statusCode: 502, message: "Provider returned error")) {
+            _ = try await client.analyze(images: images, categories: categories)
+        }
+    }
+
+    /// OpenAI's error `code` is a string, which must not break reading the message.
+    @Test func openAIErrorStatusCarriesTheProvidersMessage() async {
+        let body = #"{"error":{"message":"The model does not exist","type":"invalid_request_error","code":"model_not_found"}}"#
+        let client = OpenAIClient(apiKey: "k", model: "m", session: stubSession(status: 404, body: body))
+
+        await #expect(throws: LLMError.httpError(statusCode: 404, message: "The model does not exist")) {
+            _ = try await client.analyze(images: images, categories: categories)
+        }
+    }
+
+    @Test func anInvalidKeyIsUnauthorized() async {
+        let client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(status: 401, body: "{}"))
+
+        await #expect(throws: LLMError.unauthorized) {
+            _ = try await client.analyze(images: images, categories: categories)
+        }
+    }
+}
