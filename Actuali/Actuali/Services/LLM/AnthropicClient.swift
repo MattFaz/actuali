@@ -5,8 +5,10 @@ struct AnthropicClient: ReceiptAnalyzer {
     static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     static let modelsEndpoint = URL(string: "https://api.anthropic.com/v1/models")!
 
+    /// Reads small print and long orders reliably for about half a cent a photo.
+    static let model = "claude-sonnet-5-5"
+
     let apiKey: String
-    let model: String
     var session: URLSession = LLMTransport.session
 
     func analyze(
@@ -25,11 +27,9 @@ struct AnthropicClient: ReceiptAnalyzer {
         let message: [String: Any] = ["role": "user", "content": imageBlocks + [textBlock]]
         let format: [String: Any] = ["type": "json_schema", "schema": ReceiptPrompt.schema(categories: categories)]
         let outputConfig: [String: Any] = ["format": format]
-        // Thinking and effort are left at the model's defaults: which values a
-        // model accepts differs between Claude generations, and the model name
-        // here is whatever the user typed.
+        // Thinking and effort are left at the model's defaults.
         let body: [String: Any] = [
-            "model": model,
+            "model": Self.model,
             "max_tokens": 16000,
             "system": ReceiptPrompt.system,
             "messages": [message],
@@ -62,7 +62,7 @@ struct AnthropicClient: ReceiptAnalyzer {
 
     func checkAccess() async throws {
         try await LLMTransport.lookUp(
-            Self.modelsEndpoint.appending(path: model),
+            Self.modelsEndpoint.appending(path: Self.model),
             headers: ["x-api-key": apiKey, "anthropic-version": "2026-10-21"],
             session: session
         )

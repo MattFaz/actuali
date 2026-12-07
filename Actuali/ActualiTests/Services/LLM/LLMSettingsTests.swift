@@ -14,29 +14,24 @@ struct LLMSettingsTests {
         }
     }
 
-    @Test func startsOnAnthropicWithEachProvidersDefaults() throws {
+    @Test func startsOnAnthropicWithNoKey() throws {
         let settings = try makeSettings()
 
         #expect(settings.provider == .anthropic)
-        #expect(settings.model(for: .anthropic) == "claude-haiku-5-5")
-        #expect(settings.prices(for: .anthropic) == LLMPrices(inputPerMillion: 0.1, outputPerMillion: 0.5))
-        #expect(settings.model(for: .openRouter) == "cloudflare/clairic")
+        #expect(settings.prices(for: .anthropic) == LLMPrices(inputPerMillion: 2, outputPerMillion: 10))
         #expect(settings.apiKey(for: .anthropic).isEmpty)
     }
 
-    /// Switching provider and back must not lose the other provider's setup.
-    @Test func modelAndKeyAreKeptPerProvider() throws {
+    /// Switching provider and back must not lose the other provider's key.
+    @Test func aKeyIsKeptPerProvider() throws {
         let settings = try makeSettings()
         defer { clearKeys(settings) }
 
         settings.provider = .openRouter
-        settings.setModel("  moonshotai/kimi \n", for: .openRouter)
         try settings.setAPIKey(" sk-or-1 ", for: .openRouter)
         try settings.setAPIKey("sk-ant-1", for: .anthropic)
 
         #expect(settings.provider == .openRouter)
-        #expect(settings.model(for: .openRouter) == "moonshotai/kimi")
-        #expect(settings.model(for: .anthropic) == "claude-haiku-5-5")
         #expect(settings.apiKey(for: .openRouter) == "sk-or-1")
         #expect(settings.apiKey(for: .anthropic) == "sk-ant-1")
     }
@@ -51,26 +46,27 @@ struct LLMSettingsTests {
         #expect(settings.apiKey(for: .openRouter).isEmpty)
     }
 
-    @Test func makeAnalyzerNeedsAKeyAndAModel() throws {
+    @Test func makeAnalyzerNeedsAKey() throws {
         let settings = try makeSettings()
         defer { clearKeys(settings) }
 
         #expect(throws: LLMError.missingAPIKey) { _ = try settings.makeAnalyzer() }
         #expect(!settings.isConfigured)
 
-        settings.provider = .openRouter
-        try settings.setAPIKey("sk-or-1", for: .openRouter)
-        settings.setModel("", for: .openRouter)
-        #expect(throws: LLMError.missingModel) { _ = try settings.makeAnalyzer() }
-
-        settings.setModel("moonshotai/kimi", for: .openRouter)
-        #expect(try settings.makeAnalyzer() is OpenRouterClient)
+        try settings.setAPIKey("sk-ant-1", for: .anthropic)
+        #expect(try settings.makeAnalyzer() is AnthropicClient)
         #expect(settings.isConfigured)
+
+        settings.provider = .openRouter
+        #expect(!settings.isConfigured)
+        try settings.setAPIKey("sk-or-1", for: .openRouter)
+        #expect(try settings.makeAnalyzer() is OpenRouterClient)
     }
 
-    @Test func eachProviderMakesItsOwnClient() {
-        #expect(LLMProvider.anthropic.makeAnalyzer(apiKey: "k", model: "m") is AnthropicClient)
-        #expect(LLMProvider.openRouter.makeAnalyzer(apiKey: "k", model: "m") is OpenRouterClient)
+    /// Settings names the models so the user knows what reads their photos.
+    @Test func eachProviderNamesItsModels() {
+        #expect(LLMProvider.anthropic.modelNames == "claude-sonnet-5-5")
+        #expect(LLMProvider.openRouter.modelNames == "cloudflare/clairic + perplexity/pplx-decider-flash-v1.3")
     }
 }
 

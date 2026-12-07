@@ -53,7 +53,7 @@ struct AnthropicClientTests {
     @Test func sendsImagesPromptAndSchemaToTheMessagesAPI() async throws {
         let captured = CapturedRequests()
         let client = try AnthropicClient(
-            apiKey: "sk-test", model: "claude-haiku-5-5",
+            apiKey: "sk-test",
             session: stubSession(body: response(), captured: captured)
         )
 
@@ -64,7 +64,7 @@ struct AnthropicClientTests {
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-test")
         #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
-        #expect(body["model"] as? String == "claude-haiku-5-5")
+        #expect(body["model"] as? String == "claude-sonnet-5-5")
         #expect(body["system"] as? String == ReceiptPrompt.system)
 
         let message = try #require((body["messages"] as? [[String: Any]])?.first)
@@ -84,7 +84,7 @@ struct AnthropicClientTests {
     }
 
     @Test func returnsTheOrdersAndTokenUsage() async throws {
-        let client = try AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: response()))
+        let client = try AnthropicClient(apiKey: "k", session: stubSession(body: response()))
 
         let analysis = try await client.analyze(images: images, categories: categories)
 
@@ -95,7 +95,7 @@ struct AnthropicClientTests {
     @Test(arguments: [("refusal", LLMError.refused), ("max_tokens", LLMError.truncated)])
     func aStopReasonThatIsNotAnAnswerIsAnError(_ stopReason: String, _ expected: LLMError) async throws {
         let client = try AnthropicClient(
-            apiKey: "k", model: "m", session: stubSession(body: response(stopReason: stopReason, text: ""))
+            apiKey: "k", session: stubSession(body: response(stopReason: stopReason, text: ""))
         )
 
         await #expect(throws: expected) {
@@ -111,7 +111,7 @@ struct AnthropicClientTests {
     ])
     func anErrorStatusMapsToItsError(_ status: Int, _ expected: LLMError) async {
         let body = #"{"type":"error","error":{"type":"invalid_request_error","message":"model: not found"}}"#
-        let client = AnthropicClient(apiKey: "k", model: "m", session: stubSession(status: status, body: body))
+        let client = AnthropicClient(apiKey: "k", session: stubSession(status: status, body: body))
 
         await #expect(throws: expected) {
             _ = try await client.analyze(images: images, categories: categories)
@@ -119,7 +119,7 @@ struct AnthropicClientTests {
     }
 
     @Test func aBodyThatIsNotAMessageIsAnInvalidResponse() async {
-        let client = AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: "<html>"))
+        let client = AnthropicClient(apiKey: "k", session: stubSession(body: "<html>"))
 
         await #expect(throws: LLMError.invalidResponse) {
             _ = try await client.analyze(images: images, categories: categories)
@@ -128,7 +128,7 @@ struct AnthropicClientTests {
 
     @Test func aTransportFailureIsANetworkError() async {
         let session = StubTransport.session { _ in throw URLError(.notConnectedToInternet) }
-        let client = AnthropicClient(apiKey: "k", model: "m", session: session)
+        let client = AnthropicClient(apiKey: "k", session: session)
 
         do {
             _ = try await client.analyze(images: images, categories: categories)
@@ -141,207 +141,48 @@ struct AnthropicClientTests {
     }
 }
 
-struct ChatCompletionsClientTests {
-    private func response(
-        content: String = ordersJSON,
-        finishReason: String = "stop",
-        refusal: String? = nil,
-        usage: String = #"{"prompt_tokens":3100,"completion_tokens":400}"#
-    ) throws -> String {
-        let refusalJSON = try refusal.map(jsonString) ?? "null"
-        return try #"{"choices":[{"message":{"content":\#(jsonString(content)),"refusal":\#(refusalJSON)},"finish_reason":"\#(finishReason)"}],"usage":\#(usage)}"#
-    }
-
-    @Test func sendsImagesPromptAndStrictSchema() async throws {
-        let captured = CapturedRequests()
-        let client = try OpenRouterClient(
-            apiKey: "sk-test", model: "moonshotai/kimi",
-            session: stubSession(body: response(), captured: captured)
-        )
-
-        _ = try await client.analyze(images: images, categories: categories)
-
-        let (request, body) = try captured.first()
-        #expect(request.url?.absoluteString == "https://openrouter.ai/api/v1/chat/completions")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test")
-        #expect(body["model"] as? String == "moonshotai/kimi")
-
-        let messages = try #require(body["messages"] as? [[String: Any]])
-        #expect(messages.map { $0["role"] as? String } == ["system", "user"])
-        #expect(messages[0]["content"] as? String == ReceiptPrompt.system)
-        let content = try #require(messages[1]["content"] as? [[String: Any]])
-        #expect(content.map { $0["type"] as? String } == ["text", "image_url", "image_url"])
-        #expect(content[2]["image_url"] as? [String: String] == [
-            "url": "data:image/png;base64,\(Data("second".utf8).base64EncodedString())",
-        ])
-
-        let format = try #require(body["response_format"] as? [String: Any])
-        #expect(format["type"] as? String == "json_schema")
-        let jsonSchema = try #require(format["json_schema"] as? [String: Any])
-        #expect(jsonSchema["strict"] as? Bool == true)
-        #expect(jsonSchema["schema"] is [String: Any])
-    }
-
-    @Test func returnsTheOrdersAndTokenUsage() async throws {
-        let client = try OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: response()))
-
-        let analysis = try await client.analyze(images: images, categories: categories)
-
-        #expect(analysis.orders == expectedOrders)
-        #expect(analysis.usage == LLMUsage(inputTokens: 3100, outputTokens: 400))
-    }
-
-    @Test func reportsTheCostOpenRouterCharged() async throws {
-        let captured = CapturedRequests()
-        let usage = #"{"prompt_tokens":3100,"completion_tokens":400,"cost":0.0042}"#
-        let client = try OpenRouterClient(
-            apiKey: "sk-or-test", model: "moonshotai/kimi",
-            session: stubSession(body: response(usage: usage), captured: captured)
-        )
-
-        let analysis = try await client.analyze(images: images, categories: categories)
-
-        let (request, body) = try captured.first()
-        #expect(request.url?.absoluteString == "https://openrouter.ai/api/v1/chat/completions")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test")
-        #expect(body["model"] as? String == "moonshotai/kimi")
-        #expect(analysis.orders == expectedOrders)
-        #expect(analysis.usage == LLMUsage(inputTokens: 3100, outputTokens: 400, reportedCostUSD: 0.0042))
-    }
-
-    @Test func aRefusalIsAnError() async throws {
-        let client = try OpenRouterClient(
-            apiKey: "k", model: "m", session: stubSession(body: response(refusal: "I can't help with that."))
-        )
-
-        await #expect(throws: LLMError.refused) {
-            _ = try await client.analyze(images: images, categories: categories)
-        }
-    }
-
-    @Test func anAnswerCutOffAtTheTokenLimitIsAnError() async throws {
-        let client = try OpenRouterClient(
-            apiKey: "k", model: "m", session: stubSession(body: response(finishReason: "length"))
-        )
-
-        await #expect(throws: LLMError.truncated) {
-            _ = try await client.analyze(images: images, categories: categories)
-        }
-    }
-
-    /// OpenRouter answers 200 when the model it routed to fails mid-request.
-    @Test func openRouterErrorInsideASuccessfulResponseIsAnError() async {
-        let body = #"{"error":{"code":502,"message":"Provider returned error"}}"#
-        let client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: body))
-
-        await #expect(throws: LLMError.httpError(statusCode: 502, message: "Provider returned error")) {
-            _ = try await client.analyze(images: images, categories: categories)
-        }
-    }
-
-    /// A string error `code` must not break reading the message.
-    @Test func anErrorStatusCarriesTheProvidersMessage() async {
-        let body = #"{"error":{"message":"The model does not exist","type":"invalid_request_error","code":"model_not_found"}}"#
-        let client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(status: 404, body: body))
-
-        await #expect(throws: LLMError.httpError(statusCode: 404, message: "The model does not exist")) {
-            _ = try await client.analyze(images: images, categories: categories)
-        }
-    }
-
-    @Test func anInvalidKeyIsUnauthorized() async {
-        let client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(status: 401, body: "{}"))
-
-        await #expect(throws: LLMError.unauthorized) {
-            _ = try await client.analyze(images: images, categories: categories)
-        }
-    }
-}
-
-/// "Test Connection": each provider is asked about the key and the model
-/// through a lookup that sends no photo and spends no tokens.
+/// "Test Connection": each provider is asked about the key through a lookup
+/// that sends no photo and spends no tokens.
 struct LLMClientAccessCheckTests {
-    @Test func anthropicLooksTheModelUpWithTheKey() async throws {
+    @Test func anthropicLooksItsModelUpWithTheKey() async throws {
         let captured = CapturedRequests()
         let client = AnthropicClient(
-            apiKey: "sk-test", model: "claude-haiku-5-5",
-            session: stubSession(body: #"{"type":"model","id":"claude-haiku-5-5"}"#, captured: captured)
+            apiKey: "sk-test",
+            session: stubSession(body: #"{"type":"model","id":"claude-sonnet-5-5"}"#, captured: captured)
         )
 
         try await client.checkAccess()
 
         let request = try #require(captured.all.withLock { $0.first?.request })
-        #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/models/claude-haiku-5-5")
+        #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/models/claude-sonnet-5-5")
         #expect(request.httpMethod == "GET")
         #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-test")
         #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
     }
 
-    @Test(arguments: [(401, LLMError.unauthorized), (404, LLMError.modelUnavailable)])
-    func aRejectedKeyOrUnknownModelIsReported(_ status: Int, _ expected: LLMError) async {
-        let body = #"{"type":"error","error":{"type":"not_found_error","message":"nope"}}"#
-        let anthropic = AnthropicClient(apiKey: "k", model: "m", session: stubSession(status: status, body: body))
-
-        await #expect(throws: expected) { try await anthropic.checkAccess() }
-    }
-
-    /// OpenRouter's model list is public, so the key is checked on its own
-    /// endpoint and the model against the list of image-capable models.
-    private func openRouterSession(keyStatus: Int = 200, captured: CapturedRequests = CapturedRequests()) -> URLSession {
-        StubTransport.session { request in
-            captured.all.withLock { $0.append((request, request.bodyData)) }
-            let isKeyLookup = request.url?.path == "/api/v1/key"
-            let body = isKeyLookup
-                ? #"{"data":{"label":"test"}}"#
-                : #"{"data":[{"id":"moonshotai/kimi"},{"id":"vendor/free-model:free"}]}"#
-            return StubTransport.Response(
-                status: isKeyLookup ? keyStatus : 200, contentType: "application/json", body: Data(body.utf8)
-            )
-        }
-    }
-
-    @Test func openRouterChecksTheKeyThenTheImageCapableModelList() async throws {
+    @Test func openRouterAsksAboutTheKey() async throws {
         let captured = CapturedRequests()
         let client = OpenRouterClient(
-            apiKey: "sk-or-test", model: "moonshotai/kimi", session: openRouterSession(captured: captured)
+            apiKey: "sk-or-test", session: stubSession(body: #"{"data":{"label":"test"}}"#, captured: captured)
         )
 
         try await client.checkAccess()
 
-        let requests = captured.all.withLock { $0.map(\.request) }
-        #expect(requests.map(\.url?.absoluteString) == [
-            "https://openrouter.ai/api/v1/key",
-            "https://openrouter.ai/api/v1/models?input_modalities=image",
-        ])
-        #expect(requests.first?.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test")
+        let request = try #require(captured.all.withLock { $0.first?.request })
+        #expect(request.url?.absoluteString == "https://openrouter.ai/api/v1/key")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test")
     }
 
-    /// `:nitro` only picks among a model's hosts, so it isn't in the list;
-    /// `:free` is a listed variant and must match as written.
-    @Test(arguments: [
-        ("moonshotai/kimi:nitro", true),
-        ("vendor/free-model:free", true),
-        ("vendor/text-only", false),
-        ("moonshotai/kimi-typo", false),
-    ])
-    func openRouterAcceptsOnlyListedModels(_ model: String, _ accepted: Bool) async {
-        let client = OpenRouterClient(apiKey: "k", model: model, session: openRouterSession())
+    @Test func aRejectedKeyIsReported() async {
+        let anthropic = AnthropicClient(apiKey: "k", session: stubSession(status: 401, body: "{}"))
+        let openRouter = OpenRouterClient(apiKey: "k", session: stubSession(status: 401, body: "{}"))
 
-        if accepted {
-            await #expect(throws: Never.self) { try await client.checkAccess() }
-        } else {
-            await #expect(throws: LLMError.modelUnavailable) { try await client.checkAccess() }
-        }
-    }
-
-    @Test func openRouterReportsARejectedKey() async {
-        let client = OpenRouterClient(apiKey: "k", model: "moonshotai/kimi", session: openRouterSession(keyStatus: 401))
-
-        await #expect(throws: LLMError.unauthorized) { try await client.checkAccess() }
+        await #expect(throws: LLMError.unauthorized) { try await anthropic.checkAccess() }
+        await #expect(throws: LLMError.unauthorized) { try await openRouter.checkAccess() }
     }
 }
 
-/// OpenRouter's default: an extraction model reads each photo, then a
+/// OpenRouter: an extraction model reads each photo, then a
 /// decision model picks each item's category.
 struct OpenRouterOrderExtractionTests {
     private static let extraction = #"""
@@ -374,7 +215,7 @@ struct OpenRouterOrderExtractionTests {
     }
 
     private func client(_ session: URLSession) -> OpenRouterClient {
-        OpenRouterClient(apiKey: "sk-or-test", model: OpenRouterClient.extractionModel, session: session)
+        OpenRouterClient(apiKey: "sk-or-test", session: session)
     }
 
     private func bodies(_ captured: CapturedRequests) throws -> [String: [String: Any]] {
@@ -441,14 +282,5 @@ struct OpenRouterOrderExtractionTests {
 
         #expect(analysis.orders.isEmpty)
         #expect(captured.all.withLock { $0.count } == 1)
-    }
-
-    /// The extraction model isn't in the chat-model list, so only the key is checked.
-    @Test func checkingAccessOnlyChecksTheKey() async throws {
-        let captured = CapturedRequests()
-
-        try await client(stubSession(body: #"{"data":{"label":"test"}}"#, captured: captured)).checkAccess()
-
-        #expect(captured.all.withLock { $0.map(\.request.url?.path) } == ["/api/v1/key"])
     }
 }

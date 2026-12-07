@@ -961,48 +961,48 @@
         }
       }
     },
-    "Connected. The key and model work." : {
+    "Connected. The key works." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verbunden. Schlüssel und Modell funktionieren."
+            "value" : "Verbunden. Der Schlüssel funktioniert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connected. The key and model work."
+            "value" : "Connected. The key works."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conectado. La clave y el modelo funcionan."
+            "value" : "Conectado. La clave funciona."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connecté. La clé et le modèle fonctionnent."
+            "value" : "Connecté. La clé fonctionne."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connesso. La chiave e il modello funzionano."
+            "value" : "Connesso. La chiave funziona."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verbonden. De sleutel en het model werken."
+            "value" : "Verbonden. De sleutel werkt."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conectado. A chave e o modelo funcionam."
+            "value" : "Conectado. A chave funciona."
           }
         }
       }
@@ -1329,6 +1329,52 @@
         }
       }
     },
+    "Input price" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingabepreis"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input price"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio de entrada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prix d’entrée"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prezzo di input"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invoerprijs"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preço de entrada"
+          }
+        }
+      }
+    },
     "Model" : {
       "localizations" : {
         "de" : {
@@ -1467,6 +1513,98 @@
         }
       }
     },
+    "OpenRouter reports what each request cost, so no prices are needed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenRouter meldet die Kosten jeder Anfrage, daher sind keine Preise nötig."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenRouter reports what each request cost, so no prices are needed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenRouter informa del coste de cada solicitud, por lo que no hacen falta precios."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenRouter indique le coût de chaque requête, aucun prix n’est donc nécessaire."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenRouter comunica il costo di ogni richiesta, quindi non servono prezzi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenRouter meldt de kosten van elk verzoek, dus prijzen zijn niet nodig."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O OpenRouter informa o custo de cada solicitação, então não é preciso informar preços."
+          }
+        }
+      }
+    },
+    "Output price" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgabepreis"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Output price"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio de salida"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prix de sortie"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prezzo di output"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uitvoerprijs"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preço de saída"
+          }
+        }
+      }
+    },
     "Photos" : {
       "localizations" : {
         "de" : {
@@ -1555,6 +1693,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "As fotos que você escolhe são enviadas a este provedor com sua própria chave de API, junto com os nomes das suas categorias. Nada é enviado até você escolher fotos."
+          }
+        }
+      }
+    },
+    "Price" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preis"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prix"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prezzo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prijs"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preço"
+          }
+        }
+      }
+    },
+    "Pricing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preise"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pricing"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precios"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tarifs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prezzi"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prijzen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preços"
           }
         }
       }
@@ -2205,52 +2435,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A conta do provedor de IA está sem crédito."
-          }
-        }
-      }
-    },
-    "The AI provider has no model with that name that can read photos." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der KI-Anbieter hat kein Modell mit diesem Namen, das Fotos lesen kann."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The AI provider has no model with that name that can read photos."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El proveedor de IA no tiene ningún modelo con ese nombre que pueda leer fotos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le fournisseur d’IA n’a aucun modèle de ce nom capable de lire des photos."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il fornitore di IA non ha alcun modello con quel nome in grado di leggere foto."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De AI-aanbieder heeft geen model met die naam dat foto’s kan lezen."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O provedor de IA não tem nenhum modelo com esse nome capaz de ler fotos."
           }
         }
       }
@@ -3081,6 +3265,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tokens"
+          }
+        }
+      }
+    },
+    "US dollars per million tokens, used to estimate what each photo costs. Check your provider's price list when you change the model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "US-Dollar pro Million Tokens, zur Schätzung der Kosten pro Foto. Prüfen Sie die Preisliste Ihres Anbieters, wenn Sie das Modell ändern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "US dollars per million tokens, used to estimate what each photo costs. Check your provider's price list when you change the model."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dólares estadounidenses por millón de tokens, para estimar el coste de cada foto. Consulte la lista de precios de su proveedor cuando cambie de modelo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dollars américains par million de tokens, pour estimer le coût de chaque photo. Consultez la grille tarifaire de votre fournisseur lorsque vous changez de modèle."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dollari statunitensi per milione di token, usati per stimare il costo di ogni foto. Controlla il listino del tuo fornitore quando cambi modello."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amerikaanse dollars per miljoen tokens, om de kosten per foto te schatten. Raadpleeg de prijslijst van uw aanbieder wanneer u het model wijzigt."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dólares americanos por milhão de tokens, usados para estimar o custo de cada foto. Consulte a tabela de preços do seu provedor ao trocar de modelo."
           }
         }
       }

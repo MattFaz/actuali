@@ -14,8 +14,7 @@ protocol ReceiptAnalyzer: Sendable {
         categories: [ReceiptCategoryOption]
     ) async throws -> ReceiptAnalysis
 
-    /// Confirms the API key is accepted and the model exists, without
-    /// spending tokens. Throws the `LLMError` describing what is wrong.
+    /// Confirms the API key is accepted, without spending tokens. Throws the `LLMError` describing what is wrong.
     func checkAccess() async throws
 }
 
@@ -78,14 +77,11 @@ struct ReceiptAnalysis: Sendable, Equatable {
 
 enum LLMError: LocalizedError, Equatable {
     case missingAPIKey
-    case missingModel
     /// The provider rejected the API key.
     case unauthorized
     /// The provider account has no credit left.
     case insufficientCredits
     case rateLimited
-    /// The provider has no such model, or it can't take images.
-    case modelUnavailable
     /// The model declined to answer.
     case refused
     /// The reply was cut off before it finished.
@@ -98,16 +94,12 @@ enum LLMError: LocalizedError, Equatable {
         switch self {
         case .missingAPIKey:
             String(localized: "Add an API key in More → AI Assistant first.")
-        case .missingModel:
-            String(localized: "Choose a model in More → AI Assistant first.")
         case .unauthorized:
             String(localized: "The AI provider rejected the API key. Check it in More → AI Assistant.")
         case .insufficientCredits:
             String(localized: "The AI provider account is out of credit.")
         case .rateLimited:
             String(localized: "The AI provider is rate limiting requests. Try again in a moment.")
-        case .modelUnavailable:
-            String(localized: "The AI provider has no model with that name that can read photos.")
         case .refused:
             String(localized: "The AI model declined to read these photos.")
         case .truncated:
@@ -272,19 +264,14 @@ enum LLMTransport {
         return request
     }
 
-    /// GETs a provider's lookup endpoint for `checkAccess`. A 404 there means
-    /// the model named in the URL doesn't exist.
+    /// GETs a provider's lookup endpoint for `checkAccess`.
     @discardableResult
     static func lookUp(_ url: URL, headers: [String: String], session: URLSession) async throws -> Data {
         var request = URLRequest(url: url)
         for (name, value) in headers {
             request.setValue(value, forHTTPHeaderField: name)
         }
-        do {
-            return try await send(request, session: session)
-        } catch LLMError.httpError(404, _) {
-            throw LLMError.modelUnavailable
-        }
+        return try await send(request, session: session)
     }
 
     /// The response body of a successful request.

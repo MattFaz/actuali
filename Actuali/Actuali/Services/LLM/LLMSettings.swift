@@ -18,22 +18,22 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The model a new setup starts on: for each provider the cheapest that
-    /// reads an order screenshot well, at a fraction of a cent a photo.
-    var defaultModel: String {
+    /// List prices of Anthropic's model in US dollars per million tokens, as
+    /// published in December 2026. Used until `LLMPriceCatalog` has looked
+    /// them up; OpenRouter reports each request's cost itself.
+    var defaultPrices: LLMPrices {
         switch self {
-        case .anthropic: "claude-haiku-5-5"
-        case .openRouter: OpenRouterClient.extractionModel
+        case .anthropic: LLMPrices(inputPerMillion: 2, outputPerMillion: 10)
+        case .openRouter: LLMPrices(inputPerMillion: 0, outputPerMillion: 0)
         }
     }
 
-    /// List prices of `defaultModel` in US dollars per million tokens, as
-    /// published in December 2026. Used until `LLMPriceCatalog` has looked the
-    /// model up; OpenRouter reports each request's cost itself.
-    var defaultPrices: LLMPrices {
+    /// The models this provider's client uses, shown in settings. They are
+    /// fixed: one good choice per provider instead of a field to fill in.
+    var modelNames: String {
         switch self {
-        case .anthropic: LLMPrices(inputPerMillion: 0.1, outputPerMillion: 0.5)
-        case .openRouter: LLMPrices(inputPerMillion: 0, outputPerMillion: 0)
+        case .anthropic: AnthropicClient.model
+        case .openRouter: "\(OpenRouterClient.extractionModel) + \(OpenRouterClient.decisionModel)"
         }
     }
 
@@ -42,10 +42,10 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
         self == .openRouter
     }
 
-    func makeAnalyzer(apiKey: String, model: String) -> any ReceiptAnalyzer {
+    func makeAnalyzer(apiKey: String) -> any ReceiptAnalyzer {
         switch self {
-        case .anthropic: AnthropicClient(apiKey: apiKey, model: model)
-        case .openRouter: OpenRouterClient(apiKey: apiKey, model: model)
+        case .anthropic: AnthropicClient(apiKey: apiKey)
+        case .openRouter: OpenRouterClient(apiKey: apiKey)
         }
     }
 }
@@ -56,9 +56,9 @@ struct LLMPrices: Sendable, Equatable {
     var outputPerMillion: Double
 }
 
-/// The user's AI provider setup. The provider and model live in
-/// `UserDefaults`; API keys live in the Keychain. Model and key are
-/// kept per provider so switching back and forth doesn't lose a setup.
+/// The user's AI provider setup. The provider lives in `UserDefaults`; API
+/// keys live in the Keychain, one per provider, so switching back and forth
+/// doesn't lose one. Which models a provider uses is not a setting.
 struct LLMSettings {
     static let providerKey = "llm.provider"
 
@@ -76,55 +76,43 @@ struct LLMSettings {
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.providerKey) }
     }
 
-    func model(for provider: LLMProvider) -> String {
-        defaults.string(forKey: "llm.model.\(provider.rawValue)") ?? provider.defaultModel
-    }
-
-    func setModel(_ model: String, for provider: LLMProvider) {
-        defaults.set(model.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "llm.model.\(provider.rawValue)")
-    }
-
-    /// The prices to cost a request with: the looked-up list price of the
-    /// current model when there is one, otherwise the default model's.
+    /// The prices to cost a request with: the looked-up list price when there
+    /// is one, otherwise the built-in one.
     func prices(for provider: LLMProvider) -> LLMPrices {
         lookedUpPrices(for: provider) ?? provider.defaultPrices
     }
 
-    /// The last price lookup for the provider's current model. A lookup that
-    /// found nothing is remembered too, so it isn't repeated all day.
     private func priceLookup(for provider: LLMProvider) -> [String: Any]? {
-        let lookup = defaults.dictionary(forKey: "llm.priceLookup.\(provider.rawValue)")
-        return lookup?["model"] as? String == model(for: provider) ? lookup : nil
+        defaults.dictionary(forKey: "llm.priceLookup.\(provider.rawValue)")
     }
 
-    /// The current model's list price from `LLMPriceCatalog`, if it had one.
+    /// The list price `LLMPriceCatalog` last found, if it found one.
     func lookedUpPrices(for provider: LLMProvider) -> LLMPrices? {
         let lookup = priceLookup(for: provider)
         guard let input = lookup?["input"] as? Double, let output = lookup?["output"] as? Double else { return nil }
         return LLMPrices(inputPerMillion: input, outputPerMillion: output)
     }
 
-    func setLookedUpPrices(_ prices: LLMPrices?, for provider: LLMProvider, now: Date = Date()) {
-        var lookup: [String: Any] = ["model": model(for: provider), "at": now.timeIntervalSince1970]
-        lookup["input"] = prices?.inputPerMillion
-        lookup["output"] = prices?.outputPerMillion
-        defaults.set(lookup, forKey: "llm.priceLookup.\(provider.rawValue)")
-    }
-
-    /// Looks the selected provider's prices up again once they are a day old.
-    /// A failed lookup keeps what was there and is retried next time.
+    /// Looks Anthropic's prices up again once they are a day old. A lookup
+    /// that finds nothing is remembered too, so it isn't repeated all day; a
+    /// failed one keeps what was there and is retried next time.
     @MainActor
     func refreshPricesIfStale(session: URLSession = LLMTransport.session, now: Date = Date()) async {
-        let selected = provider
-        let name = model(for: selected)
-        guard !selected.reportsCost, !name.isEmpty else { return }
-        if let at = priceLookup(for: selected)?["at"] as? Double,
+        guard provider == .anthropic else { return }
+        if let at = priceLookup(for: .anthropic)?["at"] as? Double,
            now.timeIntervalSince1970 - at < LLMPriceCatalog.maxAge {
             return
         }
-        guard let found = try? await LLMPriceCatalog.fetchPrices(for: name, provider: selected, session: session),
-              model(for: selected) == name else { return }
-        setLookedUpPrices(found, for: selected, now: now)
+        let found: LLMPrices?
+        do {
+            found = try await LLMPriceCatalog.fetchPrices(for: AnthropicClient.model, session: session)
+        } catch {
+            return
+        }
+        var lookup: [String: Any] = ["at": now.timeIntervalSince1970]
+        lookup["input"] = found?.inputPerMillion
+        lookup["output"] = found?.outputPerMillion
+        defaults.set(lookup, forKey: "llm.priceLookup.anthropic")
     }
 
     private func keychainKey(for provider: LLMProvider) -> String {
@@ -145,7 +133,7 @@ struct LLMSettings {
         }
     }
 
-    /// Whether a key and a model are set, so the AI features can be offered.
+    /// Whether a key is set, so the AI features can be offered.
     var isConfigured: Bool {
         (try? makeAnalyzer()) != nil
     }
@@ -155,9 +143,7 @@ struct LLMSettings {
         let selected = provider
         let key = apiKey(for: selected)
         guard !key.isEmpty else { throw LLMError.missingAPIKey }
-        let name = model(for: selected)
-        guard !name.isEmpty else { throw LLMError.missingModel }
-        return selected.makeAnalyzer(apiKey: key, model: name)
+        return selected.makeAnalyzer(apiKey: key)
     }
 }
 

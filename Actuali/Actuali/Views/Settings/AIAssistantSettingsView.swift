@@ -1,14 +1,13 @@
 import SwiftUI
 
 /// Bring-your-own-key setup for the AI features: which provider reads receipt
-/// photos, with which model, and what that has cost this month.
+/// photos, and what that has cost this month.
 struct AIAssistantSettingsView: View {
     private let settings = LLMSettings()
     private let usageLog = LLMUsageLog()
 
     @State private var provider = LLMSettings().provider
     @State private var apiKey = ""
-    @State private var model = ""
     /// What a request is costed at; refreshed from the public price list.
     @State private var prices = LLMProvider.anthropic.defaultPrices
     @State private var keySaveFailed = false
@@ -34,10 +33,10 @@ struct AIAssistantSettingsView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("aiAssistant.apiKey")
-                TextField(String(localized: "Model"), text: $model)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier("aiAssistant.model")
+                LabeledContent(String(localized: "Model")) {
+                    Text(verbatim: provider.modelNames)
+                }
+                .accessibilityIdentifier("aiAssistant.model")
             } footer: {
                 Text(keySaveFailed
                     ? String(localized: "Couldn't save the API key.")
@@ -55,7 +54,7 @@ struct AIAssistantSettingsView: View {
                 case .idle: EmptyView()
                 case .running: ProgressView()
                 case .passed:
-                    Label(String(localized: "Connected. The key and model work."), systemImage: "checkmark.circle")
+                    Label(String(localized: "Connected. The key works."), systemImage: "checkmark.circle")
                         .foregroundStyle(.green)
                 case .failed(let message):
                     Label(message, systemImage: "exclamationmark.triangle")
@@ -81,10 +80,8 @@ struct AIAssistantSettingsView: View {
         .navigationTitle(String(localized: "AI Assistant"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
-        .task(id: [provider.rawValue, model]) {
+        .task(id: provider) {
             prices = settings.prices(for: provider)
-            // Wait out typing: the model name changes with every keystroke.
-            guard await (try? Task.sleep(for: .milliseconds(800))) != nil else { return }
             await settings.refreshPricesIfStale()
             prices = settings.prices(for: provider)
         }
@@ -102,13 +99,9 @@ struct AIAssistantSettingsView: View {
                 keySaveFailed = true
             }
         }
-        .onChange(of: model) {
-            check = .idle
-            settings.setModel(model, for: provider)
-        }
     }
 
-    /// Asks the provider whether the key and model as saved are usable. No
+    /// Asks the provider whether the key as saved is usable. No
     /// photo is sent and no tokens are spent.
     private func testConnection() async {
         check = .running
@@ -122,7 +115,6 @@ struct AIAssistantSettingsView: View {
 
     private func load() {
         apiKey = settings.apiKey(for: provider)
-        model = settings.model(for: provider)
     }
 
     /// A US dollar amount with enough decimals for a fraction of a cent, which
