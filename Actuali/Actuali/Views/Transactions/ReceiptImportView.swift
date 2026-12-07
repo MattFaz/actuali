@@ -24,8 +24,11 @@ struct ReceiptImportView: View {
     /// The photos to read, picked and taken alike, in the order added.
     @State private var photos: [Photo] = []
     @State private var drafts: [ReceiptDraft] = []
-    /// The account each new transaction goes to, where it isn't `accountId`.
-    @State private var newAccountIds: [ReceiptDraft.ID: String] = [:]
+    /// Which order the review is showing. It shows one at a time, so each
+    /// gets the whole screen.
+    @State private var page = 0
+    /// The photo opened full size from an order's thumbnails.
+    @State private var enlarged: Photo?
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var showingCamera = false
@@ -67,23 +70,27 @@ struct ReceiptImportView: View {
         .sheet(isPresented: $showingReview) {
             NavigationStack {
                 review
-                    .navigationTitle(String(localized: "Add from Photos"))
+                    .navigationTitle(reviewTitle)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(String(localized: "Cancel")) { showingReview = false }
                                 .accessibilityIdentifier("receiptImport.cancelReview")
                         }
-                        if !drafts.isEmpty {
+                    }
+            }
+            .sheet(item: $enlarged) { photo in
+                NavigationStack {
+                    Image(uiImage: UIImage(data: photo.data) ?? UIImage())
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityLabel(String(localized: "Photo"))
+                        .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button(String(localized: "Save")) {
-                                    Task { await save() }
-                                }
-                                .disabled(isSaving)
-                                .accessibilityIdentifier("receiptImport.save")
+                                Button(String(localized: "Done")) { enlarged = nil }
                             }
                         }
-                    }
+                }
             }
         }
         .fullScreenCover(isPresented: $showingCamera) {
@@ -177,11 +184,7 @@ struct ReceiptImportView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(photos) { photo in
-                    Image(uiImage: photo.thumbnail ?? UIImage())
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: Self.thumbnailSide, height: Self.thumbnailSide)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    thumbnail(photo)
                         .accessibilityHidden(true)
                         .overlay(alignment: .topTrailing) {
                             Button {
@@ -199,6 +202,14 @@ struct ReceiptImportView: View {
             }
         }
         .accessibilityIdentifier("receiptImport.photos")
+    }
+
+    private func thumbnail(_ photo: Photo) -> some View {
+        Image(uiImage: photo.thumbnail ?? UIImage())
+            .resizable()
+            .scaledToFill()
+            .frame(width: Self.thumbnailSide, height: Self.thumbnailSide)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private func add(_ items: [PhotosPickerItem]) async {
@@ -233,18 +244,8 @@ struct ReceiptImportView: View {
                 categories: ReceiptImport.categoryOptions(from: budgetStore.categoryGroups)
             )
             LLMUsageLog(provider: provider).record(analysis.usage, imageCount: images.count)
-            drafts = await ReceiptImport.drafts(for: analysis.orders) { order in
-                // Searching by the amount reaches the whole history and every
-                // account, not just a recent page; the draft keeps only
-                // exact, usable matches.
-                var found: [Transaction] = []
-                for amount in order.chargeAmounts {
-                    found += await budgetStore.fetchTransactions(
-                        limit: 200, search: SplitEntryMath.amountString(fromCents: amount)
-                    )
-                }
-                return found
-            }
+            drafts = await ReceiptImport.drafts(for: analysis.orders) { await matchable($0) }
+            page = 0
             phase = .picking
             showingReview = true
         } catch is CancellationError {
@@ -253,6 +254,25 @@ struct ReceiptImportView: View {
             errorMessage = error.localizedDescription
             phase = .picking
         }
+    }
+
+    /// The budget's transactions an order could be matched to: every one of
+    /// its amount, and every one around its date for the close matches.
+    private func matchable(_ order: ReceiptOrder) async -> [Transaction] {
+        var found: [Transaction] = []
+        // Searching by the amount reaches the whole history and every
+        // account, not just a recent page.
+        for amount in order.chargeAmounts {
+            found += await budgetStore.fetchTransactions(
+                limit: 200, search: SplitEntryMath.amountString(fromCents: amount)
+            )
+        }
+        if let dates = ReceiptImport.closeMatchDates(for: order) {
+            found += await budgetStore.fetchTransactions(
+                startDate: dates.lowerBound, endDate: dates.upperBound, limit: 500
+            )
+        }
+        return found
     }
 
     // MARK: Review
@@ -270,49 +290,312 @@ struct ReceiptImportView: View {
                 }
             }
         } else {
-            List {
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage).foregroundStyle(.red)
-                    }
-                }
-                ForEach($drafts) { $draft in
-                    Section {
-                        Picker(String(localized: "Apply To"), selection: $draft.target) {
-                            ForEach(draft.candidates) { transaction in
-                                Text(verbatim: candidateLabel(transaction))
-                                    .tag(ReceiptTarget.existing(transactionId: transaction.id))
-                            }
-                            Text(String(localized: "New Transaction")).tag(ReceiptTarget.new)
-                            Text(String(localized: "Don't Add")).tag(ReceiptTarget.skip)
-                        }
-                        // A matched transaction keeps its own account; a new
-                        // one needs to be told where it belongs.
-                        if draft.target == .new {
-                            Picker(String(localized: "Account"), selection: newAccountId(for: draft)) {
-                                ForEach(budgetStore.accounts.filter { !$0.closed }) { account in
-                                    Text(verbatim: account.name).tag(account.id)
-                                }
-                            }
-                            .accessibilityIdentifier("receiptImport.account")
-                        }
-                        ForEach(draft.lines.indices, id: \.self) { index in
-                            lineRow($draft.lines[index])
-                        }
-                    } header: {
-                        Text(verbatim: header(for: draft.order))
-                    }
-                }
-            }
-            .disabled(isSaving)
+            // Clamped because saving removes drafts as they land.
+            let index = min(page, drafts.count - 1)
+            orderPage($drafts[index], index: index)
+                // A new order starts at its top, not where the last was scrolled to.
+                .id(drafts[index].id)
+                .disabled(isSaving)
+                .safeAreaInset(edge: .bottom) { pageBar(index: index) }
         }
     }
 
-    private func newAccountId(for draft: ReceiptDraft) -> Binding<String> {
+    private var reviewTitle: String {
+        drafts.count > 1
+            ? String(localized: "Order \((min(page, drafts.count - 1) + 1).formatted()) of \(drafts.count.formatted())")
+            : String(localized: "Add from Photos")
+    }
+
+    /// One order, top to bottom: what the photos say, where it goes, how it
+    /// is categorised, and in a sentence what saving will do.
+    private func orderPage(_ draft: Binding<ReceiptDraft>, index: Int) -> some View {
+        List {
+            if let errorMessage {
+                Section {
+                    Text(errorMessage).foregroundStyle(.red)
+                }
+            }
+            Section {
+                orderSummary(draft.wrappedValue)
+                if index > 0 {
+                    Button(String(localized: "Merge with Previous Order")) {
+                        Task { await mergeWithPrevious(index) }
+                    }
+                    .accessibilityIdentifier("receiptImport.merge")
+                }
+            }
+            if !draft.wrappedValue.candidates.isEmpty {
+                Section(String(localized: "Same Amount")) {
+                    ForEach(draft.wrappedValue.candidates) { transaction in
+                        matchRow(transaction, draft: draft)
+                    }
+                }
+            }
+            if !draft.wrappedValue.closeMatches.isEmpty {
+                Section(String(localized: "Different Amount")) {
+                    ForEach(draft.wrappedValue.closeMatches) { transaction in
+                        matchRow(transaction, draft: draft)
+                    }
+                }
+            }
+            Section {
+                choiceRow(selected: draft.wrappedValue.target == .new) {
+                    draft.wrappedValue.target = .new
+                } label: {
+                    Text(String(localized: "New Transaction"))
+                }
+                .accessibilityIdentifier("receiptImport.newTransaction")
+                choiceRow(selected: draft.wrappedValue.target == .skip) {
+                    draft.wrappedValue.target = .skip
+                } label: {
+                    Text(String(localized: "Don't Add"))
+                }
+                .accessibilityIdentifier("receiptImport.skip")
+            }
+            // A matched transaction keeps its own account, payee and date; a
+            // new one needs to be told them, and the model's reading of a
+            // merchant's name often wants tidying.
+            if draft.wrappedValue.target == .new {
+                Section(String(localized: "New Transaction")) {
+                    Picker(String(localized: "Account"), selection: newAccountId(for: draft)) {
+                        ForEach(budgetStore.accounts.filter { !$0.closed }) { account in
+                            Text(verbatim: account.name).tag(account.id)
+                        }
+                    }
+                    .accessibilityIdentifier("receiptImport.account")
+                    LabeledContent(String(localized: "Payee")) {
+                        TextField(String(localized: "Payee"), text: draft.order.payee)
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("receiptImport.payee")
+                    }
+                    DatePicker(String(localized: "Date"), selection: newDate(for: draft), displayedComponents: .date)
+                        .accessibilityIdentifier("receiptImport.date")
+                }
+            }
+            if let transaction = draft.wrappedValue.matchedTransaction,
+               abs(transaction.amount) != draft.wrappedValue.order.totalCents {
+                amountSection(draft, transaction: transaction)
+            }
+            if draft.wrappedValue.target != .skip {
+                Section {
+                    ForEach(draft.wrappedValue.lines.indices, id: \.self) { line in
+                        lineRow(draft.lines[line])
+                    }
+                } header: {
+                    Text(String(localized: "Categories"))
+                } footer: {
+                    Text(verbatim: outcome(of: draft.wrappedValue))
+                }
+            } else {
+                Section {} footer: {
+                    Text(verbatim: outcome(of: draft.wrappedValue))
+                }
+            }
+        }
+    }
+
+    /// What the photos say, with the photos themselves to check it against.
+    private func orderSummary(_ draft: ReceiptDraft) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(verbatim: draft.order.payee)
+                    .font(.title3.weight(.semibold))
+                Spacer()
+                Text(verbatim: budgetStore.formatCurrency(draft.order.totalCents))
+                    .font(.title3.weight(.semibold))
+            }
+            if let date = draft.order.date {
+                Text(verbatim: Transaction.formattedDate(from: date))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            let shown = draft.order.photoIndexes.filter { photos.indices.contains($0) }.map { photos[$0] }
+            if !shown.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(shown) { photo in
+                            Button {
+                                enlarged = photo
+                            } label: {
+                                thumbnail(photo)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Photo"))
+                        }
+                    }
+                }
+                .accessibilityIdentifier("receiptImport.orderPhotos")
+            }
+        }
+    }
+
+    /// A row that is one of several exclusive choices, all of them visible.
+    private func choiceRow(
+        selected: Bool,
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> some View
+    ) -> some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    .accessibilityHidden(true)
+                label()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// A transaction already in the budget that the order could be.
+    private func matchRow(_ transaction: Transaction, draft: Binding<ReceiptDraft>) -> some View {
+        let target = ReceiptTarget.existing(transactionId: transaction.id)
+        let difference = abs(transaction.amount) - draft.wrappedValue.order.totalCents
+        return choiceRow(selected: draft.wrappedValue.target == target) {
+            draft.wrappedValue.target = target
+            draft.wrappedValue.keepsChargedAmount = nil
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(verbatim: transaction.payeeName ?? "")
+                    Spacer()
+                    Text(verbatim: budgetStore.formatCurrency(abs(transaction.amount)))
+                }
+                Text(verbatim: matchDetail(transaction))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if difference > 0 {
+                    Text(String(localized: "\(budgetStore.formatCurrency(difference)) more than the receipt, likely the tip"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else if difference < 0 {
+                    Text(String(localized: "\(budgetStore.formatCurrency(-difference)) less than the receipt"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityIdentifier("receiptImport.match.\(transaction.id)")
+    }
+
+    private func matchDetail(_ transaction: Transaction) -> String {
+        [
+            budgetStore.accounts.first { $0.id == transaction.accountId }?.name ?? "",
+            Transaction.formattedDate(from: transaction.date),
+            transaction.categoryName ?? String(localized: "Uncategorized"),
+        ]
+        .filter { !$0.isEmpty }
+        .joined(separator: " · ")
+    }
+
+    /// Which amount a matched transaction ends up with when the receipt and
+    /// the charge disagree. Spelled out because one of them gets overwritten.
+    private func amountSection(_ draft: Binding<ReceiptDraft>, transaction: Transaction) -> some View {
+        let keeps = draft.wrappedValue.keepsChargedAmount
+            ?? ReceiptImport.keepsChargedAmount(draft.wrappedValue.order, on: transaction)
+        return Section(String(localized: "Amount")) {
+            choiceRow(selected: keeps) {
+                draft.wrappedValue.keepsChargedAmount = true
+            } label: {
+                Text(String(localized: "Keep \(budgetStore.formatCurrency(abs(transaction.amount))), what was charged"))
+            }
+            .accessibilityIdentifier("receiptImport.keepCharged")
+            choiceRow(selected: !keeps) {
+                draft.wrappedValue.keepsChargedAmount = false
+            } label: {
+                Text(String(localized: "Change to \(budgetStore.formatCurrency(draft.wrappedValue.order.totalCents)), the receipt's total"))
+            }
+            .accessibilityIdentifier("receiptImport.useReceiptTotal")
+        }
+    }
+
+    /// In a sentence, what saving does with this order.
+    private func outcome(of draft: ReceiptDraft) -> String {
+        let lines = ReceiptImport.merged(draft.lines)
+        switch draft.target {
+        case .skip:
+            return String(localized: "This order won't be added.")
+        case .new:
+            let account = budgetStore.accounts.first { $0.id == draft.newAccountId ?? accountId }?.name ?? ""
+            return String(localized: "Adds a new transaction of \(budgetStore.formatCurrency(draft.order.totalCents)) to \(account).")
+        case .existing:
+            guard let transaction = draft.matchedTransaction else { return "" }
+            var sentences: [String] = []
+            if lines.count > 1 {
+                sentences.append(String(localized: "Splits the transaction between these categories."))
+            } else if let categoryId = lines.first?.categoryId {
+                let name = budgetStore.categoryGroups.flatMap(\.categories).first { $0.id == categoryId }?.name ?? ""
+                sentences.append(String(localized: "Sets the transaction's category to \(name)."))
+            }
+            let applied = ReceiptImport.appliedAmount(
+                draft.order, on: transaction, keepingCharged: draft.keepsChargedAmount
+            )
+            if applied != abs(transaction.amount) {
+                sentences.append(String(localized: "Changes its amount from \(budgetStore.formatCurrency(abs(transaction.amount))) to \(budgetStore.formatCurrency(applied))."))
+            }
+            return sentences.isEmpty
+                ? String(localized: "Pick a category to update the transaction.")
+                : sentences.joined(separator: " ")
+        }
+    }
+
+    /// Back and forward between orders; the last one saves them all.
+    private func pageBar(index: Int) -> some View {
+        HStack(spacing: 12) {
+            if index > 0 {
+                Button(String(localized: "Back")) { page = index - 1 }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("receiptImport.back")
+            }
+            if index < drafts.count - 1 {
+                Button {
+                    page = index + 1
+                } label: {
+                    Text(String(localized: "Next")).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("receiptImport.next")
+            } else {
+                Button {
+                    Task { await save() }
+                } label: {
+                    Text(String(localized: "Save")).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("receiptImport.save")
+            }
+        }
+        .controlSize(.large)
+        .disabled(isSaving)
+        .padding()
+        .background(.bar)
+    }
+
+    /// Joins this order onto the one before it, for photos of one order the
+    /// model took for two. The joined order is matched afresh.
+    private func mergeWithPrevious(_ index: Int) async {
+        guard index > 0, drafts.indices.contains(index) else { return }
+        let order = drafts[index - 1].order.merging(drafts[index].order)
+        let merged = await ReceiptDraft(order: order, transactions: matchable(order))
+        drafts.replaceSubrange((index - 1)...index, with: [merged])
+        page = index - 1
+    }
+
+    private func newAccountId(for draft: Binding<ReceiptDraft>) -> Binding<String> {
         Binding {
-            newAccountIds[draft.id] ?? accountId
+            draft.wrappedValue.newAccountId ?? accountId
         } set: {
-            newAccountIds[draft.id] = $0
+            draft.wrappedValue.newAccountId = $0
+        }
+    }
+
+    private func newDate(for draft: Binding<ReceiptDraft>) -> Binding<Date> {
+        Binding {
+            draft.wrappedValue.order.date.map(Transaction.date(fromYYYYMMDD:)) ?? Date()
+        } set: {
+            draft.wrappedValue.order.date = Transaction.yyyymmdd(from: $0)
         }
     }
 
@@ -341,29 +624,6 @@ struct ReceiptImportView: View {
         }
     }
 
-    private func header(for order: ReceiptOrder) -> String {
-        var parts = [order.payee]
-        if let date = order.date {
-            parts.append(Transaction.formattedDate(from: date))
-        }
-        parts.append(budgetStore.formatCurrency(order.totalCents))
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    private func candidateLabel(_ transaction: Transaction) -> String {
-        [
-            transaction.payeeName ?? "",
-            budgetStore.accounts.first { $0.id == transaction.accountId }?.name ?? "",
-            Transaction.formattedDate(from: transaction.date),
-            // Shown because it can differ from the receipt's total: a charge
-            // still pending without its tip.
-            budgetStore.formatCurrency(abs(transaction.amount)),
-            transaction.categoryName ?? "",
-        ]
-        .filter { !$0.isEmpty }
-        .joined(separator: " · ")
-    }
-
     /// Applies each draft and drops it from the list as it lands, so a retry
     /// after a failure can't write the earlier ones twice.
     private func save() async {
@@ -379,14 +639,19 @@ struct ReceiptImportView: View {
                 case .new:
                     try await budgetStore.saveTransaction(
                         ReceiptImport.newTransactionForm(
-                            order: draft.order, lines: lines, accountId: newAccountIds[draft.id] ?? accountId
+                            order: draft.order, lines: lines, accountId: draft.newAccountId ?? accountId
                         )
                     )
-                case .existing(let transactionId):
-                    if let transaction = draft.candidates.first(where: { $0.id == transactionId }) {
-                        if ReceiptImport.needsForm(draft.order, lines: lines, on: transaction) {
+                case .existing:
+                    if let transaction = draft.matchedTransaction {
+                        if ReceiptImport.needsForm(
+                            draft.order, lines: lines, on: transaction, keepingCharged: draft.keepsChargedAmount
+                        ) {
                             try await budgetStore.saveTransaction(
-                                ReceiptImport.updateForm(for: transaction, order: draft.order, lines: lines),
+                                ReceiptImport.updateForm(
+                                    for: transaction, order: draft.order, lines: lines,
+                                    keepingCharged: draft.keepsChargedAmount
+                                ),
                                 editing: transaction
                             )
                         } else if let categoryId = lines.first?.categoryId {

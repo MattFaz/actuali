@@ -21,11 +21,23 @@ enum ReceiptTarget: Hashable, Sendable {
 /// target changed before anything is written.
 struct ReceiptDraft: Identifiable {
     let id = UUID()
-    let order: ReceiptOrder
+    /// As read from the photos. The payee and date can be corrected in
+    /// review before a new transaction is made from them.
+    var order: ReceiptOrder
     var lines: [ReceiptCategoryLine]
-    /// Transactions the order could be, best first.
+    /// Transactions of the order's amount that it could be, best first.
     let candidates: [Transaction]
+    /// Transactions around the order's date whose amount is only close: the
+    /// tip isn't on the receipt, or isn't on the charge yet.
+    let closeMatches: [Transaction]
     var target: ReceiptTarget
+    /// The account a new transaction goes to, when not the one the import
+    /// was opened from.
+    var newAccountId: String?
+    /// For a matched transaction of another amount, whether it keeps its own
+    /// amount instead of taking the receipt's total. Nil until the user
+    /// chooses, which means `ReceiptImport.keepsChargedAmount`.
+    var keepsChargedAmount: Bool?
 
     /// - Parameters:
     ///   - transactions: the budget's transactions to match against.
@@ -35,8 +47,16 @@ struct ReceiptDraft: Identifiable {
         self.order = order
         lines = ReceiptImport.lines(for: order)
         candidates = ReceiptImport.candidates(for: order, among: transactions)
-        target = ReceiptImport.bestMatch(for: order, among: candidates.filter { !claimed.contains($0.id) })
-            .map { .existing(transactionId: $0.id) } ?? .new
+        closeMatches = ReceiptImport.closeMatches(for: order, among: transactions)
+        let match = ReceiptImport.bestMatch(for: order, among: candidates.filter { !claimed.contains($0.id) })
+            ?? ReceiptImport.bestCloseMatch(for: order, among: closeMatches.filter { !claimed.contains($0.id) })
+        target = match.map { .existing(transactionId: $0.id) } ?? .new
+    }
+
+    /// The transaction the order is set to update, if any.
+    var matchedTransaction: Transaction? {
+        guard case .existing(let transactionId) = target else { return nil }
+        return (candidates + closeMatches).first { $0.id == transactionId }
     }
 }
 
@@ -46,6 +66,13 @@ enum ReceiptImport {
     /// A card is charged when an order ships, so the transaction can post
     /// well after the order date, and a day early across time zones.
     static let matchWindowDays = -2...21
+    /// How far from the order's date a transaction of another amount can be
+    /// and still be offered. Tighter than `matchWindowDays`: without the
+    /// amount to go on, the date is most of the evidence.
+    static let closeMatchDays = 3
+    /// How far apart the amounts can be, as a ratio: room for a 30% tip that
+    /// only the receipt or only the charge includes.
+    static let closeAmountRatio = 1.3
 
     /// A draft per order with a charge to record, in the order given.
     /// `transactions` finds the budget's transactions to match each against.
@@ -150,10 +177,7 @@ enum ReceiptImport {
     /// uncategorised ones win ties.
     static func candidates(for order: ReceiptOrder, among transactions: [Transaction]) -> [Transaction] {
         let matching = transactions.filter {
-            order.chargeAmounts.contains(-$0.amount) && order.totalCents > 0
-                && !$0.isParent && $0.parentId == nil
-                && $0.transferId == nil && $0.transferAcct == nil
-                && !$0.reconciled && !$0.tombstone
+            order.chargeAmounts.contains(-$0.amount) && order.totalCents > 0 && isPlainCharge($0)
         }
         return matching.sorted { lhs, rhs in
             if let orderDate = order.date {
@@ -167,6 +191,71 @@ enum ReceiptImport {
             }
             return lhs.categoryId == nil && rhs.categoryId != nil
         }
+    }
+
+    /// A transaction a receipt can be applied to: not part of a split, not a
+    /// transfer, and not locked by reconciliation.
+    private static func isPlainCharge(_ transaction: Transaction) -> Bool {
+        !transaction.isParent && transaction.parentId == nil
+            && transaction.transferId == nil && transaction.transferAcct == nil
+            && !transaction.reconciled && !transaction.tombstone
+    }
+
+    /// Transactions that could be the order although the amount differs: a
+    /// plain outflow within a few days of it and within a tip of its total.
+    /// A restaurant bill photographed before the tip was added is charged
+    /// for more than it shows. Nearest date first, then nearest amount.
+    /// Empty for an undated order, which has nothing but the amount to match.
+    static func closeMatches(for order: ReceiptOrder, among transactions: [Transaction]) -> [Transaction] {
+        guard let orderDate = order.date, order.totalCents > 0 else { return [] }
+        let total = Double(order.totalCents)
+        let matching = transactions.filter {
+            let charged = Double(-$0.amount)
+            return isPlainCharge($0) && !order.chargeAmounts.contains(-$0.amount)
+                && abs(days(from: orderDate, to: $0.date)) <= closeMatchDays
+                && charged >= total / closeAmountRatio && charged <= total * closeAmountRatio
+        }
+        return matching.sorted { lhs, rhs in
+            let left = abs(days(from: orderDate, to: lhs.date))
+            let right = abs(days(from: orderDate, to: rhs.date))
+            if left != right {
+                return left < right
+            }
+            return abs(-lhs.amount - order.totalCents) < abs(-rhs.amount - order.totalCents)
+        }
+    }
+
+    /// The dates, as `YYYYMMDD`, a close match can fall on: what to fetch
+    /// before `closeMatches` can look. Nil for an undated order.
+    static func closeMatchDates(for order: ReceiptOrder) -> ClosedRange<Int>? {
+        guard let orderDate = order.date else { return nil }
+        let day = Transaction.date(fromYYYYMMDD: orderDate)
+        let calendar = Calendar.current
+        guard let first = calendar.date(byAdding: .day, value: -closeMatchDays, to: day),
+              let last = calendar.date(byAdding: .day, value: closeMatchDays, to: day) else { return nil }
+        return Transaction.yyyymmdd(from: first)...Transaction.yyyymmdd(from: last)
+    }
+
+    /// The close match to preselect: the only one, and within a day of the
+    /// order. With less to go on than an equal amount, anything short of
+    /// that is left for the user to pick.
+    static func bestCloseMatch(for order: ReceiptOrder, among closeMatches: [Transaction]) -> Transaction? {
+        guard let orderDate = order.date, closeMatches.count == 1,
+              abs(days(from: orderDate, to: closeMatches[0].date)) <= 1 else { return nil }
+        return closeMatches[0]
+    }
+
+    /// Whether a matched transaction of another amount keeps its own amount
+    /// unless the user says otherwise. A charge above the receipt has the tip
+    /// the receipt lacks and is what was really paid; one below it is still
+    /// pending without the tip the receipt shows.
+    static func keepsChargedAmount(_ order: ReceiptOrder, on transaction: Transaction) -> Bool {
+        abs(transaction.amount) > order.totalCents
+    }
+
+    /// The amount `transaction` has once `order` is applied to it.
+    static func appliedAmount(_ order: ReceiptOrder, on transaction: Transaction, keepingCharged: Bool? = nil) -> Int {
+        keepingCharged ?? keepsChargedAmount(order, on: transaction) ? abs(transaction.amount) : order.totalCents
     }
 
     /// The candidate to preselect, when one is a confident match. For a dated
@@ -207,26 +296,32 @@ enum ReceiptImport {
     }
 
     /// Whether applying `order` to `transaction` has to rewrite it through a
-    /// form: to split it, or to bring a charge that was pending without its
-    /// tip up to the total on the receipt. Otherwise setting the category is
-    /// all there is to do.
-    static func needsForm(_ order: ReceiptOrder, lines: [ReceiptCategoryLine], on transaction: Transaction) -> Bool {
-        lines.count > 1 || abs(transaction.amount) != order.totalCents
+    /// form: to split it, or to change its amount. Otherwise setting the
+    /// category is all there is to do.
+    static func needsForm(
+        _ order: ReceiptOrder,
+        lines: [ReceiptCategoryLine],
+        on transaction: Transaction,
+        keepingCharged: Bool? = nil
+    ) -> Bool {
+        lines.count > 1
+            || abs(transaction.amount) != appliedAmount(order, on: transaction, keepingCharged: keepingCharged)
     }
 
-    /// The form that applies an order to an existing transaction: its amount
-    /// becomes the order's total (the receipt shows the tip a pending charge
-    /// lacks) and `lines` become its category or split. Everything else about
-    /// it stays as it is.
+    /// The form that applies an order to an existing transaction: `lines`
+    /// become its category or split, fitted to the amount it ends up with
+    /// (`appliedAmount`). Everything else about it stays as it is.
     static func updateForm(
         for transaction: Transaction,
         order: ReceiptOrder,
-        lines: [ReceiptCategoryLine]
+        lines: [ReceiptCategoryLine],
+        keepingCharged: Bool? = nil
     ) -> BudgetStore.TransactionForm {
+        let amountCents = appliedAmount(order, on: transaction, keepingCharged: keepingCharged)
         var form = BudgetStore.TransactionForm(
             accountId: transaction.accountId,
             type: transaction.amount > 0 ? .income : .expense,
-            amount: SplitEntryMath.amountString(fromCents: order.totalCents),
+            amount: SplitEntryMath.amountString(fromCents: amountCents),
             payeeName: transaction.payeeName ?? "",
             // Kept unless the lines name one: an order nobody categorised
             // must not wipe the category the transaction already has.
@@ -236,7 +331,7 @@ enum ReceiptImport {
             cleared: transaction.cleared
         )
         form.recordLocation = false
-        assign(scaled(lines, to: order.totalCents), to: &form)
+        assign(scaled(lines, to: amountCents), to: &form)
         return form
     }
 
@@ -256,7 +351,7 @@ enum ReceiptImport {
         }
     }
 
-    private static func days(from start: Int, to end: Int) -> Int {
+    static func days(from start: Int, to end: Int) -> Int {
         let calendar = Calendar.current
         return calendar.dateComponents(
             [.day],

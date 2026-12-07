@@ -15,13 +15,15 @@ struct AnthropicClient: ReceiptAnalyzer {
         images: [ReceiptImage],
         categories: [ReceiptCategoryOption]
     ) async throws -> ReceiptAnalysis {
-        let imageBlocks: [[String: Any]] = images.map { image in
+        // Each image is numbered so an order can say which ones show it;
+        // left to count for itself, the model miscounted.
+        let imageBlocks: [[String: Any]] = images.enumerated().flatMap { index, image -> [[String: Any]] in
             let source: [String: Any] = [
                 "type": "base64",
                 "media_type": image.mediaType,
                 "data": image.data.base64EncodedString(),
             ]
-            return ["type": "image", "source": source]
+            return [["type": "text", "text": "Image \(index + 1):"], ["type": "image", "source": source]]
         }
         let textBlock: [String: Any] = ["type": "text", "text": ReceiptPrompt.userText(categories: categories)]
         let message: [String: Any] = ["role": "user", "content": imageBlocks + [textBlock]]

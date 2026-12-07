@@ -28,23 +28,36 @@ struct OpenRouterClient: ReceiptAnalyzer {
     }
 }
 
-/// OpenRouter's extraction and decision models: one reads the order off each
-/// photo, the other picks a category for each item it found. Cheap and fast,
-/// and every category comes with a probability.
+/// OpenRouter's extraction and decision models: one reads what each photo
+/// shows, the other says which photos continue one another and picks a
+/// category for each item. Cheap and fast, and every answer comes with a
+/// probability.
 ///
-/// ponytail: one order per photo. A long order captured in several
-/// screenshots comes back as several orders; a chat model could stitch them.
+/// ponytail: a long order is read a screenshot at a time and stitched here
+/// (`ReceiptOrder.merging`), because the extraction model repeats and drops
+/// items when handed several images at once. An item cut by a screenshot's
+/// edge can come back with its neighbour's price; a chat model reads the
+/// whole order in one go and doesn't have that problem.
 private enum OrderExtraction {
     // Both routes are alpha: OpenRouter may still change their shape.
     static let extractionsEndpoint = URL(string: "https://openrouter.ai/api/alpha/extractions")!
     static let decisionsEndpoint = URL(string: "https://openrouter.ai/api/alpha/decisions")!
     /// The most options a decision question takes.
     static let maxCategories = 255
-    /// Below this the category is left for the user to pick.
+    /// Below this the category is left for the user to pick, and two photos
+    /// are taken to show different orders.
     static let minimumProbability = 0.5
-    /// Photos read at once. Each is two requests, and the decision model's
-    /// free tier rate limits a burst of ten.
-    static let maxConcurrentPhotos = 3
+    /// Requests in flight at once. The decision model's free tier rate
+    /// limits a burst.
+    static let maxConcurrentRequests = 3
+
+    /// What one photo shows, which may be only part of an order.
+    private struct Piece: Sendable {
+        var order: ReceiptOrder
+        /// What kind of business the merchant is, to help categorise.
+        var business: String
+        var usage: LLMUsage
+    }
 
     static func analyze(
         apiKey: String,
@@ -52,59 +65,130 @@ private enum OrderExtraction {
         categories: [ReceiptCategoryOption],
         session: URLSession
     ) async throws -> ReceiptAnalysis {
-        let results = try await withThrowingTaskGroup(of: (Int, ReceiptOrder?, LLMUsage).self) { group in
-            var results: [(Int, ReceiptOrder?, LLMUsage)] = []
-            for (index, image) in images.enumerated() {
-                if index >= maxConcurrentPhotos, let finished = try await group.next() {
+        var usage = LLMUsage(inputTokens: 0, outputTokens: 0, reportedCostUSD: 0)
+        let pieces = try await inOrder(images.count) { index in
+            try await extract(images[index], index: index, apiKey: apiKey, session: session)
+        }
+        // The decision model is free, so it is the one more likely to be
+        // rate limited. When it fails, each photo stays its own order and
+        // the orders stay uncategorised, so the extractions that were
+        // already paid for aren't lost.
+        var continues = [Bool](repeating: false, count: max(images.count - 1, 0))
+        if images.count > 1, let (answers, cost) = try? await continuations(images, apiKey: apiKey, session: session) {
+            continues = answers
+            usage.add(cost)
+        }
+        var orders: [Piece] = []
+        for (index, piece) in pieces.enumerated() {
+            usage.add(piece.usage)
+            if index > 0, continues[index - 1], var last = orders.popLast() {
+                last.order = last.order.merging(piece.order)
+                if last.business.isEmpty {
+                    last.business = piece.business
+                }
+                orders.append(last)
+            } else {
+                orders.append(piece)
+            }
+        }
+        // A photo that isn't an order has no total.
+        orders = orders.filter { $0.order.totalCents > 0 }.map { piece in
+            var piece = piece
+            // A card slip lists no items. The kind of business stands in for
+            // them, so the order still gets a category.
+            if piece.order.items.isEmpty, !piece.business.isEmpty {
+                piece.order.items = [
+                    ReceiptItem(name: piece.business, amountCents: piece.order.totalCents, categoryId: nil),
+                ]
+            }
+            return piece
+        }
+        let categorised = try await inOrder(orders.count) { [orders] index -> (ReceiptOrder, LLMUsage?) in
+            let piece = orders[index]
+            guard !piece.order.items.isEmpty, !categories.isEmpty else { return (piece.order, nil) }
+            do {
+                return try await categorise(
+                    piece.order, business: piece.business, categories: categories, apiKey: apiKey, session: session
+                )
+            } catch is LLMError {
+                return (piece.order, nil)
+            }
+        }
+        for (_, cost) in categorised {
+            if let cost {
+                usage.add(cost)
+            }
+        }
+        return ReceiptAnalysis(orders: categorised.map(\.0), usage: usage)
+    }
+
+    /// `work` for each index, a few at a time, results in index order.
+    private static func inOrder<Result: Sendable>(
+        _ count: Int,
+        _ work: @escaping @Sendable (Int) async throws -> Result
+    ) async throws -> [Result] {
+        try await withThrowingTaskGroup(of: (Int, Result).self) { group in
+            var results: [(Int, Result)] = []
+            for index in 0..<count {
+                if index >= maxConcurrentRequests, let finished = try await group.next() {
                     results.append(finished)
                 }
-                group.addTask {
-                    let (order, usage) = try await read(
-                        image, categories: categories, apiKey: apiKey, session: session
-                    )
-                    return (index, order, usage)
-                }
+                group.addTask { try await (index, work(index)) }
             }
             for try await finished in group {
                 results.append(finished)
             }
-            return results
+            return results.sorted { $0.0 < $1.0 }.map(\.1)
         }
-        var usage = LLMUsage(inputTokens: 0, outputTokens: 0, reportedCostUSD: 0)
-        for result in results {
-            usage.add(result.2)
-        }
-        return ReceiptAnalysis(orders: results.sorted { $0.0 < $1.0 }.compactMap(\.1), usage: usage)
     }
 
-    /// One photo's order, categorised when the decision model answers. The
-    /// decision model is free, so it is the one more likely to be rate
-    /// limited. When it fails, the order is returned uncategorised so the
-    /// extraction that was already paid for isn't lost.
-    private static func read(
-        _ image: ReceiptImage,
-        categories: [ReceiptCategoryOption],
+    /// For each photo but the last, whether the next one continues the same
+    /// order: a long order page captured in several screenshots.
+    private static func continuations(
+        _ images: [ReceiptImage],
         apiKey: String,
         session: URLSession
-    ) async throws -> (ReceiptOrder?, LLMUsage) {
-        var (order, usage, business) = try await extract(image, apiKey: apiKey, session: session)
-        guard let found = order, !found.items.isEmpty, !categories.isEmpty else { return (order, usage) }
-        do {
-            let (categorised, cost) = try await categorise(
-                found, business: business, categories: categories, apiKey: apiKey, session: session
-            )
-            order = categorised
-            usage.add(cost)
-        } catch is LLMError {}
-        return (order, usage)
+    ) async throws -> ([Bool], LLMUsage) {
+        var state: [Any] = []
+        for (index, image) in images.enumerated() {
+            let url = "data:\(image.mediaType);base64,\(image.data.base64EncodedString())"
+            let imageURL: [String: Any] = ["url": url]
+            let part: [String: Any] = ["type": "image_url", "image_url": imageURL]
+            state.append("Image \(index + 1):")
+            state.append(part)
+        }
+        let criteria: [String: Any] = [
+            "true": "Both show parts of one and the same order",
+            "false": "They show different orders or receipts",
+        ]
+        var questions: [String: Any] = [:]
+        for index in 0..<(images.count - 1) {
+            let question: [String: Any] = [
+                "type": "noul",
+                "instructions": "Are image \(index + 1) and image \(index + 2) screenshots of the same single order or receipt, one continuing the other?",
+                "criteria": criteria,
+            ]
+            questions["same\(index)"] = question
+        }
+        let body: [String: Any] = [
+            "model": OpenRouterClient.decisionModel + ":free",
+            "state": state,
+            "questions": questions,
+        ]
+        let reply: Reply<[String: Decision]> = try await post(
+            body, to: decisionsEndpoint, apiKey: apiKey, session: session
+        )
+        let answers = (0..<(images.count - 1)).map { reply.answers["same\($0)"]?.noul ?? 0 >= minimumProbability }
+        return (answers, reply.usage.total)
     }
 
-    /// The order on one photo, or nil when it shows no total.
+    /// What one photo shows. Its total is 0 when the photo shows none.
     private static func extract(
         _ image: ReceiptImage,
+        index: Int,
         apiKey: String,
         session: URLSession
-    ) async throws -> (ReceiptOrder?, LLMUsage, business: String) {
+    ) async throws -> Piece {
         let asset: [String: Any] = [
             "type": "image",
             "format": image.mediaType == "image/png" ? "png" : "jpeg",
@@ -142,33 +226,24 @@ private enum OrderExtraction {
             "fields": fields,
         ]
         let reply: Reply<Extracted> = try await post(body, to: extractionsEndpoint, apiKey: apiKey, session: session)
-        guard let total = reply.answers.total?.value.flatMap(Transaction.cents(fromDollars:)) else {
-            return (nil, reply.usage.total, "")
-        }
         let names = reply.answers.itemNames?.value ?? []
         let prices = reply.answers.itemPrices?.value ?? []
         // The two lists are parallel; a name the model gave no price for is
         // dropped rather than guessed at.
-        var items = zip(names, prices).compactMap { name, price in
+        let items = zip(names, prices).compactMap { name, price in
             price.flatMap(Transaction.cents(fromDollars:)).map {
                 ReceiptItem(name: name ?? "", amountCents: $0, categoryId: nil)
             }
         }
-        let payee = reply.answers.merchant?.value ?? ""
-        let business = reply.answers.business?.value ?? ""
-        // A card slip lists no items. The kind of business stands in for
-        // them, so the order still gets a category.
-        if items.isEmpty, !business.isEmpty {
-            items = [ReceiptItem(name: business, amountCents: total, categoryId: nil)]
-        }
         let order = ReceiptOrder(
-            payee: payee,
+            payee: reply.answers.merchant?.value ?? "",
             date: reply.answers.date?.value.flatMap(ReceiptPrompt.day(fromPrinted:)),
-            totalCents: total,
+            totalCents: reply.answers.total?.value.flatMap(Transaction.cents(fromDollars:)) ?? 0,
             items: items,
-            tipCents: reply.answers.tip?.value.flatMap(Transaction.cents(fromDollars:))
+            tipCents: reply.answers.tip?.value.flatMap(Transaction.cents(fromDollars:)),
+            photoIndexes: [index]
         )
-        return (order, reply.usage.total, business)
+        return Piece(order: order, business: reply.answers.business?.value ?? "", usage: reply.usage.total)
     }
 
     private static func categorise(
@@ -197,7 +272,7 @@ private enum OrderExtraction {
             "state": "Items bought from \(business.isEmpty ? order.payee : "\(order.payee) (\(business))"):\n\(list)",
             "questions": questions,
         ]
-        let reply: Reply<[String: Choice]> = try await post(
+        let reply: Reply<[String: Decision]> = try await post(
             body, to: decisionsEndpoint, apiKey: apiKey, session: session
         )
         var order = order
@@ -268,10 +343,12 @@ private enum OrderExtraction {
         }
     }
 
-    /// A decision; a refusal carries neither key.
-    private struct Choice: Decodable {
+    /// A decision: a choice among options, or how likely a yes is. A refusal
+    /// carries none of the keys.
+    private struct Decision: Decodable {
         let choice: String?
         let probabilities: [String: Double]?
+        let noul: Double?
     }
 }
 

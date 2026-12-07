@@ -30,7 +30,7 @@ struct ReceiptPromptTests {
 
     @Test func decodesOrdersIntoCentsAndDayIntegers() throws {
         let reply = """
-        {"orders":[{"payee":" Amazon ","date":"2026-12-05","total":42.18,"items":[
+        {"orders":[{"payee":" Amazon ","date":"2026-12-05","total":42.18,"images":[2,3,0],"items":[
           {"name":"Olive oil","amount":12.99,"category_id":"cat-food"},
           {"name":"Dish soap","amount":25.5,"category_id":"cat-home"}]}]}
         """
@@ -44,7 +44,9 @@ struct ReceiptPromptTests {
             items: [
                 ReceiptItem(name: "Olive oil", amountCents: 1299, categoryId: "cat-food"),
                 ReceiptItem(name: "Dish soap", amountCents: 2550, categoryId: "cat-home"),
-            ]
+            ],
+            // The reply numbers images from 1; a number that can't be one is dropped.
+            photoIndexes: [1, 2]
         )])
     }
 
@@ -105,7 +107,7 @@ struct ReceiptPromptTests {
         #expect(categoryId["enum"] as? [String] == ["cat-food", "cat-home", ""])
         #expect(item["required"] as? [String] == ["amount", "category_id", "name"])
         #expect(item["additionalProperties"] as? Bool == false)
-        #expect(order["required"] as? [String] == ["date", "items", "payee", "tip", "total"])
+        #expect(order["required"] as? [String] == ["date", "images", "items", "payee", "tip", "total"])
     }
 
     @Test func userTextListsEveryCategoryWithItsId() {

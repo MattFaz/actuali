@@ -53,6 +53,9 @@ struct ReceiptOrder: Sendable, Equatable {
     var items: [ReceiptItem]
     /// The tip included in `totalCents`, when the receipt shows one.
     var tipCents: Int?
+    /// Which of the photos sent show this order, as indexes into them. Empty
+    /// when the model didn't say.
+    var photoIndexes: [Int] = []
 
     /// The amounts the card may show for this order: the total, and the
     /// total before the tip. A restaurant charge is pending at the pre-tip
@@ -60,6 +63,23 @@ struct ReceiptOrder: Sendable, Equatable {
     var chargeAmounts: [Int] {
         guard let tipCents, tipCents > 0, tipCents < totalCents else { return [totalCents] }
         return [totalCents, totalCents - tipCents]
+    }
+
+    /// This order continued by `other`: two photos of one long order, read
+    /// apart. Screenshots overlap, so an item both show is kept once, as the
+    /// earlier photo read it. The larger total wins: a piece without the
+    /// grand total shows none, or only a subtotal.
+    func merging(_ other: ReceiptOrder) -> ReceiptOrder {
+        var merged = self
+        if merged.payee.isEmpty {
+            merged.payee = other.payee
+        }
+        merged.date = date ?? other.date
+        merged.totalCents = max(totalCents, other.totalCents)
+        merged.tipCents = tipCents ?? other.tipCents
+        merged.items += other.items.filter { item in !items.contains { $0.name == item.name } }
+        merged.photoIndexes += other.photoIndexes.filter { !photoIndexes.contains($0) }
+        return merged
     }
 }
 
@@ -133,7 +153,8 @@ enum ReceiptPrompt {
     static let system = """
     You read photos and screenshots of receipts and online orders for a personal budgeting app. \
     Several images may show one order (a long order page captured in pieces) or several different \
-    orders: group them yourself and return one entry per order.
+    orders: group them yourself and return one entry per order, listing in `images` the number of \
+    every image that shows part of it.
 
     For each order report the merchant as the payee, the order date, the total actually charged \
     (tax, shipping and discounts included) and every purchased item with its listed price for the \
@@ -169,6 +190,7 @@ enum ReceiptPrompt {
             "date": ["type": "string", "description": "YYYY-MM-DD, or an empty string"],
             "total": ["type": "number"],
             "tip": ["type": "number"],
+            "images": ["type": "array", "items": ["type": "integer"]],
             "items": items,
         ])
         let orders: [String: Any] = ["type": "array", "items": order]
@@ -208,7 +230,9 @@ enum ReceiptPrompt {
                         categoryId: offered.contains(item.categoryId) ? item.categoryId : nil
                     )
                 },
-                tipCents: order.tip.map(cents)
+                tipCents: order.tip.map(cents),
+                // Numbered from 1 in the request.
+                photoIndexes: (order.images ?? []).filter { $0 > 0 }.map { $0 - 1 }
             )
         }
     }
@@ -249,6 +273,7 @@ enum ReceiptPrompt {
             let total: Double
             /// Optional so a model that ignores the schema still decodes.
             let tip: Double?
+            let images: [Int]?
             let items: [Item]
         }
 

@@ -69,14 +69,17 @@ struct AnthropicClientTests {
 
         let message = try #require((body["messages"] as? [[String: Any]])?.first)
         let content = try #require(message["content"] as? [[String: Any]])
-        #expect(content.map { $0["type"] as? String } == ["image", "image", "text"])
-        let source = try #require(content[1]["source"] as? [String: String])
+        // Each image follows its number, which the reply uses to say which
+        // images show an order.
+        #expect(content.map { $0["type"] as? String } == ["text", "image", "text", "image", "text"])
+        #expect(content[2]["text"] as? String == "Image 2:")
+        let source = try #require(content[3]["source"] as? [String: String])
         #expect(source == [
             "type": "base64",
             "media_type": "image/png",
             "data": Data("second".utf8).base64EncodedString(),
         ])
-        #expect(content[2]["text"] as? String == ReceiptPrompt.userText(categories: categories))
+        #expect(content[4]["text"] as? String == ReceiptPrompt.userText(categories: categories))
 
         let format = try #require((body["output_config"] as? [String: Any])?["format"] as? [String: Any])
         #expect(format["type"] as? String == "json_schema")
@@ -240,7 +243,7 @@ struct OpenRouterOrderExtractionTests {
             ReceiptItem(name: "Almond Butter", amountCents: 2398, categoryId: "cat-food"),
             ReceiptItem(name: "USB-C Charger", amountCents: 3599, categoryId: "cat-tech"),
             ReceiptItem(name: "Mystery Box", amountCents: 1249, categoryId: nil),
-        ])])
+        ], photoIndexes: [0])])
         #expect(analysis.usage.inputTokens == 6304)
         #expect(try abs(#require(analysis.usage.reportedCostUSD) - 0.0006) < 1e-9)
 
@@ -265,11 +268,66 @@ struct OpenRouterOrderExtractionTests {
         } })
     }
 
-    @Test func eachPhotoIsItsOwnOrderInTheOrderGiven() async throws {
+    /// The stand-in decision model doesn't say the photos continue one
+    /// another, so each stays its own order. Its answer is one more request.
+    @Test func photosOfDifferentOrdersStayApartInTheOrderGiven() async throws {
         let analysis = try await client(session()).analyze(images: images, categories: Self.offered)
 
-        #expect(analysis.orders.count == 2)
-        #expect(try abs(#require(analysis.usage.reportedCostUSD) - 0.0012) < 1e-9)
+        #expect(analysis.orders.map(\.photoIndexes) == [[0], [1]])
+        #expect(try abs(#require(analysis.usage.reportedCostUSD) - 0.0013) < 1e-9)
+    }
+
+    /// A long order captured in two screenshots is one order: the second
+    /// photo's items follow the first's, the one both show counted once, and
+    /// the total comes from the photo that shows it.
+    @Test func screenshotsOfOneLongOrderAreStitchedTogether() async throws {
+        let captured = CapturedRequests()
+        let pieces = [
+            #"{"answers":{"merchant":{"value":"amazon"},"date":{"value":"2026-12-03"},"total":{"value":null},"item_names":{"value":["Diapers","Charger"]},"item_prices":{"value":[47.99,35.99]}},"usage":{"cost":0.0005}}"#,
+            #"{"answers":{"merchant":{"value":"Amazon.com"},"total":{"value":109.03},"item_names":{"value":["Charger","Dog Toy"]},"item_prices":{"value":[11.0,12.49]}},"usage":{"cost":0.0005}}"#,
+            #"{"answers":{"merchant":{"value":"Sushi Garden"},"total":{"value":71.24},"item_names":{"value":["Dragon Roll"]},"item_prices":{"value":[16.5]}},"usage":{"cost":0.0005}}"#,
+        ]
+        let session = StubTransport.session { request in
+            captured.all.withLock { $0.append((request, request.bodyData)) }
+            let sent = (try? JSONSerialization.jsonObject(with: request.bodyData)) as? [String: Any]
+            let body: String = if let photo = (sent?["assets"] as? [String: [String: String]])?["photo"]?["data_base64"],
+                                  let index = (0..<3).first(where: { Data("photo \($0)".utf8).base64EncodedString() == photo }) {
+                pieces[index]
+            } else if (sent?["questions"] as? [String: Any])?["same0"] != nil {
+                #"{"answers":{"same0":{"noul":0.96},"same1":{"noul":0.01}},"usage":{"cost":0}}"#
+            } else {
+                #"{"answers":{},"usage":{"cost":0}}"#
+            }
+            return StubTransport.Response(status: 200, contentType: "application/json", body: Data(body.utf8))
+        }
+        let photos = (0..<3).map { ReceiptImage(data: Data("photo \($0)".utf8), mediaType: "image/jpeg") }
+
+        let analysis = try await client(session).analyze(images: photos, categories: Self.offered)
+
+        #expect(analysis.orders == [
+            ReceiptOrder(payee: "amazon", date: 20_261_203, totalCents: 10903, items: [
+                ReceiptItem(name: "Diapers", amountCents: 4799, categoryId: nil),
+                ReceiptItem(name: "Charger", amountCents: 3599, categoryId: nil),
+                ReceiptItem(name: "Dog Toy", amountCents: 1249, categoryId: nil),
+            ], photoIndexes: [0, 1]),
+            ReceiptOrder(payee: "Sushi Garden", date: nil, totalCents: 7124, items: [
+                ReceiptItem(name: "Dragon Roll", amountCents: 1650, categoryId: nil),
+            ], photoIndexes: [2]),
+        ])
+
+        let asked = try #require(captured.all.withLock { requests in
+            requests.compactMap { try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any] }
+                .first { ($0["questions"] as? [String: Any])?["same0"] != nil }
+        })
+        #expect(asked["model"] as? String == "perplexity/pplx-decider-flash-v1.3:free")
+        let state = try #require(asked["state"] as? [Any])
+        #expect(state.count == 6)
+        #expect(state[2] as? String == "Image 2:")
+        #expect(((state[3] as? [String: Any])?["image_url"] as? [String: String])?["url"]
+            == "data:image/jpeg;base64,\(Data("photo 1".utf8).base64EncodedString())")
+        let questions = try #require(asked["questions"] as? [String: [String: Any]])
+        #expect(questions.keys.sorted() == ["same0", "same1"])
+        #expect(questions["same1"]?["type"] as? String == "noul")
     }
 
     /// A photo that isn't an order has no total; nothing is categorised.
@@ -310,7 +368,7 @@ struct OpenRouterOrderExtractionTests {
         #expect(analysis.orders == [ReceiptOrder(
             payee: "Seasons 52", date: 20_261_205, totalCents: 23798,
             items: [ReceiptItem(name: "restaurant", amountCents: 23798, categoryId: "cat-food")],
-            tipCents: 3966
+            tipCents: 3966, photoIndexes: [0]
         )])
         let asked = try #require(bodies(captured)["decisions"])
         #expect(asked["state"] as? String == "Items bought from Seasons 52 (restaurant):\n1. restaurant")
@@ -335,8 +393,8 @@ struct OpenRouterOrderExtractionTests {
     }
 
     /// Ten photos at once would be twenty requests in a burst, so only three
-    /// photos are read at a time. Every photo still returns its order.
-    @Test func onlyAFewPhotosAreReadAtOnce() async throws {
+    /// requests are in flight at a time. Every photo still returns its order.
+    @Test func onlyAFewRequestsAreInFlightAtOnce() async throws {
         let counts = Mutex((inFlight: 0, peak: 0))
         let session = StubTransport.session { request in
             counts.withLock { $0.inFlight += 1; $0.peak = max($0.peak, $0.inFlight) }

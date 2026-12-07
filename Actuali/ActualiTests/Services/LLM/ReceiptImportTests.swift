@@ -219,6 +219,107 @@ struct ReceiptImportTests {
         #expect(fitted[0].amountCents == 12500)
     }
 
+    // MARK: a charge of another amount
+
+    /// A restaurant bill photographed before the tip was written on it is
+    /// charged for more than it shows. Charges within a few days and within a
+    /// tip of the total are offered apart from the exact matches.
+    @Test func chargesAroundTheDateAndWithinATipOfTheTotalAreCloseMatches() {
+        let bill = order(total: 7124)
+        let withTip = transaction("with tip", amount: -8549, date: 20_261_205)
+        let pending = transaction("pending", amount: -5936, date: 20_261_206)
+        let exact = transaction("exact", amount: -7124, date: 20_261_205)
+        let tooMuch = transaction("too much", amount: -9300, date: 20_261_205)
+        let tooLate = transaction("too late", amount: -8549, date: 20_261_209)
+        let split = transaction("split", amount: -8549, date: 20_261_205, isParent: true)
+
+        let close = ReceiptImport.closeMatches(
+            for: bill, among: [pending, tooMuch, exact, tooLate, withTip, split]
+        )
+
+        #expect(close.map(\.id) == ["with tip", "pending"])
+        #expect(ReceiptImport.candidates(for: bill, among: [withTip, exact]).map(\.id) == ["exact"])
+        // With no date there is nothing but the amount to go on.
+        #expect(ReceiptImport.closeMatches(for: order(total: 7124, date: nil), among: [withTip]).isEmpty)
+    }
+
+    /// Without an equal amount, only a lone charge within a day of the order
+    /// is preselected; an exact match always wins.
+    @Test func aLoneCloseMatchOnTheDayIsPreselected() {
+        let bill = order(total: 7124)
+        let withTip = transaction("with tip", amount: -8549, date: 20_261_206)
+        let another = transaction("another", amount: -8000, date: 20_261_205)
+        let later = transaction("later", amount: -8549, date: 20_261_208)
+        let exact = transaction("exact", amount: -7124, date: 20_261_207)
+
+        #expect(ReceiptDraft(order: bill, transactions: [withTip]).target == .existing(transactionId: "with tip"))
+        #expect(ReceiptDraft(order: bill, transactions: [withTip, another]).target == .new)
+        #expect(ReceiptDraft(order: bill, transactions: [later]).target == .new)
+        #expect(ReceiptDraft(order: bill, transactions: [later]).closeMatches.map(\.id) == ["later"])
+        #expect(ReceiptDraft(order: bill, transactions: [withTip, exact]).target == .existing(transactionId: "exact"))
+        #expect(ReceiptDraft(order: bill, transactions: [withTip], claimed: ["with tip"]).target == .new)
+        #expect(ReceiptDraft(order: bill, transactions: [withTip]).matchedTransaction?.id == "with tip")
+    }
+
+    /// The charge with the tip is what was really paid, so it keeps its
+    /// amount and the receipt's lines are fitted to it. The user can still
+    /// choose the receipt's total.
+    @Test func aChargeAboveTheReceiptKeepsItsAmountUnlessToldOtherwise() {
+        let bill = order(total: 7124)
+        let withTip = transaction("with tip", amount: -8549, date: 20_261_205)
+        let lines = [
+            ReceiptCategoryLine(categoryId: "dining", amountCents: 5343, itemNames: []),
+            ReceiptCategoryLine(categoryId: "drinks", amountCents: 1781, itemNames: []),
+        ]
+
+        #expect(ReceiptImport.appliedAmount(bill, on: withTip) == 8549)
+        #expect(ReceiptImport.appliedAmount(bill, on: withTip, keepingCharged: false) == 7124)
+        #expect(ReceiptImport.appliedAmount(bill, on: transaction("pending", amount: -5936)) == 7124)
+        #expect(ReceiptImport.appliedAmount(bill, on: transaction("pending", amount: -5936), keepingCharged: true) == 5936)
+
+        let kept = ReceiptImport.updateForm(for: withTip, order: bill, lines: lines)
+        #expect(kept.amount == "85.49")
+        #expect(kept.splits.map(\.amount) == ["64.12", "21.37"])
+        let changed = ReceiptImport.updateForm(for: withTip, order: bill, lines: lines, keepingCharged: false)
+        #expect(changed.amount == "71.24")
+        #expect(changed.splits.map(\.amount) == ["53.43", "17.81"])
+
+        // One category on a charge that keeps its amount only needs the category set.
+        let single = [ReceiptCategoryLine(categoryId: "dining", amountCents: 7124, itemNames: [])]
+        #expect(!ReceiptImport.needsForm(bill, lines: single, on: withTip))
+        #expect(ReceiptImport.needsForm(bill, lines: single, on: withTip, keepingCharged: false))
+    }
+
+    /// The days to fetch before looking for close matches, across a month end.
+    @Test func closeMatchesAreLookedForAFewDaysEitherSide() {
+        #expect(ReceiptImport.closeMatchDates(for: order(total: 100, date: 20_261_130)) == 20_261_127...20_261_203)
+        #expect(ReceiptImport.closeMatchDates(for: order(total: 100, date: nil)) == nil)
+    }
+
+    // MARK: stitched orders
+
+    /// Two photos of one long order: items both show are kept once, as the
+    /// earlier photo read them, and the grand total beats a missing one.
+    @Test func mergingAnOrderWithItsContinuation() {
+        var first = ReceiptOrder(payee: "", date: nil, totalCents: 0, items: [
+            item("Diapers", 4799, "baby"), item("Charger", 3599, nil),
+        ])
+        first.photoIndexes = [0]
+        var second = ReceiptOrder(payee: "Amazon", date: 20_261_203, totalCents: 10903, items: [
+            item("Charger", 1100, "tech"), item("Dog Toy", 1249, "pets"),
+        ], tipCents: 0)
+        second.photoIndexes = [1]
+
+        let merged = first.merging(second)
+
+        #expect(merged.payee == "Amazon")
+        #expect(merged.date == 20_261_203)
+        #expect(merged.totalCents == 10903)
+        #expect(merged.items == [item("Diapers", 4799, "baby"), item("Charger", 3599, nil), item("Dog Toy", 1249, "pets")])
+        #expect(merged.photoIndexes == [0, 1])
+        #expect(second.merging(first).totalCents == 10903)
+    }
+
     /// A refund or a misread total has no charge to match or add.
     @Test func ordersWithoutAPositiveTotalAreLeftOut() async {
         let drafts = await ReceiptImport.drafts(for: [order(total: -1250), order(total: 0), order(total: 4218)]) { _ in [] }

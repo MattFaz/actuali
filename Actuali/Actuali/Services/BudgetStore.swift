@@ -5220,6 +5220,8 @@ final class BudgetStore: ObservableObject {
     func fetchTransactions(
         accountId: String? = nil,
         accountIds: [String]? = nil,
+        startDate: Int? = nil,
+        endDate: Int? = nil,
         limit: Int = BudgetDatabase.transactionPageSize,
         offset: Int = 0,
         search: String? = nil,
@@ -5229,6 +5231,7 @@ final class BudgetStore: ObservableObject {
         do {
             return try await database?.fetchTransactions(
                 accountId: accountId, accountIds: accountIds,
+                startDate: startDate, endDate: endDate,
                 limit: limit, offset: offset, search: search,
                 statusFilter: statusFilter,
                 runningBalanceStartingAt: runningBalanceStartingAt
