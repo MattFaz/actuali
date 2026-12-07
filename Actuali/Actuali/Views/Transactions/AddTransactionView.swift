@@ -14,6 +14,9 @@ struct AddTransactionView: View {
     private let onSaved: ((String?) throws -> Void)?
     private let saveOverride: ((BudgetStore.TransactionForm) async throws -> PendingImportApprover.SaveResult)?
     private let reviewRequirements: [PendingImportReviewRequirement]
+    /// Non-nil only in the Quick Add sheet: opens the photo importer, which
+    /// reads receipts and order screenshots into transactions.
+    private let onImportFromPhotos: (() -> Void)?
 
     /// Width of the sign glyph beside the amount, scaled with the glyph's own
     /// text style so it never clips at accessibility sizes. The same width is
@@ -82,9 +85,11 @@ struct AddTransactionView: View {
         cleared: Bool = false,
         saveOverride: ((BudgetStore.TransactionForm) async throws -> PendingImportApprover.SaveResult)? = nil,
         onSaved: ((String?) throws -> Void)? = nil,
-        reviewRequirements: [PendingImportReviewRequirement] = []
+        reviewRequirements: [PendingImportReviewRequirement] = [],
+        onImportFromPhotos: (() -> Void)? = nil
     ) {
         self.editing = nil
+        self.onImportFromPhotos = onImportFromPhotos
         self.onSaved = onSaved
         self.saveOverride = saveOverride
         self.reviewRequirements = reviewRequirements
@@ -110,6 +115,7 @@ struct AddTransactionView: View {
         self.onSaved = nil
         self.saveOverride = nil
         self.reviewRequirements = []
+        self.onImportFromPhotos = nil
 
         let cents = abs(editing.amount)
         let dollars = Double(cents) / 100.0
@@ -598,6 +604,26 @@ struct AddTransactionView: View {
                             .accessibilityLabel("Close")
                             .accessibilityIdentifier("addTransaction.close")
                             .keyboardShortcut(.cancelAction)
+                        }
+                    }
+                    // Mirrors the close button on the other side of the amount.
+                    .overlay(alignment: .topLeading) {
+                        if let onImportFromPhotos {
+                            Button {
+                                dismissKeyboard()
+                                onImportFromPhotos()
+                            } label: {
+                                Image(systemName: "photo.on.rectangle")
+                                    .font(.footnote.weight(.bold))
+                                    .foregroundStyle(Color.accentColor)
+                                    .frame(width: closeSize, height: closeSize)
+                                    .background(Color.accentColor.opacity(0.14), in: Circle())
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Add from Photos"))
+                            .accessibilityIdentifier("addTransaction.importFromPhotos")
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))

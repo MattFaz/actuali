@@ -144,6 +144,7 @@ struct AddTransactionSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var budgetStore: BudgetStore
     @State private var showingDefaultAccountAlert = false
+    @State private var showingReceiptImport = false
 
     private func handleManualTransactionSaved(_ savedTransactionId: String?) {
         CategoryFundingAutomation.processIfNeeded(savedTransactionId, using: budgetStore)
@@ -159,8 +160,12 @@ struct AddTransactionSheet: View {
         if let account = validDefaultAccount ?? fallbackAccount {
             AddTransactionView(
                 accountId: account.id,
-                onSaved: handleManualTransactionSaved
+                onSaved: handleManualTransactionSaved,
+                onImportFromPhotos: { showingReceiptImport = true }
             )
+            .sheet(isPresented: $showingReceiptImport) {
+                ReceiptImportView(accountId: account.id)
+            }
             // A tab-root Form carries the side bar's inset itself. The same view
             // presented as a sheet must not: a sheet stops short of the bar but
             // would inherit it.

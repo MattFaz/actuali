@@ -1,0 +1,206 @@
+import Foundation
+
+/// One category's share of an order: what becomes a split line, or the whole
+/// transaction when an order has a single category.
+struct ReceiptCategoryLine: Equatable, Sendable {
+    var categoryId: String?
+    var amountCents: Int
+    /// The items behind the amount, shown so the line can be recognised.
+    var itemNames: [String]
+}
+
+/// Where an analysed order goes once the user confirms it.
+enum ReceiptTarget: Hashable, Sendable {
+    /// Categorise this transaction, already in the budget.
+    case existing(transactionId: String)
+    case new
+    case skip
+}
+
+/// An analysed order under review: its lines can be recategorised and its
+/// target changed before anything is written.
+struct ReceiptDraft: Identifiable {
+    let id = UUID()
+    let order: ReceiptOrder
+    var lines: [ReceiptCategoryLine]
+    /// Transactions the order could be, best first.
+    let candidates: [Transaction]
+    var target: ReceiptTarget
+
+    /// - Parameter uncategorized: every transaction still needing a category.
+    init(order: ReceiptOrder, uncategorized: [Transaction]) {
+        self.order = order
+        lines = ReceiptImport.lines(for: order)
+        candidates = ReceiptImport.candidates(for: order, among: uncategorized)
+        target = ReceiptImport.bestMatch(for: order, among: candidates)
+            .map { .existing(transactionId: $0.id) } ?? .new
+    }
+}
+
+/// Turns analysed orders into budget writes: which transaction an order
+/// belongs to, and how its total divides between categories.
+enum ReceiptImport {
+    /// A card is charged when an order ships, so the transaction can post
+    /// well after the order date, and a day early across time zones.
+    static let matchWindowDays = -2...21
+
+    /// The categories a receipt item may be given: visible expense categories,
+    /// named with their group so the model can tell same-named ones apart.
+    static func categoryOptions(from groups: [CategoryGroup]) -> [ReceiptCategoryOption] {
+        groups.filter { !$0.hidden && !$0.isIncome }.flatMap { group in
+            group.categories.filter { !$0.hidden }.map {
+                ReceiptCategoryOption(id: $0.id, name: "\(group.name): \($0.name)")
+            }
+        }
+    }
+
+    /// The order's total divided between its items' categories.
+    ///
+    /// Item prices exclude tax and shipping, so they rarely add up to what was
+    /// charged. Each category takes its proportional share of the total, and
+    /// the cents lost to rounding go to the largest remainders, so the lines
+    /// always sum exactly to `totalCents` as a split requires.
+    static func lines(for order: ReceiptOrder) -> [ReceiptCategoryLine] {
+        let grouped = merged(order.items.filter { $0.amountCents > 0 }.map {
+            ReceiptCategoryLine(categoryId: $0.categoryId, amountCents: $0.amountCents, itemNames: [$0.name])
+        })
+        let itemsTotal = grouped.reduce(0) { $0 + $1.amountCents }
+        guard itemsTotal > 0, order.totalCents > 0 else {
+            return [ReceiptCategoryLine(
+                categoryId: grouped.count == 1 ? grouped[0].categoryId : nil,
+                amountCents: order.totalCents,
+                itemNames: order.items.map(\.name)
+            )]
+        }
+        var lines = grouped
+        var remainders: [(index: Int, remainder: Int)] = []
+        var assigned = 0
+        for index in lines.indices {
+            let scaled = order.totalCents * lines[index].amountCents
+            lines[index].amountCents = scaled / itemsTotal
+            assigned += lines[index].amountCents
+            remainders.append((index, scaled % itemsTotal))
+        }
+        // Equal remainders keep receipt order.
+        let byLargestRemainder = remainders.sorted {
+            $0.remainder != $1.remainder ? $0.remainder > $1.remainder : $0.index < $1.index
+        }
+        for entry in byLargestRemainder.prefix(order.totalCents - assigned) {
+            lines[entry.index].amountCents += 1
+        }
+        return lines
+    }
+
+    /// Lines sharing a category combined into one, in first-seen order. Used
+    /// again after the user recategorises lines in review, since a split with
+    /// two lines in one category is just noise.
+    static func merged(_ lines: [ReceiptCategoryLine]) -> [ReceiptCategoryLine] {
+        var result: [ReceiptCategoryLine] = []
+        for line in lines {
+            if let index = result.firstIndex(where: { $0.categoryId == line.categoryId }) {
+                result[index].amountCents += line.amountCents
+                result[index].itemNames += line.itemNames
+            } else {
+                result.append(line)
+            }
+        }
+        return result
+    }
+
+    /// Uncategorised transactions the order could be: a plain outflow of
+    /// exactly the order's total. Nearest the order date first, or newest
+    /// first when the order has no date.
+    static func candidates(for order: ReceiptOrder, among transactions: [Transaction]) -> [Transaction] {
+        let matching = transactions.filter {
+            $0.amount == -order.totalCents && order.totalCents > 0
+                && $0.categoryId == nil && !$0.isParent && $0.parentId == nil
+                && $0.transferId == nil && $0.transferAcct == nil
+                && !$0.reconciled && !$0.tombstone
+        }
+        guard let orderDate = order.date else {
+            return matching.sorted { $0.date > $1.date }
+        }
+        return matching.sorted {
+            abs(days(from: orderDate, to: $0.date)) < abs(days(from: orderDate, to: $1.date))
+        }
+    }
+
+    /// The candidate to preselect, when one is a confident match: the nearest
+    /// one inside the window for a dated order, the only one for an undated
+    /// order. Anything less certain is left for the user to pick.
+    static func bestMatch(for order: ReceiptOrder, among candidates: [Transaction]) -> Transaction? {
+        guard let orderDate = order.date else {
+            return candidates.count == 1 ? candidates[0] : nil
+        }
+        return candidates.first { matchWindowDays.contains(days(from: orderDate, to: $0.date)) }
+    }
+
+    /// The form that adds the order as a new transaction.
+    static func newTransactionForm(
+        order: ReceiptOrder,
+        lines: [ReceiptCategoryLine],
+        accountId: String,
+        today: Date = Date()
+    ) -> BudgetStore.TransactionForm {
+        var form = BudgetStore.TransactionForm(
+            accountId: accountId,
+            type: .expense,
+            amount: SplitEntryMath.amountString(fromCents: order.totalCents),
+            payeeName: order.payee,
+            categoryId: nil,
+            notes: "",
+            date: order.date.map(Transaction.date(fromYYYYMMDD:)) ?? today,
+            cleared: false
+        )
+        // A receipt is read wherever the phone is now, not where the
+        // purchase happened.
+        form.recordLocation = false
+        assign(lines, to: &form)
+        return form
+    }
+
+    /// The form that turns an existing transaction into a split across
+    /// `lines`, leaving everything else about it as it is.
+    static func splitForm(
+        for transaction: Transaction,
+        lines: [ReceiptCategoryLine]
+    ) -> BudgetStore.TransactionForm {
+        var form = BudgetStore.TransactionForm(
+            accountId: transaction.accountId,
+            type: transaction.amount > 0 ? .income : .expense,
+            amount: SplitEntryMath.amountString(fromCents: abs(transaction.amount)),
+            payeeName: transaction.payeeName ?? "",
+            categoryId: nil,
+            notes: transaction.notes ?? "",
+            date: Transaction.date(fromYYYYMMDD: transaction.date),
+            cleared: transaction.cleared
+        )
+        form.recordLocation = false
+        assign(lines, to: &form)
+        return form
+    }
+
+    private static func assign(_ lines: [ReceiptCategoryLine], to form: inout BudgetStore.TransactionForm) {
+        if lines.count > 1 {
+            form.splits = lines.map {
+                BudgetStore.SplitLineForm(
+                    categoryId: $0.categoryId,
+                    amount: SplitEntryMath.amountString(fromCents: $0.amountCents)
+                )
+            }
+        } else if let categoryId = lines.first?.categoryId {
+            form.categoryId = categoryId
+            // The user confirmed it in review, so rules must not replace it.
+            form.categoryIsExplicit = true
+        }
+    }
+
+    private static func days(from start: Int, to end: Int) -> Int {
+        let calendar = Calendar.current
+        return calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: Transaction.date(fromYYYYMMDD: start)),
+            to: calendar.startOfDay(for: Transaction.date(fromYYYYMMDD: end))
+        ).day ?? 0
+    }
+}
