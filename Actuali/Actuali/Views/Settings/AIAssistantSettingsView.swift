@@ -10,6 +10,9 @@ struct AIAssistantSettingsView: View {
     @State private var apiKey = ""
     @State private var model = ""
     @State private var prices = LLMPrices(inputPerMillion: 0, outputPerMillion: 0)
+    /// The model's list price as looked up online; nil shows the fields to
+    /// type one instead.
+    @State private var lookedUpPrices: LLMPrices?
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
 
@@ -66,6 +69,19 @@ struct AIAssistantSettingsView: View {
                 Section {} footer: {
                     Text(String(localized: "OpenRouter reports what each request cost, so no prices are needed."))
                 }
+            } else if let lookedUpPrices {
+                Section {
+                    LabeledContent(
+                        String(localized: "Input price"), value: Self.dollars(lookedUpPrices.inputPerMillion)
+                    )
+                    LabeledContent(
+                        String(localized: "Output price"), value: Self.dollars(lookedUpPrices.outputPerMillion)
+                    )
+                } header: {
+                    Text(String(localized: "Pricing"))
+                } footer: {
+                    Text(String(localized: "US dollars per million tokens, looked up daily from OpenRouter's public price list."))
+                }
             } else {
                 Section {
                     LabeledContent(String(localized: "Input price")) {
@@ -93,7 +109,7 @@ struct AIAssistantSettingsView: View {
                 LabeledContent(String(localized: "Estimated cost"), value: Self.dollars(month.costUSD))
                 LabeledContent(
                     String(localized: "Estimated cost per photo"),
-                    value: Self.dollars(usageLog.estimatedCostPerImage(prices: prices))
+                    value: Self.dollars(usageLog.estimatedCostPerImage(prices: lookedUpPrices ?? prices))
                 )
             }
         }
@@ -101,6 +117,13 @@ struct AIAssistantSettingsView: View {
         .navigationTitle(String(localized: "AI Assistant"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
+        .task(id: [provider.rawValue, model]) {
+            lookedUpPrices = settings.lookedUpPrices(for: provider)
+            // Wait out typing: the model name changes with every keystroke.
+            guard await (try? Task.sleep(for: .milliseconds(800))) != nil else { return }
+            await settings.refreshPricesIfStale()
+            lookedUpPrices = settings.lookedUpPrices(for: provider)
+        }
         .onChange(of: provider) {
             check = .idle
             settings.provider = provider
@@ -143,7 +166,7 @@ struct AIAssistantSettingsView: View {
     private func load() {
         apiKey = settings.apiKey(for: provider)
         model = settings.model(for: provider)
-        prices = settings.prices(for: provider)
+        prices = settings.manualPrices(for: provider)
     }
 
     /// A US dollar amount with enough decimals for a fraction of a cent, which

@@ -31,6 +31,7 @@ struct ReceiptImportView: View {
         NavigationStack {
             content
                 .navigationTitle(String(localized: "Add from Photos"))
+                .task { await settings.refreshPricesIfStale() }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

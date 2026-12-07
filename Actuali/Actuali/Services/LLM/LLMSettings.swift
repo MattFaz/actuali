@@ -31,8 +31,8 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// List prices of `defaultModel` in US dollars per million tokens, as
-    /// published in December 2026. They only seed the editable fields in
-    /// settings; OpenRouter reports each request's cost itself.
+    /// published in December 2026. Used until `LLMPriceCatalog` has looked the
+    /// model up; OpenRouter reports each request's cost itself.
     var defaultPrices: LLMPrices {
         switch self {
         case .anthropic: LLMPrices(inputPerMillion: 4, outputPerMillion: 20)
@@ -89,7 +89,13 @@ struct LLMSettings {
         defaults.set(model.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "llm.model.\(provider.rawValue)")
     }
 
+    /// The prices to cost a request with: the looked-up list price of the
+    /// current model when there is one, otherwise what the user typed.
     func prices(for provider: LLMProvider) -> LLMPrices {
+        lookedUpPrices(for: provider) ?? manualPrices(for: provider)
+    }
+
+    func manualPrices(for provider: LLMProvider) -> LLMPrices {
         let fallback = provider.defaultPrices
         return LLMPrices(
             inputPerMillion: defaults.object(forKey: "llm.inputPrice.\(provider.rawValue)") as? Double
@@ -97,6 +103,43 @@ struct LLMSettings {
             outputPerMillion: defaults.object(forKey: "llm.outputPrice.\(provider.rawValue)") as? Double
                 ?? fallback.outputPerMillion
         )
+    }
+
+    /// The last price lookup for the provider's current model. A lookup that
+    /// found nothing is remembered too, so it isn't repeated all day.
+    private func priceLookup(for provider: LLMProvider) -> [String: Any]? {
+        let lookup = defaults.dictionary(forKey: "llm.priceLookup.\(provider.rawValue)")
+        return lookup?["model"] as? String == model(for: provider) ? lookup : nil
+    }
+
+    /// The current model's list price from `LLMPriceCatalog`, if it had one.
+    func lookedUpPrices(for provider: LLMProvider) -> LLMPrices? {
+        let lookup = priceLookup(for: provider)
+        guard let input = lookup?["input"] as? Double, let output = lookup?["output"] as? Double else { return nil }
+        return LLMPrices(inputPerMillion: input, outputPerMillion: output)
+    }
+
+    func setLookedUpPrices(_ prices: LLMPrices?, for provider: LLMProvider, now: Date = Date()) {
+        var lookup: [String: Any] = ["model": model(for: provider), "at": now.timeIntervalSince1970]
+        lookup["input"] = prices?.inputPerMillion
+        lookup["output"] = prices?.outputPerMillion
+        defaults.set(lookup, forKey: "llm.priceLookup.\(provider.rawValue)")
+    }
+
+    /// Looks the selected provider's prices up again once they are a day old.
+    /// A failed lookup keeps what was there and is retried next time.
+    @MainActor
+    func refreshPricesIfStale(session: URLSession = LLMTransport.session, now: Date = Date()) async {
+        let selected = provider
+        let name = model(for: selected)
+        guard !selected.reportsCost, !name.isEmpty else { return }
+        if let at = priceLookup(for: selected)?["at"] as? Double,
+           now.timeIntervalSince1970 - at < LLMPriceCatalog.maxAge {
+            return
+        }
+        guard let found = try? await LLMPriceCatalog.fetchPrices(for: name, provider: selected, session: session),
+              model(for: selected) == name else { return }
+        setLookedUpPrices(found, for: selected, now: now)
     }
 
     func setPrices(_ prices: LLMPrices, for provider: LLMProvider) {
