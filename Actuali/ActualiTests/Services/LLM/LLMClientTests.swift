@@ -53,7 +53,7 @@ struct AnthropicClientTests {
     @Test func sendsImagesPromptAndSchemaToTheMessagesAPI() async throws {
         let captured = CapturedRequests()
         let client = try AnthropicClient(
-            apiKey: "sk-test", model: "claude-opus-5-5",
+            apiKey: "sk-test", model: "claude-haiku-5-5",
             session: stubSession(body: response(), captured: captured)
         )
 
@@ -64,7 +64,7 @@ struct AnthropicClientTests {
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-test")
         #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
-        #expect(body["model"] as? String == "claude-opus-5-5")
+        #expect(body["model"] as? String == "claude-haiku-5-5")
         #expect(body["system"] as? String == ReceiptPrompt.system)
 
         let message = try #require((body["messages"] as? [[String: Any]])?.first)
@@ -152,19 +152,19 @@ struct ChatCompletionsClientTests {
         return try #"{"choices":[{"message":{"content":\#(jsonString(content)),"refusal":\#(refusalJSON)},"finish_reason":"\#(finishReason)"}],"usage":\#(usage)}"#
     }
 
-    @Test func openAISendsImagesPromptAndStrictSchema() async throws {
+    @Test func sendsImagesPromptAndStrictSchema() async throws {
         let captured = CapturedRequests()
-        let client = try OpenAIClient(
-            apiKey: "sk-test", model: "gpt-5.6-terra",
+        let client = try OpenRouterClient(
+            apiKey: "sk-test", model: "moonshotai/kimi",
             session: stubSession(body: response(), captured: captured)
         )
 
         _ = try await client.analyze(images: images, categories: categories)
 
         let (request, body) = try captured.first()
-        #expect(request.url?.absoluteString == "https://api.openai.com/v1/chat/completions")
+        #expect(request.url?.absoluteString == "https://openrouter.ai/api/v1/chat/completions")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test")
-        #expect(body["model"] as? String == "gpt-5.6-terra")
+        #expect(body["model"] as? String == "moonshotai/kimi")
 
         let messages = try #require(body["messages"] as? [[String: Any]])
         #expect(messages.map { $0["role"] as? String } == ["system", "user"])
@@ -182,8 +182,8 @@ struct ChatCompletionsClientTests {
         #expect(jsonSchema["schema"] is [String: Any])
     }
 
-    @Test func openAIReturnsTheOrdersAndTokenUsage() async throws {
-        let client = try OpenAIClient(apiKey: "k", model: "m", session: stubSession(body: response()))
+    @Test func returnsTheOrdersAndTokenUsage() async throws {
+        let client = try OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: response()))
 
         let analysis = try await client.analyze(images: images, categories: categories)
 
@@ -191,7 +191,7 @@ struct ChatCompletionsClientTests {
         #expect(analysis.usage == LLMUsage(inputTokens: 3100, outputTokens: 400))
     }
 
-    @Test func openRouterUsesItsOwnEndpointAndReportsTheCost() async throws {
+    @Test func reportsTheCostOpenRouterCharged() async throws {
         let captured = CapturedRequests()
         let usage = #"{"prompt_tokens":3100,"completion_tokens":400,"cost":0.0042}"#
         let client = try OpenRouterClient(
@@ -210,7 +210,7 @@ struct ChatCompletionsClientTests {
     }
 
     @Test func aRefusalIsAnError() async throws {
-        let client = try OpenAIClient(
+        let client = try OpenRouterClient(
             apiKey: "k", model: "m", session: stubSession(body: response(refusal: "I can't help with that."))
         )
 
@@ -220,7 +220,7 @@ struct ChatCompletionsClientTests {
     }
 
     @Test func anAnswerCutOffAtTheTokenLimitIsAnError() async throws {
-        let client = try OpenAIClient(
+        let client = try OpenRouterClient(
             apiKey: "k", model: "m", session: stubSession(body: response(finishReason: "length"))
         )
 
@@ -239,10 +239,10 @@ struct ChatCompletionsClientTests {
         }
     }
 
-    /// OpenAI's error `code` is a string, which must not break reading the message.
-    @Test func openAIErrorStatusCarriesTheProvidersMessage() async {
+    /// A string error `code` must not break reading the message.
+    @Test func anErrorStatusCarriesTheProvidersMessage() async {
         let body = #"{"error":{"message":"The model does not exist","type":"invalid_request_error","code":"model_not_found"}}"#
-        let client = OpenAIClient(apiKey: "k", model: "m", session: stubSession(status: 404, body: body))
+        let client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(status: 404, body: body))
 
         await #expect(throws: LLMError.httpError(statusCode: 404, message: "The model does not exist")) {
             _ = try await client.analyze(images: images, categories: categories)
@@ -264,41 +264,25 @@ struct LLMClientAccessCheckTests {
     @Test func anthropicLooksTheModelUpWithTheKey() async throws {
         let captured = CapturedRequests()
         let client = AnthropicClient(
-            apiKey: "sk-test", model: "claude-opus-5-5",
-            session: stubSession(body: #"{"type":"model","id":"claude-opus-5-5"}"#, captured: captured)
+            apiKey: "sk-test", model: "claude-haiku-5-5",
+            session: stubSession(body: #"{"type":"model","id":"claude-haiku-5-5"}"#, captured: captured)
         )
 
         try await client.checkAccess()
 
         let request = try #require(captured.all.withLock { $0.first?.request })
-        #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/models/claude-opus-5-5")
+        #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/models/claude-haiku-5-5")
         #expect(request.httpMethod == "GET")
         #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-test")
         #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
-    }
-
-    @Test func openAILooksTheModelUpWithTheKey() async throws {
-        let captured = CapturedRequests()
-        let client = OpenAIClient(
-            apiKey: "sk-test", model: "gpt-5.6-terra",
-            session: stubSession(body: #"{"object":"model","id":"gpt-5.6-terra"}"#, captured: captured)
-        )
-
-        try await client.checkAccess()
-
-        let request = try #require(captured.all.withLock { $0.first?.request })
-        #expect(request.url?.absoluteString == "https://api.openai.com/v1/models/gpt-5.6-terra")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test")
     }
 
     @Test(arguments: [(401, LLMError.unauthorized), (404, LLMError.modelUnavailable)])
     func aRejectedKeyOrUnknownModelIsReported(_ status: Int, _ expected: LLMError) async {
         let body = #"{"type":"error","error":{"type":"not_found_error","message":"nope"}}"#
         let anthropic = AnthropicClient(apiKey: "k", model: "m", session: stubSession(status: status, body: body))
-        let openAI = OpenAIClient(apiKey: "k", model: "m", session: stubSession(status: status, body: body))
 
         await #expect(throws: expected) { try await anthropic.checkAccess() }
-        await #expect(throws: expected) { try await openAI.checkAccess() }
     }
 
     /// OpenRouter's model list is public, so the key is checked on its own

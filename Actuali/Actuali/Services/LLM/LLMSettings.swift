@@ -4,7 +4,6 @@ import Foundation
 /// own API key; nothing is sent to any of them until one is configured.
 enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     case anthropic
-    case openAI
     case openRouter
 
     var id: String {
@@ -15,17 +14,16 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     var displayName: String {
         switch self {
         case .anthropic: "Anthropic"
-        case .openAI: "OpenAI"
         case .openRouter: "OpenRouter"
         }
     }
 
-    /// The model a new setup starts on. OpenRouter has none: which of its
+    /// The model a new setup starts on: Claude's cheapest, which reads an
+    /// order screenshot well for a fraction of a cent. OpenRouter has none: which of its
     /// models to use is the reason to pick it.
     var defaultModel: String {
         switch self {
-        case .anthropic: "claude-opus-5-5"
-        case .openAI: "gpt-5.6-terra"
+        case .anthropic: "claude-haiku-5-5"
         case .openRouter: ""
         }
     }
@@ -35,8 +33,7 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     /// model up; OpenRouter reports each request's cost itself.
     var defaultPrices: LLMPrices {
         switch self {
-        case .anthropic: LLMPrices(inputPerMillion: 4, outputPerMillion: 20)
-        case .openAI: LLMPrices(inputPerMillion: 2, outputPerMillion: 12)
+        case .anthropic: LLMPrices(inputPerMillion: 0.1, outputPerMillion: 0.5)
         case .openRouter: LLMPrices(inputPerMillion: 0, outputPerMillion: 0)
         }
     }
@@ -49,7 +46,6 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     func makeAnalyzer(apiKey: String, model: String) -> any ReceiptAnalyzer {
         switch self {
         case .anthropic: AnthropicClient(apiKey: apiKey, model: model)
-        case .openAI: OpenAIClient(apiKey: apiKey, model: model)
         case .openRouter: OpenRouterClient(apiKey: apiKey, model: model)
         }
     }
@@ -61,8 +57,8 @@ struct LLMPrices: Sendable, Equatable {
     var outputPerMillion: Double
 }
 
-/// The user's AI provider setup. The provider, model and prices live in
-/// `UserDefaults`; API keys live in the Keychain. Model, prices and key are
+/// The user's AI provider setup. The provider and model live in
+/// `UserDefaults`; API keys live in the Keychain. Model and key are
 /// kept per provider so switching back and forth doesn't lose a setup.
 struct LLMSettings {
     static let providerKey = "llm.provider"
@@ -90,19 +86,9 @@ struct LLMSettings {
     }
 
     /// The prices to cost a request with: the looked-up list price of the
-    /// current model when there is one, otherwise what the user typed.
+    /// current model when there is one, otherwise the default model's.
     func prices(for provider: LLMProvider) -> LLMPrices {
-        lookedUpPrices(for: provider) ?? manualPrices(for: provider)
-    }
-
-    func manualPrices(for provider: LLMProvider) -> LLMPrices {
-        let fallback = provider.defaultPrices
-        return LLMPrices(
-            inputPerMillion: defaults.object(forKey: "llm.inputPrice.\(provider.rawValue)") as? Double
-                ?? fallback.inputPerMillion,
-            outputPerMillion: defaults.object(forKey: "llm.outputPrice.\(provider.rawValue)") as? Double
-                ?? fallback.outputPerMillion
-        )
+        lookedUpPrices(for: provider) ?? provider.defaultPrices
     }
 
     /// The last price lookup for the provider's current model. A lookup that
@@ -140,11 +126,6 @@ struct LLMSettings {
         guard let found = try? await LLMPriceCatalog.fetchPrices(for: name, provider: selected, session: session),
               model(for: selected) == name else { return }
         setLookedUpPrices(found, for: selected, now: now)
-    }
-
-    func setPrices(_ prices: LLMPrices, for provider: LLMProvider) {
-        defaults.set(prices.inputPerMillion, forKey: "llm.inputPrice.\(provider.rawValue)")
-        defaults.set(prices.outputPerMillion, forKey: "llm.outputPrice.\(provider.rawValue)")
     }
 
     private func keychainKey(for provider: LLMProvider) -> String {

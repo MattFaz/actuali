@@ -13,8 +13,6 @@ struct LLMPriceCatalogTests {
        "pricing":{"prompt":"0.000004","completion":"0.00002"}},
       {"id":"anthropic/claude-haiku-5.5","canonical_slug":"anthropic/claude-haiku-5.5-20261007",
        "pricing":{"prompt":"0.0000001","completion":"0.0000005"}},
-      {"id":"openai/gpt-5.6-terra","canonical_slug":"openai/gpt-5.6-terra-20260709",
-       "pricing":{"prompt":"0.000002","completion":"0.000012"}},
       {"id":"other/claude-opus-5.5","pricing":{"prompt":"0.5","completion":"0.5"}}
     ]}
     """.utf8)
@@ -25,13 +23,12 @@ struct LLMPriceCatalogTests {
         ("claude-opus-5-5", LLMProvider.anthropic, LLMPrices(inputPerMillion: 4, outputPerMillion: 20)),
         ("claude-opus-5-5-20260921", .anthropic, LLMPrices(inputPerMillion: 4, outputPerMillion: 20)),
         ("claude-haiku-5-5-20990101", .anthropic, LLMPrices(inputPerMillion: 0.1, outputPerMillion: 0.5)),
-        ("gpt-5.6-terra", .openAI, LLMPrices(inputPerMillion: 2, outputPerMillion: 12)),
     ])
     func findsAProvidersModel(_ model: String, _ provider: LLMProvider, _ expected: LLMPrices) throws {
         #expect(try LLMPriceCatalog.prices(for: model, provider: provider, in: Self.list) == expected)
     }
 
-    @Test(arguments: [("claude-opus-9", LLMProvider.anthropic), ("claude-opus-5-5", .openAI)])
+    @Test(arguments: [("claude-opus-9", LLMProvider.anthropic), ("claude-opus-5.5:batch", .anthropic)])
     func aModelTheListLacksHasNoPrice(_ model: String, _ provider: LLMProvider) throws {
         #expect(try LLMPriceCatalog.prices(for: model, provider: provider, in: Self.list) == nil)
     }
@@ -51,7 +48,10 @@ private final class AskedURLs: Sendable {
 struct LLMPriceRefreshTests {
     private func makeSettings() throws -> LLMSettings {
         let defaults = try #require(UserDefaults(suiteName: "test.llm.prices.\(UUID().uuidString)"))
-        return LLMSettings(defaults: defaults, keychainPrefix: "llm-test-\(UUID().uuidString).")
+        let settings = LLMSettings(defaults: defaults, keychainPrefix: "llm-test-\(UUID().uuidString).")
+        // The model the stand-in price list below carries.
+        settings.setModel("claude-opus-5-5", for: .anthropic)
+        return settings
     }
 
     /// A stand-in for OpenRouter's list, noting each URL asked for.
@@ -67,16 +67,14 @@ struct LLMPriceRefreshTests {
         }
     }
 
-    @Test func aLookedUpPriceReplacesTheTypedOne() async throws {
+    @Test func aLookedUpPriceReplacesTheDefault() async throws {
         let settings = try makeSettings()
-        settings.setPrices(LLMPrices(inputPerMillion: 1, outputPerMillion: 1), for: .anthropic)
         let asked = AskedURLs()
 
         await settings.refreshPricesIfStale(session: listSession(asked: asked))
 
         #expect(asked.all.withLock { $0 } == [LLMPriceCatalog.endpoint])
         #expect(settings.prices(for: .anthropic) == LLMPrices(inputPerMillion: 3, outputPerMillion: 20))
-        #expect(settings.manualPrices(for: .anthropic) == LLMPrices(inputPerMillion: 1, outputPerMillion: 1))
     }
 
     @Test func aPriceIsLookedUpAgainOnlyAfterADay() async throws {
@@ -106,7 +104,7 @@ struct LLMPriceRefreshTests {
         #expect(settings.prices(for: .anthropic) == LLMProvider.anthropic.defaultPrices)
     }
 
-    @Test func aFailedLookupKeepsThePriceAndAnUnknownModelFallsBackToTyping() async throws {
+    @Test func aFailedLookupKeepsThePriceAndAnUnknownModelHasNone() async throws {
         let settings = try makeSettings()
         await settings.refreshPricesIfStale(session: listSession())
         await settings.refreshPricesIfStale(

@@ -18,28 +18,25 @@ struct LLMSettingsTests {
         let settings = try makeSettings()
 
         #expect(settings.provider == .anthropic)
-        #expect(settings.model(for: .anthropic) == "claude-opus-5-5")
-        #expect(settings.prices(for: .anthropic) == LLMPrices(inputPerMillion: 4, outputPerMillion: 20))
+        #expect(settings.model(for: .anthropic) == "claude-haiku-5-5")
+        #expect(settings.prices(for: .anthropic) == LLMPrices(inputPerMillion: 0.1, outputPerMillion: 0.5))
         #expect(settings.model(for: .openRouter).isEmpty)
         #expect(settings.apiKey(for: .anthropic).isEmpty)
     }
 
     /// Switching provider and back must not lose the other provider's setup.
-    @Test func modelPricesAndKeyAreKeptPerProvider() throws {
+    @Test func modelAndKeyAreKeptPerProvider() throws {
         let settings = try makeSettings()
         defer { clearKeys(settings) }
 
         settings.provider = .openRouter
         settings.setModel("  moonshotai/kimi \n", for: .openRouter)
-        settings.setPrices(LLMPrices(inputPerMillion: 0.1, outputPerMillion: 0.5), for: .anthropic)
         try settings.setAPIKey(" sk-or-1 ", for: .openRouter)
         try settings.setAPIKey("sk-ant-1", for: .anthropic)
 
         #expect(settings.provider == .openRouter)
         #expect(settings.model(for: .openRouter) == "moonshotai/kimi")
-        #expect(settings.model(for: .anthropic) == "claude-opus-5-5")
-        #expect(settings.prices(for: .anthropic) == LLMPrices(inputPerMillion: 0.1, outputPerMillion: 0.5))
-        #expect(settings.prices(for: .openAI) == LLMProvider.openAI.defaultPrices)
+        #expect(settings.model(for: .anthropic) == "claude-haiku-5-5")
         #expect(settings.apiKey(for: .openRouter) == "sk-or-1")
         #expect(settings.apiKey(for: .anthropic) == "sk-ant-1")
     }
@@ -47,11 +44,11 @@ struct LLMSettingsTests {
     @Test func clearingTheKeyFieldRemovesTheStoredKey() throws {
         let settings = try makeSettings()
         defer { clearKeys(settings) }
-        try settings.setAPIKey("sk-1", for: .openAI)
+        try settings.setAPIKey("sk-1", for: .openRouter)
 
-        try settings.setAPIKey("   ", for: .openAI)
+        try settings.setAPIKey("   ", for: .openRouter)
 
-        #expect(settings.apiKey(for: .openAI).isEmpty)
+        #expect(settings.apiKey(for: .openRouter).isEmpty)
     }
 
     @Test func makeAnalyzerNeedsAKeyAndAModel() throws {
@@ -72,7 +69,6 @@ struct LLMSettingsTests {
 
     @Test func eachProviderMakesItsOwnClient() {
         #expect(LLMProvider.anthropic.makeAnalyzer(apiKey: "k", model: "m") is AnthropicClient)
-        #expect(LLMProvider.openAI.makeAnalyzer(apiKey: "k", model: "m") is OpenAIClient)
         #expect(LLMProvider.openRouter.makeAnalyzer(apiKey: "k", model: "m") is OpenRouterClient)
     }
 }

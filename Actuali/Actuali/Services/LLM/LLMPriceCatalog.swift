@@ -1,7 +1,7 @@
 import Foundation
 
-/// Published token prices. Neither Anthropic nor OpenAI serves its price list
-/// through its API, so they are read from OpenRouter's public model list,
+/// Published token prices. Anthropic doesn't serve its price list through
+/// its API, so they are read from OpenRouter's public model list,
 /// which carries the providers' own list prices and needs no key.
 enum LLMPriceCatalog {
     static let endpoint = URL(string: "https://openrouter.ai/api/v1/models")!
@@ -78,7 +78,6 @@ private extension LLMProvider {
     var catalogPrefix: String {
         switch self {
         case .anthropic: "anthropic/"
-        case .openAI: "openai/"
         case .openRouter: ""
         }
     }

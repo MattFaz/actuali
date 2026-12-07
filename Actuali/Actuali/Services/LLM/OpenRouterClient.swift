@@ -1,33 +1,5 @@
 import Foundation
 
-/// OpenAI's models through its Chat Completions API.
-struct OpenAIClient: ReceiptAnalyzer {
-    static let endpoint = URL(string: "https://api.openai.com/v1/chat/completions")!
-    static let modelsEndpoint = URL(string: "https://api.openai.com/v1/models")!
-
-    let apiKey: String
-    let model: String
-    var session: URLSession = LLMTransport.session
-
-    func analyze(
-        images: [ReceiptImage],
-        categories: [ReceiptCategoryOption]
-    ) async throws -> ReceiptAnalysis {
-        try await ChatCompletions.analyze(
-            url: Self.endpoint, apiKey: apiKey, model: model,
-            images: images, categories: categories, session: session
-        )
-    }
-
-    func checkAccess() async throws {
-        try await LLMTransport.lookUp(
-            Self.modelsEndpoint.appending(path: model),
-            headers: ["Authorization": "Bearer \(apiKey)"],
-            session: session
-        )
-    }
-}
-
 /// Any model OpenRouter routes to. It speaks the Chat Completions format and
 /// additionally reports what each request cost.
 struct OpenRouterClient: ReceiptAnalyzer {
@@ -79,7 +51,7 @@ extension OpenRouterClient {
     }
 }
 
-/// The Chat Completions wire format OpenAI defined and OpenRouter serves too.
+/// The Chat Completions wire format OpenRouter serves for every model.
 private enum ChatCompletions {
     static func analyze(
         url: URL,
@@ -103,8 +75,8 @@ private enum ChatCompletions {
             "schema": ReceiptPrompt.schema(categories: categories),
         ]
         let responseFormat: [String: Any] = ["type": "json_schema", "json_schema": jsonSchema]
-        // No output-token limit is sent: OpenAI's reasoning models reject
-        // `max_tokens` and other providers reject `max_completion_tokens`.
+        // No output-token limit is sent: which of `max_tokens` and
+        // `max_completion_tokens` a model accepts depends on who serves it.
         let body: [String: Any] = [
             "model": model,
             "messages": [systemMessage, userMessage],
@@ -181,8 +153,8 @@ private enum ChatCompletions {
 
             init(from decoder: any Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
-                // OpenAI sends a string code, OpenRouter a number; only the
-                // number is an HTTP status worth keeping.
+                // Some upstream providers send a string code; only a number
+                // is an HTTP status worth keeping.
                 code = try? container.decodeIfPresent(Int.self, forKey: .code)
                 message = try? container.decodeIfPresent(String.self, forKey: .message)
             }

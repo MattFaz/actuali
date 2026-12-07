@@ -9,10 +9,8 @@ struct AIAssistantSettingsView: View {
     @State private var provider = LLMSettings().provider
     @State private var apiKey = ""
     @State private var model = ""
-    @State private var prices = LLMPrices(inputPerMillion: 0, outputPerMillion: 0)
-    /// The model's list price as looked up online; nil shows the fields to
-    /// type one instead.
-    @State private var lookedUpPrices: LLMPrices?
+    /// What a request is costed at; refreshed from the public price list.
+    @State private var prices = LLMProvider.anthropic.defaultPrices
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
 
@@ -65,40 +63,6 @@ struct AIAssistantSettingsView: View {
                 }
             }
 
-            if provider.reportsCost {
-                Section {} footer: {
-                    Text(String(localized: "OpenRouter reports what each request cost, so no prices are needed."))
-                }
-            } else if let lookedUpPrices {
-                Section {
-                    LabeledContent(
-                        String(localized: "Input price"), value: Self.dollars(lookedUpPrices.inputPerMillion)
-                    )
-                    LabeledContent(
-                        String(localized: "Output price"), value: Self.dollars(lookedUpPrices.outputPerMillion)
-                    )
-                } header: {
-                    Text(String(localized: "Pricing"))
-                } footer: {
-                    Text(String(localized: "US dollars per million tokens, looked up daily from OpenRouter's public price list."))
-                }
-            } else {
-                Section {
-                    LabeledContent(String(localized: "Input price")) {
-                        priceField($prices.inputPerMillion)
-                            .accessibilityIdentifier("aiAssistant.inputPrice")
-                    }
-                    LabeledContent(String(localized: "Output price")) {
-                        priceField($prices.outputPerMillion)
-                            .accessibilityIdentifier("aiAssistant.outputPrice")
-                    }
-                } header: {
-                    Text(String(localized: "Pricing"))
-                } footer: {
-                    Text(String(localized: "US dollars per million tokens, used to estimate what each photo costs. Check your provider's price list when you change the model."))
-                }
-            }
-
             Section(String(localized: "This Month")) {
                 let month = usageLog.month()
                 LabeledContent(String(localized: "Photos"), value: month.images.formatted())
@@ -109,7 +73,7 @@ struct AIAssistantSettingsView: View {
                 LabeledContent(String(localized: "Estimated cost"), value: Self.dollars(month.costUSD))
                 LabeledContent(
                     String(localized: "Estimated cost per photo"),
-                    value: Self.dollars(usageLog.estimatedCostPerImage(prices: lookedUpPrices ?? prices))
+                    value: Self.dollars(usageLog.estimatedCostPerImage(prices: prices))
                 )
             }
         }
@@ -118,11 +82,11 @@ struct AIAssistantSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
         .task(id: [provider.rawValue, model]) {
-            lookedUpPrices = settings.lookedUpPrices(for: provider)
+            prices = settings.prices(for: provider)
             // Wait out typing: the model name changes with every keystroke.
             guard await (try? Task.sleep(for: .milliseconds(800))) != nil else { return }
             await settings.refreshPricesIfStale()
-            lookedUpPrices = settings.lookedUpPrices(for: provider)
+            prices = settings.prices(for: provider)
         }
         .onChange(of: provider) {
             check = .idle
@@ -142,13 +106,6 @@ struct AIAssistantSettingsView: View {
             check = .idle
             settings.setModel(model, for: provider)
         }
-        .onChange(of: prices) { settings.setPrices(prices, for: provider) }
-    }
-
-    private func priceField(_ value: Binding<Double>) -> some View {
-        TextField(String(localized: "Price"), value: value, format: .number)
-            .keyboardType(.decimalPad)
-            .multilineTextAlignment(.trailing)
     }
 
     /// Asks the provider whether the key and model as saved are usable. No
@@ -166,7 +123,6 @@ struct AIAssistantSettingsView: View {
     private func load() {
         apiKey = settings.apiKey(for: provider)
         model = settings.model(for: provider)
-        prices = settings.manualPrices(for: provider)
     }
 
     /// A US dollar amount with enough decimals for a fraction of a cent, which
