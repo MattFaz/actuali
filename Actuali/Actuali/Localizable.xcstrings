@@ -915,6 +915,52 @@
         }
       }
     },
+    "Choose Photos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos auswählen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Photos"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir fotos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir des photos"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli foto"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies foto’s"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolher fotos"
+          }
+        }
+      }
+    },
     "Connected. The key works." : {
       "localizations" : {
         "de" : {
@@ -1237,52 +1283,6 @@
         }
       }
     },
-    "Estimated cost: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geschätzte Kosten: %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estimated cost: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coste estimado: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coût estimé : %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Costo stimato: %@"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geschatte kosten: %@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Custo estimado: %@"
-          }
-        }
-      }
-    },
     "Model" : {
       "localizations" : {
         "de" : {
@@ -1509,6 +1509,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "As fotos que você escolhe são enviadas a este provedor com sua própria chave de API, junto com os nomes das suas categorias. Nada é enviado até você escolher fotos."
+          }
+        }
+      }
+    },
+    "Pick a category for the orders still listed, or set them to New Transaction or Don't Add." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle eine Kategorie für die noch aufgeführten Bestellungen oder stelle sie auf „Neue Transaktion“ oder „Nicht hinzufügen“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a category for the orders still listed, or set them to New Transaction or Don't Add."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una categoría para los pedidos que siguen en la lista, o cámbialos a Nueva transacción o No añadir."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une catégorie pour les commandes encore listées, ou réglez-les sur Nouvelle transaction ou Ne pas ajouter."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli una categoria per gli ordini ancora in elenco, oppure impostali su Nuova transazione o Non aggiungere."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies een categorie voor de bestellingen die nog in de lijst staan, of zet ze op Nieuwe transactie of Niet toevoegen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma categoria para os pedidos que continuam na lista ou defina-os como Nova transação ou Não adicionar."
           }
         }
       }

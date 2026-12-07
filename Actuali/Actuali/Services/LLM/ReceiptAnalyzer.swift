@@ -51,6 +51,16 @@ struct ReceiptOrder: Sendable, Equatable {
     /// `items`, which are the prices as listed.
     var totalCents: Int
     var items: [ReceiptItem]
+    /// The tip included in `totalCents`, when the receipt shows one.
+    var tipCents: Int?
+
+    /// The amounts the card may show for this order: the total, and the
+    /// total before the tip. A restaurant charge is pending at the pre-tip
+    /// amount until the tip written on the slip is added.
+    var chargeAmounts: [Int] {
+        guard let tipCents, tipCents > 0, tipCents < totalCents else { return [totalCents] }
+        return [totalCents, totalCents - tipCents]
+    }
 }
 
 struct LLMUsage: Sendable, Equatable {
@@ -127,7 +137,10 @@ enum ReceiptPrompt {
 
     For each order report the merchant as the payee, the order date, the total actually charged \
     (tax, shipping and discounts included) and every purchased item with its listed price for the \
-    quantity bought. Do not list tax, shipping, tips or discounts as items.
+    quantity bought. Do not list tax, shipping, tips or discounts as items. Report a tip or gratuity \
+    separately as the tip, 0 when there is none; a handwritten tip and total count. When a receipt \
+    lists no items, such as a card slip, return one item that says what the merchant sells, priced \
+    at the amount before the tip.
 
     Assign each item the single best category id from the list you are given. Use an empty string \
     when no category fits. Use an empty string for a date that isn't shown. Amounts are positive \
@@ -155,6 +168,7 @@ enum ReceiptPrompt {
             "payee": ["type": "string"],
             "date": ["type": "string", "description": "YYYY-MM-DD, or an empty string"],
             "total": ["type": "number"],
+            "tip": ["type": "number"],
             "items": items,
         ])
         let orders: [String: Any] = ["type": "array", "items": order]
@@ -193,7 +207,8 @@ enum ReceiptPrompt {
                         amountCents: cents(item.amount),
                         categoryId: offered.contains(item.categoryId) ? item.categoryId : nil
                     )
-                }
+                },
+                tipCents: order.tip.map(cents)
             )
         }
     }
@@ -216,11 +231,24 @@ enum ReceiptPrompt {
         return parts[0] * 10000 + parts[1] * 100 + parts[2]
     }
 
+    /// A date as printed on a receipt ("12/05/2026", "December 3, 2026"),
+    /// read the way the device's region writes dates.
+    static func day(fromPrinted text: String) -> Int? {
+        if let day = day(from: text) {
+            return day
+        }
+        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue)
+        let range = NSRange(text.startIndex..., in: text)
+        return detector?.firstMatch(in: text, range: range)?.date.map(Transaction.yyyymmdd(from:))
+    }
+
     private struct Reply: Decodable {
         struct Order: Decodable {
             let payee: String
             let date: String
             let total: Double
+            /// Optional so a model that ignores the schema still decodes.
+            let tip: Double?
             let items: [Item]
         }
 

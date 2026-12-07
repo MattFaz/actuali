@@ -3,6 +3,26 @@ import Testing
 @testable import Actuali
 
 struct ReceiptPromptTests {
+    /// OpenRouter returns the date as printed; these read the same in any region.
+    @Test(arguments: [("2026-12-05", 20_261_205), ("December 3, 2026", 20_261_203), ("6:59 PM 12/25/2026", 20_261_225)])
+    func aPrintedDateIsRead(_ text: String, _ expected: Int) {
+        #expect(ReceiptPrompt.day(fromPrinted: text) == expected)
+    }
+
+    /// The tip is reported apart from the total that includes it.
+    @Test func aTipIsKeptApartFromTheTotal() throws {
+        let reply = #"{"orders":[{"payee":"Seasons 52","date":"2026-12-05","total":237.98,"tip":39.66,"items":[]}]}"#
+
+        let order = try #require(ReceiptPrompt.decode(reply, categories: []).first)
+
+        #expect(order.totalCents == 23798)
+        #expect(order.tipCents == 3966)
+    }
+
+    @Test func textWithoutADateHasNone() {
+        #expect(ReceiptPrompt.day(fromPrinted: "Table 201") == nil)
+    }
+
     private let categories = [
         ReceiptCategoryOption(id: "cat-food", name: "Everyday: Groceries"),
         ReceiptCategoryOption(id: "cat-home", name: "Everyday: Household"),
@@ -85,7 +105,7 @@ struct ReceiptPromptTests {
         #expect(categoryId["enum"] as? [String] == ["cat-food", "cat-home", ""])
         #expect(item["required"] as? [String] == ["amount", "category_id", "name"])
         #expect(item["additionalProperties"] as? Bool == false)
-        #expect(order["required"] as? [String] == ["date", "items", "payee", "total"])
+        #expect(order["required"] as? [String] == ["date", "items", "payee", "tip", "total"])
     }
 
     @Test func userTextListsEveryCategoryWithItsId() {

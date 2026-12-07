@@ -250,7 +250,7 @@ struct OpenRouterOrderExtractionTests {
         let photo = try #require((extraction["assets"] as? [String: [String: String]])?["photo"])
         #expect(photo == ["type": "image", "format": "jpeg", "data_base64": Data("first".utf8).base64EncodedString()])
         #expect((extraction["fields"] as? [String: Any])?.keys.sorted()
-            == ["date", "item_names", "item_prices", "merchant", "total"])
+            == ["business", "date", "item_names", "item_prices", "merchant", "tip", "total"])
 
         let decision = try #require(sent["decisions"])
         #expect(decision["model"] as? String == "perplexity/pplx-decider-flash-v1.3:free")
@@ -282,6 +282,38 @@ struct OpenRouterOrderExtractionTests {
 
         #expect(analysis.orders.isEmpty)
         #expect(captured.all.withLock { $0.count } == 1)
+    }
+
+    /// A card slip lists no items: the kind of business stands in for them
+    /// so the order still gets a category, and the tip is kept apart so the
+    /// order can match a charge still pending without it.
+    @Test func aSlipWithoutItemsIsCategorisedByTheKindOfBusiness() async throws {
+        let captured = CapturedRequests()
+        let slip = #"""
+        {"answers":{
+          "merchant":{"value":"Seasons 52"},"business":{"value":"restaurant"},
+          "date":{"value":"December 5, 2026"},"total":{"value":237.98},"tip":{"value":39.66},
+          "item_names":{"value":[]},"item_prices":{"value":[198.32,39.66]}},
+         "usage":{"cost":0.0006}}
+        """#
+        let decision = #"""
+        {"answers":{"item0":{"choice":"cat-food","probabilities":{"cat-food":0.99}}},"usage":{"cost":0}}
+        """#
+        let session = StubTransport.session { request in
+            captured.all.withLock { $0.append((request, request.bodyData)) }
+            let body = request.url?.path == "/api/alpha/extractions" ? slip : decision
+            return StubTransport.Response(status: 200, contentType: "application/json", body: Data(body.utf8))
+        }
+
+        let analysis = try await client(session).analyze(images: [images[0]], categories: Self.offered)
+
+        #expect(analysis.orders == [ReceiptOrder(
+            payee: "Seasons 52", date: 20_261_205, totalCents: 23798,
+            items: [ReceiptItem(name: "restaurant", amountCents: 23798, categoryId: "cat-food")],
+            tipCents: 3966
+        )])
+        let asked = try #require(bodies(captured)["decisions"])
+        #expect(asked["state"] as? String == "Items bought from Seasons 52 (restaurant):\n1. restaurant")
     }
 
     /// When the free decision model is rate limited, the order is still

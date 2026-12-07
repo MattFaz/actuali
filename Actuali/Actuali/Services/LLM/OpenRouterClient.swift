@@ -87,11 +87,11 @@ private enum OrderExtraction {
         apiKey: String,
         session: URLSession
     ) async throws -> (ReceiptOrder?, LLMUsage) {
-        var (order, usage) = try await extract(image, apiKey: apiKey, session: session)
+        var (order, usage, business) = try await extract(image, apiKey: apiKey, session: session)
         guard let found = order, !found.items.isEmpty, !categories.isEmpty else { return (order, usage) }
         do {
             let (categorised, cost) = try await categorise(
-                found, categories: categories, apiKey: apiKey, session: session
+                found, business: business, categories: categories, apiKey: apiKey, session: session
             )
             order = categorised
             usage.add(cost)
@@ -104,7 +104,7 @@ private enum OrderExtraction {
         _ image: ReceiptImage,
         apiKey: String,
         session: URLSession
-    ) async throws -> (ReceiptOrder?, LLMUsage) {
+    ) async throws -> (ReceiptOrder?, LLMUsage, business: String) {
         let asset: [String: Any] = [
             "type": "image",
             "format": image.mediaType == "image/png" ? "png" : "jpeg",
@@ -112,7 +112,17 @@ private enum OrderExtraction {
         ]
         let fields: [String: Any] = [
             "merchant": ["type": "text", "instructions": "The merchant the order or receipt is from"],
-            "date": ["type": "date", "instructions": "The date the order was placed or the receipt issued"],
+            "business": [
+                "type": "text",
+                "instructions": "What kind of business the merchant is, in a few words, such as restaurant or pharmacy",
+            ],
+            // The model reads the printed date correctly as text but has
+            // returned the wrong day from its date type ("12/05" as the 15th).
+            "date": ["type": "text", "instructions": "The date the order was placed or the receipt issued, exactly as printed"],
+            "tip": [
+                "type": "number", "decimals": 2,
+                "instructions": "The tip or gratuity included in the total, handwritten ones too",
+            ],
             "total": [
                 "type": "number", "decimals": 2,
                 "instructions": "The grand total actually charged, tax and shipping included",
@@ -133,28 +143,37 @@ private enum OrderExtraction {
         ]
         let reply: Reply<Extracted> = try await post(body, to: extractionsEndpoint, apiKey: apiKey, session: session)
         guard let total = reply.answers.total?.value.flatMap(Transaction.cents(fromDollars:)) else {
-            return (nil, reply.usage.total)
+            return (nil, reply.usage.total, "")
         }
         let names = reply.answers.itemNames?.value ?? []
         let prices = reply.answers.itemPrices?.value ?? []
         // The two lists are parallel; a name the model gave no price for is
         // dropped rather than guessed at.
-        let items = zip(names, prices).compactMap { name, price in
+        var items = zip(names, prices).compactMap { name, price in
             price.flatMap(Transaction.cents(fromDollars:)).map {
                 ReceiptItem(name: name ?? "", amountCents: $0, categoryId: nil)
             }
         }
+        let payee = reply.answers.merchant?.value ?? ""
+        let business = reply.answers.business?.value ?? ""
+        // A card slip lists no items. The kind of business stands in for
+        // them, so the order still gets a category.
+        if items.isEmpty, !business.isEmpty {
+            items = [ReceiptItem(name: business, amountCents: total, categoryId: nil)]
+        }
         let order = ReceiptOrder(
-            payee: reply.answers.merchant?.value ?? "",
-            date: reply.answers.date?.value.flatMap(ReceiptPrompt.day(from:)),
+            payee: payee,
+            date: reply.answers.date?.value.flatMap(ReceiptPrompt.day(fromPrinted:)),
             totalCents: total,
-            items: items
+            items: items,
+            tipCents: reply.answers.tip?.value.flatMap(Transaction.cents(fromDollars:))
         )
-        return (order, reply.usage.total)
+        return (order, reply.usage.total, business)
     }
 
     private static func categorise(
         _ order: ReceiptOrder,
+        business: String,
         categories: [ReceiptCategoryOption],
         apiKey: String,
         session: URLSession
@@ -175,7 +194,7 @@ private enum OrderExtraction {
         let list = order.items.enumerated().map { "\($0 + 1). \($1.name)" }.joined(separator: "\n")
         let body: [String: Any] = [
             "model": OpenRouterClient.decisionModel + ":free",
-            "state": "Items bought from \(order.payee):\n\(list)",
+            "state": "Items bought from \(business.isEmpty ? order.payee : "\(order.payee) (\(business))"):\n\(list)",
             "questions": questions,
         ]
         let reply: Reply<[String: Choice]> = try await post(
@@ -235,13 +254,15 @@ private enum OrderExtraction {
 
     private struct Extracted: Decodable {
         let merchant: Field<String>?
+        let business: Field<String>?
         let date: Field<String>?
         let total: Field<Double>?
+        let tip: Field<Double>?
         let itemNames: Field<[String?]>?
         let itemPrices: Field<[Double?]>?
 
         private enum CodingKeys: String, CodingKey {
-            case merchant, date, total
+            case merchant, business, date, total, tip
             case itemNames = "item_names"
             case itemPrices = "item_prices"
         }

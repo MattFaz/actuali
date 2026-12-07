@@ -189,6 +189,36 @@ struct ReceiptImportTests {
         #expect(oneCharge[1].candidates.map(\.id) == ["near"])
     }
 
+    /// A restaurant charge is pending at the amount before the tip, so an
+    /// order with a tip matches either amount.
+    @Test func anOrderWithATipAlsoMatchesTheChargeBeforeTheTip() {
+        var tipped = order(total: 23798)
+        tipped.tipCents = 3966
+        let pending = transaction("pending", amount: -19832)
+        let settled = transaction("settled", amount: -23798)
+        let other = transaction("other", amount: -3966)
+
+        #expect(tipped.chargeAmounts == [23798, 19832])
+        #expect(Set(ReceiptImport.candidates(for: tipped, among: [pending, settled, other]).map(\.id))
+            == ["pending", "settled"])
+        #expect(order(total: 23798).chargeAmounts == [23798])
+    }
+
+    /// A split written onto a charge still pending without its tip has to add
+    /// up to that charge, not to the receipt's total.
+    @Test func linesAreFittedToTheMatchedTransactionsAmount() {
+        let lines = [
+            ReceiptCategoryLine(categoryId: "food", amountCents: 15000, itemNames: ["Dinner"]),
+            ReceiptCategoryLine(categoryId: "drinks", amountCents: 8798, itemNames: ["Wine"]),
+        ]
+
+        let fitted = ReceiptImport.scaled(lines, to: 19832)
+
+        #expect(fitted.map(\.amountCents).reduce(0, +) == 19832)
+        #expect(fitted.map(\.categoryId) == ["food", "drinks"])
+        #expect(fitted[0].amountCents == 12500)
+    }
+
     /// A refund or a misread total has no charge to match or add.
     @Test func ordersWithoutAPositiveTotalAreLeftOut() async {
         let drafts = await ReceiptImport.drafts(for: [order(total: -1250), order(total: 0), order(total: 4218)]) { _ in [] }
@@ -276,7 +306,7 @@ struct ReceiptImportTests {
     @Test func splittingAnExistingTransactionKeepsItsOwnDetails() {
         let existing = transaction("tx", amount: -11000, date: 20_261_207)
 
-        let form = ReceiptImport.splitForm(for: existing, lines: [
+        let form = ReceiptImport.updateForm(for: existing, order: order(total: 11000), lines: [
             ReceiptCategoryLine(categoryId: "food", amountCents: 6600, itemNames: []),
             ReceiptCategoryLine(categoryId: "home", amountCents: 4400, itemNames: []),
         ])
@@ -289,5 +319,24 @@ struct ReceiptImportTests {
         #expect(Transaction.yyyymmdd(from: form.date) == 20_261_207)
         #expect(form.cleared)
         #expect(form.splits.map(\.amount) == ["66.00", "44.00"])
+    }
+
+    /// A charge pending without its tip is brought up to the receipt's total;
+    /// one already at the total only needs its category set.
+    @Test func aChargePendingWithoutItsTipTakesTheReceiptsTotal() {
+        var tipped = order(total: 23798)
+        tipped.tipCents = 3966
+        let pending = transaction("pending", amount: -19832, categoryId: "old")
+        let lines = [ReceiptCategoryLine(categoryId: "dining", amountCents: 23798, itemNames: [])]
+
+        let form = ReceiptImport.updateForm(for: pending, order: tipped, lines: lines)
+
+        #expect(ReceiptImport.needsForm(tipped, lines: lines, on: pending))
+        #expect(!ReceiptImport.needsForm(tipped, lines: lines, on: transaction("settled", amount: -23798)))
+        #expect(form.amount == "237.98")
+        #expect(form.categoryId == "dining")
+        // An order nobody categorised leaves the transaction's category alone.
+        let uncategorised = [ReceiptCategoryLine(categoryId: nil, amountCents: 23798, itemNames: [])]
+        #expect(ReceiptImport.updateForm(for: pending, order: tipped, lines: uncategorised).categoryId == "old")
     }
 }

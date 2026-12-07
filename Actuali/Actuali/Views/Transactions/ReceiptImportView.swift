@@ -8,7 +8,7 @@ struct ReceiptImportView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
 
-    /// The account new transactions are added to.
+    /// The account new transactions are added to unless another is picked in review.
     let accountId: String
 
     private let settings = LLMSettings()
@@ -16,16 +16,37 @@ struct ReceiptImportView: View {
     private enum Phase {
         case picking
         case reading
-        case review
     }
 
     @State private var phase = Phase.picking
-    @State private var selection: [PhotosPickerItem] = []
+    /// What the system picker hands back; moved into `photos` at once.
+    @State private var picked: [PhotosPickerItem] = []
+    /// The photos to read, picked and taken alike, in the order added.
+    @State private var photos: [Photo] = []
     @State private var drafts: [ReceiptDraft] = []
+    /// The account each new transaction goes to, where it isn't `accountId`.
+    @State private var newAccountIds: [ReceiptDraft.ID: String] = [:]
     @State private var errorMessage: String?
     @State private var isSaving = false
-    @State private var detent = PresentationDetent.medium
     @State private var showingCamera = false
+    @State private var showingReview = false
+
+    private struct Photo: Identifiable {
+        let id = UUID()
+        let data: Data
+        let thumbnail: UIImage?
+
+        init(_ data: Data) {
+            self.data = data
+            thumbnail = UIImage(data: data)?
+                .preparingThumbnail(of: CGSize(width: 2 * ReceiptImportView.thumbnailSide, height: 2 * ReceiptImportView.thumbnailSide))
+        }
+    }
+
+    private static let thumbnailSide: CGFloat = 72
+    /// Just tall enough for the tray and the buttons, so the panel isn't
+    /// mostly empty space.
+    private static let panelDetent = PresentationDetent.height(300)
 
     var body: some View {
         NavigationStack {
@@ -37,36 +58,39 @@ struct ReceiptImportView: View {
                         Button(String(localized: "Cancel")) { dismiss() }
                             .accessibilityIdentifier("receiptImport.cancel")
                     }
-                    // The simulator has no camera.
-                    if phase == .picking, UIImagePickerController.isSourceTypeAvailable(.camera) {
-                        ToolbarItem(placement: .primaryAction) {
-                            Button {
-                                showingCamera = true
-                            } label: {
-                                Label(String(localized: "Take Photo"), systemImage: "camera")
-                            }
-                            .accessibilityIdentifier("receiptImport.takePhoto")
-                        }
-                    }
-                    if phase == .review, !drafts.isEmpty {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(String(localized: "Save")) {
-                                Task { await save() }
-                            }
-                            .disabled(isSaving)
-                            .accessibilityIdentifier("receiptImport.save")
-                        }
-                    }
                 }
         }
-        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationDetents([Self.panelDetent, .large])
+        // The review opens as its own full-height sheet over the panel. The
+        // panel's sheet would not grow to the large detent when asked to
+        // (seen on iOS 27, simulator and device).
+        .sheet(isPresented: $showingReview) {
+            NavigationStack {
+                review
+                    .navigationTitle(String(localized: "Add from Photos"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(String(localized: "Cancel")) { showingReview = false }
+                                .accessibilityIdentifier("receiptImport.cancelReview")
+                        }
+                        if !drafts.isEmpty {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(String(localized: "Save")) {
+                                    Task { await save() }
+                                }
+                                .disabled(isSaving)
+                                .accessibilityIdentifier("receiptImport.save")
+                            }
+                        }
+                    }
+            }
+        }
         .fullScreenCover(isPresented: $showingCamera) {
-            // Tapping Use Photo confirms the read, like Read Photos does for
-            // picked photos.
             CameraCapture { photo in
                 showingCamera = false
                 if let photo {
-                    Task { await read([photo]) }
+                    photos.append(Photo(photo))
                 }
             }
             .ignoresSafeArea()
@@ -77,86 +101,126 @@ struct ReceiptImportView: View {
         switch phase {
         case .picking: picker
         case .reading: ProgressView(String(localized: "Reading photos…"))
-        case .review: review
         }
     }
 
     // MARK: Picking
 
+    /// A small panel: the photos gathered so far, and the ways to add more.
+    /// The library opens in the system's own picker. Embedded in this sheet
+    /// it stopped registering taps after the first selection at half height
+    /// (seen on iOS 27).
     private var picker: some View {
-        PhotosPicker(
-            selection: $selection,
-            maxSelectionCount: 10,
-            selectionBehavior: .continuous,
-            matching: .images,
-            preferredItemEncoding: .compatible
-        ) {
-            EmptyView()
-        }
-        .photosPickerStyle(.inline)
-        // The bar below replaces the picker's own Add and Cancel buttons.
-        .photosPickerDisabledCapabilities(.selectionActions)
-        .photosPickerAccessoryVisibility(.hidden, edges: .bottom)
-        .ignoresSafeArea(edges: .bottom)
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 8) {
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .multilineTextAlignment(.center)
-                } else if let estimate {
-                    Text(estimate)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Button {
-                    Task { await readSelection() }
-                } label: {
-                    Text(String(localized: "Read Photos"))
+        VStack(spacing: 12) {
+            if !photos.isEmpty {
+                tray
+            }
+            Spacer(minLength: 0)
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            }
+            HStack(spacing: 12) {
+                PhotosPicker(
+                    selection: $picked,
+                    maxSelectionCount: 10,
+                    matching: .images,
+                    preferredItemEncoding: .compatible
+                ) {
+                    Label(String(localized: "Choose Photos"), systemImage: "photo.on.rectangle")
+                        .font(.title3)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(selection.isEmpty)
-                .accessibilityIdentifier("receiptImport.read")
+                .accessibilityIdentifier("receiptImport.choosePhotos")
+                // The simulator has no camera.
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button {
+                        showingCamera = true
+                    } label: {
+                        Label(String(localized: "Take Photo"), systemImage: "camera")
+                            .font(.title3)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .accessibilityIdentifier("receiptImport.takePhoto")
+                }
             }
-            .padding()
-            .background(.bar)
+            // Icons alone; the labels still name the buttons for VoiceOver.
+            .labelStyle(.iconOnly)
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            Button {
+                Task { await read() }
+            } label: {
+                Text(String(localized: "Read Photos"))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(photos.isEmpty)
+            .accessibilityIdentifier("receiptImport.read")
+        }
+        .padding()
+        .onChange(of: picked) {
+            let items = picked
+            guard !items.isEmpty else { return }
+            // Emptied so the next visit to the picker adds to the tray
+            // instead of reopening with these still ticked.
+            picked = []
+            Task { await add(items) }
         }
     }
 
-    /// What reading the selected photos is likely to cost. Nil with nothing
-    /// selected.
-    private var estimate: String? {
-        guard !selection.isEmpty else { return nil }
-        let cost = LLMUsageLog(provider: settings.provider).estimatedCostPerImage() * Double(selection.count)
-        return String(localized: "Estimated cost: \(AIAssistantSettingsView.dollars(cost))")
+    /// The photos gathered so far, each with a button to drop it.
+    private var tray: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(photos) { photo in
+                    Image(uiImage: photo.thumbnail ?? UIImage())
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: Self.thumbnailSide, height: Self.thumbnailSide)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .accessibilityHidden(true)
+                        .overlay(alignment: .topTrailing) {
+                            Button {
+                                photos.removeAll { $0.id == photo.id }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, .black.opacity(0.6))
+                                    .padding(2)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Remove"))
+                        }
+                }
+            }
+        }
+        .accessibilityIdentifier("receiptImport.photos")
     }
 
-    private func readSelection() async {
-        phase = .reading
-        var photos: [Data] = []
-        for item in selection {
+    private func add(_ items: [PhotosPickerItem]) async {
+        errorMessage = nil
+        for item in items {
             guard let data = try? await item.loadTransferable(type: Data.self) else {
                 errorMessage = String(localized: "Couldn't load one of the photos.")
-                phase = .picking
-                return
+                continue
             }
-            photos.append(data)
+            photos.append(Photo(data))
         }
-        await read(photos)
     }
 
-    /// Sends picked or just-taken photos to the provider and opens the review.
-    private func read(_ photos: [Data]) async {
+    /// Sends the photos to the provider and opens the review.
+    private func read() async {
         errorMessage = nil
         phase = .reading
         do {
             let analyzer = try settings.makeAnalyzer()
             var images: [ReceiptImage] = []
             for photo in photos {
-                guard let image = await ReceiptImagePreparer.prepare(photo) else {
+                guard let image = await ReceiptImagePreparer.prepare(photo.data) else {
                     errorMessage = String(localized: "Couldn't load one of the photos.")
                     phase = .picking
                     return
@@ -170,14 +234,19 @@ struct ReceiptImportView: View {
             )
             LLMUsageLog(provider: provider).record(analysis.usage, imageCount: images.count)
             drafts = await ReceiptImport.drafts(for: analysis.orders) { order in
-                // Searching by the amount reaches the whole history, not just
-                // a recent page; the draft keeps only exact, usable matches.
-                await budgetStore.fetchTransactions(
-                    limit: 200, search: SplitEntryMath.amountString(fromCents: order.totalCents)
-                )
+                // Searching by the amount reaches the whole history and every
+                // account, not just a recent page; the draft keeps only
+                // exact, usable matches.
+                var found: [Transaction] = []
+                for amount in order.chargeAmounts {
+                    found += await budgetStore.fetchTransactions(
+                        limit: 200, search: SplitEntryMath.amountString(fromCents: amount)
+                    )
+                }
+                return found
             }
-            detent = .large
-            phase = .review
+            phase = .picking
+            showingReview = true
         } catch is CancellationError {
             phase = .picking
         } catch {
@@ -196,8 +265,8 @@ struct ReceiptImportView: View {
                 Text(String(localized: "The AI model didn't find a receipt or order in these photos."))
             } actions: {
                 Button(String(localized: "Try Again")) {
-                    selection = []
-                    phase = .picking
+                    photos = []
+                    showingReview = false
                 }
             }
         } else {
@@ -217,6 +286,16 @@ struct ReceiptImportView: View {
                             Text(String(localized: "New Transaction")).tag(ReceiptTarget.new)
                             Text(String(localized: "Don't Add")).tag(ReceiptTarget.skip)
                         }
+                        // A matched transaction keeps its own account; a new
+                        // one needs to be told where it belongs.
+                        if draft.target == .new {
+                            Picker(String(localized: "Account"), selection: newAccountId(for: draft)) {
+                                ForEach(budgetStore.accounts.filter { !$0.closed }) { account in
+                                    Text(verbatim: account.name).tag(account.id)
+                                }
+                            }
+                            .accessibilityIdentifier("receiptImport.account")
+                        }
                         ForEach(draft.lines.indices, id: \.self) { index in
                             lineRow($draft.lines[index])
                         }
@@ -226,6 +305,14 @@ struct ReceiptImportView: View {
                 }
             }
             .disabled(isSaving)
+        }
+    }
+
+    private func newAccountId(for draft: ReceiptDraft) -> Binding<String> {
+        Binding {
+            newAccountIds[draft.id] ?? accountId
+        } set: {
+            newAccountIds[draft.id] = $0
         }
     }
 
@@ -266,7 +353,11 @@ struct ReceiptImportView: View {
     private func candidateLabel(_ transaction: Transaction) -> String {
         [
             transaction.payeeName ?? "",
+            budgetStore.accounts.first { $0.id == transaction.accountId }?.name ?? "",
             Transaction.formattedDate(from: transaction.date),
+            // Shown because it can differ from the receipt's total: a charge
+            // still pending without its tip.
+            budgetStore.formatCurrency(abs(transaction.amount)),
             transaction.categoryName ?? "",
         ]
         .filter { !$0.isEmpty }
@@ -287,22 +378,34 @@ struct ReceiptImportView: View {
                     break
                 case .new:
                     try await budgetStore.saveTransaction(
-                        ReceiptImport.newTransactionForm(order: draft.order, lines: lines, accountId: accountId)
+                        ReceiptImport.newTransactionForm(
+                            order: draft.order, lines: lines, accountId: newAccountIds[draft.id] ?? accountId
+                        )
                     )
                 case .existing(let transactionId):
                     if let transaction = draft.candidates.first(where: { $0.id == transactionId }) {
-                        if lines.count > 1 {
+                        if ReceiptImport.needsForm(draft.order, lines: lines, on: transaction) {
                             try await budgetStore.saveTransaction(
-                                ReceiptImport.splitForm(for: transaction, lines: lines), editing: transaction
+                                ReceiptImport.updateForm(for: transaction, order: draft.order, lines: lines),
+                                editing: transaction
                             )
                         } else if let categoryId = lines.first?.categoryId {
                             await budgetStore.setCategory(categoryId, for: [transaction])
+                        } else {
+                            // Nothing to write onto the matched transaction.
+                            // The order stays listed so that isn't mistaken
+                            // for having been saved.
+                            continue
                         }
                     }
                 }
                 drafts.removeAll { $0.id == draft.id }
             }
-            dismiss()
+            if drafts.isEmpty {
+                dismiss()
+            } else {
+                errorMessage = String(localized: "Pick a category for the orders still listed, or set them to New Transaction or Don't Add.")
+            }
         } catch {
             errorMessage = error.localizedDescription
         }

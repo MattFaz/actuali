@@ -99,20 +99,29 @@ enum ReceiptImport {
                 itemNames: order.items.map(\.name)
             )]
         }
-        var lines = grouped
+        return scaled(grouped, to: order.totalCents)
+    }
+
+    /// `lines` in the same proportions, adding up to exactly `totalCents`.
+    /// Also fits an order's lines to a matched transaction of another amount,
+    /// such as a charge still pending without its tip.
+    static func scaled(_ lines: [ReceiptCategoryLine], to totalCents: Int) -> [ReceiptCategoryLine] {
+        let linesTotal = lines.reduce(0) { $0 + $1.amountCents }
+        guard linesTotal > 0, totalCents > 0 else { return lines }
+        var lines = lines
         var remainders: [(index: Int, remainder: Int)] = []
         var assigned = 0
         for index in lines.indices {
-            let scaled = order.totalCents * lines[index].amountCents
-            lines[index].amountCents = scaled / itemsTotal
+            let scaled = totalCents * lines[index].amountCents
+            lines[index].amountCents = scaled / linesTotal
             assigned += lines[index].amountCents
-            remainders.append((index, scaled % itemsTotal))
+            remainders.append((index, scaled % linesTotal))
         }
         // Equal remainders keep receipt order.
         let byLargestRemainder = remainders.sorted {
             $0.remainder != $1.remainder ? $0.remainder > $1.remainder : $0.index < $1.index
         }
-        for entry in byLargestRemainder.prefix(order.totalCents - assigned) {
+        for entry in byLargestRemainder.prefix(totalCents - assigned) {
             lines[entry.index].amountCents += 1
         }
         return lines
@@ -135,13 +144,13 @@ enum ReceiptImport {
     }
 
     /// Transactions the order could be: a plain outflow of exactly the
-    /// order's total, whether or not it has a category yet (a wrong category
+    /// order's total, or of the total before its tip, whether or not it has a category yet (a wrong category
     /// is as good a reason to read a receipt as a missing one). Nearest the
     /// order date first, or newest first when the order has no date;
     /// uncategorised ones win ties.
     static func candidates(for order: ReceiptOrder, among transactions: [Transaction]) -> [Transaction] {
         let matching = transactions.filter {
-            $0.amount == -order.totalCents && order.totalCents > 0
+            order.chargeAmounts.contains(-$0.amount) && order.totalCents > 0
                 && !$0.isParent && $0.parentId == nil
                 && $0.transferId == nil && $0.transferAcct == nil
                 && !$0.reconciled && !$0.tombstone
@@ -197,29 +206,43 @@ enum ReceiptImport {
         return form
     }
 
-    /// The form that turns an existing transaction into a split across
-    /// `lines`, leaving everything else about it as it is.
-    static func splitForm(
+    /// Whether applying `order` to `transaction` has to rewrite it through a
+    /// form: to split it, or to bring a charge that was pending without its
+    /// tip up to the total on the receipt. Otherwise setting the category is
+    /// all there is to do.
+    static func needsForm(_ order: ReceiptOrder, lines: [ReceiptCategoryLine], on transaction: Transaction) -> Bool {
+        lines.count > 1 || abs(transaction.amount) != order.totalCents
+    }
+
+    /// The form that applies an order to an existing transaction: its amount
+    /// becomes the order's total (the receipt shows the tip a pending charge
+    /// lacks) and `lines` become its category or split. Everything else about
+    /// it stays as it is.
+    static func updateForm(
         for transaction: Transaction,
+        order: ReceiptOrder,
         lines: [ReceiptCategoryLine]
     ) -> BudgetStore.TransactionForm {
         var form = BudgetStore.TransactionForm(
             accountId: transaction.accountId,
             type: transaction.amount > 0 ? .income : .expense,
-            amount: SplitEntryMath.amountString(fromCents: abs(transaction.amount)),
+            amount: SplitEntryMath.amountString(fromCents: order.totalCents),
             payeeName: transaction.payeeName ?? "",
-            categoryId: nil,
+            // Kept unless the lines name one: an order nobody categorised
+            // must not wipe the category the transaction already has.
+            categoryId: transaction.categoryId,
             notes: transaction.notes ?? "",
             date: Transaction.date(fromYYYYMMDD: transaction.date),
             cleared: transaction.cleared
         )
         form.recordLocation = false
-        assign(lines, to: &form)
+        assign(scaled(lines, to: order.totalCents), to: &form)
         return form
     }
 
     private static func assign(_ lines: [ReceiptCategoryLine], to form: inout BudgetStore.TransactionForm) {
         if lines.count > 1 {
+            form.categoryId = nil
             form.splits = lines.map {
                 BudgetStore.SplitLineForm(
                     categoryId: $0.categoryId,
