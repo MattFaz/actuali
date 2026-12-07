@@ -11,13 +11,10 @@ struct AnthropicClient: ReceiptAnalyzer {
     let apiKey: String
     var session: URLSession = LLMTransport.session
 
-    func analyze(
-        images: [ReceiptImage],
-        categories: [ReceiptCategoryOption]
-    ) async throws -> ReceiptAnalysis {
+    func analyze(_ request: ReceiptRequest) async throws -> ReceiptAnalysis {
         // Each image is numbered so an order can say which ones show it;
         // left to count for itself, the model miscounted.
-        let imageBlocks: [[String: Any]] = images.enumerated().flatMap { index, image -> [[String: Any]] in
+        let imageBlocks: [[String: Any]] = request.images.enumerated().flatMap { index, image -> [[String: Any]] in
             let source: [String: Any] = [
                 "type": "base64",
                 "media_type": image.mediaType,
@@ -25,9 +22,9 @@ struct AnthropicClient: ReceiptAnalyzer {
             ]
             return [["type": "text", "text": "Image \(index + 1):"], ["type": "image", "source": source]]
         }
-        let textBlock: [String: Any] = ["type": "text", "text": ReceiptPrompt.userText(categories: categories)]
+        let textBlock: [String: Any] = ["type": "text", "text": ReceiptPrompt.userText(categories: request.categories)]
         let message: [String: Any] = ["role": "user", "content": imageBlocks + [textBlock]]
-        let format: [String: Any] = ["type": "json_schema", "schema": ReceiptPrompt.schema(categories: categories)]
+        let format: [String: Any] = ["type": "json_schema", "schema": ReceiptPrompt.schema(categories: request.categories)]
         let outputConfig: [String: Any] = ["format": format]
         // Thinking and effort are left at the model's defaults.
         let body: [String: Any] = [
@@ -37,12 +34,14 @@ struct AnthropicClient: ReceiptAnalyzer {
             "messages": [message],
             "output_config": outputConfig,
         ]
-        let request = try LLMTransport.jsonRequest(
-            url: Self.endpoint,
-            headers: ["x-api-key": apiKey, "anthropic-version": "2026-10-21"],
-            body: body
+        let data = try await LLMTransport.send(
+            LLMTransport.jsonRequest(
+                url: Self.endpoint,
+                headers: ["x-api-key": apiKey, "anthropic-version": "2026-10-21"],
+                body: body
+            ),
+            session: session
         )
-        let data = try await LLMTransport.send(request, session: session)
 
         guard let reply = try? JSONDecoder().decode(Message.self, from: data) else {
             throw LLMError.invalidResponse
@@ -54,7 +53,7 @@ struct AnthropicClient: ReceiptAnalyzer {
         }
         let text = reply.content.compactMap(\.text).joined()
         return try ReceiptAnalysis(
-            orders: ReceiptPrompt.decode(text, categories: categories),
+            orders: ReceiptPrompt.decode(text, categories: request.categories),
             usage: LLMUsage(
                 inputTokens: reply.usage.inputTokens,
                 outputTokens: reply.usage.outputTokens

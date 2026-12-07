@@ -7,6 +7,7 @@ struct AIAssistantSettingsView: View {
 
     @State private var provider = LLMSettings().provider
     @State private var apiKey = ""
+    @State private var sharesCategoryNames = LLMSettings().sharing.categoryNames
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
 
@@ -46,7 +47,17 @@ struct AIAssistantSettingsView: View {
             } footer: {
                 Text(keySaveFailed
                     ? String(localized: "Couldn't save the API key.")
-                    : String(localized: "Photos you choose are sent to this provider with your own API key, along with your category names. Nothing is sent until you pick photos."))
+                    : String(localized: "Requests go to this provider with your own API key. Nothing is sent until you pick photos."))
+            }
+
+            Section {
+                LabeledContent(String(localized: "Photos You Choose"), value: String(localized: "Always"))
+                Toggle(String(localized: "Category Names"), isOn: $sharesCategoryNames)
+                    .accessibilityIdentifier("aiAssistant.shareCategoryNames")
+            } header: {
+                Text(String(localized: "What the AI Sees"))
+            } footer: {
+                Text(String(localized: "Without category names the AI still reads each order, and you pick the categories yourself. Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it."))
             }
 
             Section {
@@ -89,6 +100,9 @@ struct AIAssistantSettingsView: View {
             check = .idle
             settings.provider = provider
             load()
+        }
+        .onChange(of: sharesCategoryNames) {
+            settings.sharing = AIDataSharing(categoryNames: sharesCategoryNames)
         }
         .onChange(of: apiKey) {
             check = .idle

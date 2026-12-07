@@ -27,6 +27,11 @@ private let expectedOrders = [ReceiptOrder(
     items: [ReceiptItem(name: "Olive oil", amountCents: 1299, categoryId: "cat-food")]
 )]
 
+/// A request with everything shared, as settings start out.
+private func request(_ images: [ReceiptImage], _ categories: [ReceiptCategoryOption]) -> ReceiptRequest {
+    ReceiptRequest(images: images, categories: categories, sharing: AIDataSharing())
+}
+
 private func stubSession(
     status: Int = 200,
     body: String,
@@ -57,7 +62,7 @@ struct AnthropicClientTests {
             session: stubSession(body: response(), captured: captured)
         )
 
-        _ = try await client.analyze(images: images, categories: categories)
+        _ = try await client.analyze(request(images, categories))
 
         let (request, body) = try captured.first()
         #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/messages")
@@ -89,7 +94,7 @@ struct AnthropicClientTests {
     @Test func returnsTheOrdersAndTokenUsage() async throws {
         let client = try AnthropicClient(apiKey: "k", session: stubSession(body: response()))
 
-        let analysis = try await client.analyze(images: images, categories: categories)
+        let analysis = try await client.analyze(request(images, categories))
 
         #expect(analysis.orders == expectedOrders)
         #expect(analysis.usage == LLMUsage(inputTokens: 2900, outputTokens: 850))
@@ -102,7 +107,7 @@ struct AnthropicClientTests {
         )
 
         await #expect(throws: expected) {
-            _ = try await client.analyze(images: images, categories: categories)
+            _ = try await client.analyze(request(images, categories))
         }
     }
 
@@ -117,7 +122,7 @@ struct AnthropicClientTests {
         let client = AnthropicClient(apiKey: "k", session: stubSession(status: status, body: body))
 
         await #expect(throws: expected) {
-            _ = try await client.analyze(images: images, categories: categories)
+            _ = try await client.analyze(request(images, categories))
         }
     }
 
@@ -125,7 +130,7 @@ struct AnthropicClientTests {
         let client = AnthropicClient(apiKey: "k", session: stubSession(body: "<html>"))
 
         await #expect(throws: LLMError.invalidResponse) {
-            _ = try await client.analyze(images: images, categories: categories)
+            _ = try await client.analyze(request(images, categories))
         }
     }
 
@@ -134,7 +139,7 @@ struct AnthropicClientTests {
         let client = AnthropicClient(apiKey: "k", session: session)
 
         do {
-            _ = try await client.analyze(images: images, categories: categories)
+            _ = try await client.analyze(request(images, categories))
             Issue.record("expected a network error")
         } catch LLMError.networkError {
             // Expected: the message is the system's, so only the case matters.
@@ -185,230 +190,133 @@ struct LLMClientAccessCheckTests {
     }
 }
 
-/// OpenRouter: an extraction model reads each photo, then a
-/// decision model picks each item's category.
-struct OpenRouterOrderExtractionTests {
-    private static let extraction = #"""
-    {"answers":{
-      "merchant":{"type":"text","value":"amazon"},
-      "date":{"type":"date","value":"2026-12-03"},
-      "total":{"type":"number","value":130.09},
-      "item_names":{"type":"list","value":["Almond Butter","USB-C Charger","Mystery Box"]},
-      "item_prices":{"type":"list","value":[23.98,35.99,12.49]}},
-     "usage":{"input_tokens":5824,"output_tokens":210,"cost":0.0005}}
-    """#
-    private static let decisions = #"""
-    {"answers":{
-      "item0":{"type":"choice","choice":"cat-food","probabilities":{"cat-food":0.99,"cat-tech":0.01}},
-      "item1":{"type":"choice","choice":"cat-tech","probabilities":{"cat-food":0.02,"cat-tech":0.98}},
-      "item2":{"type":"choice","choice":"cat-food","probabilities":{"cat-food":0.45,"cat-tech":0.55}}},
-     "usage":{"input_tokens":480,"output_tokens":5,"cost":0.0001}}
-    """#
-    private static let offered = [
-        ReceiptCategoryOption(id: "cat-food", name: "Everyday: Groceries"),
-        ReceiptCategoryOption(id: "cat-tech", name: "Shopping: Electronics"),
-    ]
-
-    private func session(extraction: String = extraction, captured: CapturedRequests = CapturedRequests()) -> URLSession {
-        StubTransport.session { request in
-            captured.all.withLock { $0.append((request, request.bodyData)) }
-            let body = request.url?.path == "/api/alpha/extractions" ? extraction : Self.decisions
-            return StubTransport.Response(status: 200, contentType: "application/json", body: Data(body.utf8))
-        }
+struct OpenRouterClientTests {
+    private func response(
+        content: String = ordersJSON,
+        finishReason: String = "stop",
+        refusal: String? = nil,
+        usage: String = #"{"prompt_tokens":3100,"completion_tokens":400,"cost":0.0042}"#
+    ) throws -> String {
+        let refusalJSON = try refusal.map(jsonString) ?? "null"
+        return try #"{"choices":[{"message":{"content":\#(jsonString(content)),"refusal":\#(refusalJSON)},"finish_reason":"\#(finishReason)"}],"usage":\#(usage)}"#
     }
 
-    private func client(_ session: URLSession) -> OpenRouterClient {
-        OpenRouterClient(apiKey: "sk-or-test", session: session)
-    }
-
-    private func bodies(_ captured: CapturedRequests) throws -> [String: [String: Any]] {
-        try captured.all.withLock { requests in
-            try Dictionary(uniqueKeysWithValues: requests.map { sent in
-                try (
-                    #require(sent.request.url?.lastPathComponent),
-                    #require(JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
-                )
-            })
-        }
-    }
-
-    @Test func readsTheOrderThenCategorisesItsItems() async throws {
+    @Test func sendsNumberedImagesPromptAndStrictSchemaInOneRequest() async throws {
         let captured = CapturedRequests()
+        let client = try OpenRouterClient(
+            apiKey: "sk-or-test", session: stubSession(body: response(), captured: captured)
+        )
 
-        let analysis = try await client(session(captured: captured))
-            .analyze(images: [images[0]], categories: Self.offered)
+        _ = try await client.analyze(request(images, categories))
 
-        // The third item's best category is under even odds, so it is left open.
-        #expect(analysis.orders == [ReceiptOrder(payee: "amazon", date: 20_261_203, totalCents: 13009, items: [
-            ReceiptItem(name: "Almond Butter", amountCents: 2398, categoryId: "cat-food"),
-            ReceiptItem(name: "USB-C Charger", amountCents: 3599, categoryId: "cat-tech"),
-            ReceiptItem(name: "Mystery Box", amountCents: 1249, categoryId: nil),
-        ], photoIndexes: [0])])
-        #expect(analysis.usage.inputTokens == 6304)
-        #expect(try abs(#require(analysis.usage.reportedCostUSD) - 0.0006) < 1e-9)
-
-        let sent = try bodies(captured)
-        let extraction = try #require(sent["extractions"])
-        #expect(extraction["model"] as? String == "cloudflare/clairic")
-        let photo = try #require((extraction["assets"] as? [String: [String: String]])?["photo"])
-        #expect(photo == ["type": "image", "format": "jpeg", "data_base64": Data("first".utf8).base64EncodedString()])
-        #expect((extraction["fields"] as? [String: Any])?.keys.sorted()
-            == ["business", "date", "item_names", "item_prices", "merchant", "tip", "total"])
-
-        let decision = try #require(sent["decisions"])
-        #expect(decision["model"] as? String == "perplexity/pplx-decider-flash-v1.3:free")
-        #expect(decision["state"] as? String == "Items bought from amazon:\n1. Almond Butter\n2. USB-C Charger\n3. Mystery Box")
-        let question = try #require((decision["questions"] as? [String: [String: Any]])?["item1"])
-        #expect(question["type"] as? String == "choice")
-        #expect(question["instructions"] as? String == "Which budget category fits item 2: USB-C Charger?")
-        #expect(question["criteria"] as? [String: String]
-            == ["cat-food": "Everyday: Groceries", "cat-tech": "Shopping: Electronics"])
-        #expect(captured.all.withLock { $0.allSatisfy {
-            $0.request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test"
-        } })
-    }
-
-    /// The stand-in decision model doesn't say the photos continue one
-    /// another, so each stays its own order. Its answer is one more request.
-    @Test func photosOfDifferentOrdersStayApartInTheOrderGiven() async throws {
-        let analysis = try await client(session()).analyze(images: images, categories: Self.offered)
-
-        #expect(analysis.orders.map(\.photoIndexes) == [[0], [1]])
-        #expect(try abs(#require(analysis.usage.reportedCostUSD) - 0.0013) < 1e-9)
-    }
-
-    /// A long order captured in two screenshots is one order: the second
-    /// photo's items follow the first's, the one both show counted once, and
-    /// the total comes from the photo that shows it.
-    @Test func screenshotsOfOneLongOrderAreStitchedTogether() async throws {
-        let captured = CapturedRequests()
-        let pieces = [
-            #"{"answers":{"merchant":{"value":"amazon"},"date":{"value":"2026-12-03"},"total":{"value":null},"item_names":{"value":["Diapers","Charger"]},"item_prices":{"value":[47.99,35.99]}},"usage":{"cost":0.0005}}"#,
-            #"{"answers":{"merchant":{"value":"Amazon.com"},"total":{"value":109.03},"item_names":{"value":["Charger","Dog Toy"]},"item_prices":{"value":[11.0,12.49]}},"usage":{"cost":0.0005}}"#,
-            #"{"answers":{"merchant":{"value":"Sushi Garden"},"total":{"value":71.24},"item_names":{"value":["Dragon Roll"]},"item_prices":{"value":[16.5]}},"usage":{"cost":0.0005}}"#,
-        ]
-        let session = StubTransport.session { request in
-            captured.all.withLock { $0.append((request, request.bodyData)) }
-            let sent = (try? JSONSerialization.jsonObject(with: request.bodyData)) as? [String: Any]
-            let body: String = if let photo = (sent?["assets"] as? [String: [String: String]])?["photo"]?["data_base64"],
-                                  let index = (0..<3).first(where: { Data("photo \($0)".utf8).base64EncodedString() == photo }) {
-                pieces[index]
-            } else if (sent?["questions"] as? [String: Any])?["same0"] != nil {
-                #"{"answers":{"same0":{"noul":0.96},"same1":{"noul":0.01}},"usage":{"cost":0}}"#
-            } else {
-                #"{"answers":{},"usage":{"cost":0}}"#
-            }
-            return StubTransport.Response(status: 200, contentType: "application/json", body: Data(body.utf8))
-        }
-        let photos = (0..<3).map { ReceiptImage(data: Data("photo \($0)".utf8), mediaType: "image/jpeg") }
-
-        let analysis = try await client(session).analyze(images: photos, categories: Self.offered)
-
-        #expect(analysis.orders == [
-            ReceiptOrder(payee: "amazon", date: 20_261_203, totalCents: 10903, items: [
-                ReceiptItem(name: "Diapers", amountCents: 4799, categoryId: nil),
-                ReceiptItem(name: "Charger", amountCents: 3599, categoryId: nil),
-                ReceiptItem(name: "Dog Toy", amountCents: 1249, categoryId: nil),
-            ], photoIndexes: [0, 1]),
-            ReceiptOrder(payee: "Sushi Garden", date: nil, totalCents: 7124, items: [
-                ReceiptItem(name: "Dragon Roll", amountCents: 1650, categoryId: nil),
-            ], photoIndexes: [2]),
-        ])
-
-        let asked = try #require(captured.all.withLock { requests in
-            requests.compactMap { try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any] }
-                .first { ($0["questions"] as? [String: Any])?["same0"] != nil }
-        })
-        #expect(asked["model"] as? String == "perplexity/pplx-decider-flash-v1.3:free")
-        let state = try #require(asked["state"] as? [Any])
-        #expect(state.count == 6)
-        #expect(state[2] as? String == "Image 2:")
-        #expect(((state[3] as? [String: Any])?["image_url"] as? [String: String])?["url"]
-            == "data:image/jpeg;base64,\(Data("photo 1".utf8).base64EncodedString())")
-        let questions = try #require(asked["questions"] as? [String: [String: Any]])
-        #expect(questions.keys.sorted() == ["same0", "same1"])
-        #expect(questions["same1"]?["type"] as? String == "noul")
-    }
-
-    /// A photo that isn't an order has no total; nothing is categorised.
-    @Test func aPhotoWithoutATotalYieldsNoOrder() async throws {
-        let captured = CapturedRequests()
-        let blank = #"{"answers":{"merchant":{"value":null},"total":{"value":null}},"usage":{"cost":0.0005}}"#
-
-        let analysis = try await client(session(extraction: blank, captured: captured))
-            .analyze(images: [images[0]], categories: Self.offered)
-
-        #expect(analysis.orders.isEmpty)
         #expect(captured.all.withLock { $0.count } == 1)
+        let (sent, body) = try captured.first()
+        #expect(sent.url?.absoluteString == "https://openrouter.ai/api/v1/chat/completions")
+        #expect(sent.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test")
+        #expect(body["model"] as? String == "openai/gpt-6-luna")
+        // Without a limit OpenRouter refuses the request on a low balance.
+        #expect(body["max_tokens"] as? Int == 8000)
+
+        let messages = try #require(body["messages"] as? [[String: Any]])
+        #expect(messages.map { $0["role"] as? String } == ["system", "user"])
+        #expect(messages[0]["content"] as? String == ReceiptPrompt.system)
+        let content = try #require(messages[1]["content"] as? [[String: Any]])
+        #expect(content.map { $0["type"] as? String } == ["text", "image_url", "text", "image_url", "text"])
+        #expect(content[2]["text"] as? String == "Image 2:")
+        #expect(content[3]["image_url"] as? [String: String] == [
+            "url": "data:image/png;base64,\(Data("second".utf8).base64EncodedString())",
+        ])
+        #expect(content[4]["text"] as? String == ReceiptPrompt.userText(categories: categories))
+
+        let format = try #require(body["response_format"] as? [String: Any])
+        #expect(format["type"] as? String == "json_schema")
+        let jsonSchema = try #require(format["json_schema"] as? [String: Any])
+        #expect(jsonSchema["strict"] as? Bool == true)
+        #expect(jsonSchema["schema"] is [String: Any])
     }
 
-    /// A card slip lists no items: the kind of business stands in for them
-    /// so the order still gets a category, and the tip is kept apart so the
-    /// order can match a charge still pending without it.
-    @Test func aSlipWithoutItemsIsCategorisedByTheKindOfBusiness() async throws {
+    @Test func returnsTheOrdersAndTheCostOpenRouterCharged() async throws {
+        let client = try OpenRouterClient(apiKey: "k", session: stubSession(body: response()))
+
+        let analysis = try await client.analyze(request(images, categories))
+
+        #expect(analysis.orders == expectedOrders)
+        #expect(analysis.usage == LLMUsage(inputTokens: 3100, outputTokens: 400, reportedCostUSD: 0.0042))
+    }
+
+    @Test func aRefusalIsAnError() async throws {
+        let client = try OpenRouterClient(
+            apiKey: "k", session: stubSession(body: response(refusal: "I can't help with that."))
+        )
+
+        await #expect(throws: LLMError.refused) { _ = try await client.analyze(request(images, categories)) }
+    }
+
+    @Test func anAnswerCutOffAtTheTokenLimitIsAnError() async throws {
+        let client = try OpenRouterClient(apiKey: "k", session: stubSession(body: response(finishReason: "length")))
+
+        await #expect(throws: LLMError.truncated) { _ = try await client.analyze(request(images, categories)) }
+    }
+
+    /// OpenRouter answers 200 when the model it routed to fails mid-request.
+    @Test func anErrorInsideASuccessfulResponseIsAnError() async {
+        let body = #"{"error":{"code":502,"message":"Provider returned error"}}"#
+        let client = OpenRouterClient(apiKey: "k", session: stubSession(body: body))
+
+        await #expect(throws: LLMError.httpError(statusCode: 502, message: "Provider returned error")) {
+            _ = try await client.analyze(request(images, categories))
+        }
+    }
+
+    /// A string error `code` must not break reading the message.
+    @Test func anErrorStatusCarriesTheProvidersMessage() async {
+        let body = #"{"error":{"message":"The model does not exist","type":"invalid_request_error","code":"model_not_found"}}"#
+        let client = OpenRouterClient(apiKey: "k", session: stubSession(status: 404, body: body))
+
+        await #expect(throws: LLMError.httpError(statusCode: 404, message: "The model does not exist")) {
+            _ = try await client.analyze(request(images, categories))
+        }
+    }
+
+    @Test(arguments: [(401, LLMError.unauthorized), (402, LLMError.insufficientCredits), (429, LLMError.rateLimited)])
+    func accountProblemsAreNamed(_ status: Int, _ expected: LLMError) async {
+        let client = OpenRouterClient(apiKey: "k", session: stubSession(status: status, body: "{}"))
+
+        await #expect(throws: expected) { _ = try await client.analyze(request(images, categories)) }
+    }
+}
+
+/// What the user switched off in settings must not reach a provider.
+struct AIDataSharingTests {
+    private let hidden = ReceiptCategoryOption(id: "cat-secret", name: "Hidden: Surprise Party")
+
+    @Test func aRequestCarriesCategoriesOnlyWhenTheyAreShared() {
+        let shared = ReceiptRequest(images: images, categories: [hidden], sharing: AIDataSharing())
+        let withheld = ReceiptRequest(images: images, categories: [hidden], sharing: AIDataSharing(categoryNames: false))
+
+        #expect(shared.categories == [hidden])
+        #expect(withheld.categories.isEmpty)
+        #expect(withheld.images == images)
+    }
+
+    /// End to end: with category names off, neither a name nor an id is in
+    /// what either provider is sent.
+    @Test(arguments: LLMProvider.allCases)
+    func withheldCategoryNamesAreInNoRequest(_ provider: LLMProvider) async throws {
         let captured = CapturedRequests()
-        let slip = #"""
-        {"answers":{
-          "merchant":{"value":"Seasons 52"},"business":{"value":"restaurant"},
-          "date":{"value":"December 5, 2026"},"total":{"value":237.98},"tip":{"value":39.66},
-          "item_names":{"value":[]},"item_prices":{"value":[198.32,39.66]}},
-         "usage":{"cost":0.0006}}
-        """#
-        let decision = #"""
-        {"answers":{"item0":{"choice":"cat-food","probabilities":{"cat-food":0.99}}},"usage":{"cost":0}}
-        """#
-        let session = StubTransport.session { request in
-            captured.all.withLock { $0.append((request, request.bodyData)) }
-            let body = request.url?.path == "/api/alpha/extractions" ? slip : decision
-            return StubTransport.Response(status: 200, contentType: "application/json", body: Data(body.utf8))
+        let session = stubSession(body: "{}", captured: captured)
+        let analyzer: any ReceiptAnalyzer = switch provider {
+        case .anthropic: AnthropicClient(apiKey: "k", session: session)
+        case .openRouter: OpenRouterClient(apiKey: "k", session: session)
         }
+        let withheld = ReceiptRequest(images: images, categories: [hidden], sharing: AIDataSharing(categoryNames: false))
 
-        let analysis = try await client(session).analyze(images: [images[0]], categories: Self.offered)
+        _ = try? await analyzer.analyze(withheld)
 
-        #expect(analysis.orders == [ReceiptOrder(
-            payee: "Seasons 52", date: 20_261_205, totalCents: 23798,
-            items: [ReceiptItem(name: "restaurant", amountCents: 23798, categoryId: "cat-food")],
-            tipCents: 3966, photoIndexes: [0]
-        )])
-        let asked = try #require(bodies(captured)["decisions"])
-        #expect(asked["state"] as? String == "Items bought from Seasons 52 (restaurant):\n1. restaurant")
-    }
-
-    /// When the free decision model is rate limited, the order is still
-    /// returned for the user to categorise, and the extraction's cost counts.
-    @Test func aFailedDecisionLeavesTheOrderUncategorised() async throws {
-        let limited = StubTransport.session { request in
-            request.url?.path == "/api/alpha/extractions"
-                ? StubTransport.Response(status: 200, contentType: "application/json", body: Data(Self.extraction.utf8))
-                : StubTransport.Response(status: 429)
-        }
-
-        let analysis = try await client(limited).analyze(images: [images[0]], categories: Self.offered)
-
-        let order = try #require(analysis.orders.first)
-        #expect(order.totalCents == 13009)
-        #expect(order.items.map(\.name) == ["Almond Butter", "USB-C Charger", "Mystery Box"])
-        #expect(order.items.allSatisfy { $0.categoryId == nil })
-        #expect(try abs(#require(analysis.usage.reportedCostUSD) - 0.0005) < 1e-9)
-    }
-
-    /// Ten photos at once would be twenty requests in a burst, so only three
-    /// requests are in flight at a time. Every photo still returns its order.
-    @Test func onlyAFewRequestsAreInFlightAtOnce() async throws {
-        let counts = Mutex((inFlight: 0, peak: 0))
-        let session = StubTransport.session { request in
-            counts.withLock { $0.inFlight += 1; $0.peak = max($0.peak, $0.inFlight) }
-            // Long enough for unthrottled requests to overlap.
-            Thread.sleep(forTimeInterval: 0.02)
-            counts.withLock { $0.inFlight -= 1 }
-            let body = request.url?.path == "/api/alpha/extractions" ? Self.extraction : Self.decisions
-            return StubTransport.Response(status: 200, contentType: "application/json", body: Data(body.utf8))
-        }
-        let photos = (0..<7).map { ReceiptImage(data: Data("photo \($0)".utf8), mediaType: "image/jpeg") }
-
-        let analysis = try await client(session).analyze(images: photos, categories: Self.offered)
-
-        #expect(analysis.orders.count == 7)
-        #expect(counts.withLock { $0.peak } <= 3)
+        let sent = try #require(captured.all.withLock { $0.first?.body })
+        let text = String(decoding: sent, as: UTF8.self)
+        #expect(!text.contains("Surprise Party"))
+        #expect(!text.contains("cat-secret"))
+        #expect(text.contains(Data("first".utf8).base64EncodedString()))
     }
 }

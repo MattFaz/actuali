@@ -869,6 +869,52 @@
         }
       }
     },
+    "Always" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siempre"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toujours"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sempre"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altijd"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sempre"
+          }
+        }
+      }
+    },
     "API Key" : {
       "localizations" : {
         "de" : {
@@ -1049,6 +1095,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Os indicadores estão desativados para o Actuali no app Ajustes, então o número não pode ser exibido."
+          }
+        }
+      }
+    },
+    "Category Names" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kategorienamen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category Names"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombres de categorías"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noms des catégories"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nomi delle categorie"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Categorienamen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nomes das categorias"
           }
         }
       }
@@ -2203,48 +2295,48 @@
         }
       }
     },
-    "Photos you choose are sent to this provider with your own API key, along with your category names. Nothing is sent until you pick photos." : {
+    "Photos You Choose" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Von Ihnen ausgewählte Fotos werden zusammen mit Ihren Kategorienamen mit Ihrem eigenen API-Schlüssel an diesen Anbieter gesendet. Es wird nichts gesendet, bevor Sie Fotos auswählen."
+            "value" : "Von Ihnen gewählte Fotos"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photos you choose are sent to this provider with your own API key, along with your category names. Nothing is sent until you pick photos."
+            "value" : "Photos You Choose"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las fotos que elija se envían a este proveedor con su propia clave de API, junto con los nombres de sus categorías. No se envía nada hasta que elija fotos."
+            "value" : "Fotos que elija"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les photos que vous choisissez sont envoyées à ce fournisseur avec votre propre clé API, ainsi que les noms de vos catégories. Rien n’est envoyé tant que vous n’avez pas choisi de photos."
+            "value" : "Photos que vous choisissez"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le foto che scegli vengono inviate a questo fornitore con la tua chiave API, insieme ai nomi delle tue categorie. Non viene inviato nulla finché non scegli delle foto."
+            "value" : "Foto che scegli"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Foto’s die u kiest, worden met uw eigen API-sleutel naar deze aanbieder verzonden, samen met uw categorienamen. Er wordt niets verzonden totdat u foto’s kiest."
+            "value" : "Foto’s die u kiest"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As fotos que você escolhe são enviadas a este provedor com sua própria chave de API, junto com os nomes das suas categorias. Nada é enviado até você escolher fotos."
+            "value" : "Fotos que você escolher"
           }
         }
       }
@@ -2615,6 +2707,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reautorizar"
+          }
+        }
+      }
+    },
+    "Requests go to this provider with your own API key. Nothing is sent until you pick photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfragen gehen mit Ihrem eigenen API-Schlüssel an diesen Anbieter. Es wird nichts gesendet, bevor Sie Fotos auswählen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requests go to this provider with your own API key. Nothing is sent until you pick photos."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las solicitudes van a este proveedor con su propia clave de API. No se envía nada hasta que elija fotos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les requêtes sont envoyées à ce fournisseur avec votre propre clé API. Rien n’est envoyé tant que vous n’avez pas choisi de photos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le richieste vanno a questo fornitore con la tua chiave API. Non viene inviato nulla finché non scegli delle foto."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verzoeken gaan met uw eigen API-sleutel naar deze aanbieder. Er wordt niets verzonden totdat u foto’s kiest."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As solicitações vão para este provedor com sua própria chave de API. Nada é enviado até você escolher fotos."
           }
         }
       }
@@ -4231,6 +4369,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dias de fim de semana"
+          }
+        }
+      }
+    },
+    "What the AI Sees" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was die KI sieht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What the AI Sees"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que ve la IA"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que voit l’IA"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cosa vede l’IA"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wat de AI ziet"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que a IA vê"
+          }
+        }
+      }
+    },
+    "Without category names the AI still reads each order, and you pick the categories yourself. Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Kategorienamen liest die KI weiterhin jede Bestellung, und Sie wählen die Kategorien selbst. Ihre Transaktionen, Zahlungsempfänger, Konten und Kontostände werden nie gesendet: Bestellungen werden auf diesem Gerät mit Transaktionen abgeglichen, und nichts wird gespeichert, bevor Sie es bestätigen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without category names the AI still reads each order, and you pick the categories yourself. Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin los nombres de categorías, la IA sigue leyendo cada pedido y usted elige las categorías. Sus transacciones, beneficiarios, cuentas y saldos nunca se envían: los pedidos se asocian a las transacciones en este dispositivo y no se guarda nada hasta que lo confirme."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans les noms des catégories, l’IA lit toujours chaque commande et vous choisissez vous-même les catégories. Vos transactions, bénéficiaires, comptes et soldes ne sont jamais envoyés : les commandes sont rapprochées des transactions sur cet appareil, et rien n’est enregistré tant que vous ne l’avez pas confirmé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senza i nomi delle categorie, l’IA legge comunque ogni ordine e sei tu a scegliere le categorie. Le tue transazioni, i beneficiari, i conti e i saldi non vengono mai inviati: gli ordini vengono abbinati alle transazioni su questo dispositivo e nulla viene salvato finché non lo confermi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zonder categorienamen leest de AI nog steeds elke bestelling en kiest u zelf de categorieën. Uw transacties, begunstigden, rekeningen en saldi worden nooit verzonden: bestellingen worden op dit apparaat aan transacties gekoppeld en er wordt niets opgeslagen totdat u het bevestigt."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem os nomes das categorias, a IA ainda lê cada pedido e você escolhe as categorias. Suas transações, beneficiários, contas e saldos nunca são enviados: os pedidos são associados às transações neste dispositivo, e nada é salvo até você confirmar."
           }
         }
       }

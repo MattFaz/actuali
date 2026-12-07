@@ -51,3 +51,5 @@ Pods/
 
 # Website build output
 website/dist/
+# Receipt eval cases made from real, private photos
+dev/fixtures/receipt-eval/local/

@@ -239,10 +239,11 @@ struct ReceiptImportView: View {
                 images.append(image)
             }
             let provider = settings.provider
-            let analysis = try await analyzer.analyze(
+            let analysis = try await analyzer.analyze(ReceiptRequest(
                 images: images,
-                categories: ReceiptImport.categoryOptions(from: budgetStore.categoryGroups)
-            )
+                categories: ReceiptImport.categoryOptions(from: budgetStore.categoryGroups),
+                sharing: settings.sharing
+            ))
             LLMUsageLog(provider: provider).record(analysis.usage, imageCount: images.count)
             drafts = await ReceiptImport.drafts(for: analysis.orders) { await matchable($0) }
             page = 0

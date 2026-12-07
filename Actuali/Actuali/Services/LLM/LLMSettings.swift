@@ -33,18 +33,18 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     var modelNames: String {
         switch self {
         case .anthropic: AnthropicClient.model
-        case .openRouter: "\(OpenRouterClient.extractionModel) + \(OpenRouterClient.decisionModel)"
+        case .openRouter: OpenRouterClient.model
         }
     }
 
-    /// What one photo cost, in US dollars, when we read a four-item order
-    /// screenshot (1179 x 2556 px, twelve categories) with this provider in
-    /// December 2026. Shown until the user's
-    /// own photos give a real average.
+    /// What one photo cost, in US dollars, with this provider in December
+    /// 2026: Anthropic on a four-item order screenshot (1179 x 2556 px,
+    /// twelve categories), OpenRouter averaged over five small test photos.
+    /// Shown until the user's own photos give a real average.
     var referenceCostPerImage: Double {
         switch self {
         case .anthropic: 0.014
-        case .openRouter: 0.0009
+        case .openRouter: 0.0001
         }
     }
 
@@ -80,6 +80,12 @@ struct LLMSettings {
     var provider: LLMProvider {
         get { defaults.string(forKey: Self.providerKey).flatMap(LLMProvider.init(rawValue:)) ?? .anthropic }
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.providerKey) }
+    }
+
+    /// What the user lets the AI provider see besides the photos they pick.
+    var sharing: AIDataSharing {
+        get { AIDataSharing(categoryNames: defaults.object(forKey: "llm.share.categoryNames") as? Bool ?? true) }
+        nonmutating set { defaults.set(newValue.categoryNames, forKey: "llm.share.categoryNames") }
     }
 
     private func keychainKey(for provider: LLMProvider) -> String {

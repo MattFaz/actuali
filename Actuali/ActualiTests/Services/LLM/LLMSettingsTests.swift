@@ -62,10 +62,21 @@ struct LLMSettingsTests {
         #expect(try settings.makeAnalyzer() is OpenRouterClient)
     }
 
+    /// Category names are shared until the user says otherwise, and the
+    /// choice sticks.
+    @Test func sharingStartsOnAndIsRemembered() throws {
+        let settings = try makeSettings()
+        #expect(settings.sharing == AIDataSharing(categoryNames: true))
+
+        settings.sharing = AIDataSharing(categoryNames: false)
+
+        #expect(!settings.sharing.categoryNames)
+    }
+
     /// Settings names the models so the user knows what reads their photos.
     @Test func eachProviderNamesItsModels() {
         #expect(LLMProvider.anthropic.modelNames == "claude-sonnet-5-5")
-        #expect(LLMProvider.openRouter.modelNames == "cloudflare/clairic + perplexity/pplx-decider-flash-v1.3")
+        #expect(LLMProvider.openRouter.modelNames == "openai/gpt-6-luna")
     }
 }
 
@@ -139,7 +150,7 @@ struct LLMUsageLogTests {
         let today = try date(2026, 12, 7)
 
         #expect(log.estimatedCostPerImage(date: today, calendar: calendar) == 0.014)
-        #expect(try makeLog(.openRouter).estimatedCostPerImage(date: today, calendar: calendar) == 0.0009)
+        #expect(try makeLog(.openRouter).estimatedCostPerImage(date: today, calendar: calendar) == 0.0001)
 
         log.record(
             LLMUsage(inputTokens: 0, outputTokens: 0, reportedCostUSD: 0.05),
@@ -165,6 +176,6 @@ struct LLMUsageLogTests {
 
         #expect(anthropic.month(containing: today, calendar: calendar).images == 5)
         #expect(openRouter.month(containing: today, calendar: calendar) == LLMUsageLog.Month())
-        #expect(openRouter.estimatedCostPerImage(date: today, calendar: calendar) == 0.0009)
+        #expect(openRouter.estimatedCostPerImage(date: today, calendar: calendar) == 0.0001)
     }
 }

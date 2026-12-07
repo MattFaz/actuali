@@ -9,10 +9,7 @@ import Foundation
 /// the JSON schema and the reply decoding are shared through `ReceiptPrompt`,
 /// so adding a provider is a new type here plus a case in `LLMProvider`.
 protocol ReceiptAnalyzer: Sendable {
-    func analyze(
-        images: [ReceiptImage],
-        categories: [ReceiptCategoryOption]
-    ) async throws -> ReceiptAnalysis
+    func analyze(_ request: ReceiptRequest) async throws -> ReceiptAnalysis
 
     /// Confirms the API key is accepted, without spending tokens. Throws the `LLMError` describing what is wrong.
     func checkAccess() async throws
@@ -31,6 +28,30 @@ struct ReceiptImage: Sendable, Equatable {
 struct ReceiptCategoryOption: Sendable, Equatable {
     let id: String
     let name: String
+}
+
+/// Which of the user's data may be sent to an AI provider. Photos the user
+/// picks always are, since reading them is the feature; everything else is a
+/// choice, made in settings.
+struct AIDataSharing: Sendable, Equatable {
+    /// The budget's category names, so the model can sort items into them.
+    var categoryNames = true
+}
+
+/// Everything that leaves the device for one reading. An analyzer is handed
+/// nothing else, and the only way to make a request is through the user's
+/// sharing choices, so data they switched off can't reach a provider. A new
+/// kind of data for the model belongs here, behind its own choice.
+struct ReceiptRequest: Sendable, Equatable {
+    let images: [ReceiptImage]
+    /// Empty when category names aren't shared: the model then reads the
+    /// orders and leaves categorising to the user.
+    let categories: [ReceiptCategoryOption]
+
+    init(images: [ReceiptImage], categories: [ReceiptCategoryOption], sharing: AIDataSharing) {
+        self.images = images
+        self.categories = sharing.categoryNames ? categories : []
+    }
 }
 
 // MARK: - Output
@@ -170,6 +191,9 @@ enum ReceiptPrompt {
     """
 
     static func userText(categories: [ReceiptCategoryOption]) -> String {
+        guard !categories.isEmpty else {
+            return "Extract the orders shown in the attached images. There are no categories: use an empty string for every category id."
+        }
         let list = categories.map { "\($0.id): \($0.name)" }.joined(separator: "\n")
         return "Categories (id: name):\n\(list)\n\nExtract the orders shown in the attached images."
     }
