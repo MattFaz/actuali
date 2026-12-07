@@ -174,6 +174,28 @@ struct ReceiptImportTests {
         #expect(unmatched.candidates.isEmpty)
     }
 
+    /// Two orders of the same total aren't both preselected onto one charge.
+    /// The second order takes the next charge or becomes a new transaction,
+    /// and can still be pointed at the first charge by hand.
+    @Test func aTransactionIsPreselectedForOnlyOneOrder() async {
+        let near = transaction("near", date: 20_261_206)
+        let far = transaction("far", date: 20_261_210)
+
+        let twoCharges = await ReceiptImport.drafts(for: [order(total: 4218), order(total: 4218)]) { _ in [near, far] }
+        let oneCharge = await ReceiptImport.drafts(for: [order(total: 4218), order(total: 4218)]) { _ in [near] }
+
+        #expect(twoCharges.map(\.target) == [.existing(transactionId: "near"), .existing(transactionId: "far")])
+        #expect(oneCharge.map(\.target) == [.existing(transactionId: "near"), .new])
+        #expect(oneCharge[1].candidates.map(\.id) == ["near"])
+    }
+
+    /// A refund or a misread total has no charge to match or add.
+    @Test func ordersWithoutAPositiveTotalAreLeftOut() async {
+        let drafts = await ReceiptImport.drafts(for: [order(total: -1250), order(total: 0), order(total: 4218)]) { _ in [] }
+
+        #expect(drafts.map(\.order.totalCents) == [4218])
+    }
+
     /// The model is only offered categories the user could pick by hand, and
     /// the group name is what tells two "Other" categories apart.
     @Test func categoryOptionsAreVisibleExpenseCategoriesNamedWithTheirGroup() {

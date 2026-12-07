@@ -283,4 +283,42 @@ struct OpenRouterOrderExtractionTests {
         #expect(analysis.orders.isEmpty)
         #expect(captured.all.withLock { $0.count } == 1)
     }
+
+    /// When the free decision model is rate limited, the order is still
+    /// returned for the user to categorise, and the extraction's cost counts.
+    @Test func aFailedDecisionLeavesTheOrderUncategorised() async throws {
+        let limited = StubTransport.session { request in
+            request.url?.path == "/api/alpha/extractions"
+                ? StubTransport.Response(status: 200, contentType: "application/json", body: Data(Self.extraction.utf8))
+                : StubTransport.Response(status: 429)
+        }
+
+        let analysis = try await client(limited).analyze(images: [images[0]], categories: Self.offered)
+
+        let order = try #require(analysis.orders.first)
+        #expect(order.totalCents == 13009)
+        #expect(order.items.map(\.name) == ["Almond Butter", "USB-C Charger", "Mystery Box"])
+        #expect(order.items.allSatisfy { $0.categoryId == nil })
+        #expect(try abs(#require(analysis.usage.reportedCostUSD) - 0.0005) < 1e-9)
+    }
+
+    /// Ten photos at once would be twenty requests in a burst, so only three
+    /// photos are read at a time. Every photo still returns its order.
+    @Test func onlyAFewPhotosAreReadAtOnce() async throws {
+        let counts = Mutex((inFlight: 0, peak: 0))
+        let session = StubTransport.session { request in
+            counts.withLock { $0.inFlight += 1; $0.peak = max($0.peak, $0.inFlight) }
+            // Long enough for unthrottled requests to overlap.
+            Thread.sleep(forTimeInterval: 0.02)
+            counts.withLock { $0.inFlight -= 1 }
+            let body = request.url?.path == "/api/alpha/extractions" ? Self.extraction : Self.decisions
+            return StubTransport.Response(status: 200, contentType: "application/json", body: Data(body.utf8))
+        }
+        let photos = (0..<7).map { ReceiptImage(data: Data("photo \($0)".utf8), mediaType: "image/jpeg") }
+
+        let analysis = try await client(session).analyze(images: photos, categories: Self.offered)
+
+        #expect(analysis.orders.count == 7)
+        #expect(counts.withLock { $0.peak } <= 3)
+    }
 }

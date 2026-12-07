@@ -27,12 +27,15 @@ struct ReceiptDraft: Identifiable {
     let candidates: [Transaction]
     var target: ReceiptTarget
 
-    /// - Parameter transactions: the budget's transactions to match against.
-    init(order: ReceiptOrder, transactions: [Transaction]) {
+    /// - Parameters:
+    ///   - transactions: the budget's transactions to match against.
+    ///   - claimed: transactions an earlier draft already preselected. They
+    ///     stay pickable but aren't preselected again.
+    init(order: ReceiptOrder, transactions: [Transaction], claimed: Set<String> = []) {
         self.order = order
         lines = ReceiptImport.lines(for: order)
         candidates = ReceiptImport.candidates(for: order, among: transactions)
-        target = ReceiptImport.bestMatch(for: order, among: candidates)
+        target = ReceiptImport.bestMatch(for: order, among: candidates.filter { !claimed.contains($0.id) })
             .map { .existing(transactionId: $0.id) } ?? .new
     }
 }
@@ -43,6 +46,30 @@ enum ReceiptImport {
     /// A card is charged when an order ships, so the transaction can post
     /// well after the order date, and a day early across time zones.
     static let matchWindowDays = -2...21
+
+    /// A draft per order with a charge to record, in the order given.
+    /// `transactions` finds the budget's transactions to match each against.
+    /// A transaction preselected for one order isn't preselected for a later
+    /// one, so two orders of the same total don't both land on one charge.
+    ///
+    /// ponytail: an order whose total isn't positive (a refund, or a total
+    /// the model misread) is left out. Supporting refunds would mean matching
+    /// them against inflows.
+    static func drafts(
+        for orders: [ReceiptOrder],
+        transactions: (ReceiptOrder) async -> [Transaction]
+    ) async -> [ReceiptDraft] {
+        var drafts: [ReceiptDraft] = []
+        var claimed: Set<String> = []
+        for order in orders where order.totalCents > 0 {
+            let draft = await ReceiptDraft(order: order, transactions: transactions(order), claimed: claimed)
+            if case .existing(let transactionId) = draft.target {
+                claimed.insert(transactionId)
+            }
+            drafts.append(draft)
+        }
+        return drafts
+    }
 
     /// The categories a receipt item may be given: visible expense categories,
     /// named with their group so the model can tell same-named ones apart.

@@ -4,12 +4,16 @@ import SwiftUI
 /// photos, and what that has cost this month.
 struct AIAssistantSettingsView: View {
     private let settings = LLMSettings()
-    private let usageLog = LLMUsageLog()
 
     @State private var provider = LLMSettings().provider
     @State private var apiKey = ""
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
+
+    /// The selected provider's usage; each provider keeps its own.
+    private var usageLog: LLMUsageLog {
+        LLMUsageLog(provider: provider)
+    }
 
     private enum ConnectionCheck: Equatable {
         case idle
@@ -37,7 +41,7 @@ struct AIAssistantSettingsView: View {
                 .accessibilityIdentifier("aiAssistant.model")
                 LabeledContent(
                     String(localized: "Estimated cost per photo"),
-                    value: Self.dollars(usageLog.estimatedCostPerImage(provider: provider))
+                    value: Self.dollars(usageLog.estimatedCostPerImage())
                 )
             } footer: {
                 Text(keySaveFailed
@@ -64,13 +68,17 @@ struct AIAssistantSettingsView: View {
                 }
             }
 
-            Section(String(localized: "This Month")) {
+            Section {
                 let month = usageLog.month()
                 LabeledContent(String(localized: "Photos"), value: month.images.formatted())
                 LabeledContent(
                     String(localized: "Tokens"),
                     value: (month.inputTokens + month.outputTokens).formatted()
                 )
+            } header: {
+                Text(String(localized: "This Month"))
+            } footer: {
+                Text(String(localized: "Costs shown here are estimates. Your provider bills you directly, so check its dashboard for what you actually spend."))
             }
         }
         .readableWidth()

@@ -42,6 +42,9 @@ private enum OrderExtraction {
     static let maxCategories = 255
     /// Below this the category is left for the user to pick.
     static let minimumProbability = 0.5
+    /// Photos read at once. Each is two requests, and the decision model's
+    /// free tier rate limits a burst of ten.
+    static let maxConcurrentPhotos = 3
 
     static func analyze(
         apiKey: String,
@@ -50,26 +53,50 @@ private enum OrderExtraction {
         session: URLSession
     ) async throws -> ReceiptAnalysis {
         let results = try await withThrowingTaskGroup(of: (Int, ReceiptOrder?, LLMUsage).self) { group in
+            var results: [(Int, ReceiptOrder?, LLMUsage)] = []
             for (index, image) in images.enumerated() {
+                if index >= maxConcurrentPhotos, let finished = try await group.next() {
+                    results.append(finished)
+                }
                 group.addTask {
-                    var (order, usage) = try await extract(image, apiKey: apiKey, session: session)
-                    if let found = order, !found.items.isEmpty, !categories.isEmpty {
-                        let (categorised, cost) = try await categorise(
-                            found, categories: categories, apiKey: apiKey, session: session
-                        )
-                        order = categorised
-                        usage.add(cost)
-                    }
+                    let (order, usage) = try await read(
+                        image, categories: categories, apiKey: apiKey, session: session
+                    )
                     return (index, order, usage)
                 }
             }
-            return try await group.reduce(into: []) { $0.append($1) }
+            for try await finished in group {
+                results.append(finished)
+            }
+            return results
         }
         var usage = LLMUsage(inputTokens: 0, outputTokens: 0, reportedCostUSD: 0)
         for result in results {
             usage.add(result.2)
         }
         return ReceiptAnalysis(orders: results.sorted { $0.0 < $1.0 }.compactMap(\.1), usage: usage)
+    }
+
+    /// One photo's order, categorised when the decision model answers. The
+    /// decision model is free, so it is the one more likely to be rate
+    /// limited. When it fails, the order is returned uncategorised so the
+    /// extraction that was already paid for isn't lost.
+    private static func read(
+        _ image: ReceiptImage,
+        categories: [ReceiptCategoryOption],
+        apiKey: String,
+        session: URLSession
+    ) async throws -> (ReceiptOrder?, LLMUsage) {
+        var (order, usage) = try await extract(image, apiKey: apiKey, session: session)
+        guard let found = order, !found.items.isEmpty, !categories.isEmpty else { return (order, usage) }
+        do {
+            let (categorised, cost) = try await categorise(
+                found, categories: categories, apiKey: apiKey, session: session
+            )
+            order = categorised
+            usage.add(cost)
+        } catch is LLMError {}
+        return (order, usage)
     }
 
     /// The order on one photo, or nil when it shows no total.

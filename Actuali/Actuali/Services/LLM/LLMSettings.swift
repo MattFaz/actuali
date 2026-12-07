@@ -38,12 +38,13 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// What one photo cost, in US dollars, when we read a four-item order
-    /// screenshot with this provider in December 2026. Shown until the user's
+    /// screenshot (1179 x 2556 px, twelve categories) with this provider in
+    /// December 2026. Shown until the user's
     /// own photos give a real average.
     var referenceCostPerImage: Double {
         switch self {
-        case .anthropic: 0.0047
-        case .openRouter: 0.0006
+        case .anthropic: 0.014
+        case .openRouter: 0.0009
         }
     }
 
@@ -114,7 +115,8 @@ struct LLMSettings {
 }
 
 /// What the AI features have used, totalled per calendar month, so settings
-/// can show what they cost. Device-local: it never syncs.
+/// can show what they cost. Each provider has its own log, so switching
+/// providers doesn't mix their averages. Device-local: it never syncs.
 struct LLMUsageLog {
     struct Month: Codable, Equatable {
         var requests = 0
@@ -128,12 +130,16 @@ struct LLMUsageLog {
         }
     }
 
-    static let key = "llm.usageByMonth"
-
+    let provider: LLMProvider
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(provider: LLMProvider, defaults: UserDefaults = .standard) {
+        self.provider = provider
         self.defaults = defaults
+    }
+
+    private var key: String {
+        "llm.usageByMonth.\(provider.rawValue)"
     }
 
     func month(containing date: Date = Date(), calendar: Calendar = .current) -> Month {
@@ -143,31 +149,29 @@ struct LLMUsageLog {
     func record(
         _ usage: LLMUsage,
         imageCount: Int,
-        prices: LLMPrices,
         date: Date = Date(),
         calendar: Calendar = .current
     ) {
         var months = months()
-        let key = Self.monthKey(for: date, calendar: calendar)
-        var month = months[key] ?? Month()
+        let monthKey = Self.monthKey(for: date, calendar: calendar)
+        var month = months[monthKey] ?? Month()
         month.requests += 1
         month.images += imageCount
         month.inputTokens += usage.inputTokens
         month.outputTokens += usage.outputTokens
         month.costUSD += usage.costUSD(
-            inputPricePerMillion: prices.inputPerMillion,
-            outputPricePerMillion: prices.outputPerMillion
+            inputPricePerMillion: provider.prices.inputPerMillion,
+            outputPricePerMillion: provider.prices.outputPerMillion
         )
-        months[key] = month
+        months[monthKey] = month
         if let data = try? JSONEncoder().encode(months) {
-            defaults.set(data, forKey: Self.key)
+            defaults.set(data, forKey: key)
         }
     }
 
     /// What one more photo is likely to cost: this month's average once there
     /// is one, otherwise what the provider cost us in testing.
     func estimatedCostPerImage(
-        provider: LLMProvider,
         date: Date = Date(),
         calendar: Calendar = .current
     ) -> Double {
@@ -180,7 +184,7 @@ struct LLMUsageLog {
     }
 
     private func months() -> [String: Month] {
-        guard let data = defaults.data(forKey: Self.key) else { return [:] }
+        guard let data = defaults.data(forKey: key) else { return [:] }
         return (try? JSONDecoder().decode([String: Month].self, from: data)) ?? [:]
     }
 }

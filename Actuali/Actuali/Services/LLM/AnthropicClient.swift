@@ -5,7 +5,7 @@ struct AnthropicClient: ReceiptAnalyzer {
     static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     static let modelsEndpoint = URL(string: "https://api.anthropic.com/v1/models")!
 
-    /// Reads small print and long orders reliably for about half a cent a photo.
+    /// Reads small print and long orders reliably for about a cent and a half a photo.
     static let model = "claude-sonnet-5-5"
 
     let apiKey: String

@@ -1,29 +1,38 @@
-import UIKit
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
-/// Shrinks a picked photo to what a vision model can use. Providers bill
-/// images by their pixel count and downscale anything larger than about
-/// 1568 px on the long edge themselves, so sending more only costs more.
+/// Shrinks a photo before it is sent. Providers bill images by their pixel
+/// count, and Sonnet 5.5 downscales anything over 2576 px on the long edge
+/// itself, so sending more only costs more. A lower cap would shrink a phone
+/// screenshot (about 2556 px tall) and blur the small print of a long order
+/// or a photographed paper receipt.
 enum ReceiptImagePreparer {
-    static let maxLongEdge: CGFloat = 1568
+    static let maxLongEdge = 2576
 
     /// A JPEG no larger than `maxLongEdge`, or nil when `data` isn't an image.
-    @MainActor
-    static func prepare(_ data: Data) -> ReceiptImage? {
-        guard let image = UIImage(data: data) else { return nil }
-        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-        let longEdge = max(pixels.width, pixels.height)
-        guard longEdge > 0 else { return nil }
-        let ratio = min(1, maxLongEdge / longEdge)
-        let size = CGSize(
-            width: max(1, (pixels.width * ratio).rounded()),
-            height: max(1, (pixels.height * ratio).rounded())
-        )
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let jpeg = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
+    /// Runs off the main actor because decoding a 12-megapixel photo is slow
+    /// enough to stall the reading spinner. The thumbnailer decodes straight to the
+    /// target size and applies the photo's orientation.
+    @concurrent
+    static func prepare(_ data: Data) async -> ReceiptImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxLongEdge,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
         }
-        return ReceiptImage(data: jpeg, mediaType: "image/jpeg")
+        let jpeg = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            jpeg, UTType.jpeg.identifier as CFString, 1, nil
+        ) else { return nil }
+        CGImageDestinationAddImage(
+            destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary
+        )
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return ReceiptImage(data: jpeg as Data, mediaType: "image/jpeg")
     }
 }

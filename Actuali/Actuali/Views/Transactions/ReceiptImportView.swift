@@ -1,9 +1,9 @@
 import PhotosUI
 import SwiftUI
 
-/// The Add tab's photo importer: pick receipt photos or order screenshots,
-/// have the configured AI provider read them, then review what it found
-/// before anything is written to the budget.
+/// The Add tab's photo importer: pick receipt photos or order screenshots, or
+/// photograph a receipt, have the configured AI provider read them, then
+/// review what it found before anything is written to the budget.
 struct ReceiptImportView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +12,6 @@ struct ReceiptImportView: View {
     let accountId: String
 
     private let settings = LLMSettings()
-    private let usageLog = LLMUsageLog()
 
     private enum Phase {
         case picking
@@ -26,6 +25,7 @@ struct ReceiptImportView: View {
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var detent = PresentationDetent.medium
+    @State private var showingCamera = false
 
     var body: some View {
         NavigationStack {
@@ -36,6 +36,17 @@ struct ReceiptImportView: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(String(localized: "Cancel")) { dismiss() }
                             .accessibilityIdentifier("receiptImport.cancel")
+                    }
+                    // The simulator has no camera.
+                    if phase == .picking, UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button {
+                                showingCamera = true
+                            } label: {
+                                Label(String(localized: "Take Photo"), systemImage: "camera")
+                            }
+                            .accessibilityIdentifier("receiptImport.takePhoto")
+                        }
                     }
                     if phase == .review, !drafts.isEmpty {
                         ToolbarItem(placement: .confirmationAction) {
@@ -49,6 +60,17 @@ struct ReceiptImportView: View {
                 }
         }
         .presentationDetents([.medium, .large], selection: $detent)
+        .fullScreenCover(isPresented: $showingCamera) {
+            // Tapping Use Photo confirms the read, like Read Photos does for
+            // picked photos.
+            CameraCapture { photo in
+                showingCamera = false
+                if let photo {
+                    Task { await read([photo]) }
+                }
+            }
+            .ignoresSafeArea()
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -89,7 +111,7 @@ struct ReceiptImportView: View {
                         .foregroundStyle(.secondary)
                 }
                 Button {
-                    Task { await read() }
+                    Task { await readSelection() }
                 } label: {
                     Text(String(localized: "Read Photos"))
                         .frame(maxWidth: .infinity)
@@ -108,19 +130,33 @@ struct ReceiptImportView: View {
     /// selected.
     private var estimate: String? {
         guard !selection.isEmpty else { return nil }
-        let cost = usageLog.estimatedCostPerImage(provider: settings.provider) * Double(selection.count)
+        let cost = LLMUsageLog(provider: settings.provider).estimatedCostPerImage() * Double(selection.count)
         return String(localized: "Estimated cost: \(AIAssistantSettingsView.dollars(cost))")
     }
 
-    private func read() async {
+    private func readSelection() async {
+        phase = .reading
+        var photos: [Data] = []
+        for item in selection {
+            guard let data = try? await item.loadTransferable(type: Data.self) else {
+                errorMessage = String(localized: "Couldn't load one of the photos.")
+                phase = .picking
+                return
+            }
+            photos.append(data)
+        }
+        await read(photos)
+    }
+
+    /// Sends picked or just-taken photos to the provider and opens the review.
+    private func read(_ photos: [Data]) async {
         errorMessage = nil
         phase = .reading
         do {
             let analyzer = try settings.makeAnalyzer()
             var images: [ReceiptImage] = []
-            for item in selection {
-                guard let data = try await item.loadTransferable(type: Data.self),
-                      let image = ReceiptImagePreparer.prepare(data) else {
+            for photo in photos {
+                guard let image = await ReceiptImagePreparer.prepare(photo) else {
                     errorMessage = String(localized: "Couldn't load one of the photos.")
                     phase = .picking
                     return
@@ -132,17 +168,14 @@ struct ReceiptImportView: View {
                 images: images,
                 categories: ReceiptImport.categoryOptions(from: budgetStore.categoryGroups)
             )
-            usageLog.record(analysis.usage, imageCount: images.count, prices: provider.prices)
-            var found: [ReceiptDraft] = []
-            for order in analysis.orders {
+            LLMUsageLog(provider: provider).record(analysis.usage, imageCount: images.count)
+            drafts = await ReceiptImport.drafts(for: analysis.orders) { order in
                 // Searching by the amount reaches the whole history, not just
                 // a recent page; the draft keeps only exact, usable matches.
-                let sameAmount = await budgetStore.fetchTransactions(
+                await budgetStore.fetchTransactions(
                     limit: 200, search: SplitEntryMath.amountString(fromCents: order.totalCents)
                 )
-                found.append(ReceiptDraft(order: order, transactions: sameAmount))
             }
-            drafts = found
             detent = .large
             phase = .review
         } catch is CancellationError {
@@ -272,6 +305,46 @@ struct ReceiptImportView: View {
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+/// The system camera, for photographing a paper receipt. The photo goes to
+/// the AI provider as taken, because cropping or filtering could cut off or
+/// alter what the model has to read.
+private struct CameraCapture: UIViewControllerRepresentable {
+    /// The photo as JPEG, or nil when the camera was cancelled.
+    let onFinish: (Data?) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let camera = UIImagePickerController()
+        camera.sourceType = .camera
+        camera.delegate = context.coordinator
+        return camera
+    }
+
+    func updateUIViewController(_: UIImagePickerController, context _: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onFinish: onFinish)
+    }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        private let onFinish: (Data?) -> Void
+
+        init(onFinish: @escaping (Data?) -> Void) {
+            self.onFinish = onFinish
+        }
+
+        func imagePickerController(
+            _: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            onFinish((info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.9))
+        }
+
+        func imagePickerControllerDidCancel(_: UIImagePickerController) {
+            onFinish(nil)
         }
     }
 }

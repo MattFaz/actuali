@@ -319,8 +319,8 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				AD00000000000000000002DF /* ActualiWalletDelivery */,
 				AC00000000000000000003DF /* ActualiShared */,
+				AD00000000000000000002DF /* ActualiWalletDelivery */,
 			);
 			name = ActualiWalletDelivery;
 			packageProductDependencies = (
@@ -723,7 +723,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Actuali.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = GJGY9A384M;
+				DEVELOPMENT_TEAM = RN7VL4B86Q;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -731,6 +731,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Actuali;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSRequiresIPhoneOS = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Actuali uses the camera to photograph receipts you choose to add as transactions.";
 				INFOPLIST_KEY_NSFinancialDataUsageDescription = "Actuali imports the Wallet transactions you select into your budget. They are stored in your budget file on your own server.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Actuali connects to your Actual Budget server, which may be on your local network.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Actuali uses your location to suggest nearby payees and remember where you transact. Location data stays in your budget file on your own server.";
@@ -744,7 +745,7 @@
 					"@executable_path/Frameworks",
 				);
 				LOCALIZATION_EXPORT_SUPPORTED = NO;
-				PRODUCT_BUNDLE_IDENTIFIER = com.mfazz.ActualiOS;
+				PRODUCT_BUNDLE_IDENTIFIER = com.junyuanz1.ActualiOS;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTS_MACCATALYST = NO;
@@ -768,7 +769,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Actuali.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = GJGY9A384M;
+				DEVELOPMENT_TEAM = RN7VL4B86Q;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -776,6 +777,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Actuali;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSRequiresIPhoneOS = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Actuali uses the camera to photograph receipts you choose to add as transactions.";
 				INFOPLIST_KEY_NSFinancialDataUsageDescription = "Actuali imports the Wallet transactions you select into your budget. They are stored in your budget file on your own server.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Actuali connects to your Actual Budget server, which may be on your local network.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Actuali uses your location to suggest nearby payees and remember where you transact. Location data stays in your budget file on your own server.";
@@ -789,7 +791,7 @@
 					"@executable_path/Frameworks",
 				);
 				LOCALIZATION_EXPORT_SUPPORTED = NO;
-				PRODUCT_BUNDLE_IDENTIFIER = com.mfazz.ActualiOS;
+				PRODUCT_BUNDLE_IDENTIFIER = com.junyuanz1.ActualiOS;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTS_MACCATALYST = NO;
