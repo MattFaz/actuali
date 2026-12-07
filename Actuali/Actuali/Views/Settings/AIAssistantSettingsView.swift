@@ -37,6 +37,10 @@ struct AIAssistantSettingsView: View {
                     Text(verbatim: provider.modelNames)
                 }
                 .accessibilityIdentifier("aiAssistant.model")
+                LabeledContent(
+                    String(localized: "Estimated cost per photo"),
+                    value: Self.dollars(usageLog.estimatedCostPerImage(prices: prices))
+                )
             } footer: {
                 Text(keySaveFailed
                     ? String(localized: "Couldn't save the API key.")
@@ -70,10 +74,6 @@ struct AIAssistantSettingsView: View {
                     value: (month.inputTokens + month.outputTokens).formatted()
                 )
                 LabeledContent(String(localized: "Estimated cost"), value: Self.dollars(month.costUSD))
-                LabeledContent(
-                    String(localized: "Estimated cost per photo"),
-                    value: Self.dollars(usageLog.estimatedCostPerImage(prices: prices))
-                )
             }
         }
         .readableWidth()
