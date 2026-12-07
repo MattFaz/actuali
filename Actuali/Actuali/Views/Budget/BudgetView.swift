@@ -52,6 +52,7 @@ enum TopBoxLayout {
 }
 
 struct BudgetView: View {
+    nonisolated static let uncategorizedFill = UIColor.systemBackground
     nonisolated static let incomeGroupCollapseID = "__income_group__"
 
     /// IDs controlled by Expand/Collapse All for the budget currently shown.
@@ -725,7 +726,7 @@ struct BudgetView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(headerFill, in: uncategorizedShape)
+                    .background(Color(BudgetView.uncategorizedFill), in: uncategorizedShape)
                 }
                 .accessibilityIdentifier("budgetUncategorized")
                 .transition(.opacity)
