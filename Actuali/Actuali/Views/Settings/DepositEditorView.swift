@@ -259,21 +259,21 @@ struct DepositEditorView: View {
 
             // The term is entered in months but thought about as a date, so
             // the maturity is shown rather than left to be worked out.
-            if let config = enteredConfig {
-                LabeledContent(
-                    String(localized: "Matures"),
-                    value: config.maturityDate.displayText
-                )
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("depositEditor.matures")
+            // Kept, blank, while a field is mid-edit: removing the rows
+            // moved everything below them on every cleared field.
+            LabeledContent(
+                String(localized: "Matures"),
+                value: enteredConfig?.maturityDate.displayText ?? "—"
+            )
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("depositEditor.matures")
 
-                LabeledContent(
-                    String(localized: "Value at Maturity"),
-                    value: budgetStore.displayBalance(config.maturityValue)
-                )
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("depositEditor.maturityValue")
-            }
+            LabeledContent(
+                String(localized: "Value at Maturity"),
+                value: enteredConfig.map { budgetStore.displayBalance($0.maturityValue) } ?? "—"
+            )
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("depositEditor.maturityValue")
         } header: {
             Text(String(localized: "Deposit Details"))
         } footer: {

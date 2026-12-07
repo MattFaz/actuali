@@ -318,10 +318,14 @@ struct BudgetAutomationsSheet: View {
                 Text(title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(isError ? Color.red : Color.primary)
+                    .lineLimit(1)
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(isError ? Color.red : Color.secondary)
-                    .lineLimit(2)
+                    // Two lines whether or not it needs them: the amount
+                    // beside it arrives after a dry run and would otherwise
+                    // tip a one-line subtitle onto a second.
+                    .lineLimit(2, reservesSpace: true)
             }
             Spacer(minLength: 8)
             if let trailing {

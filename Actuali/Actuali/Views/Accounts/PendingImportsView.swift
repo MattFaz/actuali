@@ -227,38 +227,49 @@ struct PendingImportsView: View {
     /// What this device's bank sync already put in the budget, listed until
     /// marked reviewed: one by a swipe, or all at once.
     private func importedList(showsNote: Bool) -> some View {
-        List {
-            Section {
-                // Filtered by the live marks: the fetched list only reloads
-                // on a data change, and clearing a mark isn't one.
-                ForEach(Self.stillUnreviewed(newTransactions, marks: budgetStore.unreviewedTransactions)) { transaction in
-                    VStack(alignment: .leading, spacing: 4) {
-                        TransactionListRow(
-                            transaction: transaction,
-                            // No bulk actions here, so a long press selects nothing.
-                            isSelectionMode: .constant(false),
-                            editing: $editingTransaction
-                        )
-                        // A match changes a row the person already had, so it says so.
-                        if budgetStore.matchedTransactionIds.contains(transaction.id) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "link")
-                                Text(String(localized: "Matched to a transaction you already had"))
+        // Filtered by the live marks: the fetched list only reloads
+        // on a data change, and clearing a mark isn't one.
+        let groups = Self.groupedByAccount(
+            Self.stillUnreviewed(newTransactions, marks: budgetStore.unreviewedTransactions),
+            accountOrder: Self.accountsListOrder(budgetStore.accounts, groups: budgetStore.accountGroups)
+        )
+        return List {
+            // A section per account, as the account's own list reads: the
+            // name once in the header instead of under every amount.
+            ForEach(groups, id: \.accountId) { group in
+                Section {
+                    ForEach(group.transactions) { transaction in
+                        VStack(alignment: .leading, spacing: 4) {
+                            TransactionListRow(
+                                transaction: transaction,
+                                showAccount: false,
+                                // No bulk actions here, so a long press selects nothing.
+                                isSelectionMode: .constant(false),
+                                editing: $editingTransaction
+                            )
+                            // A match changes a row the person already had, so it says so.
+                            if budgetStore.matchedTransactionIds.contains(transaction.id) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "link")
+                                    Text(String(localized: "Matched to a transaction you already had"))
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("review.matched.\(transaction.id)")
                             }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("review.matched.\(transaction.id)")
+                        }
+                        // Leading, the way Mail marks read; the row's own
+                        // actions are on the trailing edge.
+                        .swipeActions(edge: .leading) {
+                            MarkReviewedButton(transactionId: transaction.id)
                         }
                     }
-                    // Leading, the way Mail marks read; the row's own
-                    // actions are on the trailing edge.
-                    .swipeActions(edge: .leading) {
-                        MarkReviewedButton(transactionId: transaction.id)
+                } header: {
+                    ImportedAccountHeader(accountId: group.accountId, count: group.transactions.count)
+                } footer: {
+                    if showsNote, group.accountId == groups.last?.accountId {
+                        Text(String(localized: "Already in your budget."))
                     }
-                }
-            } footer: {
-                if showsNote {
-                    Text(String(localized: "Already in your budget."))
                 }
             }
         }
@@ -427,6 +438,37 @@ struct PendingImportsView: View {
 
     nonisolated static func stillUnreviewed(_ transactions: [Transaction], marks: [String: String]) -> [Transaction] {
         transactions.filter { marks[$0.id] != nil }
+    }
+
+    /// One group per account, in the Accounts list's order rather than by
+    /// whose transaction is newest: that order moved a section past another
+    /// as its newest row was marked reviewed. Rows keep the order fetched; an
+    /// account missing from the order goes last.
+    nonisolated static func groupedByAccount(
+        _ transactions: [Transaction],
+        accountOrder: [String]
+    ) -> [(accountId: String, transactions: [Transaction])] {
+        let byAccount = Dictionary(grouping: transactions, by: \.accountId)
+        let rank = Dictionary(accountOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        let fetchedOrder = transactions.map(\.accountId).filter { seen.insert($0).inserted }
+        // Ties (accounts missing from the order) break on fetched order, so
+        // nothing rests on `sorted` being stable, which isn't promised.
+        return fetchedOrder.enumerated()
+            .sorted { (rank[$0.element] ?? .max, $0.offset) < (rank[$1.element] ?? .max, $1.offset) }
+            .map { ($0.element, byAccount[$0.element] ?? []) }
+    }
+
+    /// Open accounts as the Accounts list shows them: on budget then off,
+    /// each ungrouped first and then group by group. Closed ones are left
+    /// out, so they go last.
+    nonisolated static func accountsListOrder(_ accounts: [Account], groups: [AccountGroup]) -> [String] {
+        [false, true].flatMap { offBudget in
+            AccountListBucket.buckets(
+                for: accounts.filter { $0.offBudget == offBudget && !$0.closed },
+                groups: groups
+            ).flatMap(\.accounts)
+        }.map(\.id)
     }
 
     nonisolated static func bulkApprovalDisposition(
@@ -880,5 +922,68 @@ extension PendingImportsView {
             numberFormat: numberFormat,
             locale: locale
         )
+    }
+}
+
+/// An account's section in Review's Imported list: which account, with the
+/// icon its row on the Accounts list carries, how many of its transactions
+/// are left, and a way to clear just that account.
+private struct ImportedAccountHeader: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
+    @ObservedObject private var iconStore = AccountIconCustomizationStore.shared
+    let accountId: String
+    let count: Int
+    @State private var photo: UIImage?
+
+    private var customization: AccountIconCustomization? {
+        iconStore.customization(for: budgetStore.currentBudgetId, accountID: accountId)
+    }
+
+    var body: some View {
+        let account = budgetStore.accounts.first { $0.id == accountId }
+        HStack(spacing: 8) {
+            if let account, iconStore.iconsEnabled(for: budgetStore.currentBudgetId) {
+                AccountTypeAvatar(
+                    account: account,
+                    hasLoan: budgetStore.activeLoanConfig(for: accountId) != nil,
+                    hasDeposit: budgetStore.activeDepositConfig(for: accountId) != nil,
+                    hasCreditCard: budgetStore.activeCreditCardCycle(for: accountId) != nil,
+                    customSymbol: customization?.symbolName,
+                    customTintHex: customization?.tintHex,
+                    customImage: photo,
+                    size: 22
+                )
+                .accessibilityHidden(true)
+            }
+            // Only the name gives way: the count and the button keep their
+            // width, so a long name can't push either out of the header.
+            Text(account?.name ?? String(localized: TransactionsListLocalization.unknownAccount))
+                .lineLimit(1)
+            Text(verbatim: "· \(count)")
+                .fixedSize()
+            Spacer(minLength: 8)
+            // The account screen's symbol for the same action. Icon only: a
+            // header's type is large, and a worded button left the name
+            // little more than half the row.
+            Button {
+                budgetStore.markAccountReviewed(accountId)
+            } label: {
+                Label(String(localized: "Mark Reviewed"), systemImage: "checkmark.circle")
+                    .labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .accessibilityIdentifier("review.markAccountReviewed.\(accountId)")
+        }
+        .textCase(nil)
+        .task(id: customization?.photoFilename.map { "\($0)|\(iconStore.photoRevision)" }) {
+            photo = nil
+            guard let budgetID = budgetStore.currentBudgetId, customization?.photoFilename != nil else { return }
+            let image = await iconStore.loadImage(for: budgetID, accountID: accountId)
+            // A run the id change cancelled still finishes; it mustn't
+            // overwrite what the newer run set.
+            guard !Task.isCancelled else { return }
+            photo = image
+        }
     }
 }

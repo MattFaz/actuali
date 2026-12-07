@@ -57,10 +57,10 @@ final class TransactionLongPressSelectUITests: XCTestCase {
         return [rows.element(boundBy: 0), rows.element(boundBy: 1)]
     }
 
-    /// The selection box sits on the trailing edge, away from the cleared
-    /// dot on the leading edge, and tracks the row's selected state.
+    /// The selection box takes the cleared dot's slot on the leading edge,
+    /// so it costs the row no width, and tracks the row's selected state.
     @MainActor
-    func testSelectionIndicatorSitsTrailingAndTracksSelection() {
+    func testSelectionIndicatorSitsLeadingAndTracksSelection() {
         let app = XCUIApplication()
         let rows = openAllAccountsSelecting(app)
         let id = rows[0].identifier.replacingOccurrences(of: "transactionRow.", with: "")
@@ -68,7 +68,7 @@ final class TransactionLongPressSelectUITests: XCTestCase {
 
         XCTAssertTrue(box.waitForExistence(timeout: 5), "selection mode shows the indicator")
         XCTAssertEqual(box.label, "Not selected")
-        XCTAssertGreaterThan(box.frame.minX, rows[0].frame.midX, "the indicator is on the trailing edge")
+        XCTAssertLessThan(box.frame.maxX, rows[0].frame.midX, "the indicator is on the leading edge")
 
         rows[0].tap()
         XCTAssertEqual(box.label, "Selected")

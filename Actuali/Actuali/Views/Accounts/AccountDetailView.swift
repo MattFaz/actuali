@@ -657,10 +657,13 @@ struct AccountDetailView: View {
                         }
                         .foregroundStyle(.secondary)
                     }
-                    if !isSyncing, let message = linked.attentionMessage {
+                    // Dimmed rather than removed while a sync retries: taking
+                    // the line out made the header jump for the sync's length.
+                    if let message = linked.attentionMessage {
                         Text(message)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                            .opacity(isSyncing ? 0.5 : 1)
                     }
                 }
                 .font(.footnote)

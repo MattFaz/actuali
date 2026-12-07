@@ -256,6 +256,7 @@ struct PayeePickerView: View {
                                             .font(.footnote)
                                         Text(nearby.payee.name)
                                             .foregroundStyle(.primary)
+                                            .lineLimit(1)
                                         Spacer()
                                         Text(LocationUtils.formatDistance(meters: nearby.distanceMeters))
                                             .font(.caption2)
@@ -355,6 +356,10 @@ struct PayeePickerView: View {
                     }
                 }
             }
+            // Nearby and suggested payees arrive after the list is up, above
+            // the rows a finger may already be heading for: ease them in.
+            .animation(AppAnimation.appearance, value: nearbyPayees.isEmpty)
+            .animation(AppAnimation.appearance, value: suggestedPayees.isEmpty)
             .task {
                 suggestedPayees = await Self.allowedPayees(
                     budgetStore.fetchCommonPayees()

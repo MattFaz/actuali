@@ -68,8 +68,13 @@ struct FlowLayout: Layout {
         return CGSize(width: min(lines.map(\.width).max() ?? 0, proposal.width ?? .infinity), height: height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        let lines = lines(for: bounds.width, subviews)
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        // Break lines at the width `sizeThatFits` measured with, not at
+        // `bounds`: that is only as wide as the widest line, and breaking
+        // again there isn't exact (the fit check and the line's width add in
+        // different orders), so it can wrap one more line than was measured.
+        let width = proposal.width ?? .infinity
+        let lines = lines(for: width, subviews)
         let placed = Set(lines.flatMap(\.indices))
         // SwiftUI may otherwise place omitted subviews at its default position.
         for index in subviews.indices where !placed.contains(index) {
@@ -80,7 +85,7 @@ struct FlowLayout: Layout {
         for line in lines {
             var x = bounds.minX
             for index in line.indices {
-                let size = size(of: subviews[index], in: bounds.width)
+                let size = size(of: subviews[index], in: width)
                 subviews[index].place(
                     at: CGPoint(x: x, y: y + (line.height - size.height) / 2),
                     proposal: ProposedViewSize(size)

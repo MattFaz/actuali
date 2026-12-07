@@ -608,7 +608,35 @@ struct TransactionRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if let onToggleCleared, !isSelectionMode {
+            if isSelectionMode {
+                // In the status dot's slot, not a column of its own: an extra
+                // column took width from the payee and notes, so every row
+                // re-wrapped on entering and leaving selection.
+                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 20))
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .frame(width: 28, height: 28)
+                    .accessibilityIdentifier("transaction.select.\(transaction.id)")
+                    .accessibilityLabel(TransactionsListLocalization.selectionLabel(
+                        isSelected: isSelected,
+                        locale: locale
+                    ))
+                    // A cleared or reconciled status rides the box's corner,
+                    // the way a count rides an app icon: Mark Cleared skips
+                    // reconciled rows, and the lock is the only sign of which
+                    // those are. Uncleared says nothing, so it shows nothing.
+                    .overlay(alignment: .topTrailing) {
+                        if transaction.cleared || transaction.reconciled {
+                            ClearedIndicator(cleared: transaction.cleared, reconciled: transaction.reconciled)
+                                .padding(2)
+                                .background(.background, in: Circle())
+                                .scaleEffect(0.75)
+                                // Out past the box's corner, clear of its
+                                // check, within the gap before the payee.
+                                .offset(x: 8, y: -7)
+                        }
+                    }
+            } else if let onToggleCleared {
                 Button {
                     if transaction.reconciled {
                         confirmingUnlock = true
@@ -633,52 +661,44 @@ struct TransactionRow: View {
                     Button("Unlock") { onToggleCleared() }
                 }
             } else {
-                // Selection mode needs no button: the row itself toggles
-                // selection and the bulk bar acts on cleared status. Same
-                // footprint as the tappable variant so mixed lists (split
-                // children under parents) keep their columns aligned.
+                // Same footprint as the tappable variant so mixed lists
+                // (split children under parents) keep their columns aligned.
                 ClearedIndicator(cleared: transaction.cleared, reconciled: transaction.reconciled)
                     .frame(width: 28, height: 28)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Self.payeeLabel(payeeName: transaction.payeeName, locale: locale))
-                    .font(.body)
-                metadataLine(transaction.notes)
-            }
-            // Take all the width the amount column leaves. A trailing Spacer
-            // would claim half of it, wrapping notes well before the amount.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(budgetStore.displayBalance(transaction.amount))
-                    .foregroundColor(transaction.isOutflow ? .primary : .green)
-                if showAccount {
-                    Text(accountName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 120, alignment: .trailing)
+            // Payee and amount share a line however tall either column gets:
+            // centered, a wrapped account name pushed the payee down the row.
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.payeeLabel(payeeName: transaction.payeeName, locale: locale))
+                        .font(.body)
+                    metadataLine(transaction.notes)
                 }
-                if let runningBalance = transaction.runningBalance {
-                    Text(budgetStore.displayBalance(runningBalance))
-                        .foregroundStyle(balanceColor(for: runningBalance))
-                        .font(.caption)
+                // Take all the width the amount column leaves. A trailing Spacer
+                // would claim half of it, wrapping notes well before the amount.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(budgetStore.displayBalance(transaction.amount))
+                        .foregroundColor(transaction.isOutflow ? .primary : .green)
+                    if showAccount {
+                        Text(accountName)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 120, alignment: .trailing)
+                    }
+                    if let runningBalance = transaction.runningBalance {
+                        Text(budgetStore.displayBalance(runningBalance))
+                            .foregroundStyle(balanceColor(for: runningBalance))
+                            .font(.caption)
+                    }
+                    if showDate {
+                        Text(transaction.dateFormatted)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                if showDate {
-                    Text(transaction.dateFormatted)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if isSelectionMode {
-                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 20))
-                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-                    .frame(width: 28, height: 28)
-                    .accessibilityIdentifier("transaction.select.\(transaction.id)")
-                    .accessibilityLabel(TransactionsListLocalization.selectionLabel(
-                        isSelected: isSelected,
-                        locale: locale
-                    ))
             }
         }
         .padding(.vertical, 2)
