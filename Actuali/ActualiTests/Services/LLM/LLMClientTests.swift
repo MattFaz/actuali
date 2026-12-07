@@ -340,3 +340,115 @@ struct LLMClientAccessCheckTests {
         await #expect(throws: LLMError.unauthorized) { try await client.checkAccess() }
     }
 }
+
+/// OpenRouter's default: an extraction model reads each photo, then a
+/// decision model picks each item's category.
+struct OpenRouterOrderExtractionTests {
+    private static let extraction = #"""
+    {"answers":{
+      "merchant":{"type":"text","value":"amazon"},
+      "date":{"type":"date","value":"2026-12-03"},
+      "total":{"type":"number","value":130.09},
+      "item_names":{"type":"list","value":["Almond Butter","USB-C Charger","Mystery Box"]},
+      "item_prices":{"type":"list","value":[23.98,35.99,12.49]}},
+     "usage":{"input_tokens":5824,"output_tokens":210,"cost":0.0005}}
+    """#
+    private static let decisions = #"""
+    {"answers":{
+      "item0":{"type":"choice","choice":"cat-food","probabilities":{"cat-food":0.99,"cat-tech":0.01}},
+      "item1":{"type":"choice","choice":"cat-tech","probabilities":{"cat-food":0.02,"cat-tech":0.98}},
+      "item2":{"type":"choice","choice":"cat-food","probabilities":{"cat-food":0.45,"cat-tech":0.55}}},
+     "usage":{"input_tokens":480,"output_tokens":5,"cost":0.0001}}
+    """#
+    private static let offered = [
+        ReceiptCategoryOption(id: "cat-food", name: "Everyday: Groceries"),
+        ReceiptCategoryOption(id: "cat-tech", name: "Shopping: Electronics"),
+    ]
+
+    private func session(extraction: String = extraction, captured: CapturedRequests = CapturedRequests()) -> URLSession {
+        StubTransport.session { request in
+            captured.all.withLock { $0.append((request, request.bodyData)) }
+            let body = request.url?.path == "/api/alpha/extractions" ? extraction : Self.decisions
+            return StubTransport.Response(status: 200, contentType: "application/json", body: Data(body.utf8))
+        }
+    }
+
+    private func client(_ session: URLSession) -> OpenRouterClient {
+        OpenRouterClient(apiKey: "sk-or-test", model: OpenRouterClient.extractionModel, session: session)
+    }
+
+    private func bodies(_ captured: CapturedRequests) throws -> [String: [String: Any]] {
+        try captured.all.withLock { requests in
+            try Dictionary(uniqueKeysWithValues: requests.map { sent in
+                try (
+                    #require(sent.request.url?.lastPathComponent),
+                    #require(JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
+                )
+            })
+        }
+    }
+
+    @Test func readsTheOrderThenCategorisesItsItems() async throws {
+        let captured = CapturedRequests()
+
+        let analysis = try await client(session(captured: captured))
+            .analyze(images: [images[0]], categories: Self.offered)
+
+        // The third item's best category is under even odds, so it is left open.
+        #expect(analysis.orders == [ReceiptOrder(payee: "amazon", date: 20_261_203, totalCents: 13009, items: [
+            ReceiptItem(name: "Almond Butter", amountCents: 2398, categoryId: "cat-food"),
+            ReceiptItem(name: "USB-C Charger", amountCents: 3599, categoryId: "cat-tech"),
+            ReceiptItem(name: "Mystery Box", amountCents: 1249, categoryId: nil),
+        ])])
+        #expect(analysis.usage.inputTokens == 6304)
+        #expect(try abs(#require(analysis.usage.reportedCostUSD) - 0.0006) < 1e-9)
+
+        let sent = try bodies(captured)
+        let extraction = try #require(sent["extractions"])
+        #expect(extraction["model"] as? String == "cloudflare/clairic")
+        let photo = try #require((extraction["assets"] as? [String: [String: String]])?["photo"])
+        #expect(photo == ["type": "image", "format": "jpeg", "data_base64": Data("first".utf8).base64EncodedString()])
+        #expect((extraction["fields"] as? [String: Any])?.keys.sorted()
+            == ["date", "item_names", "item_prices", "merchant", "total"])
+
+        let decision = try #require(sent["decisions"])
+        #expect(decision["model"] as? String == "perplexity/pplx-decider-flash-v1.3:free")
+        #expect(decision["state"] as? String == "Items bought from amazon:\n1. Almond Butter\n2. USB-C Charger\n3. Mystery Box")
+        let question = try #require((decision["questions"] as? [String: [String: Any]])?["item1"])
+        #expect(question["type"] as? String == "choice")
+        #expect(question["instructions"] as? String == "Which budget category fits item 2: USB-C Charger?")
+        #expect(question["criteria"] as? [String: String]
+            == ["cat-food": "Everyday: Groceries", "cat-tech": "Shopping: Electronics"])
+        #expect(captured.all.withLock { $0.allSatisfy {
+            $0.request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test"
+        } })
+    }
+
+    @Test func eachPhotoIsItsOwnOrderInTheOrderGiven() async throws {
+        let analysis = try await client(session()).analyze(images: images, categories: Self.offered)
+
+        #expect(analysis.orders.count == 2)
+        #expect(try abs(#require(analysis.usage.reportedCostUSD) - 0.0012) < 1e-9)
+    }
+
+    /// A photo that isn't an order has no total; nothing is categorised.
+    @Test func aPhotoWithoutATotalYieldsNoOrder() async throws {
+        let captured = CapturedRequests()
+        let blank = #"{"answers":{"merchant":{"value":null},"total":{"value":null}},"usage":{"cost":0.0005}}"#
+
+        let analysis = try await client(session(extraction: blank, captured: captured))
+            .analyze(images: [images[0]], categories: Self.offered)
+
+        #expect(analysis.orders.isEmpty)
+        #expect(captured.all.withLock { $0.count } == 1)
+    }
+
+    /// The extraction model isn't in the chat-model list, so only the key is checked.
+    @Test func checkingAccessOnlyChecksTheKey() async throws {
+        let captured = CapturedRequests()
+
+        try await client(stubSession(body: #"{"data":{"label":"test"}}"#, captured: captured)).checkAccess()
+
+        #expect(captured.all.withLock { $0.map(\.request.url?.path) } == ["/api/v1/key"])
+    }
+}

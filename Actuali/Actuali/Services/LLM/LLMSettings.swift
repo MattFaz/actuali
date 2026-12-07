@@ -18,13 +18,12 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The model a new setup starts on: Claude's cheapest, which reads an
-    /// order screenshot well for a fraction of a cent. OpenRouter has none: which of its
-    /// models to use is the reason to pick it.
+    /// The model a new setup starts on: for each provider the cheapest that
+    /// reads an order screenshot well, at a fraction of a cent a photo.
     var defaultModel: String {
         switch self {
         case .anthropic: "claude-haiku-5-5"
-        case .openRouter: ""
+        case .openRouter: OpenRouterClient.extractionModel
         }
     }
 

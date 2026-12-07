@@ -20,7 +20,7 @@ struct LLMSettingsTests {
         #expect(settings.provider == .anthropic)
         #expect(settings.model(for: .anthropic) == "claude-haiku-5-5")
         #expect(settings.prices(for: .anthropic) == LLMPrices(inputPerMillion: 0.1, outputPerMillion: 0.5))
-        #expect(settings.model(for: .openRouter).isEmpty)
+        #expect(settings.model(for: .openRouter) == "cloudflare/clairic")
         #expect(settings.apiKey(for: .anthropic).isEmpty)
     }
 
@@ -60,6 +60,7 @@ struct LLMSettingsTests {
 
         settings.provider = .openRouter
         try settings.setAPIKey("sk-or-1", for: .openRouter)
+        settings.setModel("", for: .openRouter)
         #expect(throws: LLMError.missingModel) { _ = try settings.makeAnalyzer() }
 
         settings.setModel("moonshotai/kimi", for: .openRouter)

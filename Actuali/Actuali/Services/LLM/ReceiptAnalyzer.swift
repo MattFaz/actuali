@@ -215,7 +215,7 @@ enum ReceiptPrompt {
 
     /// `2026-12-05` → `20261205`. Nil for anything that isn't a plausible date,
     /// the empty string included.
-    private static func day(from text: String) -> Int? {
+    static func day(from text: String) -> Int? {
         let parts = text.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, (1900...2200).contains(parts[0]),
               (1...12).contains(parts[1]), (1...31).contains(parts[2]) else {
