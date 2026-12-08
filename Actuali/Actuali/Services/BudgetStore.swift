@@ -6093,9 +6093,9 @@ final class BudgetStore: ObservableObject {
     /// Import new Wallet transactions without a button press. Runs where a
     /// refresh already happens — foregrounding, pull-to-refresh, background —
     /// and only for FinanceKit accounts: their reads are local and free, while
-    /// SimpleFIN downloads stay behind an explicit sync. Quiet on purpose: no
-    /// summary alert for a sync nobody asked for, and a device that can't
-    /// serve the feed skips; a manual sync still reports problems.
+    /// bank downloads wait for an explicit sync or `autoSyncBanksIfDue`. Quiet
+    /// on purpose: no summary alert for a sync nobody asked for, and a device
+    /// that can't serve the feed skips; a manual sync still reports problems.
     @discardableResult
     func autoSyncAppleWalletAccounts() async -> [Transaction] {
         let walletIds = bankSyncAccounts
@@ -6107,6 +6107,89 @@ final class BudgetStore: ObservableObject {
               !result.importedTransactions.isEmpty else { return [] }
 
         return result.importedTransactions
+    }
+
+    // MARK: - Automatic bank sync
+
+    /// Upstream's synced `bank-sync-interval` preference: whole minutes
+    /// between automatic bank syncs, shared with the web app. Unset or 0 is
+    /// off.
+    nonisolated static let bankSyncIntervalPreference = "bank-sync-interval"
+
+    /// Upstream's `MIN_CUSTOM_INTERVAL_MINUTES`: banks rate-limit refreshes,
+    /// and syncing more often mostly burns that allowance.
+    nonisolated static let minimumBankSyncIntervalMinutes = 15
+
+    /// Any client can write the preference, so a value past `Int32` (over
+    /// 4,000 years) reads as off rather than overflowing the arithmetic on it.
+    func bankSyncIntervalMinutes() async -> Int {
+        let stored = try? await database?.fetchPreference(id: Self.bankSyncIntervalPreference)
+        return max(Int(Int32(stored ?? "") ?? 0), 0)
+    }
+
+    func setBankSyncIntervalMinutes(_ minutes: Int) async throws {
+        guard let syncClient else { throw BudgetStoreError.syncNotConfigured }
+        try await syncClient.setPreference(id: Self.bankSyncIntervalPreference, value: String(minutes))
+    }
+
+    /// Port of upstream's `isAutomaticSyncDue` (desktop-client
+    /// `hooks/useAutomaticBankSync.ts`). The oldest `last_sync` is the
+    /// reference, so one fresh account can't hold the rest back, and because
+    /// `last_sync` is synced, a sync from the web app or another device
+    /// counts. `lastAutomaticRun` is this device's last attempt, successful
+    /// or not: a failing bank is retried once per interval, not every refresh.
+    nonisolated static func isAutomaticBankSyncDue(
+        now: Date,
+        intervalMinutes: Int,
+        lastAutomaticRun: Date?,
+        accounts: [BankSyncAccount]
+    ) -> Bool {
+        let interval = TimeInterval(intervalMinutes) * 60
+        guard interval > 0,
+              let oldestSync = accounts.filter(syncsAutomatically).map({ $0.lastSync ?? .distantPast }).min()
+        else { return false }
+        if let lastAutomaticRun, now.timeIntervalSince(lastAutomaticRun) < interval {
+            return false
+        }
+        return now.timeIntervalSince(oldestSync) >= interval
+    }
+
+    /// Wallet already imports on every refresh, and a provider Actuali can't
+    /// refresh would never move its `last_sync`, leaving the sync due on
+    /// every check.
+    private nonisolated static func syncsAutomatically(_ account: BankSyncAccount) -> Bool {
+        !account.closed && (account.source == .simpleFin || account.source == .enableBanking)
+    }
+
+    /// Upstream's automatic bank sync, run where someone is using the app:
+    /// foregrounding and pull-to-refresh, as upstream runs only while Actual
+    /// is open. Never from background refresh: the server would still forward
+    /// this device's address, telling an Enable Banking bank the person is
+    /// present when they aren't, and iOS's short window can end mid-download.
+    /// Quiet like the Wallet feed's; a problem shows on its account's sync
+    /// status.
+    /// - Parameter budgetSynced: whether the budget sync just before this
+    ///   succeeded. Upstream downloads only after one, so imports reconcile
+    ///   against what other devices already imported. Offline doesn't count
+    ///   as an attempt, so the sync runs as soon as the server is back.
+    @discardableResult
+    func autoSyncBanksIfDue(budgetSynced: Bool) async -> [Transaction] {
+        guard budgetSynced, let budgetId = currentBudgetId else { return [] }
+        let intervalMinutes = await bankSyncIntervalMinutes()
+        // Device-local and per budget, like upstream's local pref.
+        let lastRunKey = "bankSyncLastAutomaticRun_\(budgetId)"
+        let now = Date()
+        guard currentBudgetId == budgetId, Self.isAutomaticBankSyncDue(
+            now: now,
+            intervalMinutes: intervalMinutes,
+            lastAutomaticRun: appleWalletLinkDefaults.object(forKey: lastRunKey) as? Date,
+            accounts: bankSyncAccounts
+        ) else { return [] }
+        // Recorded before the download, with no suspension since the check,
+        // so a refresh racing this one finds the sync no longer due.
+        appleWalletLinkDefaults.set(now, forKey: lastRunKey)
+        let accountIds = bankSyncAccounts.filter(Self.syncsAutomatically).map(\.id)
+        return await (try? syncBankAccounts(accountIds: accountIds))?.importedTransactions ?? []
     }
 
     /// Whether this device last turned FinanceKit background delivery on.
@@ -9039,9 +9122,11 @@ final class BudgetStore: ObservableObject {
             syncStatus.lastSyncTime = Date()
             logger.debug("sync() completed, refreshing data...")
             await refreshDataOnly()
-            // Pull-to-refresh doubles as the Wallet feed's refresh.
+            // Pull-to-refresh doubles as the Wallet feed's refresh, and runs
+            // the automatic bank sync once it is due.
             let walletTransactions = await autoSyncAppleWalletAccounts()
-            await notifyAboutSyncedTransactions(additional: walletTransactions)
+            let bankTransactions = await autoSyncBanksIfDue(budgetSynced: success)
+            await notifyAboutSyncedTransactions(additional: walletTransactions + bankTransactions)
         }
         await work.value
     }
@@ -9103,7 +9188,8 @@ final class BudgetStore: ObservableObject {
         // Coming to the foreground is when Wallet has new purchases to hand
         // over, so the feeds import here without anyone pressing sync.
         let walletTransactions = await autoSyncAppleWalletAccounts()
-        await notifyAboutSyncedTransactions(additional: walletTransactions)
+        let bankTransactions = await autoSyncBanksIfDue(budgetSynced: success)
+        await notifyAboutSyncedTransactions(additional: walletTransactions + bankTransactions)
     }
 
     /// Headless sync for background refresh. On a cold background launch the
