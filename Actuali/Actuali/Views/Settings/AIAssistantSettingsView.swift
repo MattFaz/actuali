@@ -7,7 +7,9 @@ struct AIAssistantSettingsView: View {
 
     @State private var provider = LLMSettings().provider
     @State private var apiKey = ""
-    @State private var sharesCategoryNames = LLMSettings().sharing.categoryNames
+    /// Bumped when a sharing switch changes, since the switches read
+    /// straight from settings.
+    @State private var sharingRevision = 0
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
 
@@ -50,14 +52,22 @@ struct AIAssistantSettingsView: View {
                     : String(localized: "Requests go to this provider with your own API key. Nothing is sent until you pick photos."))
             }
 
-            Section {
-                LabeledContent(String(localized: "Photos You Choose"), value: String(localized: "Always"))
-                Toggle(String(localized: "Category Names"), isOn: $sharesCategoryNames)
-                    .accessibilityIdentifier("aiAssistant.shareCategoryNames")
-            } header: {
-                Text(String(localized: "What the AI Sees"))
-            } footer: {
-                Text(String(localized: "Without category names the AI still reads each order, and you pick the categories yourself. Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it."))
+            // One section per AI feature: what it always sends, and a switch
+            // for each thing the user may keep back.
+            ForEach(AIFeature.allCases) { feature in
+                Section {
+                    ForEach(feature.required, id: \.self) { data in
+                        LabeledContent(data.title, value: String(localized: "Always"))
+                    }
+                    ForEach(feature.optional, id: \.self) { data in
+                        Toggle(data.title, isOn: shares(data, for: feature))
+                            .accessibilityIdentifier("aiAssistant.share.\(feature.rawValue).\(data.rawValue)")
+                    }
+                } header: {
+                    Text(verbatim: feature.title)
+                } footer: {
+                    Text(verbatim: feature.note)
+                }
             }
 
             Section {
@@ -101,9 +111,6 @@ struct AIAssistantSettingsView: View {
             settings.provider = provider
             load()
         }
-        .onChange(of: sharesCategoryNames) {
-            settings.sharing = AIDataSharing(categoryNames: sharesCategoryNames)
-        }
         .onChange(of: apiKey) {
             check = .idle
             do {
@@ -112,6 +119,17 @@ struct AIAssistantSettingsView: View {
             } catch {
                 keySaveFailed = true
             }
+        }
+    }
+
+    private func shares(_ data: AIData, for feature: AIFeature) -> Binding<Bool> {
+        Binding {
+            // Read so the switch redraws after a change.
+            _ = sharingRevision
+            return settings.access(for: feature).allows(data)
+        } set: {
+            settings.setShared($0, data, for: feature)
+            sharingRevision += 1
         }
     }
 

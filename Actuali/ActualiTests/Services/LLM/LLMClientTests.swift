@@ -29,7 +29,7 @@ private let expectedOrders = [ReceiptOrder(
 
 /// A request with everything shared, as settings start out.
 private func request(_ images: [ReceiptImage], _ categories: [ReceiptCategoryOption]) -> ReceiptRequest {
-    ReceiptRequest(images: images, categories: categories, sharing: AIDataSharing())
+    ReceiptRequest(images: images, categories: categories, access: AIDataAccess(feature: .receiptImport))
 }
 
 private func stubSession(
@@ -287,12 +287,34 @@ struct OpenRouterClientTests {
 }
 
 /// What the user switched off in settings must not reach a provider.
-struct AIDataSharingTests {
+struct AIDataAccessTests {
     private let hidden = ReceiptCategoryOption(id: "cat-secret", name: "Hidden: Surprise Party")
 
+    /// A feature may send what it declared, less what the user switched
+    /// off. What it must have can't be switched off.
+    @Test func accessIsWhatTheFeatureDeclaredLessWhatIsWithheld() {
+        let open = AIDataAccess(feature: .receiptImport)
+        let closed = AIDataAccess(feature: .receiptImport, withheld: [.categoryNames, .chosenPhotos])
+
+        #expect(open.allows(.chosenPhotos) && open.allows(.categoryNames))
+        #expect(closed.allows(.chosenPhotos))
+        #expect(!closed.allows(.categoryNames))
+        #expect(open.sharing(.categoryNames, "names") == "names")
+        #expect(closed.sharing(.categoryNames, "names") == nil)
+    }
+
+    /// Settings and the checks both follow from the declaration, so every
+    /// feature has to say what it sends, each piece once.
+    @Test(arguments: AIFeature.allCases)
+    func everyFeatureDeclaresItsData(_ feature: AIFeature) {
+        #expect(!(feature.required + feature.optional).isEmpty)
+        #expect(Set(feature.required).isDisjoint(with: feature.optional))
+        #expect(!feature.title.isEmpty && !feature.note.isEmpty)
+    }
+
     @Test func aRequestCarriesCategoriesOnlyWhenTheyAreShared() {
-        let shared = ReceiptRequest(images: images, categories: [hidden], sharing: AIDataSharing())
-        let withheld = ReceiptRequest(images: images, categories: [hidden], sharing: AIDataSharing(categoryNames: false))
+        let shared = ReceiptRequest(images: images, categories: [hidden], access: AIDataAccess(feature: .receiptImport))
+        let withheld = ReceiptRequest(images: images, categories: [hidden], access: AIDataAccess(feature: .receiptImport, withheld: [.categoryNames]))
 
         #expect(shared.categories == [hidden])
         #expect(withheld.categories.isEmpty)
@@ -309,7 +331,7 @@ struct AIDataSharingTests {
         case .anthropic: AnthropicClient(apiKey: "k", session: session)
         case .openRouter: OpenRouterClient(apiKey: "k", session: session)
         }
-        let withheld = ReceiptRequest(images: images, categories: [hidden], sharing: AIDataSharing(categoryNames: false))
+        let withheld = ReceiptRequest(images: images, categories: [hidden], access: AIDataAccess(feature: .receiptImport, withheld: [.categoryNames]))
 
         _ = try? await analyzer.analyze(withheld)
 

@@ -62,15 +62,18 @@ struct LLMSettingsTests {
         #expect(try settings.makeAnalyzer() is OpenRouterClient)
     }
 
-    /// Category names are shared until the user says otherwise, and the
-    /// choice sticks.
-    @Test func sharingStartsOnAndIsRemembered() throws {
+    /// A feature's optional data is shared until the user says otherwise,
+    /// and the choice sticks.
+    @Test func sharingStartsOnAndIsRememberedPerFeature() throws {
         let settings = try makeSettings()
-        #expect(settings.sharing == AIDataSharing(categoryNames: true))
+        #expect(settings.access(for: .receiptImport) == AIDataAccess(feature: .receiptImport))
 
-        settings.sharing = AIDataSharing(categoryNames: false)
+        settings.setShared(false, .categoryNames, for: .receiptImport)
+        #expect(!settings.access(for: .receiptImport).allows(.categoryNames))
+        #expect(settings.access(for: .receiptImport).allows(.chosenPhotos))
 
-        #expect(!settings.sharing.categoryNames)
+        settings.setShared(true, .categoryNames, for: .receiptImport)
+        #expect(settings.access(for: .receiptImport).allows(.categoryNames))
     }
 
     /// Settings names the models so the user knows what reads their photos.

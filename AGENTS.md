@@ -144,6 +144,15 @@ Rules that have already bitten:
 - **Search fields we build ourselves don't capitalize or autocorrect** (`PickerSearchBar` fields, `CapsuleSearchField`); the payee picker is the exception, since its field also names a new payee. **Don't chain `.textInputAutocapitalization` / `.autocorrectionDisabled` onto `.searchable`**: they are environment values, so they leak into every sheet presented from inside that view (`UpcomingScheduleSections` opens the schedule editor from within a transaction list).
 - **The clear button's accessibility label is "Clear text"**, the label iOS gives its own.
 
+### AI features
+
+Anything that sends the user's data to their AI provider is an `AIFeature` (`Services/LLM/AIDataAccess.swift`). A feature declares the data it sends: `required` for what it can't work without, `optional` for what the user may switch off. The AI Assistant settings screen is drawn from those declarations, so they are also the privacy disclosure.
+
+- **Build every request from an `AIDataAccess`**, the way `ReceiptRequest` does: `access.sharing(.categoryNames, value)` gives the value only when the feature declared that data and the user left it on. Don't read budget data into a prompt any other way.
+- **A new feature is a new case** with its own declarations, title and note. A new kind of data is a new `AIData` case. Settings and storage follow; no view code is needed.
+- **Test that withheld data is in no request**, end to end against the captured request body (`AIDataAccessTests`).
+- Models are fixed per provider, not a setting. Before changing one, run the live eval in `dev/fixtures/receipt-eval`.
+
 Not lazy about:
 - Input validation at trust boundaries, error handling that prevents data loss, security, accessibility, or anything explicitly requested.
 - Lazy code without its check is unfinished: every behavior change needs test coverage (Swift Testing `@Test` / `#expect`), as the Testing section states. Do not skip the test because the change is small.

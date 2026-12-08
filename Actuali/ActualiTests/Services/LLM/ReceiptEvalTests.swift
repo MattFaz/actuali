@@ -128,7 +128,7 @@ struct ReceiptEvalTests {
             let request = ReceiptRequest(
                 images: images,
                 categories: test.categories.map { ReceiptCategoryOption(id: $0.id, name: $0.name) },
-                sharing: AIDataSharing()
+                access: AIDataAccess(feature: .receiptImport)
             )
             for run in 1...runs {
                 let started = Date()

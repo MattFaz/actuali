@@ -82,10 +82,21 @@ struct LLMSettings {
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.providerKey) }
     }
 
-    /// What the user lets the AI provider see besides the photos they pick.
-    var sharing: AIDataSharing {
-        get { AIDataSharing(categoryNames: defaults.object(forKey: "llm.share.categoryNames") as? Bool ?? true) }
-        nonmutating set { defaults.set(newValue.categoryNames, forKey: "llm.share.categoryNames") }
+    /// What `feature` may send: its declared data, less what the user
+    /// switched off.
+    func access(for feature: AIFeature) -> AIDataAccess {
+        AIDataAccess(feature: feature, withheld: Set(feature.optional.filter {
+            defaults.object(forKey: Self.sharingKey($0, feature)) as? Bool == false
+        }))
+    }
+
+    /// Switches one of a feature's optional pieces of data on or off.
+    func setShared(_ shared: Bool, _ data: AIData, for feature: AIFeature) {
+        defaults.set(shared, forKey: Self.sharingKey(data, feature))
+    }
+
+    private static func sharingKey(_ data: AIData, _ feature: AIFeature) -> String {
+        "llm.share.\(feature.rawValue).\(data.rawValue)"
     }
 
     private func keychainKey(for provider: LLMProvider) -> String {

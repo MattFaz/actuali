@@ -30,27 +30,18 @@ struct ReceiptCategoryOption: Sendable, Equatable {
     let name: String
 }
 
-/// Which of the user's data may be sent to an AI provider. Photos the user
-/// picks always are, since reading them is the feature; everything else is a
-/// choice, made in settings.
-struct AIDataSharing: Sendable, Equatable {
-    /// The budget's category names, so the model can sort items into them.
-    var categoryNames = true
-}
-
 /// Everything that leaves the device for one reading. An analyzer is handed
-/// nothing else, and the only way to make a request is through the user's
-/// sharing choices, so data they switched off can't reach a provider. A new
-/// kind of data for the model belongs here, behind its own choice.
+/// nothing else, and a request can only be made through what the user allows
+/// the feature to send, so data they switched off can't reach a provider.
 struct ReceiptRequest: Sendable, Equatable {
     let images: [ReceiptImage]
     /// Empty when category names aren't shared: the model then reads the
     /// orders and leaves categorising to the user.
     let categories: [ReceiptCategoryOption]
 
-    init(images: [ReceiptImage], categories: [ReceiptCategoryOption], sharing: AIDataSharing) {
-        self.images = images
-        self.categories = sharing.categoryNames ? categories : []
+    init(images: [ReceiptImage], categories: [ReceiptCategoryOption], access: AIDataAccess) {
+        self.images = access.sharing(.chosenPhotos, images) ?? []
+        self.categories = access.sharing(.categoryNames, categories) ?? []
     }
 }
 
