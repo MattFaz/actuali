@@ -98,6 +98,9 @@ struct WidgetBillItem: Codable, Equatable, Identifiable {
     let dueMonth: Int
     let dueYear: Int
     let status: Status
+    /// The account the schedule posts to, for the Signature widgets' "From"
+    /// line and Safe to Spend. nil in snapshots written before it existed.
+    var accountId: String?
 
     enum Status: String, Codable {
         case overdue, due, upcoming
@@ -107,6 +110,29 @@ struct WidgetBillItem: Codable, Equatable, Identifiable {
         var isDueOrOverdue: Bool {
             self != .upcoming
         }
+    }
+}
+
+/// The app's amount display settings (BudgetStore.displayBalance), so a
+/// widget can format cents the way the app would.
+struct WidgetAmountFormat: Codable, Equatable {
+    let currencyCode: String
+    let narrowSymbol: Bool
+    /// ActualNumberFormat raw value.
+    let numberFormat: String
+    let hideDecimalPlaces: Bool
+}
+
+/// The next income schedule's date and the account it pays into.
+struct WidgetPayday: Codable, Equatable {
+    let day: Int
+    let month: Int
+    let year: Int
+    let accountId: String
+
+    /// YYYYMMDD, comparable with the bill due dates.
+    var dateKey: Int {
+        year * 10000 + month * 100 + day
     }
 }
 
@@ -218,6 +244,25 @@ struct WidgetSnapshot: Codable, Equatable {
     /// CategoryProgressState raw value. nil in snapshots written before it
     /// existed.
     var categoryStatusColors: [String: CategoryStatusDotColorComponents]?
+
+    // MARK: - Signature
+
+    // The Signature widgets format from raw cents themselves, so each figure
+    // rounds once at display (their standard's 4.5); the other widgets keep
+    // reading the formatted strings above and ignore these fields.
+
+    /// A fresh identifier per write, so every figure in one Signature entry
+    /// can be traced to one snapshot version. nil before it existed.
+    var snapshotID: String?
+    /// The budget's currency settings, mirrored from the app's standard
+    /// UserDefaults like balancesHidden.
+    var amountFormat: WidgetAmountFormat?
+    /// The next income schedule on or after the snapshot day. nil when the
+    /// budget schedules no income.
+    var payday: WidgetPayday?
+    /// Net worth now minus at the start of `month`, in cents. nil when the
+    /// app's loaded transactions don't reach back to the 1st.
+    var netWorthChangeThisMonth: Int?
 
     /// Same format as BudgetStore's yearMonthFormatter — the two must agree
     /// or the widget would flag every snapshot as stale.

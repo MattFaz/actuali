@@ -22,5 +22,8 @@ struct ActualiWidgetsBundle: WidgetBundle {
         }
         #endif
         QuickAddTransactionWidget()
+        SignatureDarkWidget()
+        SignatureLightWidget()
+        SignatureOldMoneyWidget()
     }
 }
