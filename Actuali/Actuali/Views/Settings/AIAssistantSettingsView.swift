@@ -10,6 +10,9 @@ struct AIAssistantSettingsView: View {
     /// Bumped when a sharing switch changes, since the switches read
     /// straight from settings.
     @State private var sharingRevision = 0
+    /// The features whose rows are open. All of them to begin with, so
+    /// what each one sends is in plain sight.
+    @State private var expanded = Set(AIFeature.allCases)
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
 
@@ -39,31 +42,45 @@ struct AIAssistantSettingsView: View {
                     : String(localized: "Requests go to this provider with your own API key. Nothing is sent until you pick photos."))
             }
 
-            // One section per AI feature: the model it uses with this
-            // provider and what a use costs, then what it always sends and a
-            // switch for each thing the user may keep back.
-            ForEach(AIFeature.allCases) { feature in
-                Section {
-                    LabeledContent(String(localized: "Model")) {
-                        Text(verbatim: feature.model(for: provider))
+            // Each AI feature is a row that opens to show the model it uses
+            // with this provider, what a use costs, and a switch for every
+            // piece of data it sends: locked on for what it can't work
+            // without, free for what the user may keep back.
+            Section {
+                ForEach(AIFeature.allCases) { feature in
+                    DisclosureGroup(isExpanded: isExpanded(feature)) {
+                        LabeledContent(String(localized: "Model")) {
+                            Text(verbatim: feature.model(for: provider))
+                        }
+                        .accessibilityIdentifier("aiAssistant.model.\(feature.rawValue)")
+                        LabeledContent(
+                            feature.costLabel,
+                            value: Self.dollars(LLMUsageLog(feature: feature, provider: provider).estimatedCostPerImage())
+                        )
+                        Text(String(localized: "Data Sent to the AI"))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(feature.required, id: \.self) { data in
+                            Toggle(isOn: .constant(true)) {
+                                Text(verbatim: data.title)
+                                Text(String(localized: "Required"))
+                            }
+                            .disabled(true)
+                        }
+                        ForEach(feature.optional, id: \.self) { data in
+                            Toggle(data.title, isOn: shares(data, for: feature))
+                                .accessibilityIdentifier("aiAssistant.share.\(feature.rawValue).\(data.rawValue)")
+                        }
+                        Text(verbatim: feature.note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } label: {
+                        Text(verbatim: feature.title)
                     }
-                    .accessibilityIdentifier("aiAssistant.model.\(feature.rawValue)")
-                    LabeledContent(
-                        feature.costLabel,
-                        value: Self.dollars(LLMUsageLog(feature: feature, provider: provider).estimatedCostPerImage())
-                    )
-                    ForEach(feature.required, id: \.self) { data in
-                        LabeledContent(data.title, value: String(localized: "Always"))
-                    }
-                    ForEach(feature.optional, id: \.self) { data in
-                        Toggle(data.title, isOn: shares(data, for: feature))
-                            .accessibilityIdentifier("aiAssistant.share.\(feature.rawValue).\(data.rawValue)")
-                    }
-                } header: {
-                    Text(verbatim: feature.title)
-                } footer: {
-                    Text(verbatim: feature.note)
+                    .accessibilityIdentifier("aiAssistant.feature.\(feature.rawValue)")
                 }
+            } header: {
+                Text(String(localized: "Features"))
             }
 
             Section {
@@ -115,6 +132,18 @@ struct AIAssistantSettingsView: View {
                 keySaveFailed = false
             } catch {
                 keySaveFailed = true
+            }
+        }
+    }
+
+    private func isExpanded(_ feature: AIFeature) -> Binding<Bool> {
+        Binding {
+            expanded.contains(feature)
+        } set: {
+            if $0 {
+                expanded.insert(feature)
+            } else {
+                expanded.remove(feature)
             }
         }
     }
