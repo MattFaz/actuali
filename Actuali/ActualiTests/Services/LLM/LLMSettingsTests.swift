@@ -108,18 +108,21 @@ struct LLMUsageLogTests {
     }
 
     /// 3,000 input tokens at $4 per million plus 1,000 output at $20 is 3.2 cents.
-    @Test func costIsTokensAtThePricesPerMillion() {
+    @Test func costIsTokensAtThePricesPerMillion() throws {
         let usage = LLMUsage(inputTokens: 3000, outputTokens: 1000)
 
-        let cost = usage.costUSD(inputPricePerMillion: 4, outputPricePerMillion: 20)
+        let cost = try #require(usage.costUSD(at: LLMPrices(inputPerMillion: 4, outputPerMillion: 20)))
 
         #expect(abs(cost - 0.032) < 1e-12)
+        // Tokens alone say nothing about cost.
+        #expect(usage.costUSD(at: nil) == nil)
     }
 
     @Test func aProviderReportedCostWinsOverTokenPrices() {
         let usage = LLMUsage(inputTokens: 3000, outputTokens: 1000, reportedCostUSD: 0.0042)
 
-        #expect(usage.costUSD(inputPricePerMillion: 4, outputPricePerMillion: 20) == 0.0042)
+        #expect(usage.costUSD(at: LLMPrices(inputPerMillion: 4, outputPerMillion: 20)) == 0.0042)
+        #expect(usage.costUSD(at: nil) == 0.0042)
     }
 
     @Test func recordsAddUpWithinAMonthAndStayOutOfTheNext() throws {
@@ -140,7 +143,6 @@ struct LLMUsageLogTests {
         )
 
         let month = log.month(containing: december, calendar: calendar)
-        #expect(month.requests == 2)
         #expect(month.uses == 4)
         #expect(month.inputTokens == 9000)
         #expect(month.outputTokens == 3000)

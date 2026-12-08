@@ -134,13 +134,7 @@ struct ReceiptImportEvalTests {
                             context, with: config.provider.makeClient(apiKey: key, model: config.model)
                         )
                         problems = Self.problems(in: analysis.orders, expected: test.orders)
-                        let prices = config.provider.prices(for: config.model)
-                        if analysis.usage.reportedCostUSD != nil || prices != nil {
-                            cost = analysis.usage.costUSD(
-                                inputPricePerMillion: prices?.inputPerMillion ?? 0,
-                                outputPricePerMillion: prices?.outputPerMillion ?? 0
-                            )
-                        }
+                        cost = analysis.usage.costUSD(at: config.provider.prices(for: config.model))
                     } catch {
                         problems = ["request failed: \(error.localizedDescription)"]
                     }

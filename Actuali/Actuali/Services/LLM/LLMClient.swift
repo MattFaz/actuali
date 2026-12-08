@@ -49,11 +49,12 @@ struct LLMUsage: Sendable, Equatable {
     /// reports one; for the others the cost is worked out from token prices.
     var reportedCostUSD: Double?
 
-    /// The request's cost in US dollars: the provider's own figure when it gave
-    /// one, otherwise tokens at the given prices per million.
-    func costUSD(inputPricePerMillion: Double, outputPricePerMillion: Double) -> Double {
-        reportedCostUSD
-            ?? (Double(inputTokens) * inputPricePerMillion + Double(outputTokens) * outputPricePerMillion) / 1_000_000
+    /// The request's cost in US dollars: the provider's own figure when it
+    /// gave one, otherwise tokens at `prices`. Nil when there is neither.
+    func costUSD(at prices: LLMPrices?) -> Double? {
+        reportedCostUSD ?? prices.map {
+            (Double(inputTokens) * $0.inputPerMillion + Double(outputTokens) * $0.outputPerMillion) / 1_000_000
+        }
     }
 }
 
@@ -126,13 +127,12 @@ enum LLMTransport {
     }
 
     /// GETs a provider's lookup endpoint for `checkAccess`.
-    @discardableResult
-    static func lookUp(_ url: URL, headers: [String: String], session: URLSession) async throws -> Data {
+    static func lookUp(_ url: URL, headers: [String: String], session: URLSession) async throws {
         var request = URLRequest(url: url)
         for (name, value) in headers {
             request.setValue(value, forHTTPHeaderField: name)
         }
-        return try await send(request, session: session)
+        _ = try await send(request, session: session)
     }
 
     /// The response body of a successful request.

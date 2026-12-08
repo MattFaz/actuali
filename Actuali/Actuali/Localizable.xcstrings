@@ -1191,52 +1191,6 @@
         }
       }
     },
-    "Choose a model in More → AI Assistant first." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wählen Sie zuerst unter Mehr → KI-Assistent ein Modell aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose a model in More → AI Assistant first."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primero elija un modelo en Más → Asistente de IA."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez d’abord un modèle dans Plus → Assistant IA."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scegli prima un modello in Altro → Assistente IA."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kies eerst een model via Meer → AI-assistent."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Primeiro escolha um modelo em Mais → Assistente de IA."
-          }
-        }
-      }
-    },
     "Choose Photos" : {
       "localizations" : {
         "de" : {
@@ -1789,52 +1743,6 @@
         }
       }
     },
-    "Input price" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eingabepreis"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Input price"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Precio de entrada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prix d’entrée"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prezzo di input"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Invoerprijs"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preço de entrada"
-          }
-        }
-      }
-    },
     "Keep %@, what was charged" : {
       "localizations" : {
         "de" : {
@@ -2157,52 +2065,6 @@
         }
       }
     },
-    "OpenRouter reports what each request cost, so no prices are needed." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OpenRouter meldet die Kosten jeder Anfrage, daher sind keine Preise nötig."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OpenRouter reports what each request cost, so no prices are needed."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OpenRouter informa del coste de cada solicitud, por lo que no hacen falta precios."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OpenRouter indique le coût de chaque requête, aucun prix n’est donc nécessaire."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OpenRouter comunica il costo di ogni richiesta, quindi non servono prezzi."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OpenRouter meldt de kosten van elk verzoek, dus prijzen zijn niet nodig."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O OpenRouter informa o custo de cada solicitação, então não é preciso informar preços."
-          }
-        }
-      }
-    },
     "Order %@ of %@" : {
       "localizations" : {
         "de" : {
@@ -2245,52 +2107,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pedido %@ de %@"
-          }
-        }
-      }
-    },
-    "Output price" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgabepreis"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Output price"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Precio de salida"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prix de sortie"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prezzo di output"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uitvoerprijs"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preço de saída"
           }
         }
       }
@@ -2429,52 +2245,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fotos que você escolher"
-          }
-        }
-      }
-    },
-    "Photos you choose are sent to this provider with your own API key, along with your category names. Nothing is sent until you pick photos." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Von Ihnen ausgewählte Fotos werden zusammen mit Ihren Kategorienamen mit Ihrem eigenen API-Schlüssel an diesen Anbieter gesendet. Es wird nichts gesendet, bevor Sie Fotos auswählen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photos you choose are sent to this provider with your own API key, along with your category names. Nothing is sent until you pick photos."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las fotos que elija se envían a este proveedor con su propia clave de API, junto con los nombres de sus categorías. No se envía nada hasta que elija fotos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les photos que vous choisissez sont envoyées à ce fournisseur avec votre propre clé API, ainsi que les noms de vos catégories. Rien n’est envoyé tant que vous n’avez pas choisi de photos."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le foto che scegli vengono inviate a questo fornitore con la tua chiave API, insieme ai nomi delle tue categorie. Non viene inviato nulla finché non scegli delle foto."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foto’s die u kiest, worden met uw eigen API-sleutel naar deze aanbieder verzonden, samen met uw categorienamen. Er wordt niets verzonden totdat u foto’s kiest."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As fotos que você escolhe são enviadas a este provedor com sua própria chave de API, junto com os nomes das suas categorias. Nada é enviado até você escolher fotos."
           }
         }
       }
@@ -2659,52 +2429,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preço"
-          }
-        }
-      }
-    },
-    "Pricing" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preise"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pricing"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Precios"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tarifs"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prezzi"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prijzen"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preços"
           }
         }
       }
@@ -4645,52 +4369,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Atualizadas: %@ · Adicionadas: %@"
-          }
-        }
-      }
-    },
-    "US dollars per million tokens, used to estimate what each photo costs. Check your provider's price list when you change the model." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "US-Dollar pro Million Tokens, zur Schätzung der Kosten pro Foto. Prüfen Sie die Preisliste Ihres Anbieters, wenn Sie das Modell ändern."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "US dollars per million tokens, used to estimate what each photo costs. Check your provider's price list when you change the model."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dólares estadounidenses por millón de tokens, para estimar el coste de cada foto. Consulte la lista de precios de su proveedor cuando cambie de modelo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dollars américains par million de tokens, pour estimer le coût de chaque photo. Consultez la grille tarifaire de votre fournisseur lorsque vous changez de modèle."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dollari statunitensi per milione di token, usati per stimare il costo di ogni foto. Controlla il listino del tuo fornitore quando cambi modello."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amerikaanse dollars per miljoen tokens, om de kosten per foto te schatten. Raadpleeg de prijslijst van uw aanbieder wanneer u het model wijzigt."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dólares americanos por milhão de tokens, usados para estimar o custo de cada foto. Consulte a tabela de preços do seu provedor ao trocar de modelo."
           }
         }
       }

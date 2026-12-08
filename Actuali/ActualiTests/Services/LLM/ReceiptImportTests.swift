@@ -360,7 +360,7 @@ struct ReceiptImportTests {
 
     /// The model is only offered categories the user could pick by hand, and
     /// the group name is what tells two "Other" categories apart.
-    @Test func categoryOptionsAreVisibleExpenseCategoriesNamedWithTheirGroup() {
+    @Test func theModelIsOfferedVisibleExpenseCategoriesNamedWithTheirGroup() {
         func category(_ id: String, _ name: String, hidden: Bool = false) -> Actuali.Category {
             Actuali.Category(id: id, name: name, groupId: "g", isIncome: false, hidden: hidden, sortOrder: 0)
         }

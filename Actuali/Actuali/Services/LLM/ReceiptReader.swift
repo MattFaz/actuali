@@ -190,24 +190,13 @@ enum ReceiptPrompt {
 
     /// `2026-12-05` → `20261205`. Nil for anything that isn't a plausible date,
     /// the empty string included.
-    static func day(from text: String) -> Int? {
+    private static func day(from text: String) -> Int? {
         let parts = text.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, (1900...2200).contains(parts[0]),
               (1...12).contains(parts[1]), (1...31).contains(parts[2]) else {
             return nil
         }
         return parts[0] * 10000 + parts[1] * 100 + parts[2]
-    }
-
-    /// A date as printed on a receipt ("12/05/2026", "December 3, 2026"),
-    /// read the way the device's region writes dates.
-    static func day(fromPrinted text: String) -> Int? {
-        if let day = day(from: text) {
-            return day
-        }
-        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue)
-        let range = NSRange(text.startIndex..., in: text)
-        return detector?.firstMatch(in: text, range: range)?.date.map(Transaction.yyyymmdd(from:))
     }
 
     private struct Reply: Decodable {

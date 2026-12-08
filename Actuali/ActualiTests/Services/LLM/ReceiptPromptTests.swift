@@ -3,12 +3,6 @@ import Testing
 @testable import Actuali
 
 struct ReceiptPromptTests {
-    /// OpenRouter returns the date as printed; these read the same in any region.
-    @Test(arguments: [("2026-12-05", 20_261_205), ("December 3, 2026", 20_261_203), ("6:59 PM 12/25/2026", 20_261_225)])
-    func aPrintedDateIsRead(_ text: String, _ expected: Int) {
-        #expect(ReceiptPrompt.day(fromPrinted: text) == expected)
-    }
-
     /// The tip is reported apart from the total that includes it.
     @Test func aTipIsKeptApartFromTheTotal() throws {
         let reply = #"{"orders":[{"payee":"Seasons 52","date":"2026-12-05","total":237.98,"tip":39.66,"items":[]}]}"#
@@ -17,10 +11,6 @@ struct ReceiptPromptTests {
 
         #expect(order.totalCents == 23798)
         #expect(order.tipCents == 3966)
-    }
-
-    @Test func textWithoutADateHasNone() {
-        #expect(ReceiptPrompt.day(fromPrinted: "Table 201") == nil)
     }
 
     private let categories = [

@@ -123,7 +123,6 @@ struct LLMSettings {
 /// Device-local: it never syncs.
 struct LLMUsageLog {
     struct Month: Codable, Equatable {
-        var requests = 0
         /// How many times the feature was used, counted in its own unit:
         /// photos for Add from Photos.
         var uses = 0
@@ -163,15 +162,10 @@ struct LLMUsageLog {
         var months = months()
         let monthKey = Self.monthKey(for: date, calendar: calendar)
         var month = months[monthKey] ?? Month()
-        month.requests += 1
         month.uses += uses
         month.inputTokens += usage.inputTokens
         month.outputTokens += usage.outputTokens
-        let prices = provider.prices(for: feature.model(for: provider))
-        month.costUSD += usage.costUSD(
-            inputPricePerMillion: prices?.inputPerMillion ?? 0,
-            outputPricePerMillion: prices?.outputPerMillion ?? 0
-        )
+        month.costUSD += usage.costUSD(at: provider.prices(for: feature.model(for: provider))) ?? 0
         months[monthKey] = month
         if let data = try? JSONEncoder().encode(months) {
             defaults.set(data, forKey: key)
