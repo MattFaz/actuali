@@ -6179,7 +6179,9 @@ final class BudgetStore: ObservableObject {
         // Device-local and per budget, like upstream's local pref.
         let lastRunKey = "bankSyncLastAutomaticRun_\(budgetId)"
         let now = Date()
-        guard currentBudgetId == budgetId, Self.isAutomaticBankSyncDue(
+        // A bank sync already running would make this download a no-op, and
+        // the stamp below would then hold the next attempt off a whole interval.
+        guard !isBankSyncing, currentBudgetId == budgetId, Self.isAutomaticBankSyncDue(
             now: now,
             intervalMinutes: intervalMinutes,
             lastAutomaticRun: appleWalletLinkDefaults.object(forKey: lastRunKey) as? Date,

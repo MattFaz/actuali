@@ -1721,6 +1721,36 @@ struct BudgetStoreBankSyncTests {
         #expect(!onceSynced.isEmpty)
     }
 
+    /// A refresh landing while another bank sync runs can't download, so it
+    /// mustn't count as this device's attempt and hold the next one off a
+    /// whole interval.
+    @Test(.timeLimit(.minutes(5)))
+    func automaticSyncWaitsOutARunningBankSync() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: oneDownload())
+        try await storeInterval("720", in: database)
+        let held = Gate()
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let body = oneDownload()
+        store.setSimpleFINClientForTesting(SimpleFINClient(session: StubTransport.session { _ in
+            held.open()
+            release.wait()
+            return StubTransport.Response(body: Data(body.utf8))
+        }))
+
+        let running = Task { try await store.syncBankAccounts() }
+        await held.wait()
+        try #require(store.isBankSyncing)
+        let automatic = await store.autoSyncBanksIfDue(budgetSynced: true)
+        release.signal()
+        _ = try await running.value
+
+        #expect(automatic.isEmpty)
+        #expect(try walletDefaults(for: url).object(forKey: "bankSyncLastAutomaticRun_bank-sync-tests") == nil)
+    }
+
     // MARK: Due check (upstream's `isAutomaticSyncDue` cases)
 
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
