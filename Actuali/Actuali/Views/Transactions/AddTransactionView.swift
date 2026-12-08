@@ -613,8 +613,18 @@ struct AddTransactionView: View {
                                 dismissKeyboard()
                                 onImportFromPhotos()
                             } label: {
-                                Image(systemName: "photo.on.rectangle")
+                                // A photo with the sparkles the AI Assistant
+                                // settings and the reading screen use, so
+                                // the button says what reads the photo.
+                                Image(systemName: "photo")
                                     .font(.footnote.weight(.bold))
+                                    .overlay(alignment: .topTrailing) {
+                                        Image(systemName: "sparkles")
+                                            .font(.caption2.weight(.bold))
+                                            .scaleEffect(0.8)
+                                            .offset(x: 7, y: -6)
+                                    }
+                                    .offset(x: -2, y: 2)
                                     .foregroundStyle(Color.accentColor)
                                     .frame(width: closeSize, height: closeSize)
                                     .background(Color.accentColor.opacity(0.14), in: Circle())
