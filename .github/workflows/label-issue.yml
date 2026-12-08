@@ -1,0 +1,28 @@
+name: Label Issue
+
+# The issue forms set these labels, but only when an issue is filed on the web;
+# `gh issue create` and the API skip them, so label by the forms' title prefix.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    if: github.repository == 'MattFaz/actuali'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label from title prefix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          # Passed through env, not interpolated into the script, so a crafted title can't run commands.
+          TITLE: ${{ github.event.issue.title }}
+        run: |
+          case "$TITLE" in
+            "[Bug]"*) gh issue edit "$NUMBER" --add-label bug ;;
+            "[Feature]"*) gh issue edit "$NUMBER" --add-label enhancement ;;
+          esac
