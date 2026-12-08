@@ -3127,48 +3127,48 @@
         }
       }
     },
-    "Sends to %@" : {
+    "Review data sent to %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wird an %@ gesendet"
+            "value" : "An %@ gesendete Daten prüfen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sends to %@"
+            "value" : "Review data sent to %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se envía a %@"
+            "value" : "Revisar los datos enviados a %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envoyé à %@"
+            "value" : "Vérifier les données envoyées à %@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inviato a %@"
+            "value" : "Controlla i dati inviati a %@"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wordt verzonden naar %@"
+            "value" : "Bekijk de gegevens die naar %@ gaan"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enviado para %@"
+            "value" : "Revisar os dados enviados para %@"
           }
         }
       }

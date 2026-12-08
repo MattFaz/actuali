@@ -218,7 +218,7 @@ struct ReceiptImportView: View {
                     showingManifest = true
                 } label: {
                     Label(
-                        String(localized: "Sends to \(settings.provider.displayName)"),
+                        String(localized: "Review data sent to \(settings.provider.displayName)"),
                         systemImage: "info.circle"
                     )
                     .font(.footnote)
