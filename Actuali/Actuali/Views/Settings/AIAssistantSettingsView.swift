@@ -167,8 +167,13 @@ private struct AIFeatureSettingsView: View {
                     .disabled(true)
                 }
                 ForEach(feature.optional, id: \.self) { data in
-                    Toggle(data.title, isOn: shares(data))
-                        .accessibilityIdentifier("aiAssistant.share.\(feature.rawValue).\(data.rawValue)")
+                    Toggle(isOn: shares(data)) {
+                        Text(verbatim: data.title)
+                        if let note = feature.note(for: data) {
+                            Text(verbatim: note)
+                        }
+                    }
+                    .accessibilityIdentifier("aiAssistant.share.\(feature.rawValue).\(data.rawValue)")
                 }
             } header: {
                 Text(String(localized: "Data Sent to the AI"))

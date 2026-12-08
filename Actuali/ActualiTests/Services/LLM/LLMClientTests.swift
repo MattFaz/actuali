@@ -298,6 +298,8 @@ struct AIDataAccessTests {
         #expect(!(feature.required + feature.optional).isEmpty)
         #expect(Set(feature.required).isDisjoint(with: feature.optional))
         #expect(!feature.title.isEmpty && !feature.note.isEmpty)
+        // Every switch the user can turn off says what turning it off does.
+        #expect(feature.optional.allSatisfy { feature.note(for: $0) != nil })
     }
 
     @Test func aRequestCarriesCategoriesOnlyWhenTheyAreShared() {

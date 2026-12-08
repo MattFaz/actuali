@@ -1881,6 +1881,52 @@
         }
       }
     },
+    "Lets the AI suggest a category for each item. When off, it still reads each order and you pick the categories yourself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit kann die KI für jeden Artikel eine Kategorie vorschlagen. Wenn aus, liest sie weiterhin jede Bestellung, und Sie wählen die Kategorien selbst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets the AI suggest a category for each item. When off, it still reads each order and you pick the categories yourself."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite que la IA sugiera una categoría para cada artículo. Si se desactiva, sigue leyendo cada pedido y usted elige las categorías."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permet à l’IA de proposer une catégorie pour chaque article. Si désactivé, elle lit toujours chaque commande et vous choisissez vous-même les catégories."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consente all’IA di suggerire una categoria per ogni articolo. Se disattivato, legge comunque ogni ordine e sei tu a scegliere le categorie."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiermee kan de AI voor elk artikel een categorie voorstellen. Als dit uit staat, leest de AI nog steeds elke bestelling en kiest u zelf de categorieën."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite que a IA sugira uma categoria para cada item. Quando desativado, ela ainda lê cada pedido e você escolhe as categorias."
+          }
+        }
+      }
+    },
     "Merge with Previous Order" : {
       "localizations" : {
         "de" : {
@@ -4645,52 +4691,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dias de fim de semana"
-          }
-        }
-      }
-    },
-    "Without category names the AI still reads each order, and you pick the categories yourself. Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ohne Kategorienamen liest die KI weiterhin jede Bestellung, und Sie wählen die Kategorien selbst. Ihre Transaktionen, Zahlungsempfänger, Konten und Kontostände werden nie gesendet: Bestellungen werden auf diesem Gerät mit Transaktionen abgeglichen, und nichts wird gespeichert, bevor Sie es bestätigen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Without category names the AI still reads each order, and you pick the categories yourself. Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sin los nombres de categorías, la IA sigue leyendo cada pedido y usted elige las categorías. Sus transacciones, beneficiarios, cuentas y saldos nunca se envían: los pedidos se asocian a las transacciones en este dispositivo y no se guarda nada hasta que lo confirme."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sans les noms des catégories, l’IA lit toujours chaque commande et vous choisissez vous-même les catégories. Vos transactions, bénéficiaires, comptes et soldes ne sont jamais envoyés : les commandes sont rapprochées des transactions sur cet appareil, et rien n’est enregistré tant que vous ne l’avez pas confirmé."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Senza i nomi delle categorie, l’IA legge comunque ogni ordine e sei tu a scegliere le categorie. Le tue transazioni, i beneficiari, i conti e i saldi non vengono mai inviati: gli ordini vengono abbinati alle transazioni su questo dispositivo e nulla viene salvato finché non lo confermi."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zonder categorienamen leest de AI nog steeds elke bestelling en kiest u zelf de categorieën. Uw transacties, begunstigden, rekeningen en saldi worden nooit verzonden: bestellingen worden op dit apparaat aan transacties gekoppeld en er wordt niets opgeslagen totdat u het bevestigt."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sem os nomes das categorias, a IA ainda lê cada pedido e você escolhe as categorias. Suas transações, beneficiários, contas e saldos nunca são enviados: os pedidos são associados às transações neste dispositivo, e nada é salvo até você confirmar."
           }
         }
       }
@@ -11689,6 +11689,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "de %@"
+          }
+        }
+      }
+    },
+    "Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ihre Transaktionen, Zahlungsempfänger, Konten und Kontostände werden nie gesendet: Bestellungen werden auf diesem Gerät mit Transaktionen abgeglichen, und nichts wird gespeichert, bevor Sie es bestätigen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sus transacciones, beneficiarios, cuentas y saldos nunca se envían: los pedidos se asocian a las transacciones en este dispositivo y no se guarda nada hasta que lo confirme."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos transactions, bénéficiaires, comptes et soldes ne sont jamais envoyés : les commandes sont rapprochées des transactions sur cet appareil, et rien n’est enregistré tant que vous ne l’avez pas confirmé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tue transazioni, i beneficiari, i conti e i saldi non vengono mai inviati: gli ordini vengono abbinati alle transazioni su questo dispositivo e nulla viene salvato finché non lo confermi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uw transacties, begunstigden, rekeningen en saldi worden nooit verzonden: bestellingen worden op dit apparaat aan transacties gekoppeld en er wordt niets opgeslagen totdat u het bevestigt."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suas transações, beneficiários, contas e saldos nunca são enviados: os pedidos são associados às transações neste dispositivo, e nada é salvo até você confirmar."
           }
         }
       }

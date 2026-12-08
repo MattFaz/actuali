@@ -83,11 +83,22 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// What switching data off costs, and what the feature never sends.
+    /// What a piece of optional data is for and what switching it off
+    /// costs, shown under its switch.
+    func note(for data: AIData) -> String? {
+        switch (self, data) {
+        case (.receiptImport, .categoryNames):
+            String(localized: "Lets the AI suggest a category for each item. When off, it still reads each order and you pick the categories yourself.")
+        case (.receiptImport, .chosenPhotos):
+            nil
+        }
+    }
+
+    /// What the feature never sends.
     var note: String {
         switch self {
         case .receiptImport:
-            String(localized: "Without category names the AI still reads each order, and you pick the categories yourself. Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it.")
+            String(localized: "Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it.")
         }
     }
 }
