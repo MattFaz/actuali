@@ -32,7 +32,7 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    func makeAnalyzer(apiKey: String, model: String) -> any ReceiptAnalyzer {
+    func makeClient(apiKey: String, model: String) -> any LLMClient {
         switch self {
         case .anthropic: AnthropicClient(apiKey: apiKey, model: model)
         case .openRouter: OpenRouterClient(apiKey: apiKey, model: model)
@@ -107,13 +107,13 @@ struct LLMSettings {
         !apiKey(for: provider).isEmpty
     }
 
-    /// The analyzer for `feature` on the selected provider, or the reason
+    /// The client for `feature` on the selected provider, or the reason
     /// there isn't one.
-    func makeAnalyzer(for feature: AIFeature) throws -> any ReceiptAnalyzer {
+    func makeClient(for feature: AIFeature) throws -> any LLMClient {
         let selected = provider
         let key = apiKey(for: selected)
         guard !key.isEmpty else { throw LLMError.missingAPIKey }
-        return selected.makeAnalyzer(apiKey: key, model: feature.model(for: selected))
+        return selected.makeClient(apiKey: key, model: feature.model(for: selected))
     }
 }
 
@@ -124,13 +124,15 @@ struct LLMSettings {
 struct LLMUsageLog {
     struct Month: Codable, Equatable {
         var requests = 0
-        var images = 0
+        /// How many times the feature was used, counted in its own unit:
+        /// photos for Add from Photos.
+        var uses = 0
         var inputTokens = 0
         var outputTokens = 0
         var costUSD = 0.0
 
-        var averageCostPerImage: Double? {
-            images > 0 ? costUSD / Double(images) : nil
+        var averageCostPerUse: Double? {
+            uses > 0 ? costUSD / Double(uses) : nil
         }
     }
 
@@ -154,7 +156,7 @@ struct LLMUsageLog {
 
     func record(
         _ usage: LLMUsage,
-        imageCount: Int,
+        uses: Int,
         date: Date = Date(),
         calendar: Calendar = .current
     ) {
@@ -162,7 +164,7 @@ struct LLMUsageLog {
         let monthKey = Self.monthKey(for: date, calendar: calendar)
         var month = months[monthKey] ?? Month()
         month.requests += 1
-        month.images += imageCount
+        month.uses += uses
         month.inputTokens += usage.inputTokens
         month.outputTokens += usage.outputTokens
         let prices = provider.prices(for: feature.model(for: provider))
@@ -176,14 +178,14 @@ struct LLMUsageLog {
         }
     }
 
-    /// What one more photo is likely to cost: this month's average once there
+    /// What one more use is likely to cost: this month's average once there
     /// is one, otherwise what the feature cost us with this provider in
     /// testing.
-    func estimatedCostPerImage(
+    func estimatedCostPerUse(
         date: Date = Date(),
         calendar: Calendar = .current
     ) -> Double {
-        month(containing: date, calendar: calendar).averageCostPerImage ?? feature.referenceCost(for: provider)
+        month(containing: date, calendar: calendar).averageCostPerUse ?? feature.referenceCost(for: provider)
     }
 
     static func monthKey(for date: Date, calendar: Calendar) -> String {

@@ -2,7 +2,7 @@ import Foundation
 
 /// OpenRouter, asked through its Chat Completions route. It reports what
 /// each request cost.
-struct OpenRouterClient: ReceiptAnalyzer {
+struct OpenRouterClient: LLMClient {
     static let endpoint = URL(string: "https://openrouter.ai/api/v1/chat/completions")!
     static let keyEndpoint = URL(string: "https://openrouter.ai/api/v1/key")!
 
@@ -15,20 +15,19 @@ struct OpenRouterClient: ReceiptAnalyzer {
     let model: String
     var session: URLSession = LLMTransport.session
 
-    func analyze(_ request: ReceiptRequest) async throws -> ReceiptAnalysis {
-        // Each image is numbered so an order can say which ones show it.
-        let imageParts: [[String: Any]] = request.images.enumerated().flatMap { index, image -> [[String: Any]] in
+    func complete(_ prompt: AIPrompt) async throws -> AIReply {
+        let imageParts: [[String: Any]] = prompt.images.enumerated().flatMap { index, image -> [[String: Any]] in
             let url = "data:\(image.mediaType);base64,\(image.data.base64EncodedString())"
             let imageURL: [String: Any] = ["url": url]
             return [["type": "text", "text": "Image \(index + 1):"], ["type": "image_url", "image_url": imageURL]]
         }
-        let textPart: [String: Any] = ["type": "text", "text": ReceiptPrompt.userText(categories: request.categories)]
-        let systemMessage: [String: Any] = ["role": "system", "content": ReceiptPrompt.system]
+        let textPart: [String: Any] = ["type": "text", "text": prompt.text]
+        let systemMessage: [String: Any] = ["role": "system", "content": prompt.system]
         let userMessage: [String: Any] = ["role": "user", "content": imageParts + [textPart]]
-        let jsonSchema: [String: Any] = [
-            "name": "receipt_orders",
+        let jsonSchema: [String: Any] = try [
+            "name": prompt.schemaName,
             "strict": true,
-            "schema": ReceiptPrompt.schema(categories: request.categories),
+            "schema": JSONSerialization.jsonObject(with: prompt.schema),
         ]
         let responseFormat: [String: Any] = ["type": "json_schema", "json_schema": jsonSchema]
         let body: [String: Any] = [
@@ -62,8 +61,8 @@ struct OpenRouterClient: ReceiptAnalyzer {
         guard let text = choice.message?.content else {
             throw LLMError.invalidResponse
         }
-        return try ReceiptAnalysis(
-            orders: ReceiptPrompt.decode(text, categories: request.categories),
+        return AIReply(
+            text: text,
             usage: LLMUsage(
                 inputTokens: completion.usage?.promptTokens ?? 0,
                 outputTokens: completion.usage?.completionTokens ?? 0,

@@ -368,7 +368,7 @@ struct ReceiptImportTests {
             CategoryGroup(id: name, name: name, isIncome: isIncome, hidden: hidden, sortOrder: 0, categories: categories)
         }
 
-        let options = ReceiptImport.categoryOptions(from: [
+        let options = AICategory.spendable(in: [
             group("Everyday", [category("food", "Groceries"), category("old", "Retired", hidden: true)]),
             group("Income", isIncome: true, [category("pay", "Salary")]),
             group("Archive", hidden: true, [category("gone", "Gone")]),
@@ -376,8 +376,8 @@ struct ReceiptImportTests {
         ])
 
         #expect(options == [
-            ReceiptCategoryOption(id: "food", name: "Everyday: Groceries"),
-            ReceiptCategoryOption(id: "other", name: "Home: Other"),
+            AICategory(id: "food", name: "Everyday: Groceries"),
+            AICategory(id: "other", name: "Home: Other"),
         ])
     }
 

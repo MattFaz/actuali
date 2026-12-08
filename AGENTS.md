@@ -146,13 +146,17 @@ Rules that have already bitten:
 
 ### AI features
 
-Anything that sends the user's data to their AI provider is an `AIFeature` (`Services/LLM/AIDataAccess.swift`). A feature declares the data it sends: `required` for what it can't work without, `optional` for what the user may switch off. The AI Assistant settings screen is drawn from those declarations, so they are also the privacy disclosure.
+Anything that sends the user's data to their AI provider is an `AIFeature` (`Services/LLM/AIDataAccess.swift`). Three layers carry data from a permission to a prompt, and each only gets what the one before let through:
 
-- **Build every request from an `AIDataAccess`**, the way `ReceiptRequest` does: `access.sharing(.categoryNames, value)` gives the value only when the feature declared that data and the user left it on. Don't read budget data into a prompt any other way.
-- **A new feature is a new case and its `Definition`**: one block with its title, required and optional data (each optional piece with its note), a model and reference cost per provider, the cost label and what it never sends. A new kind of data is a new `AIData` case. Settings and storage follow; no view code is needed.
-- **Test that withheld data is in no request**, end to end against the captured request body (`AIDataAccessTests`).
-- **The provider clients are not generic yet.** `AnthropicClient` and `OpenRouterClient` build the receipt prompt and decode receipt orders themselves. Before adding a second feature, follow the `ponytail:` note on `ReceiptAnalyzer`: give the clients one generic call and move the receipt parts to the feature.
-- **A feature names its own model and reference cost for each provider** (`AIFeature.model(for:)`); models are not a setting. Before changing one, compare the candidate with `dev/scripts/ai-eval.sh` (`dev/fixtures/ai-eval/README.md`). A new feature gets its own eval there.
+1. **The declaration.** A feature's `Definition` is one block: its title, the data it sends (`required` for what it can't work without, `optional`, each with a note, for what the user may switch off), a model and reference cost per provider, and what it never sends. The AI Assistant settings pages are drawn from it, so it is also the privacy disclosure.
+2. **The context.** An `AIContext` (`AIContext.swift`) is built from the user's choices (`AIDataAccess`) and is the only way data reaches a feature. A kind that is switched off isn't in it and isn't read from the budget at all. Its `AIManifest` says what a request carries, for showing the user before it is sent.
+3. **The prompt.** The feature turns its context into an `AIPrompt` and sends it through an `LLMClient` (`ReceiptReader`). The clients know nothing of the features.
+
+- **Don't read budget data into a prompt any other way.** A new kind of data is a case in `AIData`, a property and a line in `AIContext`, and for budget data a method in `AIBudgetData`.
+- **A new feature is a new case and its `Definition`**, plus its own prompt and reply. Settings, storage, the usage log and the connection check follow; no view code is needed for them.
+- **Test that withheld data is in no request**, end to end against the captured request body (`AIContextTests`).
+- **Kinds that refer to one another aren't handled yet.** The `ponytail:` note on `AIContext` says what adding transactions, accounts and the rest has to settle there: names the user didn't allow, dependencies and scopes.
+- **A feature names its own model and reference cost for each provider**; models are not a setting. Before changing one, compare the candidate with `dev/scripts/ai-eval.sh` (`dev/fixtures/ai-eval/README.md`). A new feature gets its own eval there.
 
 Not lazy about:
 - Input validation at trust boundaries, error handling that prevents data loss, security, accessibility, or anything explicitly requested.

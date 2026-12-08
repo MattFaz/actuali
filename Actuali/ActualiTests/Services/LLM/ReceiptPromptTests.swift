@@ -24,8 +24,8 @@ struct ReceiptPromptTests {
     }
 
     private let categories = [
-        ReceiptCategoryOption(id: "cat-food", name: "Everyday: Groceries"),
-        ReceiptCategoryOption(id: "cat-home", name: "Everyday: Household"),
+        AICategory(id: "cat-food", name: "Everyday: Groceries"),
+        AICategory(id: "cat-home", name: "Everyday: Household"),
     ]
 
     @Test func decodesOrdersIntoCentsAndDayIntegers() throws {

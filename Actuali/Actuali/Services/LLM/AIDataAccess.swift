@@ -19,14 +19,11 @@ enum AIData: String, CaseIterable, Sendable {
 /// and the checks need to know about one is in its `definition`, a single
 /// block, so that block is also the privacy disclosure.
 ///
-/// To add a feature: add a case and its `Definition` (adding to `AIData` for
-/// a kind of data that isn't there yet), and build everything it sends from
-/// an `AIDataAccess`, as `ReceiptRequest` does. Its settings page, storage,
-/// usage log and connection check follow from the definition.
-///
-/// ponytail: only the declaration is generic so far. The provider clients
-/// are written for the one feature there is (see `ReceiptAnalyzer`), so the
-/// second feature has to make them generic first.
+/// To add a feature: add a case and its `Definition`, build its prompt from
+/// an `AIContext` and send it through an `LLMClient`, as `ReceiptReader`
+/// does. Its settings page, storage, usage log and connection check follow
+/// from the definition. A kind of data that isn't in `AIData` yet is added
+/// there and to `AIContext`.
 enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     /// Reading receipt photos and order screenshots into transactions.
     case receiptImport
@@ -69,7 +66,9 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
         /// switch.
         let optional: KeyValuePairs<AIData, String>
         let models: Models
-        /// The label of the cost estimate, which names what one use is.
+        /// What one use is, as a count's label: "Photos".
+        let usesLabel: String
+        /// The label of the cost estimate for one use.
         let costLabel: String
         /// What the feature never sends, shown under its switches.
         let neverSent: String
@@ -92,6 +91,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                     anthropic: .init("claude-sonnet-5-5", referenceCost: 0.014),
                     openRouter: .init("openai/gpt-6-luna", referenceCost: 0.0001)
                 ),
+                usesLabel: String(localized: "Photos"),
                 costLabel: String(localized: "Estimated cost per photo"),
                 neverSent: String(localized: "Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it.")
             )
@@ -124,6 +124,10 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
         definition.models[provider].referenceCost
     }
 
+    var usesLabel: String {
+        definition.usesLabel
+    }
+
     var costLabel: String {
         definition.costLabel
     }
@@ -138,8 +142,8 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// What one feature may send right now: what it declared, less what the user
-/// switched off. A feature builds its request through this, so data that
-/// isn't allowed has no way into a prompt.
+/// switched off. An `AIContext` is built through this, so data that isn't
+/// allowed has no way into a prompt.
 struct AIDataAccess: Sendable, Equatable {
     let feature: AIFeature
     private let withheld: Set<AIData>

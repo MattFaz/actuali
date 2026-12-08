@@ -107,16 +107,6 @@ enum ReceiptImport {
         return drafts
     }
 
-    /// The categories a receipt item may be given: visible expense categories,
-    /// named with their group so the model can tell same-named ones apart.
-    static func categoryOptions(from groups: [CategoryGroup]) -> [ReceiptCategoryOption] {
-        groups.filter { !$0.hidden && !$0.isIncome }.flatMap { group in
-            group.categories.filter { !$0.hidden }.map {
-                ReceiptCategoryOption(id: $0.id, name: "\(group.name): \($0.name)")
-            }
-        }
-    }
-
     /// The order's total divided between its items, a line each, so every
     /// item can be recategorised on its own in review. `merged` then makes
     /// the split's lines of them.

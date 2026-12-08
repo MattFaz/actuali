@@ -71,17 +71,7 @@ struct AIAssistantSettingsView: View {
                 }
             }
 
-            Section {
-                // Every feature's use of this provider, added up.
-                let months = AIFeature.allCases.map { LLMUsageLog(feature: $0, provider: provider).month() }
-                LabeledContent(String(localized: "Photos"), value: months.map(\.images).reduce(0, +).formatted())
-                LabeledContent(
-                    String(localized: "Tokens"),
-                    value: months.map { $0.inputTokens + $0.outputTokens }.reduce(0, +).formatted()
-                )
-            } header: {
-                Text(String(localized: "This Month"))
-            } footer: {
+            Section {} footer: {
                 Text(String(localized: "Costs shown here are estimates. Your provider bills you directly, so check its dashboard for what you actually spend."))
             }
         }
@@ -112,7 +102,7 @@ struct AIAssistantSettingsView: View {
         do {
             // Each feature may use a model of its own, so each is checked.
             for feature in AIFeature.allCases {
-                try await settings.makeAnalyzer(for: feature).checkAccess()
+                try await settings.makeClient(for: feature).checkAccess()
             }
             check = .passed
         } catch {
@@ -154,7 +144,7 @@ private struct AIFeatureSettingsView: View {
                 LabeledContent(
                     feature.costLabel,
                     value: AIAssistantSettingsView.dollars(
-                        LLMUsageLog(feature: feature, provider: provider).estimatedCostPerImage()
+                        LLMUsageLog(feature: feature, provider: provider).estimatedCostPerUse()
                     )
                 )
             }
@@ -179,6 +169,14 @@ private struct AIFeatureSettingsView: View {
                 Text(String(localized: "Data Sent to the AI"))
             } footer: {
                 Text(verbatim: feature.note)
+            }
+            Section(String(localized: "This Month")) {
+                let month = LLMUsageLog(feature: feature, provider: provider).month()
+                LabeledContent(feature.usesLabel, value: month.uses.formatted())
+                LabeledContent(
+                    String(localized: "Tokens"),
+                    value: (month.inputTokens + month.outputTokens).formatted()
+                )
             }
         }
         .readableWidth()

@@ -15,7 +15,7 @@ enum ReceiptImagePreparer {
     /// enough to stall the reading spinner. The thumbnailer decodes straight to the
     /// target size and applies the photo's orientation.
     @concurrent
-    static func prepare(_ data: Data) async -> ReceiptImage? {
+    static func prepare(_ data: Data) async -> AIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -33,6 +33,6 @@ enum ReceiptImagePreparer {
             destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary
         )
         guard CGImageDestinationFinalize(destination) else { return nil }
-        return ReceiptImage(data: jpeg as Data, mediaType: "image/jpeg")
+        return AIImage(data: jpeg as Data, mediaType: "image/jpeg")
     }
 }

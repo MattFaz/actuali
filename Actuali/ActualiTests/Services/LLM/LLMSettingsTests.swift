@@ -45,21 +45,21 @@ struct LLMSettingsTests {
         #expect(settings.apiKey(for: .openRouter).isEmpty)
     }
 
-    @Test func makeAnalyzerNeedsAKey() throws {
+    @Test func makeClientNeedsAKey() throws {
         let settings = try makeSettings()
         defer { clearKeys(settings) }
 
-        #expect(throws: LLMError.missingAPIKey) { _ = try settings.makeAnalyzer(for: .receiptImport) }
+        #expect(throws: LLMError.missingAPIKey) { _ = try settings.makeClient(for: .receiptImport) }
         #expect(!settings.isConfigured)
 
         try settings.setAPIKey("sk-ant-1", for: .anthropic)
-        #expect(try settings.makeAnalyzer(for: .receiptImport) is AnthropicClient)
+        #expect(try settings.makeClient(for: .receiptImport) is AnthropicClient)
         #expect(settings.isConfigured)
 
         settings.provider = .openRouter
         #expect(!settings.isConfigured)
         try settings.setAPIKey("sk-or-1", for: .openRouter)
-        #expect(try settings.makeAnalyzer(for: .receiptImport) is OpenRouterClient)
+        #expect(try settings.makeClient(for: .receiptImport) is OpenRouterClient)
     }
 
     /// A feature's optional data is shared until the user says otherwise,
@@ -128,26 +128,26 @@ struct LLMUsageLogTests {
 
         log.record(
             LLMUsage(inputTokens: 3000, outputTokens: 1000),
-            imageCount: 1, date: december, calendar: calendar
+            uses: 1, date: december, calendar: calendar
         )
         try log.record(
             LLMUsage(inputTokens: 6000, outputTokens: 2000, reportedCostUSD: 0.01),
-            imageCount: 3, date: date(2026, 12, 20), calendar: calendar
+            uses: 3, date: date(2026, 12, 20), calendar: calendar
         )
         try log.record(
             LLMUsage(inputTokens: 1, outputTokens: 1),
-            imageCount: 1, date: date(2027, 1, 1), calendar: calendar
+            uses: 1, date: date(2027, 1, 1), calendar: calendar
         )
 
         let month = log.month(containing: december, calendar: calendar)
         #expect(month.requests == 2)
-        #expect(month.images == 4)
+        #expect(month.uses == 4)
         #expect(month.inputTokens == 9000)
         #expect(month.outputTokens == 3000)
         // 3,000 input tokens at Anthropic's $2 per million plus 1,000 output
         // at $10 is 1.6 cents, then the 1 cent the provider reported.
         #expect(abs(month.costUSD - 0.026) < 1e-12)
-        #expect(try log.month(containing: date(2027, 1, 15), calendar: calendar).images == 1)
+        #expect(try log.month(containing: date(2027, 1, 15), calendar: calendar).uses == 1)
         #expect(try log.month(containing: date(2026, 11, 15), calendar: calendar) == LLMUsageLog.Month())
     }
 
@@ -157,15 +157,15 @@ struct LLMUsageLogTests {
         let log = try makeLog()
         let today = try date(2026, 12, 7)
 
-        #expect(log.estimatedCostPerImage(date: today, calendar: calendar) == 0.014)
-        #expect(try makeLog(.openRouter).estimatedCostPerImage(date: today, calendar: calendar) == 0.0001)
+        #expect(log.estimatedCostPerUse(date: today, calendar: calendar) == 0.014)
+        #expect(try makeLog(.openRouter).estimatedCostPerUse(date: today, calendar: calendar) == 0.0001)
 
         log.record(
             LLMUsage(inputTokens: 0, outputTokens: 0, reportedCostUSD: 0.05),
-            imageCount: 5, date: today, calendar: calendar
+            uses: 5, date: today, calendar: calendar
         )
 
-        let measured = log.estimatedCostPerImage(date: today, calendar: calendar)
+        let measured = log.estimatedCostPerUse(date: today, calendar: calendar)
         #expect(abs(measured - 0.01) < 1e-12)
     }
 
@@ -179,11 +179,11 @@ struct LLMUsageLogTests {
 
         anthropic.record(
             LLMUsage(inputTokens: 0, outputTokens: 0, reportedCostUSD: 0.05),
-            imageCount: 5, date: today, calendar: calendar
+            uses: 5, date: today, calendar: calendar
         )
 
-        #expect(anthropic.month(containing: today, calendar: calendar).images == 5)
+        #expect(anthropic.month(containing: today, calendar: calendar).uses == 5)
         #expect(openRouter.month(containing: today, calendar: calendar) == LLMUsageLog.Month())
-        #expect(openRouter.estimatedCostPerImage(date: today, calendar: calendar) == 0.0001)
+        #expect(openRouter.estimatedCostPerUse(date: today, calendar: calendar) == 0.0001)
     }
 }

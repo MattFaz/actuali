@@ -10,6 +10,15 @@ import Testing
 /// Skipped unless a provider key is in the environment, so it never runs in
 /// CI or in an ordinary test run: it needs the network and costs money.
 struct ReceiptImportEvalTests {
+    /// The budget a case describes: the categories it offers the model.
+    private struct CaseBudget: AIBudgetData {
+        let categories: [AICategory]
+
+        func aiCategories() -> [AICategory] {
+            categories
+        }
+    }
+
     struct Case: Decodable {
         struct Category: Decodable {
             let id: String
@@ -86,6 +95,7 @@ struct ReceiptImportEvalTests {
         return problems
     }
 
+    @MainActor
     @Test(.enabled(if: !AIEval.configs(for: .receiptImport).isEmpty))
     func modelsReadEveryCase() async throws {
         let folders = AIEval.caseFolders(for: .receiptImport)
@@ -96,15 +106,15 @@ struct ReceiptImportEvalTests {
             for folder in folders {
                 let test = try JSONDecoder().decode(Case.self, from: Data(contentsOf: folder.appending(path: "case.json")))
                 let images = try test.images.map { name in
-                    try ReceiptImage(
+                    try AIImage(
                         data: Data(contentsOf: folder.appending(path: name)),
                         mediaType: name.lowercased().hasSuffix(".png") ? "image/png" : "image/jpeg"
                     )
                 }
-                let request = ReceiptRequest(
-                    images: images,
-                    categories: test.categories.map { ReceiptCategoryOption(id: $0.id, name: $0.name) },
-                    access: AIDataAccess(feature: .receiptImport)
+                let context = AIContext(
+                    access: AIDataAccess(feature: .receiptImport),
+                    provided: AIProvided(photos: images),
+                    budget: CaseBudget(categories: test.categories.map { AICategory(id: $0.id, name: $0.name) })
                 )
                 for _ in 1...AIEval.runs {
                     let started = Date()
@@ -114,8 +124,9 @@ struct ReceiptImportEvalTests {
                     // of the eval: the other models still get their turn.
                     do {
                         guard let key = AIEval.key(for: config.provider) else { throw LLMError.missingAPIKey }
-                        let analysis = try await config.provider.makeAnalyzer(apiKey: key, model: config.model)
-                            .analyze(request)
+                        let analysis = try await ReceiptReader.read(
+                            context, with: config.provider.makeClient(apiKey: key, model: config.model)
+                        )
                         problems = Self.problems(in: analysis.orders, expected: test.orders)
                         let prices = config.provider.prices(for: config.model)
                         if analysis.usage.reportedCostUSD != nil || prices != nil {

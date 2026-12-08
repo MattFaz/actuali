@@ -1,7 +1,7 @@
 import Foundation
 
 /// Claude through Anthropic's Messages API.
-struct AnthropicClient: ReceiptAnalyzer {
+struct AnthropicClient: LLMClient {
     static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     static let modelsEndpoint = URL(string: "https://api.anthropic.com/v1/models")!
 
@@ -9,10 +9,8 @@ struct AnthropicClient: ReceiptAnalyzer {
     let model: String
     var session: URLSession = LLMTransport.session
 
-    func analyze(_ request: ReceiptRequest) async throws -> ReceiptAnalysis {
-        // Each image is numbered so an order can say which ones show it;
-        // left to count for itself, the model miscounted.
-        let imageBlocks: [[String: Any]] = request.images.enumerated().flatMap { index, image -> [[String: Any]] in
+    func complete(_ prompt: AIPrompt) async throws -> AIReply {
+        let imageBlocks: [[String: Any]] = prompt.images.enumerated().flatMap { index, image -> [[String: Any]] in
             let source: [String: Any] = [
                 "type": "base64",
                 "media_type": image.mediaType,
@@ -20,15 +18,15 @@ struct AnthropicClient: ReceiptAnalyzer {
             ]
             return [["type": "text", "text": "Image \(index + 1):"], ["type": "image", "source": source]]
         }
-        let textBlock: [String: Any] = ["type": "text", "text": ReceiptPrompt.userText(categories: request.categories)]
+        let textBlock: [String: Any] = ["type": "text", "text": prompt.text]
         let message: [String: Any] = ["role": "user", "content": imageBlocks + [textBlock]]
-        let format: [String: Any] = ["type": "json_schema", "schema": ReceiptPrompt.schema(categories: request.categories)]
+        let format: [String: Any] = try ["type": "json_schema", "schema": JSONSerialization.jsonObject(with: prompt.schema)]
         let outputConfig: [String: Any] = ["format": format]
         // Thinking and effort are left at the model's defaults.
         let body: [String: Any] = [
             "model": model,
             "max_tokens": 16000,
-            "system": ReceiptPrompt.system,
+            "system": prompt.system,
             "messages": [message],
             "output_config": outputConfig,
         ]
@@ -49,13 +47,9 @@ struct AnthropicClient: ReceiptAnalyzer {
         case "max_tokens": throw LLMError.truncated
         default: break
         }
-        let text = reply.content.compactMap(\.text).joined()
-        return try ReceiptAnalysis(
-            orders: ReceiptPrompt.decode(text, categories: request.categories),
-            usage: LLMUsage(
-                inputTokens: reply.usage.inputTokens,
-                outputTokens: reply.usage.outputTokens
-            )
+        return AIReply(
+            text: reply.content.compactMap(\.text).joined(),
+            usage: LLMUsage(inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens)
         )
     }
 

@@ -65,7 +65,7 @@ struct ReceiptImportView: View {
     private static let thumbnailSide: CGFloat = 72
     /// Just tall enough for the tray and the buttons, so the panel isn't
     /// mostly empty space.
-    private static let panelDetent = PresentationDetent.height(300)
+    private static let panelDetent = PresentationDetent.height(340)
 
     var body: some View {
         NavigationStack {
@@ -210,6 +210,13 @@ struct ReceiptImportView: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.bordered)
             .controlSize(.large)
+            if !photos.isEmpty {
+                Text(verbatim: sendingPreview)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("receiptImport.sending")
+            }
             Button {
                 Task { await read() }
             } label: {
@@ -230,6 +237,17 @@ struct ReceiptImportView: View {
             picked = []
             Task { await add(items) }
         }
+    }
+
+    /// What Read Photos is about to send and to whom, before it is sent:
+    /// the kinds of data the user allows, with how much of each.
+    private var sendingPreview: String {
+        let manifest = AIManifest(access: settings.access(for: .receiptImport), counts: [
+            .chosenPhotos: photos.count,
+            .categoryNames: budgetStore.aiCategories().count,
+        ])
+        let contents = manifest.lines.map { "\($0.data.title) \($0.count.formatted())" }.joined(separator: " · ")
+        return String(localized: "Sends to \(settings.provider.displayName): \(contents)")
     }
 
     /// The photos gathered so far, each with a button to drop it.
@@ -281,8 +299,8 @@ struct ReceiptImportView: View {
         errorMessage = nil
         phase = .reading
         do {
-            let analyzer = try settings.makeAnalyzer(for: .receiptImport)
-            var images: [ReceiptImage] = []
+            let client = try settings.makeClient(for: .receiptImport)
+            var images: [AIImage] = []
             for photo in photos {
                 guard let image = await ReceiptImagePreparer.prepare(photo.data) else {
                     errorMessage = String(localized: "Couldn't load one of the photos.")
@@ -292,12 +310,14 @@ struct ReceiptImportView: View {
                 images.append(image)
             }
             let provider = settings.provider
-            let analysis = try await analyzer.analyze(ReceiptRequest(
-                images: images,
-                categories: ReceiptImport.categoryOptions(from: budgetStore.categoryGroups),
-                access: settings.access(for: .receiptImport)
-            ))
-            LLMUsageLog(feature: .receiptImport, provider: provider).record(analysis.usage, imageCount: images.count)
+            // The context holds only what the user lets this feature send.
+            let context = AIContext(
+                access: settings.access(for: .receiptImport),
+                provided: AIProvided(photos: images),
+                budget: budgetStore
+            )
+            let analysis = try await ReceiptReader.read(context, with: client)
+            LLMUsageLog(feature: .receiptImport, provider: provider).record(analysis.usage, uses: images.count)
             drafts = await ReceiptImport.drafts(for: analysis.orders) { await matchable($0) }
             page = 0
             phase = .picking
