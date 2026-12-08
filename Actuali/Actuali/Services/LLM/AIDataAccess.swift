@@ -29,10 +29,10 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     case receiptImport
 
     /// What a feature declares about itself.
-    struct Definition {
+    struct Definition: Sendable {
         /// The model the feature uses with one provider, and what one use
         /// cost with it, in US dollars, when we measured.
-        struct Model {
+        struct Model: Sendable {
             let name: String
             let referenceCost: Double
 
@@ -46,7 +46,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
         /// of a field to fill in, and chosen per feature because what reads
         /// a photo well isn't what suits another job. Before changing one,
         /// compare it with the feature's eval (`dev/fixtures/ai-eval`).
-        struct Models {
+        struct Models: Sendable {
             let anthropic: Model
             let openRouter: Model
 
@@ -75,6 +75,14 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     }
 
     var definition: Definition {
+        Self.definitions[self] ?? built
+    }
+
+    /// Built once: settings reads a definition for every row it draws, and
+    /// each one looks its strings up in the catalog.
+    private static let definitions = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.built) })
+
+    private var built: Definition {
         switch self {
         case .receiptImport:
             Definition(
