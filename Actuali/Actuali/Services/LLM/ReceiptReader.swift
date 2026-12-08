@@ -104,11 +104,18 @@ enum ReceiptPrompt {
     }
 
     static func userText(categories: [AICategory]) -> String {
-        guard !categories.isEmpty else {
-            return "Extract the orders shown in the attached images. There are no categories: use an empty string for every category id."
-        }
-        let list = categories.map { "\($0.id): \($0.name)" }.joined(separator: "\n")
-        return "Categories (id: name):\n\(list)\n\nExtract the orders shown in the attached images."
+        PromptText {
+            if categories.isEmpty {
+                "Extract the orders shown in the attached images. There are no categories: use an empty string for every category id."
+            } else {
+                "Extract the orders shown in the attached images."
+            }
+            PromptSection("Categories (id: name)") {
+                for category in categories {
+                    "\(category.id): \(category.name)"
+                }
+            }
+        }.text
     }
 
     /// The reply's JSON Schema. Kept to what every provider's strict mode
