@@ -378,21 +378,25 @@ struct ReceiptImportView: View {
                 amountSection(draft, transaction: transaction)
             }
             if draft.wrappedValue.target != .skip {
-                Section {
+                let amounts = lineAmounts(of: draft.wrappedValue)
+                Section(String(localized: "Categories")) {
                     ForEach(draft.wrappedValue.lines.indices, id: \.self) { line in
-                        lineRow(draft.lines[line])
+                        lineRow(draft.lines[line], amountCents: amounts[line])
                     }
-                } header: {
-                    Text(String(localized: "Categories"))
-                } footer: {
-                    Text(verbatim: outcome(of: draft.wrappedValue))
-                }
-            } else {
-                Section {} footer: {
-                    Text(verbatim: outcome(of: draft.wrappedValue))
                 }
             }
         }
+    }
+
+    /// What each line comes to once saved. A matched transaction that keeps
+    /// an amount other than the receipt's has the lines fitted to it, so the
+    /// figures shown are the ones that get written.
+    private func lineAmounts(of draft: ReceiptDraft) -> [Int] {
+        guard let transaction = draft.matchedTransaction else { return draft.lines.map(\.amountCents) }
+        let applied = ReceiptImport.appliedAmount(
+            draft.order, on: transaction, keepingCharged: draft.keepsChargedAmount
+        )
+        return ReceiptImport.scaled(draft.lines, to: applied).map(\.amountCents)
     }
 
     /// What the photos say, with the photos themselves to check it against.
@@ -542,34 +546,44 @@ struct ReceiptImportView: View {
         }
     }
 
-    /// Back and forward between orders; the last one saves them all.
+    /// What saving does with this order, kept in view above the buttons
+    /// however long the order is, then back and forward between orders. The
+    /// last one saves them all.
     private func pageBar(index: Int) -> some View {
-        HStack(spacing: 12) {
-            if index > 0 {
-                Button(String(localized: "Back")) { page = index - 1 }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("receiptImport.back")
-            }
-            if index < drafts.count - 1 {
-                Button {
-                    page = index + 1
-                } label: {
-                    Text(String(localized: "Next")).frame(maxWidth: .infinity)
+        VStack(spacing: 10) {
+            Text(verbatim: outcome(of: drafts[index]))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("receiptImport.outcome")
+            HStack(spacing: 12) {
+                if index > 0 {
+                    Button(String(localized: "Back")) { page = index - 1 }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("receiptImport.back")
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("receiptImport.next")
-            } else {
-                Button {
-                    Task { await save() }
-                } label: {
-                    Text(String(localized: "Save")).frame(maxWidth: .infinity)
+                if index < drafts.count - 1 {
+                    Button {
+                        page = index + 1
+                    } label: {
+                        Text(String(localized: "Next")).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("receiptImport.next")
+                } else {
+                    Button {
+                        Task { await save() }
+                    } label: {
+                        Text(String(localized: "Save")).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("receiptImport.save")
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("receiptImport.save")
             }
+            .controlSize(.large)
+            .disabled(isSaving)
         }
-        .controlSize(.large)
-        .disabled(isSaving)
         .padding()
         .background(.bar)
     }
@@ -600,7 +614,7 @@ struct ReceiptImportView: View {
         }
     }
 
-    private func lineRow(_ line: Binding<ReceiptCategoryLine>) -> some View {
+    private func lineRow(_ line: Binding<ReceiptCategoryLine>, amountCents: Int) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Picker(selection: line.categoryId) {
                 Text(String(localized: "Uncategorized")).tag(String?.none)
@@ -614,7 +628,7 @@ struct ReceiptImportView: View {
                     }
                 }
             } label: {
-                Text(verbatim: budgetStore.formatCurrency(line.wrappedValue.amountCents))
+                Text(verbatim: budgetStore.formatCurrency(amountCents))
             }
             if !line.wrappedValue.itemNames.isEmpty {
                 Text(verbatim: line.wrappedValue.itemNames.joined(separator: ", "))
