@@ -6127,9 +6127,31 @@ final class BudgetStore: ObservableObject {
         return max(Int(Int32(stored ?? "") ?? 0), 0)
     }
 
-    func setBankSyncIntervalMinutes(_ minutes: Int) async throws {
-        guard let syncClient else { throw BudgetStoreError.syncNotConfigured }
-        try await syncClient.setPreference(id: Self.bankSyncIntervalPreference, value: String(minutes))
+    private var bankSyncIntervalWrite: Task<Void, any Error>?
+
+    /// Every write is synced to all devices, so one held for `delay` is
+    /// replaced by a newer call: holding the custom interval's stepper writes
+    /// one change, not one per step. Writes land in the order they were
+    /// asked for, and a replaced one returns without error.
+    func setBankSyncIntervalMinutes(_ minutes: Int, after delay: Duration = .zero) async throws {
+        guard syncClient != nil else { throw BudgetStoreError.syncNotConfigured }
+        let budgetId = currentBudgetId
+        let previous = bankSyncIntervalWrite
+        previous?.cancel()
+        let write = Task {
+            // One already inside `setPreference` can't be stopped; waiting
+            // for it keeps its older value from landing last.
+            _ = await previous?.result
+            try await Task.sleep(for: delay)
+            try Task.checkCancellation()
+            // A budget opened in the meantime has its own interval.
+            guard currentBudgetId == budgetId, let syncClient else { return }
+            try await syncClient.setPreference(id: Self.bankSyncIntervalPreference, value: String(minutes))
+        }
+        bankSyncIntervalWrite = write
+        do {
+            try await write.value
+        } catch is CancellationError {}
     }
 
     /// Port of upstream's `isAutomaticSyncDue` (desktop-client

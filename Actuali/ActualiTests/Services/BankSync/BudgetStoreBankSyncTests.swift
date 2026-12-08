@@ -1621,6 +1621,56 @@ struct BudgetStoreBankSyncTests {
         #expect(stored?["value"] as String? == "90")
     }
 
+    /// Every write is a change synced to all devices. Steps held on the
+    /// stepper wait to be replaced, so a run of them, and a quick choice made
+    /// after, write once: the value it ends on.
+    /// The hold outlasts the time limit, so the test never waits on a clock:
+    /// a held step that isn't replaced fails it by timing out.
+    @Test(.timeLimit(.minutes(1)))
+    func heldIntervalWritesAreReplacedByNewerOnes() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: oneDownload())
+
+        let steps = [15, 30, 45].map { minutes in
+            Task { try await store.setBankSyncIntervalMinutes(minutes, after: .seconds(600)) }
+        }
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+        try await store.setBankSyncIntervalMinutes(720)
+        for step in steps {
+            try await step.value
+        }
+
+        #expect(await store.bankSyncIntervalMinutes() == 720)
+        #expect(try intervalWrites(url) == 1)
+    }
+
+    /// A write still held when another budget opens belongs to the budget it
+    /// was made in, so it's dropped rather than written into the new one.
+    @Test func aHeldIntervalIsDroppedWhenAnotherBudgetOpens() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: oneDownload())
+        let budgetId = store.currentBudgetId
+        defer { store.currentBudgetId = budgetId }
+
+        // Queued on the main actor, the write's task runs after the switch.
+        let held = Task { try await store.setBankSyncIntervalMinutes(720) }
+        await Task.yield()
+        store.currentBudgetId = "other-\(UUID().uuidString)"
+        try await held.value
+
+        #expect(try intervalWrites(url) == 0)
+    }
+
+    private func intervalWrites(_ url: URL) throws -> Int? {
+        try row(path: url, sql: """
+        SELECT COUNT(*) AS count FROM messages_crdt WHERE dataset = 'preferences' AND row = 'bank-sync-interval'
+        """)?["count"]
+    }
+
     /// Another client wrote it, so nonsense must read as off, not crash.
     @Test func anUnusableAutomaticSyncIntervalReadsAsOff() async throws {
         let (database, url) = try await makeDatabase()

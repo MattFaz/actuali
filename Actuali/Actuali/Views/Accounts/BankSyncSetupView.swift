@@ -172,7 +172,8 @@ struct BankSyncSetupView: View {
         bankSyncInterval = minutes
         Task {
             do {
-                try await budgetStore.setBankSyncIntervalMinutes(minutes)
+                // Held stepper buttons repeat; only the value they stop on is written.
+                try await budgetStore.setBankSyncIntervalMinutes(minutes, after: .milliseconds(600))
             } catch {
                 errorMessage = error.localizedDescription
                 bankSyncInterval = await budgetStore.bankSyncIntervalMinutes()
