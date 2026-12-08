@@ -10,9 +10,8 @@ struct AIAssistantSettingsView: View {
     /// Bumped when a sharing switch changes, since the switches read
     /// straight from settings.
     @State private var sharingRevision = 0
-    /// The features whose rows are open. All of them to begin with, so
-    /// what each one sends is in plain sight.
-    @State private var expanded = Set(AIFeature.allCases)
+    /// The features whose rows are open. None to begin with.
+    @State private var expanded: Set<AIFeature> = []
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
 
