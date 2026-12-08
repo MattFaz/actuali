@@ -38,7 +38,7 @@ struct BudgetStoreReceiptImportTests {
         )
 
         try await store.saveTransaction(ReceiptImport.newTransactionForm(
-            order: order, lines: ReceiptImport.lines(for: order), accountId: "acct-cash"
+            order: order, lines: ReceiptImport.merged(ReceiptImport.itemLines(for: order)), accountId: "acct-cash"
         ))
 
         let saved = try #require(await store.fetchTransactions().first)
@@ -54,7 +54,7 @@ struct BudgetStoreReceiptImportTests {
         let order = ReceiptOrder(payee: "Corner Shop", date: nil, totalCents: 500, items: [])
 
         try await store.saveTransaction(ReceiptImport.newTransactionForm(
-            order: order, lines: ReceiptImport.lines(for: order), accountId: "acct-card"
+            order: order, lines: ReceiptImport.merged(ReceiptImport.itemLines(for: order)), accountId: "acct-card"
         ))
 
         let saved = try #require(await store.fetchTransactions().first)
@@ -70,7 +70,7 @@ struct BudgetStoreReceiptImportTests {
         )
 
         try await store.saveTransaction(ReceiptImport.newTransactionForm(
-            order: order, lines: ReceiptImport.lines(for: order), accountId: "acct-card"
+            order: order, lines: ReceiptImport.merged(ReceiptImport.itemLines(for: order)), accountId: "acct-card"
         ))
 
         let parent = try #require(await store.fetchTransactions().first)
@@ -95,7 +95,7 @@ struct BudgetStoreReceiptImportTests {
         )
 
         try await store.saveTransaction(
-            ReceiptImport.updateForm(for: pending, order: order, lines: ReceiptImport.lines(for: order)),
+            ReceiptImport.updateForm(for: pending, order: order, lines: ReceiptImport.merged(ReceiptImport.itemLines(for: order))),
             editing: pending
         )
 
@@ -121,11 +121,20 @@ struct BudgetStoreReceiptImportTests {
         )
 
         try await store.saveTransaction(ReceiptImport.newTransactionForm(
-            order: order, lines: ReceiptImport.lines(for: order), accountId: "acct-card"
+            order: order, lines: ReceiptImport.merged(ReceiptImport.itemLines(for: order)), accountId: "acct-card"
         ))
 
         let parent = try #require(await store.fetchTransactions().first)
         #expect(parent.isParent)
         #expect(parent.amount == -4000)
+    }
+
+    /// Saving from photos says what it did in the app's toast.
+    @Test func aNoticeIsShownAsTheToast() async throws {
+        let store = try await makeStore()
+
+        store.showNotice("Updated: 2 · Added: 1")
+
+        #expect(store.schedulePostNotice == "Updated: 2 · Added: 1")
     }
 }

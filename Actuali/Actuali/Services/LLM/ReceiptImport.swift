@@ -24,6 +24,7 @@ struct ReceiptDraft: Identifiable {
     /// As read from the photos. The payee and date can be corrected in
     /// review before a new transaction is made from them.
     var order: ReceiptOrder
+    /// One line per item; saving merges those that share a category.
     var lines: [ReceiptCategoryLine]
     /// Transactions of the order's amount that it could be, best first.
     let candidates: [Transaction]
@@ -45,12 +46,20 @@ struct ReceiptDraft: Identifiable {
     ///     stay pickable but aren't preselected again.
     init(order: ReceiptOrder, transactions: [Transaction], claimed: Set<String> = []) {
         self.order = order
-        lines = ReceiptImport.lines(for: order)
+        lines = ReceiptImport.itemLines(for: order)
         candidates = ReceiptImport.candidates(for: order, among: transactions)
         closeMatches = ReceiptImport.closeMatches(for: order, among: transactions)
         let match = ReceiptImport.bestMatch(for: order, among: candidates.filter { !claimed.contains($0.id) })
             ?? ReceiptImport.bestCloseMatch(for: order, among: closeMatches.filter { !claimed.contains($0.id) })
         target = match.map { .existing(transactionId: $0.id) } ?? .new
+    }
+
+    /// Corrects a total the model misread, keeping the lines in proportion.
+    /// A total that isn't positive is ignored.
+    mutating func setTotal(_ totalCents: Int) {
+        guard totalCents > 0 else { return }
+        order.totalCents = totalCents
+        lines = ReceiptImport.scaled(lines, to: totalCents)
     }
 
     /// The transaction the order is set to update, if any.
@@ -108,25 +117,26 @@ enum ReceiptImport {
         }
     }
 
-    /// The order's total divided between its items' categories.
+    /// The order's total divided between its items, a line each, so every
+    /// item can be recategorised on its own in review. `merged` then makes
+    /// the split's lines of them.
     ///
     /// Item prices exclude tax and shipping, so they rarely add up to what was
-    /// charged. Each category takes its proportional share of the total, and
-    /// the cents lost to rounding go to the largest remainders, so the lines
+    /// charged. Each item takes its proportional share of the total, and the
+    /// cents lost to rounding go to the largest remainders, so the lines
     /// always sum exactly to `totalCents` as a split requires.
-    static func lines(for order: ReceiptOrder) -> [ReceiptCategoryLine] {
-        let grouped = merged(order.items.filter { $0.amountCents > 0 }.map {
+    static func itemLines(for order: ReceiptOrder) -> [ReceiptCategoryLine] {
+        let priced = order.items.filter { $0.amountCents > 0 }.map {
             ReceiptCategoryLine(categoryId: $0.categoryId, amountCents: $0.amountCents, itemNames: [$0.name])
-        })
-        let itemsTotal = grouped.reduce(0) { $0 + $1.amountCents }
-        guard itemsTotal > 0, order.totalCents > 0 else {
+        }
+        guard !priced.isEmpty, order.totalCents > 0 else {
             return [ReceiptCategoryLine(
-                categoryId: grouped.count == 1 ? grouped[0].categoryId : nil,
+                categoryId: nil,
                 amountCents: order.totalCents,
                 itemNames: order.items.map(\.name)
             )]
         }
-        return scaled(grouped, to: order.totalCents)
+        return scaled(priced, to: order.totalCents)
     }
 
     /// `lines` in the same proportions, adding up to exactly `totalCents`.

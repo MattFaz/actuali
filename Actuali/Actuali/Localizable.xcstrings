@@ -188,48 +188,48 @@
         }
       }
     },
-    "%@ more than the receipt, likely the tip" : {
+    "%@ more than the receipt" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ mehr als auf dem Beleg, vermutlich das Trinkgeld"
+            "value" : "%@ mehr als auf dem Beleg"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ more than the receipt, likely the tip"
+            "value" : "%@ more than the receipt"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ más que el recibo, probablemente la propina"
+            "value" : "%@ más que el recibo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ de plus que le reçu, probablement le pourboire"
+            "value" : "%@ de plus que le reçu"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ in più rispetto alla ricevuta, probabilmente la mancia"
+            "value" : "%@ in più rispetto alla ricevuta"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ meer dan de bon, waarschijnlijk de fooi"
+            "value" : "%@ meer dan de bon"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ a mais que o recibo, provavelmente a gorjeta"
+            "value" : "%@ a mais que o recibo"
           }
         }
       }
@@ -2341,6 +2341,98 @@
         }
       }
     },
+    "Photos you choose are sent to this provider with your own API key, along with your category names. Nothing is sent until you pick photos." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von Ihnen ausgewählte Fotos werden zusammen mit Ihren Kategorienamen mit Ihrem eigenen API-Schlüssel an diesen Anbieter gesendet. Es wird nichts gesendet, bevor Sie Fotos auswählen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos you choose are sent to this provider with your own API key, along with your category names. Nothing is sent until you pick photos."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las fotos que elija se envían a este proveedor con su propia clave de API, junto con los nombres de sus categorías. No se envía nada hasta que elija fotos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les photos que vous choisissez sont envoyées à ce fournisseur avec votre propre clé API, ainsi que les noms de vos catégories. Rien n’est envoyé tant que vous n’avez pas choisi de photos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le foto che scegli vengono inviate a questo fornitore con la tua chiave API, insieme ai nomi delle tue categorie. Non viene inviato nulla finché non scegli delle foto."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto’s die u kiest, worden met uw eigen API-sleutel naar deze aanbieder verzonden, samen met uw categorienamen. Er wordt niets verzonden totdat u foto’s kiest."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As fotos que você escolhe são enviadas a este provedor com sua própria chave de API, junto com os nomes das suas categorias. Nada é enviado até você escolher fotos."
+          }
+        }
+      }
+    },
+    "Pick a category" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kategorie wählen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a category"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elija una categoría"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir une catégorie"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli una categoria"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies een categorie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha uma categoria"
+          }
+        }
+      }
+    },
     "Pick a category for the orders still listed, or set them to New Transaction or Don't Add." : {
       "localizations" : {
         "de" : {
@@ -2985,6 +3077,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostra o número de transações sem categoria no ícone do app."
+          }
+        }
+      }
+    },
+    "Some items have no category yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einige Artikel haben noch keine Kategorie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some items have no category yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunos artículos aún no tienen categoría."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certains articles n’ont pas encore de catégorie."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alcuni articoli non hanno ancora una categoria."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sommige artikelen hebben nog geen categorie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alguns itens ainda não têm categoria."
           }
         }
       }
@@ -4277,6 +4415,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tokens"
+          }
+        }
+      }
+    },
+    "Updated: %@ · Added: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktualisiert: %@ · Hinzugefügt: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updated: %@ · Added: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizadas: %@ · Añadidas: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mises à jour : %@ · Ajoutées : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiornate: %@ · Aggiunte: %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bijgewerkt: %@ · Toegevoegd: %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atualizadas: %@ · Adicionadas: %@"
           }
         }
       }

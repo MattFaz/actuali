@@ -29,6 +29,22 @@ struct ReceiptImportView: View {
     @State private var page = 0
     /// The photo opened full size from an order's thumbnails.
     @State private var enlarged: Photo?
+    /// The item whose category is being picked, and the picker's selection.
+    @State private var categorising: LineReference?
+    @State private var pickedCategoryId: String?
+    /// Counts the choices made in review. A counter, not a Bool:
+    /// `.sensoryFeedback` needs a value that changes on every one.
+    @State private var choiceCount = 0
+
+    private struct LineReference: Identifiable {
+        let draftId: ReceiptDraft.ID
+        let line: Int
+
+        var id: String {
+            "\(draftId)-\(line)"
+        }
+    }
+
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var showingCamera = false
@@ -79,6 +95,17 @@ struct ReceiptImportView: View {
                         }
                     }
             }
+            .sheet(item: $categorising) { reference in
+                NavigationStack {
+                    CategoryPickerView(selectedCategoryId: $pickedCategoryId, autofocusSearch: true) {
+                        if let index = drafts.firstIndex(where: { $0.id == reference.draftId }),
+                           drafts[index].lines.indices.contains(reference.line) {
+                            drafts[index].lines[reference.line].categoryId = pickedCategoryId
+                            choiceCount += 1
+                        }
+                    }
+                }
+            }
             .sheet(item: $enlarged) { photo in
                 NavigationStack {
                     Image(uiImage: UIImage(data: photo.data) ?? UIImage())
@@ -93,6 +120,12 @@ struct ReceiptImportView: View {
                 }
             }
         }
+        // A tick for each choice and page turn, and a firmer signal when the
+        // photos have been read or something went wrong.
+        .sensoryFeedback(.selection, trigger: choiceCount)
+        .sensoryFeedback(.selection, trigger: page)
+        .sensoryFeedback(trigger: showingReview) { _, shown -> SensoryFeedback? in shown ? .success : nil }
+        .sensoryFeedback(trigger: errorMessage) { _, message -> SensoryFeedback? in message == nil ? nil : .error }
         .fullScreenCover(isPresented: $showingCamera) {
             CameraCapture { photo in
                 showingCamera = false
@@ -107,8 +140,28 @@ struct ReceiptImportView: View {
     @ViewBuilder private var content: some View {
         switch phase {
         case .picking: picker
-        case .reading: ProgressView(String(localized: "Reading photos…"))
+        case .reading: reading
         }
+    }
+
+    /// The photos being read, a light sweeping down each one, so the wait
+    /// shows what is happening and to how many photos.
+    private var reading: some View {
+        VStack(spacing: 20) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(photos) { photo in
+                        thumbnail(photo).overlay { ScanSweep() }
+                    }
+                }
+                .padding(.horizontal)
+            }
+            .accessibilityHidden(true)
+            Label(String(localized: "Reading photos…"), systemImage: "sparkles")
+                .symbolEffect(.variableColor.iterative, options: .repeating)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxHeight: .infinity)
     }
 
     // MARK: Picking
@@ -290,21 +343,85 @@ struct ReceiptImportView: View {
                     showingReview = false
                 }
             }
-        } else {
-            // Clamped because saving removes drafts as they land.
-            let index = min(page, drafts.count - 1)
-            orderPage($drafts[index], index: index)
-                // A new order starts at its top, not where the last was scrolled to.
-                .id(drafts[index].id)
+        } else if currentPage == drafts.count {
+            summaryPage
                 .disabled(isSaving)
-                .safeAreaInset(edge: .bottom) { pageBar(index: index) }
+                .safeAreaInset(edge: .bottom) { pageBar(index: currentPage) }
+        } else {
+            orderPage($drafts[currentPage], index: currentPage)
+                // A new order starts at its top, not where the last was scrolled to.
+                .id(drafts[currentPage].id)
+                .disabled(isSaving)
+                .safeAreaInset(edge: .bottom) { pageBar(index: currentPage) }
         }
     }
 
-    private var reviewTitle: String {
+    /// Several orders end on a summary page, at index `drafts.count`.
+    private var hasSummary: Bool {
         drafts.count > 1
-            ? String(localized: "Order \((min(page, drafts.count - 1) + 1).formatted()) of \(drafts.count.formatted())")
-            : String(localized: "Add from Photos")
+    }
+
+    /// `page`, clamped because saving removes drafts as they land.
+    private var currentPage: Int {
+        min(page, hasSummary ? drafts.count : drafts.count - 1)
+    }
+
+    private var reviewTitle: String {
+        guard hasSummary else { return String(localized: "Add from Photos") }
+        return currentPage == drafts.count
+            ? String(localized: "Summary")
+            : String(localized: "Order \((currentPage + 1).formatted()) of \(drafts.count.formatted())")
+    }
+
+    /// Every order with what saving does to it, before anything is written.
+    /// Tapping one goes back to it.
+    private var summaryPage: some View {
+        List {
+            if let errorMessage {
+                Section {
+                    Text(errorMessage).foregroundStyle(.red)
+                }
+            }
+            Section {
+                ForEach(Array(drafts.enumerated()), id: \.element.id) { index, draft in
+                    Button {
+                        page = index
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(verbatim: draft.order.payee)
+                                Spacer()
+                                Text(verbatim: budgetStore.formatCurrency(draft.order.totalCents))
+                            }
+                            Text(verbatim: outcome(of: draft))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            if needsCategory(draft) {
+                                categoryWarning
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("receiptImport.summary.\(index)")
+                }
+            }
+        }
+    }
+
+    /// Whether the order is being saved with an item nobody categorised.
+    private func needsCategory(_ draft: ReceiptDraft) -> Bool {
+        draft.target != .skip && draft.lines.contains { $0.categoryId == nil }
+    }
+
+    private var categoryWarning: some View {
+        Label(String(localized: "Some items have no category yet."), systemImage: "exclamationmark.circle.fill")
+            .font(.footnote)
+            .foregroundStyle(.orange)
+    }
+
+    private func categoryName(_ categoryId: String?) -> String? {
+        categoryId.flatMap { id in budgetStore.categoryGroups.flatMap(\.categories).first { $0.id == id }?.name }
     }
 
     /// One order, top to bottom: what the photos say, where it goes, how it
@@ -364,6 +481,18 @@ struct ReceiptImportView: View {
                         }
                     }
                     .accessibilityIdentifier("receiptImport.account")
+                    // The model can misread a total, and nothing else here
+                    // would let it be put right.
+                    LabeledContent(String(localized: "Amount")) {
+                        TextField(
+                            String(localized: "Amount"),
+                            value: newTotal(for: draft),
+                            format: .number.precision(.fractionLength(2))
+                        )
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier("receiptImport.amount")
+                    }
                     LabeledContent(String(localized: "Payee")) {
                         TextField(String(localized: "Payee"), text: draft.order.payee)
                             .multilineTextAlignment(.trailing)
@@ -381,7 +510,10 @@ struct ReceiptImportView: View {
                 let amounts = lineAmounts(of: draft.wrappedValue)
                 Section(String(localized: "Categories")) {
                     ForEach(draft.wrappedValue.lines.indices, id: \.self) { line in
-                        lineRow(draft.lines[line], amountCents: amounts[line])
+                        lineRow(
+                            draft.wrappedValue.lines[line], amountCents: amounts[line],
+                            reference: LineReference(draftId: draft.wrappedValue.id, line: line)
+                        )
                     }
                 }
             }
@@ -440,7 +572,10 @@ struct ReceiptImportView: View {
         action: @escaping () -> Void,
         @ViewBuilder label: () -> some View
     ) -> some View {
-        Button(action: action) {
+        Button {
+            action()
+            choiceCount += 1
+        } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(selected ? Color.accentColor : Color.secondary)
@@ -472,7 +607,7 @@ struct ReceiptImportView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if difference > 0 {
-                    Text(String(localized: "\(budgetStore.formatCurrency(difference)) more than the receipt, likely the tip"))
+                    Text(String(localized: "\(budgetStore.formatCurrency(difference)) more than the receipt"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else if difference < 0 {
@@ -531,7 +666,7 @@ struct ReceiptImportView: View {
             if lines.count > 1 {
                 sentences.append(String(localized: "Splits the transaction between these categories."))
             } else if let categoryId = lines.first?.categoryId {
-                let name = budgetStore.categoryGroups.flatMap(\.categories).first { $0.id == categoryId }?.name ?? ""
+                let name = categoryName(categoryId) ?? ""
                 sentences.append(String(localized: "Sets the transaction's category to \(name)."))
             }
             let applied = ReceiptImport.appliedAmount(
@@ -551,19 +686,25 @@ struct ReceiptImportView: View {
     /// last one saves them all.
     private func pageBar(index: Int) -> some View {
         VStack(spacing: 10) {
-            Text(verbatim: outcome(of: drafts[index]))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("receiptImport.outcome")
+            if drafts.indices.contains(index) {
+                if needsCategory(drafts[index]) {
+                    categoryWarning
+                }
+                Text(verbatim: outcome(of: drafts[index]))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("receiptImport.outcome")
+            }
             HStack(spacing: 12) {
                 if index > 0 {
                     Button(String(localized: "Back")) { page = index - 1 }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("receiptImport.back")
                 }
-                if index < drafts.count - 1 {
+                // Several orders go on to the summary, which saves them.
+                if hasSummary, index < drafts.count {
                     Button {
                         page = index + 1
                     } label: {
@@ -596,6 +737,7 @@ struct ReceiptImportView: View {
         let merged = await ReceiptDraft(order: order, transactions: matchable(order))
         drafts.replaceSubrange((index - 1)...index, with: [merged])
         page = index - 1
+        choiceCount += 1
     }
 
     private func newAccountId(for draft: Binding<ReceiptDraft>) -> Binding<String> {
@@ -603,6 +745,16 @@ struct ReceiptImportView: View {
             draft.wrappedValue.newAccountId ?? accountId
         } set: {
             draft.wrappedValue.newAccountId = $0
+        }
+    }
+
+    private func newTotal(for draft: Binding<ReceiptDraft>) -> Binding<Double> {
+        Binding {
+            Double(draft.wrappedValue.order.totalCents) / 100
+        } set: {
+            if let cents = Transaction.cents(fromDollars: $0) {
+                draft.wrappedValue.setTotal(cents)
+            }
         }
     }
 
@@ -614,29 +766,41 @@ struct ReceiptImportView: View {
         }
     }
 
-    private func lineRow(_ line: Binding<ReceiptCategoryLine>, amountCents: Int) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Picker(selection: line.categoryId) {
-                Text(String(localized: "Uncategorized")).tag(String?.none)
-                ForEach(budgetStore.categoryGroups.filter { !$0.hidden && !$0.isIncome }) { group in
-                    Section {
-                        ForEach(group.categories.filter { !$0.hidden }) { category in
-                            Text(verbatim: category.name).tag(String?.some(category.id))
-                        }
-                    } header: {
-                        Text(verbatim: group.name)
+    /// One item, with the category it will be saved under. Tapping it opens
+    /// the searchable category picker.
+    private func lineRow(_ line: ReceiptCategoryLine, amountCents: Int, reference: LineReference) -> some View {
+        Button {
+            pickedCategoryId = line.categoryId
+            categorising = reference
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: line.itemNames.isEmpty
+                        ? String(localized: "Category")
+                        : line.itemNames.joined(separator: ", "))
+                    if let name = categoryName(line.categoryId) {
+                        Text(verbatim: name)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        // Made to stand out: the model wasn't sure, so this
+                        // is where the user's attention is needed.
+                        Label(String(localized: "Pick a category"), systemImage: "exclamationmark.circle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
                     }
                 }
-            } label: {
+                Spacer()
                 Text(verbatim: budgetStore.formatCurrency(amountCents))
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
-            if !line.wrappedValue.itemNames.isEmpty {
-                Text(verbatim: line.wrappedValue.itemNames.joined(separator: ", "))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("receiptImport.line.\(reference.line)")
     }
 
     /// Applies each draft and drops it from the list as it lands, so a retry
@@ -645,6 +809,8 @@ struct ReceiptImportView: View {
         isSaving = true
         errorMessage = nil
         defer { isSaving = false }
+        var updated = 0
+        var added = 0
         do {
             for draft in drafts {
                 let lines = ReceiptImport.merged(draft.lines)
@@ -657,6 +823,7 @@ struct ReceiptImportView: View {
                             order: draft.order, lines: lines, accountId: draft.newAccountId ?? accountId
                         )
                     )
+                    added += 1
                 case .existing:
                     if let transaction = draft.matchedTransaction {
                         if ReceiptImport.needsForm(
@@ -677,11 +844,20 @@ struct ReceiptImportView: View {
                             // for having been saved.
                             continue
                         }
+                        updated += 1
                     }
                 }
                 drafts.removeAll { $0.id == draft.id }
             }
             if drafts.isEmpty {
+                if updated + added > 0 {
+                    // The sheets are about to go, taking any view-bound
+                    // feedback with them, so this one is sent directly.
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    budgetStore.showNotice(
+                        String(localized: "Updated: \(updated.formatted()) · Added: \(added.formatted())")
+                    )
+                }
                 dismiss()
             } else {
                 errorMessage = String(localized: "Pick a category for the orders still listed, or set them to New Transaction or Don't Add.")
@@ -728,6 +904,31 @@ private struct CameraCapture: UIViewControllerRepresentable {
 
         func imagePickerControllerDidCancel(_: UIImagePickerController) {
             onFinish(nil)
+        }
+    }
+}
+
+/// A band of light sweeping down a photo while it is being read. Still when
+/// Reduce Motion is on.
+private struct ScanSweep: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var atBottom = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            LinearGradient(
+                colors: [.clear, Color.accentColor.opacity(0.55), .clear],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: geometry.size.height * 0.4)
+            .offset(y: geometry.size.height * (atBottom ? 0.7 : -0.1))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
+                atBottom = true
+            }
         }
     }
 }

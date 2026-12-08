@@ -28,10 +28,10 @@ struct ReceiptImportTests {
     /// Items list pre-tax prices; the split has to add up to what was charged,
     /// so tax and shipping are shared out in proportion.
     @Test func taxAndShippingAreSharedOutInProportion() {
-        let lines = ReceiptImport.lines(for: order(total: 11000, items: [
+        let lines = ReceiptImport.merged(ReceiptImport.itemLines(for: order(total: 11000, items: [
             item("Olive oil", 6000, "food"),
             item("Dish soap", 4000, "home"),
-        ]))
+        ])))
 
         #expect(lines == [
             ReceiptCategoryLine(categoryId: "food", amountCents: 6600, itemNames: ["Olive oil"]),
@@ -40,11 +40,11 @@ struct ReceiptImportTests {
     }
 
     @Test func itemsInTheSameCategoryBecomeOneLine() {
-        let lines = ReceiptImport.lines(for: order(total: 3000, items: [
+        let lines = ReceiptImport.merged(ReceiptImport.itemLines(for: order(total: 3000, items: [
             item("Rice", 1000, "food"),
             item("Soap", 1000, "home"),
             item("Beans", 1000, "food"),
-        ]))
+        ])))
 
         #expect(lines == [
             ReceiptCategoryLine(categoryId: "food", amountCents: 2000, itemNames: ["Rice", "Beans"]),
@@ -56,9 +56,9 @@ struct ReceiptImportTests {
     /// never lose or invent a cent.
     @Test(arguments: [100, 101, 1000, 4218, 9999, 12345])
     func linesAlwaysAddUpToTheTotal(_ total: Int) {
-        let lines = ReceiptImport.lines(for: order(total: total, items: [
+        let lines = ReceiptImport.merged(ReceiptImport.itemLines(for: order(total: total, items: [
             item("A", 333, "a"), item("B", 333, "b"), item("C", 334, nil),
-        ]))
+        ])))
 
         #expect(lines.reduce(0) { $0 + $1.amountCents } == total)
         #expect(lines.allSatisfy { $0.amountCents >= 0 })
@@ -66,15 +66,15 @@ struct ReceiptImportTests {
 
     /// 10.00 over three equal items: the two spare cents go to the first lines.
     @Test func centsLostToRoundingGoToTheEarlierOfEqualLines() {
-        let lines = ReceiptImport.lines(for: order(total: 1001, items: [
+        let lines = ReceiptImport.merged(ReceiptImport.itemLines(for: order(total: 1001, items: [
             item("A", 100, "a"), item("B", 100, "b"), item("C", 100, "c"),
-        ]))
+        ])))
 
         #expect(lines.map(\.amountCents) == [334, 334, 333])
     }
 
     @Test func anOrderWithoutPricedItemsIsOneUncategorisedLine() {
-        let lines = ReceiptImport.lines(for: order(total: 4218, items: [item("Mystery", 0, "food")]))
+        let lines = ReceiptImport.merged(ReceiptImport.itemLines(for: order(total: 4218, items: [item("Mystery", 0, "food")])))
 
         #expect(lines == [ReceiptCategoryLine(categoryId: nil, amountCents: 4218, itemNames: ["Mystery"])])
     }
@@ -217,6 +217,37 @@ struct ReceiptImportTests {
         #expect(fitted.map(\.amountCents).reduce(0, +) == 19832)
         #expect(fitted.map(\.categoryId) == ["food", "drinks"])
         #expect(fitted[0].amountCents == 12500)
+    }
+
+    /// Review lists every item with its own category, so one the model got
+    /// wrong can be moved without taking its neighbours along. The lines
+    /// still add up to what was charged.
+    @Test func aDraftKeepsALinePerItemAndSavingMergesThem() {
+        var draft = ReceiptDraft(order: order(total: 11000, items: [
+            item("Olive oil", 4000, "food"), item("Bread", 2000, "food"), item("Soap", 4000, "home"),
+        ]), transactions: [])
+
+        #expect(draft.lines.map(\.itemNames) == [["Olive oil"], ["Bread"], ["Soap"]])
+        #expect(draft.lines.map(\.amountCents) == [4400, 2200, 4400])
+
+        draft.lines[1].categoryId = "home"
+        let merged = ReceiptImport.merged(draft.lines)
+        #expect(merged.map(\.categoryId) == ["food", "home"])
+        #expect(merged.map(\.amountCents) == [4400, 6600])
+    }
+
+    /// A total the model misread can be corrected; the lines follow it.
+    @Test func correctingTheTotalRefitsTheLines() {
+        var draft = ReceiptDraft(order: order(total: 11000, items: [
+            item("Olive oil", 6000, "food"), item("Soap", 4000, "home"),
+        ]), transactions: [])
+
+        draft.setTotal(5500)
+        #expect(draft.order.totalCents == 5500)
+        #expect(draft.lines.map(\.amountCents) == [3300, 2200])
+
+        draft.setTotal(0)
+        #expect(draft.order.totalCents == 5500)
     }
 
     // MARK: a charge of another amount
