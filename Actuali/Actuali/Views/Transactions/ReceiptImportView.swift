@@ -49,6 +49,7 @@ struct ReceiptImportView: View {
     @State private var isSaving = false
     @State private var showingCamera = false
     @State private var showingReview = false
+    @State private var showingManifest = false
 
     private struct Photo: Identifiable {
         let id = UUID()
@@ -65,7 +66,7 @@ struct ReceiptImportView: View {
     private static let thumbnailSide: CGFloat = 72
     /// Just tall enough for the tray and the buttons, so the panel isn't
     /// mostly empty space.
-    private static let panelDetent = PresentationDetent.height(340)
+    private static let panelDetent = PresentationDetent.height(330)
 
     var body: some View {
         NavigationStack {
@@ -211,11 +212,23 @@ struct ReceiptImportView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
             if !photos.isEmpty {
-                Text(verbatim: sendingPreview)
+                // One short line says who gets the photos; what exactly goes
+                // with them is a tap away rather than spelled out every time.
+                Button {
+                    showingManifest = true
+                } label: {
+                    Label(
+                        String(localized: "Sends to \(settings.provider.displayName)"),
+                        systemImage: "info.circle"
+                    )
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("receiptImport.sending")
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("receiptImport.sending")
+                .popover(isPresented: $showingManifest) {
+                    manifestDetails
+                        .presentationCompactAdaptation(.popover)
+                }
             }
             Button {
                 Task { await read() }
@@ -239,15 +252,25 @@ struct ReceiptImportView: View {
         }
     }
 
-    /// What Read Photos is about to send and to whom, before it is sent:
-    /// the kinds of data the user allows, with how much of each.
-    private var sendingPreview: String {
+    /// What Read Photos is about to send: each kind of data the user
+    /// allows with how much of it, then what is never sent.
+    private var manifestDetails: some View {
         let manifest = AIManifest(access: settings.access(for: .receiptImport), counts: [
             .chosenPhotos: photos.count,
             .categoryNames: budgetStore.aiCategories().count,
         ])
-        let contents = manifest.lines.map { "\($0.data.title) \($0.count.formatted())" }.joined(separator: " · ")
-        return String(localized: "Sends to \(settings.provider.displayName): \(contents)")
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(manifest.lines, id: \.data) { line in
+                LabeledContent(line.data.title, value: line.count.formatted())
+            }
+            Divider()
+            Text(verbatim: AIFeature.receiptImport.note)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding()
+        .frame(width: 300)
     }
 
     /// The photos gathered so far, each with a button to drop it.

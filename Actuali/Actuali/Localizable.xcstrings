@@ -3127,48 +3127,48 @@
         }
       }
     },
-    "Sends to %@: %@" : {
+    "Sends to %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wird an %@ gesendet: %@"
+            "value" : "Wird an %@ gesendet"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sends to %@: %@"
+            "value" : "Sends to %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se envía a %@: %@"
+            "value" : "Se envía a %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envoyé à %@ : %@"
+            "value" : "Envoyé à %@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inviato a %@: %@"
+            "value" : "Inviato a %@"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wordt verzonden naar %@: %@"
+            "value" : "Wordt verzonden naar %@"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enviado para %@: %@"
+            "value" : "Enviado para %@"
           }
         }
       }
