@@ -46,11 +46,15 @@ A case is its photos and a `case.json`:
 - `images`: the photo files, in the order they are sent.
 - `categories`: the budget categories offered to the model.
 - `orders`: what a correct reading finds. For each: a word the `payee` must
-  contain, the `date` as `YYYYMMDD` (or null), the `total` in cents, which
+  contain, the `date` as `YYYYMMDD` (or null), the `total` in cents, the `tip`
+  in cents when the receipt shows one (left out, it isn't checked), which
   `images` show it (positions in the list above, from 0), and each item's
   price in `cents` with the `category` it should get.
 
-Grouping, photos, totals, dates and item prices must be exact. Categories
+A receipt that lists no items, such as a card slip, is expected to come back
+as one item priced at the amount before the tip.
+
+Grouping, photos, totals, tips, dates and item prices must be exact. Categories
 pass at 80% or better, since some items fit more than one.
 
 Real receipts are private: put cases made from your own photos in a `local`

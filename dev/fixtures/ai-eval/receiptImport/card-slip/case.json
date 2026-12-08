@@ -1,0 +1,18 @@
+{
+  "about": "A photo of a restaurant card slip held in the hand, with a handwritten tip and total, a second copy of the slip upside down beside it, and suggested tip amounts printed above. No items are listed. Personal details are blacked out.",
+  "images": ["slip.jpg"],
+  "categories": [
+    {"id": "groceries", "name": "Food: Groceries"},
+    {"id": "dining", "name": "Food: Restaurants"},
+    {"id": "baby", "name": "Kids: Baby supplies"},
+    {"id": "electronics", "name": "Shopping: Electronics"},
+    {"id": "household", "name": "Home: Household"},
+    {"id": "travel", "name": "Travel: Hotels"}
+  ],
+  "orders": [
+    {
+      "payee": "seasons", "date": 20261205, "total": 23798, "tip": 3966, "images": [0],
+      "items": [{"cents": 19832, "category": "dining"}]
+    }
+  ]
+}

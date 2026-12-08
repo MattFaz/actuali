@@ -66,7 +66,7 @@ struct ReceiptImportView: View {
     private static let thumbnailSide: CGFloat = 72
     /// Just tall enough for the tray and the buttons, so the panel isn't
     /// mostly empty space.
-    private static let panelDetent = PresentationDetent.height(330)
+    private static let panelDetent = PresentationDetent.height(310)
 
     var body: some View {
         NavigationStack {
@@ -241,7 +241,10 @@ struct ReceiptImportView: View {
             .disabled(photos.isEmpty)
             .accessibilityIdentifier("receiptImport.read")
         }
-        .padding()
+        // The sheet already keeps clear of the home indicator, so only a
+        // sliver is added beneath the button.
+        .padding([.horizontal, .top])
+        .padding(.bottom, 4)
         .onChange(of: picked) {
             let items = picked
             guard !items.isEmpty else { return }
@@ -259,18 +262,20 @@ struct ReceiptImportView: View {
             .chosenPhotos: photos.count,
             .categoryNames: budgetStore.aiCategories().count,
         ])
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 6) {
             ForEach(manifest.lines, id: \.data) { line in
                 LabeledContent(line.data.title, value: line.count.formatted())
             }
+            // Small, so the list stays compact as features send more kinds.
+            .font(.footnote)
             Divider()
             Text(verbatim: AIFeature.receiptImport.note)
-                .font(.footnote)
+                .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding()
-        .frame(width: 300)
+        .padding(12)
+        .frame(width: 280)
     }
 
     /// The photos gathered so far, each with a button to drop it.

@@ -35,6 +35,9 @@ struct ReceiptImportEvalTests {
             let payee: String
             let date: Int?
             let total: Int
+            /// The tip within the total, for a receipt that shows one.
+            /// Left out of a case, it isn't checked.
+            var tip: Int?
             let images: [Int]
             let items: [Item]
         }
@@ -72,6 +75,9 @@ struct ReceiptImportEvalTests {
             }
             if got.date != want.date {
                 problems.append("\(name): date \(got.date.map(String.init) ?? "none"), expected \(want.date.map(String.init) ?? "none")")
+            }
+            if let tip = want.tip, got.tipCents != tip {
+                problems.append("\(name): tip \(got.tipCents.map(String.init) ?? "none"), expected \(tip)")
             }
             if Set(got.photoIndexes) != Set(want.images) {
                 problems.append("\(name): photos \(got.photoIndexes.sorted()), expected \(want.images.sorted())")
@@ -170,6 +176,8 @@ struct ReceiptImportEvalTests {
         wrong.photoIndexes = [0]
         wrong.items[0].amountCents = 1400
         wrong.items[1].categoryId = nil
+        var tipped = expected
+        tipped[0].tip = 500
 
         #expect(Self.problems(in: [right], expected: expected).isEmpty)
         #expect(Self.problems(in: [wrong], expected: expected) == [
@@ -178,6 +186,7 @@ struct ReceiptImportEvalTests {
             "amazon 5000: item prices [1400, 3000], expected [1500, 3000]",
             "only 0 of 1 items categorised as expected",
         ])
+        #expect(Self.problems(in: [right], expected: tipped) == ["amazon 5000: tip none, expected 500"])
         #expect(Self.problems(in: [], expected: expected) == [
             "found 0 orders, expected 1", "no order totalling 5000 (amazon)",
         ])
