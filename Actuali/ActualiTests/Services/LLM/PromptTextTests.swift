@@ -62,6 +62,79 @@ struct PromptTextTests {
         #expect(PromptText {}.text.isEmpty)
     }
 
+    private enum Kind {
+        case card, cash
+    }
+
+    /// A piece shared between prompts: a function returning `PromptText`.
+    private func legend(currency: String?) -> PromptText {
+        PromptText {
+            "Amounts are in cents."
+            currency.map { "The currency is \($0)." }
+        }
+    }
+
+    /// What a template language offers, done with the language itself: a
+    /// variable, a partial, a missing value, an index, a switch, sorting,
+    /// grouping, joining, and sections inside sections.
+    @Test func whatATemplateCanDoIsPlainSwift() {
+        let accounts = [(name: "Visa", kind: Kind.card, payees: ["Shell", "Amazon", "Shell"]),
+                        (name: "Wallet", kind: Kind.cash, payees: [])]
+
+        let prompt = PromptText {
+            let total = accounts.count
+            "There are \(total) accounts."
+            legend(currency: nil)
+            legend(currency: "CAD")
+            PromptSection("Accounts") {
+                for (index, account) in accounts.enumerated() {
+                    switch account.kind {
+                    case .card: "\(index + 1). \(account.name) (card)"
+                    case .cash: "\(index + 1). \(account.name) (cash)"
+                    }
+                }
+                for account in accounts where !account.payees.isEmpty {
+                    PromptSection("Payees in \(account.name)") {
+                        "Seen: \(account.payees.joined(separator: ", "))"
+                        Dictionary(grouping: account.payees, by: \.self).sorted { $0.key < $1.key }.map {
+                            "\($0.key) x\($0.value.count)"
+                        }
+                    }
+                }
+            }
+        }
+
+        #expect(prompt.text == """
+        There are 2 accounts.
+        Amounts are in cents.
+        Amounts are in cents.
+        The currency is CAD.
+
+        ## Accounts
+        1. Visa (card)
+        2. Wallet (cash)
+
+        ### Payees in Visa
+        Seen: Shell, Amazon, Shell
+        Amazon x1
+        Shell x2
+        """)
+    }
+
+    /// A section holding only empty sections is itself left out.
+    @Test func aSectionOfEmptySectionsIsLeftOut() {
+        let prompt = PromptText {
+            "Nothing to list."
+            PromptSection("Accounts") {
+                PromptSection("Payees") {
+                    [String]()
+                }
+            }
+        }
+
+        #expect(prompt.text == "Nothing to list.")
+    }
+
     /// Add from Photos lists the offered categories under a heading, and
     /// says so plainly when there are none to offer.
     @Test func theReceiptPromptListsCategoriesUnderAHeading() {
