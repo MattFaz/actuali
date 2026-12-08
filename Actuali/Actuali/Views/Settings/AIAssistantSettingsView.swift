@@ -7,11 +7,6 @@ struct AIAssistantSettingsView: View {
 
     @State private var provider = LLMSettings().provider
     @State private var apiKey = ""
-    /// Bumped when a sharing switch changes, since the switches read
-    /// straight from settings.
-    @State private var sharingRevision = 0
-    /// The features whose rows are open. None to begin with.
-    @State private var expanded: Set<AIFeature> = []
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
 
@@ -41,40 +36,15 @@ struct AIAssistantSettingsView: View {
                     : String(localized: "Requests go to this provider with your own API key. Nothing is sent until you pick photos."))
             }
 
-            // Each AI feature is a row that opens to show the model it uses
-            // with this provider, what a use costs, and a switch for every
-            // piece of data it sends: locked on for what it can't work
-            // without, free for what the user may keep back.
+            // Each AI feature is a row, with the model it uses beside it,
+            // that opens its own page: the levels of a settings screen say
+            // what belongs to what better than rows folded out in place.
             Section {
                 ForEach(AIFeature.allCases) { feature in
-                    DisclosureGroup(isExpanded: isExpanded(feature)) {
-                        LabeledContent(String(localized: "Model")) {
-                            Text(verbatim: feature.model(for: provider))
-                        }
-                        .accessibilityIdentifier("aiAssistant.model.\(feature.rawValue)")
-                        LabeledContent(
-                            feature.costLabel,
-                            value: Self.dollars(LLMUsageLog(feature: feature, provider: provider).estimatedCostPerImage())
-                        )
-                        Text(String(localized: "Data Sent to the AI"))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(feature.required, id: \.self) { data in
-                            Toggle(isOn: .constant(true)) {
-                                Text(verbatim: data.title)
-                                Text(String(localized: "Required"))
-                            }
-                            .disabled(true)
-                        }
-                        ForEach(feature.optional, id: \.self) { data in
-                            Toggle(data.title, isOn: shares(data, for: feature))
-                                .accessibilityIdentifier("aiAssistant.share.\(feature.rawValue).\(data.rawValue)")
-                        }
-                        Text(verbatim: feature.note)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                    NavigationLink {
+                        AIFeatureSettingsView(feature: feature, provider: provider)
                     } label: {
-                        Text(verbatim: feature.title)
+                        LabeledContent(feature.title, value: feature.model(for: provider))
                     }
                     .accessibilityIdentifier("aiAssistant.feature.\(feature.rawValue)")
                 }
@@ -135,29 +105,6 @@ struct AIAssistantSettingsView: View {
         }
     }
 
-    private func isExpanded(_ feature: AIFeature) -> Binding<Bool> {
-        Binding {
-            expanded.contains(feature)
-        } set: {
-            if $0 {
-                expanded.insert(feature)
-            } else {
-                expanded.remove(feature)
-            }
-        }
-    }
-
-    private func shares(_ data: AIData, for feature: AIFeature) -> Binding<Bool> {
-        Binding {
-            // Read so the switch redraws after a change.
-            _ = sharingRevision
-            return settings.access(for: feature).allows(data)
-        } set: {
-            settings.setShared($0, data, for: feature)
-            sharingRevision += 1
-        }
-    }
-
     /// Asks the provider whether the key as saved is usable. No
     /// photo is sent and no tokens are spent.
     private func testConnection() async {
@@ -181,6 +128,68 @@ struct AIAssistantSettingsView: View {
     /// is what a single photo costs on the cheaper models.
     nonisolated static func dollars(_ amount: Double, locale: Locale = .current) -> String {
         amount.formatted(.currency(code: "USD").precision(.fractionLength(2...4)).locale(locale))
+    }
+}
+
+/// One AI feature's page: the model it uses with the selected provider and
+/// what a use costs, then a switch for every piece of data it sends, locked
+/// on for what it can't work without.
+private struct AIFeatureSettingsView: View {
+    let feature: AIFeature
+    let provider: LLMProvider
+
+    private let settings = LLMSettings()
+    /// Bumped when a switch changes, since the switches read straight from
+    /// settings.
+    @State private var sharingRevision = 0
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent(String(localized: "Provider"), value: provider.displayName)
+                LabeledContent(String(localized: "Model")) {
+                    Text(verbatim: feature.model(for: provider))
+                }
+                .accessibilityIdentifier("aiAssistant.model.\(feature.rawValue)")
+                LabeledContent(
+                    feature.costLabel,
+                    value: AIAssistantSettingsView.dollars(
+                        LLMUsageLog(feature: feature, provider: provider).estimatedCostPerImage()
+                    )
+                )
+            }
+            Section {
+                ForEach(feature.required, id: \.self) { data in
+                    Toggle(isOn: .constant(true)) {
+                        Text(verbatim: data.title)
+                        Text(String(localized: "Required"))
+                    }
+                    .disabled(true)
+                }
+                ForEach(feature.optional, id: \.self) { data in
+                    Toggle(data.title, isOn: shares(data))
+                        .accessibilityIdentifier("aiAssistant.share.\(feature.rawValue).\(data.rawValue)")
+                }
+            } header: {
+                Text(String(localized: "Data Sent to the AI"))
+            } footer: {
+                Text(verbatim: feature.note)
+            }
+        }
+        .readableWidth()
+        .navigationTitle(feature.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func shares(_ data: AIData) -> Binding<Bool> {
+        Binding {
+            // Read so the switch redraws after a change.
+            _ = sharingRevision
+            return settings.access(for: feature).allows(data)
+        } set: {
+            settings.setShared($0, data, for: feature)
+            sharingRevision += 1
+        }
     }
 }
 
