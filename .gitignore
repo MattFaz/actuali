@@ -51,5 +51,6 @@ Pods/
 
 # Website build output
 website/dist/
-# Receipt eval cases made from real, private photos
-dev/fixtures/receipt-eval/local/
+# AI eval: cases made from real, private photos, and the reports of a run
+dev/fixtures/ai-eval/*/local/
+dev/fixtures/ai-eval/reports/

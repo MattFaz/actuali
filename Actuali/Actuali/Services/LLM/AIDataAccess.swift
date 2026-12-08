@@ -20,9 +20,10 @@ enum AIData: String, CaseIterable, Sendable {
 /// user may withhold, so the list here is also the privacy disclosure.
 ///
 /// To add a feature: add a case, declare its data in `required` and
-/// `optional` (adding to `AIData` for a kind that isn't there yet), and build
-/// everything it sends from an `AIDataAccess`, as `ReceiptRequest` does.
-/// Settings and storage follow from the declaration.
+/// `optional` (adding to `AIData` for a kind that isn't there yet), name its
+/// model and reference cost for each provider, and build everything it sends
+/// from an `AIDataAccess`, as `ReceiptRequest` does. Settings and storage
+/// follow from the declaration.
 enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     /// Reading receipt photos and order screenshots into transactions.
     case receiptImport
@@ -48,6 +49,37 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     var optional: [AIData] {
         switch self {
         case .receiptImport: [.categoryNames]
+        }
+    }
+
+    /// The model the feature uses with each provider. Fixed, one good
+    /// choice per provider instead of a field to fill in, and chosen per
+    /// feature because what reads a photo well isn't what suits another job.
+    /// Before changing one, compare it with the feature's eval
+    /// (`dev/fixtures/ai-eval`).
+    func model(for provider: LLMProvider) -> String {
+        switch (self, provider) {
+        case (.receiptImport, .anthropic): "claude-sonnet-5-5"
+        case (.receiptImport, .openRouter): "openai/gpt-6-luna"
+        }
+    }
+
+    /// What one use cost with each provider's model in December 2026, in US
+    /// dollars: for `receiptImport` one photo, Anthropic on a four-item order
+    /// screenshot (1179 x 2556 px, twelve categories), OpenRouter averaged
+    /// over five small test photos. Shown until the user's own use gives a
+    /// real average.
+    func referenceCost(for provider: LLMProvider) -> Double {
+        switch (self, provider) {
+        case (.receiptImport, .anthropic): 0.014
+        case (.receiptImport, .openRouter): 0.0001
+        }
+    }
+
+    /// The label of the cost estimate, which names what one use is.
+    var costLabel: String {
+        switch self {
+        case .receiptImport: String(localized: "Estimated cost per photo")
         }
     }
 

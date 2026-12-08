@@ -57,10 +57,8 @@ struct AnthropicClientTests {
 
     @Test func sendsImagesPromptAndSchemaToTheMessagesAPI() async throws {
         let captured = CapturedRequests()
-        let client = try AnthropicClient(
-            apiKey: "sk-test",
-            session: stubSession(body: response(), captured: captured)
-        )
+        let client = try AnthropicClient(apiKey: "sk-test", model: "claude-sonnet-5-5",
+                                         session: stubSession(body: response(), captured: captured))
 
         _ = try await client.analyze(request(images, categories))
 
@@ -92,7 +90,7 @@ struct AnthropicClientTests {
     }
 
     @Test func returnsTheOrdersAndTokenUsage() async throws {
-        let client = try AnthropicClient(apiKey: "k", session: stubSession(body: response()))
+        let client = try AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: stubSession(body: response()))
 
         let analysis = try await client.analyze(request(images, categories))
 
@@ -102,9 +100,7 @@ struct AnthropicClientTests {
 
     @Test(arguments: [("refusal", LLMError.refused), ("max_tokens", LLMError.truncated)])
     func aStopReasonThatIsNotAnAnswerIsAnError(_ stopReason: String, _ expected: LLMError) async throws {
-        let client = try AnthropicClient(
-            apiKey: "k", session: stubSession(body: response(stopReason: stopReason, text: ""))
-        )
+        let client = try AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: stubSession(body: response(stopReason: stopReason, text: "")))
 
         await #expect(throws: expected) {
             _ = try await client.analyze(request(images, categories))
@@ -119,7 +115,7 @@ struct AnthropicClientTests {
     ])
     func anErrorStatusMapsToItsError(_ status: Int, _ expected: LLMError) async {
         let body = #"{"type":"error","error":{"type":"invalid_request_error","message":"model: not found"}}"#
-        let client = AnthropicClient(apiKey: "k", session: stubSession(status: status, body: body))
+        let client = AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: stubSession(status: status, body: body))
 
         await #expect(throws: expected) {
             _ = try await client.analyze(request(images, categories))
@@ -127,7 +123,7 @@ struct AnthropicClientTests {
     }
 
     @Test func aBodyThatIsNotAMessageIsAnInvalidResponse() async {
-        let client = AnthropicClient(apiKey: "k", session: stubSession(body: "<html>"))
+        let client = AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: stubSession(body: "<html>"))
 
         await #expect(throws: LLMError.invalidResponse) {
             _ = try await client.analyze(request(images, categories))
@@ -136,7 +132,7 @@ struct AnthropicClientTests {
 
     @Test func aTransportFailureIsANetworkError() async {
         let session = StubTransport.session { _ in throw URLError(.notConnectedToInternet) }
-        let client = AnthropicClient(apiKey: "k", session: session)
+        let client = AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: session)
 
         do {
             _ = try await client.analyze(request(images, categories))
@@ -154,10 +150,8 @@ struct AnthropicClientTests {
 struct LLMClientAccessCheckTests {
     @Test func anthropicLooksItsModelUpWithTheKey() async throws {
         let captured = CapturedRequests()
-        let client = AnthropicClient(
-            apiKey: "sk-test",
-            session: stubSession(body: #"{"type":"model","id":"claude-sonnet-5-5"}"#, captured: captured)
-        )
+        let client = AnthropicClient(apiKey: "sk-test", model: "claude-sonnet-5-5",
+                                     session: stubSession(body: #"{"type":"model","id":"claude-sonnet-5-5"}"#, captured: captured))
 
         try await client.checkAccess()
 
@@ -170,9 +164,7 @@ struct LLMClientAccessCheckTests {
 
     @Test func openRouterAsksAboutTheKey() async throws {
         let captured = CapturedRequests()
-        let client = OpenRouterClient(
-            apiKey: "sk-or-test", session: stubSession(body: #"{"data":{"label":"test"}}"#, captured: captured)
-        )
+        let client = OpenRouterClient(apiKey: "sk-or-test", model: "openai/gpt-6-luna", session: stubSession(body: #"{"data":{"label":"test"}}"#, captured: captured))
 
         try await client.checkAccess()
 
@@ -182,8 +174,8 @@ struct LLMClientAccessCheckTests {
     }
 
     @Test func aRejectedKeyIsReported() async {
-        let anthropic = AnthropicClient(apiKey: "k", session: stubSession(status: 401, body: "{}"))
-        let openRouter = OpenRouterClient(apiKey: "k", session: stubSession(status: 401, body: "{}"))
+        let anthropic = AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: stubSession(status: 401, body: "{}"))
+        let openRouter = OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(status: 401, body: "{}"))
 
         await #expect(throws: LLMError.unauthorized) { try await anthropic.checkAccess() }
         await #expect(throws: LLMError.unauthorized) { try await openRouter.checkAccess() }
@@ -203,9 +195,7 @@ struct OpenRouterClientTests {
 
     @Test func sendsNumberedImagesPromptAndStrictSchemaInOneRequest() async throws {
         let captured = CapturedRequests()
-        let client = try OpenRouterClient(
-            apiKey: "sk-or-test", session: stubSession(body: response(), captured: captured)
-        )
+        let client = try OpenRouterClient(apiKey: "sk-or-test", model: "openai/gpt-6-luna", session: stubSession(body: response(), captured: captured))
 
         _ = try await client.analyze(request(images, categories))
 
@@ -236,7 +226,7 @@ struct OpenRouterClientTests {
     }
 
     @Test func returnsTheOrdersAndTheCostOpenRouterCharged() async throws {
-        let client = try OpenRouterClient(apiKey: "k", session: stubSession(body: response()))
+        let client = try OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(body: response()))
 
         let analysis = try await client.analyze(request(images, categories))
 
@@ -245,15 +235,13 @@ struct OpenRouterClientTests {
     }
 
     @Test func aRefusalIsAnError() async throws {
-        let client = try OpenRouterClient(
-            apiKey: "k", session: stubSession(body: response(refusal: "I can't help with that."))
-        )
+        let client = try OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(body: response(refusal: "I can't help with that.")))
 
         await #expect(throws: LLMError.refused) { _ = try await client.analyze(request(images, categories)) }
     }
 
     @Test func anAnswerCutOffAtTheTokenLimitIsAnError() async throws {
-        let client = try OpenRouterClient(apiKey: "k", session: stubSession(body: response(finishReason: "length")))
+        let client = try OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(body: response(finishReason: "length")))
 
         await #expect(throws: LLMError.truncated) { _ = try await client.analyze(request(images, categories)) }
     }
@@ -261,7 +249,7 @@ struct OpenRouterClientTests {
     /// OpenRouter answers 200 when the model it routed to fails mid-request.
     @Test func anErrorInsideASuccessfulResponseIsAnError() async {
         let body = #"{"error":{"code":502,"message":"Provider returned error"}}"#
-        let client = OpenRouterClient(apiKey: "k", session: stubSession(body: body))
+        let client = OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(body: body))
 
         await #expect(throws: LLMError.httpError(statusCode: 502, message: "Provider returned error")) {
             _ = try await client.analyze(request(images, categories))
@@ -271,7 +259,7 @@ struct OpenRouterClientTests {
     /// A string error `code` must not break reading the message.
     @Test func anErrorStatusCarriesTheProvidersMessage() async {
         let body = #"{"error":{"message":"The model does not exist","type":"invalid_request_error","code":"model_not_found"}}"#
-        let client = OpenRouterClient(apiKey: "k", session: stubSession(status: 404, body: body))
+        let client = OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(status: 404, body: body))
 
         await #expect(throws: LLMError.httpError(statusCode: 404, message: "The model does not exist")) {
             _ = try await client.analyze(request(images, categories))
@@ -280,7 +268,7 @@ struct OpenRouterClientTests {
 
     @Test(arguments: [(401, LLMError.unauthorized), (402, LLMError.insufficientCredits), (429, LLMError.rateLimited)])
     func accountProblemsAreNamed(_ status: Int, _ expected: LLMError) async {
-        let client = OpenRouterClient(apiKey: "k", session: stubSession(status: status, body: "{}"))
+        let client = OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(status: status, body: "{}"))
 
         await #expect(throws: expected) { _ = try await client.analyze(request(images, categories)) }
     }
@@ -328,8 +316,8 @@ struct AIDataAccessTests {
         let captured = CapturedRequests()
         let session = stubSession(body: "{}", captured: captured)
         let analyzer: any ReceiptAnalyzer = switch provider {
-        case .anthropic: AnthropicClient(apiKey: "k", session: session)
-        case .openRouter: OpenRouterClient(apiKey: "k", session: session)
+        case .anthropic: AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: session)
+        case .openRouter: OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: session)
         }
         let withheld = ReceiptRequest(images: images, categories: [hidden], access: AIDataAccess(feature: .receiptImport, withheld: [.categoryNames]))
 

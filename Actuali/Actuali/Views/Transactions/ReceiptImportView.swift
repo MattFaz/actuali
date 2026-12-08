@@ -281,7 +281,7 @@ struct ReceiptImportView: View {
         errorMessage = nil
         phase = .reading
         do {
-            let analyzer = try settings.makeAnalyzer()
+            let analyzer = try settings.makeAnalyzer(for: .receiptImport)
             var images: [ReceiptImage] = []
             for photo in photos {
                 guard let image = await ReceiptImagePreparer.prepare(photo.data) else {
@@ -297,7 +297,7 @@ struct ReceiptImportView: View {
                 categories: ReceiptImport.categoryOptions(from: budgetStore.categoryGroups),
                 access: settings.access(for: .receiptImport)
             ))
-            LLMUsageLog(provider: provider).record(analysis.usage, imageCount: images.count)
+            LLMUsageLog(feature: .receiptImport, provider: provider).record(analysis.usage, imageCount: images.count)
             drafts = await ReceiptImport.drafts(for: analysis.orders) { await matchable($0) }
             page = 0
             phase = .picking

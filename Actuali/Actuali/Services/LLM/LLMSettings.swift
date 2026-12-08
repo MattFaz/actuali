@@ -18,40 +18,24 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// List prices in US dollars per million tokens, as published in December
-    /// 2026, for costing a request from its token counts. OpenRouter reports
-    /// each request's cost itself.
-    var prices: LLMPrices {
-        switch self {
-        case .anthropic: LLMPrices(inputPerMillion: 2, outputPerMillion: 10)
-        case .openRouter: LLMPrices(inputPerMillion: 0, outputPerMillion: 0)
+    /// List prices of `model` in US dollars per million tokens, as published
+    /// in December 2026, for costing a request from its token counts. Nil
+    /// for a model not listed, and for OpenRouter, which reports each
+    /// request's cost itself.
+    func prices(for model: String) -> LLMPrices? {
+        guard self == .anthropic else { return nil }
+        return switch model {
+        case "claude-opus-5-5": LLMPrices(inputPerMillion: 4, outputPerMillion: 20)
+        case "claude-sonnet-5-5": LLMPrices(inputPerMillion: 2, outputPerMillion: 10)
+        case "claude-haiku-5-5": LLMPrices(inputPerMillion: 0.1, outputPerMillion: 0.5)
+        default: nil
         }
     }
 
-    /// The models this provider's client uses, shown in settings. They are
-    /// fixed: one good choice per provider instead of a field to fill in.
-    var modelNames: String {
+    func makeAnalyzer(apiKey: String, model: String) -> any ReceiptAnalyzer {
         switch self {
-        case .anthropic: AnthropicClient.model
-        case .openRouter: OpenRouterClient.model
-        }
-    }
-
-    /// What one photo cost, in US dollars, with this provider in December
-    /// 2026: Anthropic on a four-item order screenshot (1179 x 2556 px,
-    /// twelve categories), OpenRouter averaged over five small test photos.
-    /// Shown until the user's own photos give a real average.
-    var referenceCostPerImage: Double {
-        switch self {
-        case .anthropic: 0.014
-        case .openRouter: 0.0001
-        }
-    }
-
-    func makeAnalyzer(apiKey: String) -> any ReceiptAnalyzer {
-        switch self {
-        case .anthropic: AnthropicClient(apiKey: apiKey)
-        case .openRouter: OpenRouterClient(apiKey: apiKey)
+        case .anthropic: AnthropicClient(apiKey: apiKey, model: model)
+        case .openRouter: OpenRouterClient(apiKey: apiKey, model: model)
         }
     }
 }
@@ -64,7 +48,8 @@ struct LLMPrices: Sendable, Equatable {
 
 /// The user's AI provider setup. The provider lives in `UserDefaults`; API
 /// keys live in the Keychain, one per provider, so switching back and forth
-/// doesn't lose one. Which models a provider uses is not a setting.
+/// doesn't lose one. Which model a feature uses is not a setting
+/// (`AIFeature.model`).
 struct LLMSettings {
     static let providerKey = "llm.provider"
 
@@ -119,21 +104,23 @@ struct LLMSettings {
 
     /// Whether a key is set, so the AI features can be offered.
     var isConfigured: Bool {
-        (try? makeAnalyzer()) != nil
+        !apiKey(for: provider).isEmpty
     }
 
-    /// The analyzer for the selected provider, or the reason there isn't one.
-    func makeAnalyzer() throws -> any ReceiptAnalyzer {
+    /// The analyzer for `feature` on the selected provider, or the reason
+    /// there isn't one.
+    func makeAnalyzer(for feature: AIFeature) throws -> any ReceiptAnalyzer {
         let selected = provider
         let key = apiKey(for: selected)
         guard !key.isEmpty else { throw LLMError.missingAPIKey }
-        return selected.makeAnalyzer(apiKey: key)
+        return selected.makeAnalyzer(apiKey: key, model: feature.model(for: selected))
     }
 }
 
 /// What the AI features have used, totalled per calendar month, so settings
-/// can show what they cost. Each provider has its own log, so switching
-/// providers doesn't mix their averages. Device-local: it never syncs.
+/// can show what they cost. Each feature has its own log with each provider,
+/// so neither another feature nor a switch of provider skews an average.
+/// Device-local: it never syncs.
 struct LLMUsageLog {
     struct Month: Codable, Equatable {
         var requests = 0
@@ -147,16 +134,18 @@ struct LLMUsageLog {
         }
     }
 
+    let feature: AIFeature
     let provider: LLMProvider
     private let defaults: UserDefaults
 
-    init(provider: LLMProvider, defaults: UserDefaults = .standard) {
+    init(feature: AIFeature, provider: LLMProvider, defaults: UserDefaults = .standard) {
+        self.feature = feature
         self.provider = provider
         self.defaults = defaults
     }
 
     private var key: String {
-        "llm.usageByMonth.\(provider.rawValue)"
+        "llm.usageByMonth.\(feature.rawValue).\(provider.rawValue)"
     }
 
     func month(containing date: Date = Date(), calendar: Calendar = .current) -> Month {
@@ -176,9 +165,10 @@ struct LLMUsageLog {
         month.images += imageCount
         month.inputTokens += usage.inputTokens
         month.outputTokens += usage.outputTokens
+        let prices = provider.prices(for: feature.model(for: provider))
         month.costUSD += usage.costUSD(
-            inputPricePerMillion: provider.prices.inputPerMillion,
-            outputPricePerMillion: provider.prices.outputPerMillion
+            inputPricePerMillion: prices?.inputPerMillion ?? 0,
+            outputPricePerMillion: prices?.outputPerMillion ?? 0
         )
         months[monthKey] = month
         if let data = try? JSONEncoder().encode(months) {
@@ -187,12 +177,13 @@ struct LLMUsageLog {
     }
 
     /// What one more photo is likely to cost: this month's average once there
-    /// is one, otherwise what the provider cost us in testing.
+    /// is one, otherwise what the feature cost us with this provider in
+    /// testing.
     func estimatedCostPerImage(
         date: Date = Date(),
         calendar: Calendar = .current
     ) -> Double {
-        month(containing: date, calendar: calendar).averageCostPerImage ?? provider.referenceCostPerImage
+        month(containing: date, calendar: calendar).averageCostPerImage ?? feature.referenceCost(for: provider)
     }
 
     static func monthKey(for date: Date, calendar: Calendar) -> String {

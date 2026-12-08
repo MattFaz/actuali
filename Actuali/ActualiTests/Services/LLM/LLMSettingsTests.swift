@@ -49,17 +49,17 @@ struct LLMSettingsTests {
         let settings = try makeSettings()
         defer { clearKeys(settings) }
 
-        #expect(throws: LLMError.missingAPIKey) { _ = try settings.makeAnalyzer() }
+        #expect(throws: LLMError.missingAPIKey) { _ = try settings.makeAnalyzer(for: .receiptImport) }
         #expect(!settings.isConfigured)
 
         try settings.setAPIKey("sk-ant-1", for: .anthropic)
-        #expect(try settings.makeAnalyzer() is AnthropicClient)
+        #expect(try settings.makeAnalyzer(for: .receiptImport) is AnthropicClient)
         #expect(settings.isConfigured)
 
         settings.provider = .openRouter
         #expect(!settings.isConfigured)
         try settings.setAPIKey("sk-or-1", for: .openRouter)
-        #expect(try settings.makeAnalyzer() is OpenRouterClient)
+        #expect(try settings.makeAnalyzer(for: .receiptImport) is OpenRouterClient)
     }
 
     /// A feature's optional data is shared until the user says otherwise,
@@ -78,8 +78,13 @@ struct LLMSettingsTests {
 
     /// Settings names the models so the user knows what reads their photos.
     @Test func eachProviderNamesItsModels() {
-        #expect(LLMProvider.anthropic.modelNames == "claude-sonnet-5-5")
-        #expect(LLMProvider.openRouter.modelNames == "openai/gpt-6-luna")
+        #expect(AIFeature.receiptImport.model(for: .anthropic) == "claude-sonnet-5-5")
+        #expect(AIFeature.receiptImport.model(for: .openRouter) == "openai/gpt-6-luna")
+        // The feature's Anthropic model has to be one whose price is known,
+        // or its requests would be costed at nothing.
+        #expect(LLMProvider.anthropic.prices(for: "claude-sonnet-5-5") == LLMPrices(inputPerMillion: 2, outputPerMillion: 10))
+        #expect(LLMProvider.anthropic.prices(for: "claude-unknown") == nil)
+        #expect(LLMProvider.openRouter.prices(for: "openai/gpt-6-luna") == nil)
     }
 }
 
@@ -95,7 +100,7 @@ struct LLMUsageLogTests {
     }
 
     private func makeLog(_ provider: LLMProvider = .anthropic) throws -> LLMUsageLog {
-        try LLMUsageLog(provider: provider, defaults: makeDefaults())
+        try LLMUsageLog(feature: .receiptImport, provider: provider, defaults: makeDefaults())
     }
 
     private func date(_ year: Int, _ month: Int, _ day: Int) throws -> Date {
@@ -168,8 +173,8 @@ struct LLMUsageLogTests {
     /// over to the other.
     @Test func eachProviderKeepsItsOwnMonth() throws {
         let defaults = try makeDefaults()
-        let anthropic = LLMUsageLog(provider: .anthropic, defaults: defaults)
-        let openRouter = LLMUsageLog(provider: .openRouter, defaults: defaults)
+        let anthropic = LLMUsageLog(feature: .receiptImport, provider: .anthropic, defaults: defaults)
+        let openRouter = LLMUsageLog(feature: .receiptImport, provider: .openRouter, defaults: defaults)
         let today = try date(2026, 12, 7)
 
         anthropic.record(

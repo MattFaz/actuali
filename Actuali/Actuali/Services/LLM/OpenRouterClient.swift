@@ -6,15 +6,13 @@ struct OpenRouterClient: ReceiptAnalyzer {
     static let endpoint = URL(string: "https://openrouter.ai/api/v1/chat/completions")!
     static let keyEndpoint = URL(string: "https://openrouter.ai/api/v1/key")!
 
-    /// The cheapest model that grouped, read and categorised our test photos
-    /// without a mistake, for about a hundredth of a cent a photo.
-    static let model = "openai/gpt-6-luna"
     /// Room for ten photos of long orders. It has to be sent: without a
     /// limit OpenRouter prices the request at the model's maximum output and
     /// refuses it on an account with little credit.
     static let maxOutputTokens = 8000
 
     let apiKey: String
+    let model: String
     var session: URLSession = LLMTransport.session
 
     func analyze(_ request: ReceiptRequest) async throws -> ReceiptAnalysis {
@@ -34,7 +32,7 @@ struct OpenRouterClient: ReceiptAnalyzer {
         ]
         let responseFormat: [String: Any] = ["type": "json_schema", "json_schema": jsonSchema]
         let body: [String: Any] = [
-            "model": Self.model,
+            "model": model,
             "max_tokens": Self.maxOutputTokens,
             "messages": [systemMessage, userMessage],
             "response_format": responseFormat,

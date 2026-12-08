@@ -13,11 +13,6 @@ struct AIAssistantSettingsView: View {
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
 
-    /// The selected provider's usage; each provider keeps its own.
-    private var usageLog: LLMUsageLog {
-        LLMUsageLog(provider: provider)
-    }
-
     private enum ConnectionCheck: Equatable {
         case idle
         case running
@@ -38,24 +33,25 @@ struct AIAssistantSettingsView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("aiAssistant.apiKey")
-                LabeledContent(String(localized: "Model")) {
-                    Text(verbatim: provider.modelNames)
-                }
-                .accessibilityIdentifier("aiAssistant.model")
-                LabeledContent(
-                    String(localized: "Estimated cost per photo"),
-                    value: Self.dollars(usageLog.estimatedCostPerImage())
-                )
             } footer: {
                 Text(keySaveFailed
                     ? String(localized: "Couldn't save the API key.")
                     : String(localized: "Requests go to this provider with your own API key. Nothing is sent until you pick photos."))
             }
 
-            // One section per AI feature: what it always sends, and a switch
-            // for each thing the user may keep back.
+            // One section per AI feature: the model it uses with this
+            // provider and what a use costs, then what it always sends and a
+            // switch for each thing the user may keep back.
             ForEach(AIFeature.allCases) { feature in
                 Section {
+                    LabeledContent(String(localized: "Model")) {
+                        Text(verbatim: feature.model(for: provider))
+                    }
+                    .accessibilityIdentifier("aiAssistant.model.\(feature.rawValue)")
+                    LabeledContent(
+                        feature.costLabel,
+                        value: Self.dollars(LLMUsageLog(feature: feature, provider: provider).estimatedCostPerImage())
+                    )
                     ForEach(feature.required, id: \.self) { data in
                         LabeledContent(data.title, value: String(localized: "Always"))
                     }
@@ -90,11 +86,12 @@ struct AIAssistantSettingsView: View {
             }
 
             Section {
-                let month = usageLog.month()
-                LabeledContent(String(localized: "Photos"), value: month.images.formatted())
+                // Every feature's use of this provider, added up.
+                let months = AIFeature.allCases.map { LLMUsageLog(feature: $0, provider: provider).month() }
+                LabeledContent(String(localized: "Photos"), value: months.map(\.images).reduce(0, +).formatted())
                 LabeledContent(
                     String(localized: "Tokens"),
-                    value: (month.inputTokens + month.outputTokens).formatted()
+                    value: months.map { $0.inputTokens + $0.outputTokens }.reduce(0, +).formatted()
                 )
             } header: {
                 Text(String(localized: "This Month"))
@@ -138,7 +135,10 @@ struct AIAssistantSettingsView: View {
     private func testConnection() async {
         check = .running
         do {
-            try await settings.makeAnalyzer().checkAccess()
+            // Each feature may use a model of its own, so each is checked.
+            for feature in AIFeature.allCases {
+                try await settings.makeAnalyzer(for: feature).checkAccess()
+            }
             check = .passed
         } catch {
             check = .failed(error.localizedDescription)
