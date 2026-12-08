@@ -67,7 +67,7 @@ struct ReceiptImportView: View {
             CameraCapture { photo in
                 showingCamera = false
                 if let photo {
-                    photos.append(ReceiptPhoto(photo))
+                    Task { await photos.append(ReceiptPhoto(photo)) }
                 }
             }
             .ignoresSafeArea()
@@ -246,7 +246,7 @@ struct ReceiptImportView: View {
                 errorMessage = String(localized: "Couldn't load one of the photos.")
                 continue
             }
-            photos.append(ReceiptPhoto(data))
+            await photos.append(ReceiptPhoto(data))
         }
     }
 

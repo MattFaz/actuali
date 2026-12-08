@@ -181,8 +181,13 @@ enum ReceiptPrompt {
         }
     }
 
+    /// The most an order or an item can come to: a hundred million. Past
+    /// that the model has read something else as an amount, a barcode or an
+    /// order number, and the reply can't be trusted.
+    static let maxCents = 10_000_000_000
+
     private static func cents(_ amount: Double) throws -> Int {
-        guard let cents = Transaction.cents(fromDollars: amount) else {
+        guard let cents = Transaction.cents(fromDollars: amount), abs(cents) <= maxCents else {
             throw LLMError.invalidResponse
         }
         return cents

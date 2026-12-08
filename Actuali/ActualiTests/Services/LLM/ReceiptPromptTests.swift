@@ -85,6 +85,18 @@ struct ReceiptPromptTests {
 
     /// The category enum is what stops a strict-mode model inventing ids; the
     /// empty string is its way to say "none fits".
+    /// A barcode or an order number read as an amount makes the reply
+    /// untrustworthy, rather than an order of a trillion.
+    @Test(arguments: [
+        #"{"orders":[{"payee":"Shop","date":"","total":4006381333931.0,"items":[]}]}"#,
+        #"{"orders":[{"payee":"Shop","date":"","total":12.5,"items":[{"name":"Code","amount":1e15,"category_id":""}]}]}"#,
+    ])
+    func anAmountNoReceiptCouldShowIsAnInvalidReply(_ reply: String) {
+        #expect(throws: LLMError.invalidResponse) {
+            _ = try ReceiptPrompt.decode(reply, categories: [])
+        }
+    }
+
     @Test func schemaLimitsCategoriesToTheOfferedIdsPlusNone() throws {
         let schema = ReceiptPrompt.schema(categories: categories)
 

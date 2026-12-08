@@ -9,10 +9,12 @@ struct ReceiptPhoto: Identifiable {
     let data: Data
     let thumbnail: UIImage?
 
-    init(_ data: Data) {
+    /// Decoding and shrinking a full-size photo takes long enough to stall
+    /// the screen, so UIKit does it off the main thread.
+    init(_ data: Data) async {
         self.data = data
-        thumbnail = UIImage(data: data)?
-            .preparingThumbnail(of: CGSize(width: 2 * Self.thumbnailSide, height: 2 * Self.thumbnailSide))
+        thumbnail = await UIImage(data: data)?
+            .byPreparingThumbnail(ofSize: CGSize(width: 2 * Self.thumbnailSide, height: 2 * Self.thumbnailSide))
     }
 }
 

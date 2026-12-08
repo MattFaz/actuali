@@ -47,6 +47,10 @@ struct ReceiptDraft: Identifiable {
     init(order: ReceiptOrder, transactions: [Transaction], claimed: Set<String> = []) {
         self.order = order
         lines = ReceiptImport.itemLines(for: order)
+        // A transaction found twice, by its amount and by its date, is
+        // offered once.
+        var seen: Set<String> = []
+        let transactions = transactions.filter { seen.insert($0.id).inserted }
         candidates = ReceiptImport.candidates(for: order, among: transactions)
         closeMatches = ReceiptImport.closeMatches(for: order, among: transactions)
         let match = ReceiptImport.bestMatch(for: order, among: candidates.filter { !claimed.contains($0.id) })
@@ -55,9 +59,9 @@ struct ReceiptDraft: Identifiable {
     }
 
     /// Corrects a total the model misread, keeping the lines in proportion.
-    /// A total that isn't positive is ignored.
+    /// A total that isn't a plausible amount is ignored.
     mutating func setTotal(_ totalCents: Int) {
-        guard totalCents > 0 else { return }
+        guard totalCents > 0, totalCents <= ReceiptPrompt.maxCents else { return }
         order.totalCents = totalCents
         lines = ReceiptImport.scaled(lines, to: totalCents)
     }
@@ -139,10 +143,16 @@ enum ReceiptImport {
         var remainders: [(index: Int, remainder: Int)] = []
         var assigned = 0
         for index in lines.indices {
-            let scaled = totalCents * lines[index].amountCents
-            lines[index].amountCents = scaled / linesTotal
-            assigned += lines[index].amountCents
-            remainders.append((index, scaled % linesTotal))
+            // The product is taken at full width: a total and a line both
+            // misread as something huge (a barcode, say) would overflow an
+            // `Int` and crash. The quotient always fits, as no line is more
+            // than the lines' total.
+            let (share, remainder) = linesTotal.dividingFullWidth(
+                totalCents.multipliedFullWidth(by: lines[index].amountCents)
+            )
+            lines[index].amountCents = share
+            assigned += share
+            remainders.append((index, remainder))
         }
         // Equal remainders keep receipt order.
         let byLargestRemainder = remainders.sorted {

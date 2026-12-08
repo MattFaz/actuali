@@ -250,6 +250,41 @@ struct ReceiptImportTests {
         #expect(draft.order.totalCents == 5500)
     }
 
+    /// A total and a line both misread as something huge must not crash the
+    /// division of one by the other.
+    @Test func hugeAmountsAreScaledWithoutOverflowing() {
+        let huge = 4_000_000_000_000_000
+        let lines = [
+            ReceiptCategoryLine(categoryId: "a", amountCents: huge, itemNames: []),
+            ReceiptCategoryLine(categoryId: "b", amountCents: huge, itemNames: []),
+        ]
+
+        let scaled = ReceiptImport.scaled(lines, to: huge)
+
+        #expect(scaled.map(\.amountCents) == [huge / 2, huge / 2])
+    }
+
+    /// A correction to the total has to be a plausible amount.
+    @Test func anImplausibleTotalIsNotTaken() {
+        var draft = ReceiptDraft(order: order(total: 11000, items: [item("Soap", 4000, "home")]), transactions: [])
+
+        draft.setTotal(ReceiptPrompt.maxCents + 1)
+
+        #expect(draft.order.totalCents == 11000)
+    }
+
+    /// The same transaction can be found by its amount and again by its
+    /// date. It is offered once.
+    @Test func aTransactionFoundTwiceIsOfferedOnce() {
+        let exact = transaction("exact", amount: -4218, date: 20_261_205)
+        let close = transaction("close", amount: -4500, date: 20_261_205)
+
+        let draft = ReceiptDraft(order: order(total: 4218), transactions: [exact, close, exact, close])
+
+        #expect(draft.candidates.map(\.id) == ["exact"])
+        #expect(draft.closeMatches.map(\.id) == ["close"])
+    }
+
     // MARK: a charge of another amount
 
     /// A restaurant bill photographed before the tip was written on it is
