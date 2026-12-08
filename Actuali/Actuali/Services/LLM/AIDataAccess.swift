@@ -15,91 +15,125 @@ enum AIData: String, CaseIterable, Sendable {
     }
 }
 
-/// A feature that sends data to the user's AI provider, and what it sends.
-/// Settings shows each feature with a switch for every piece of data the
-/// user may withhold, so the list here is also the privacy disclosure.
+/// A feature that sends data to the user's AI provider. Everything settings
+/// and the checks need to know about one is in its `definition`, a single
+/// block, so that block is also the privacy disclosure.
 ///
-/// To add a feature: add a case, declare its data in `required` and
-/// `optional` (adding to `AIData` for a kind that isn't there yet), name its
-/// model and reference cost for each provider, and build everything it sends
-/// from an `AIDataAccess`, as `ReceiptRequest` does. Settings and storage
-/// follow from the declaration.
+/// To add a feature: add a case and its `Definition` (adding to `AIData` for
+/// a kind of data that isn't there yet), and build everything it sends from
+/// an `AIDataAccess`, as `ReceiptRequest` does. Its settings page, storage,
+/// usage log and connection check follow from the definition.
+///
+/// ponytail: only the declaration is generic so far. The provider clients
+/// are written for the one feature there is (see `ReceiptAnalyzer`), so the
+/// second feature has to make them generic first.
 enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     /// Reading receipt photos and order screenshots into transactions.
     case receiptImport
+
+    /// What a feature declares about itself.
+    struct Definition {
+        /// The model the feature uses with one provider, and what one use
+        /// cost with it, in US dollars, when we measured.
+        struct Model {
+            let name: String
+            let referenceCost: Double
+
+            init(_ name: String, referenceCost: Double) {
+                self.name = name
+                self.referenceCost = referenceCost
+            }
+        }
+
+        /// A model for every provider. Fixed, one good choice each instead
+        /// of a field to fill in, and chosen per feature because what reads
+        /// a photo well isn't what suits another job. Before changing one,
+        /// compare it with the feature's eval (`dev/fixtures/ai-eval`).
+        struct Models {
+            let anthropic: Model
+            let openRouter: Model
+
+            subscript(provider: LLMProvider) -> Model {
+                switch provider {
+                case .anthropic: anthropic
+                case .openRouter: openRouter
+                }
+            }
+        }
+
+        let title: String
+        /// What the feature can't work without, sent whenever it is used.
+        let required: [AIData]
+        /// What the feature sends unless the user switches it off, each with
+        /// what it is for and what switching it off costs, shown under its
+        /// switch.
+        let optional: KeyValuePairs<AIData, String>
+        let models: Models
+        /// The label of the cost estimate, which names what one use is.
+        let costLabel: String
+        /// What the feature never sends, shown under its switches.
+        let neverSent: String
+    }
+
+    var definition: Definition {
+        switch self {
+        case .receiptImport:
+            Definition(
+                title: String(localized: "Add from Photos"),
+                required: [.chosenPhotos],
+                optional: [
+                    .categoryNames: String(localized: "Lets the AI suggest a category for each item. When off, it still reads each order and you pick the categories yourself."),
+                ],
+                // Measured in December 2026 per photo: Anthropic on a
+                // four-item order screenshot (1179 x 2556 px, twelve
+                // categories), OpenRouter averaged over five small test
+                // photos.
+                models: Definition.Models(
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.014),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.0001)
+                ),
+                costLabel: String(localized: "Estimated cost per photo"),
+                neverSent: String(localized: "Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it.")
+            )
+        }
+    }
 
     var id: String {
         rawValue
     }
 
     var title: String {
-        switch self {
-        case .receiptImport: String(localized: "Add from Photos")
-        }
+        definition.title
     }
 
-    /// What the feature can't work without, sent whenever it is used.
     var required: [AIData] {
-        switch self {
-        case .receiptImport: [.chosenPhotos]
-        }
+        definition.required
     }
 
-    /// What the feature sends unless the user switches it off.
     var optional: [AIData] {
-        switch self {
-        case .receiptImport: [.categoryNames]
-        }
+        definition.optional.map(\.key)
     }
 
-    /// The model the feature uses with each provider. Fixed, one good
-    /// choice per provider instead of a field to fill in, and chosen per
-    /// feature because what reads a photo well isn't what suits another job.
-    /// Before changing one, compare it with the feature's eval
-    /// (`dev/fixtures/ai-eval`).
     func model(for provider: LLMProvider) -> String {
-        switch (self, provider) {
-        case (.receiptImport, .anthropic): "claude-sonnet-5-5"
-        case (.receiptImport, .openRouter): "openai/gpt-6-luna"
-        }
+        definition.models[provider].name
     }
 
-    /// What one use cost with each provider's model in December 2026, in US
-    /// dollars: for `receiptImport` one photo, Anthropic on a four-item order
-    /// screenshot (1179 x 2556 px, twelve categories), OpenRouter averaged
-    /// over five small test photos. Shown until the user's own use gives a
-    /// real average.
+    /// Shown as the cost of a use until the user's own use gives a real
+    /// average.
     func referenceCost(for provider: LLMProvider) -> Double {
-        switch (self, provider) {
-        case (.receiptImport, .anthropic): 0.014
-        case (.receiptImport, .openRouter): 0.0001
-        }
+        definition.models[provider].referenceCost
     }
 
-    /// The label of the cost estimate, which names what one use is.
     var costLabel: String {
-        switch self {
-        case .receiptImport: String(localized: "Estimated cost per photo")
-        }
+        definition.costLabel
     }
 
-    /// What a piece of optional data is for and what switching it off
-    /// costs, shown under its switch.
     func note(for data: AIData) -> String? {
-        switch (self, data) {
-        case (.receiptImport, .categoryNames):
-            String(localized: "Lets the AI suggest a category for each item. When off, it still reads each order and you pick the categories yourself.")
-        case (.receiptImport, .chosenPhotos):
-            nil
-        }
+        definition.optional.first { $0.key == data }?.value
     }
 
-    /// What the feature never sends.
     var note: String {
-        switch self {
-        case .receiptImport:
-            String(localized: "Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it.")
-        }
+        definition.neverSent
     }
 }
 

@@ -8,6 +8,13 @@ import Foundation
 /// One conformance per provider. A conformance owns the HTTP only: the prompt,
 /// the JSON schema and the reply decoding are shared through `ReceiptPrompt`,
 /// so adding a provider is a new type here plus a case in `LLMProvider`.
+///
+/// ponytail: the clients know only this one feature. `analyze` builds the
+/// receipt prompt and decodes receipt orders inside each client, and
+/// `LLMUsageLog` counts in photos (`images`, `estimatedCostPerImage`). Before
+/// a second `AIFeature` is added, give each client one generic call (system
+/// prompt, content parts and a JSON schema in, reply text and usage out),
+/// move what is about receipts to the feature, and count the log in uses.
 protocol ReceiptAnalyzer: Sendable {
     func analyze(_ request: ReceiptRequest) async throws -> ReceiptAnalysis
 
