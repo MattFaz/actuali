@@ -74,7 +74,12 @@ struct MainTabView: View {
         // Here rather than on the Quick Add button, which isn't on More and
         // can be switched off. Invisible, like the form's Command-Return.
         .background {
-            Button { notificationRouter.pendingAddTransaction = true } label: { EmptyView() }
+            Button {
+                // The shortcut still fires under a sheet or alert, and presenting
+                // from here would replace that sheet, dropping an unsaved edit.
+                guard !Self.keyWindowIsPresenting else { return }
+                notificationRouter.pendingAddTransaction = true
+            } label: { EmptyView() }
                 .keyboardShortcut("n", modifiers: .command)
                 .opacity(0)
                 .accessibilityHidden(true)
@@ -87,6 +92,12 @@ struct MainTabView: View {
             }
         }
         #endif
+    }
+
+    private static var keyWindowIsPresenting: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first(where: \.isKeyWindow)?.rootViewController?.presentedViewController != nil
     }
 
     /// The `Tab` value API rather than `tabItem`: `sidebarAdaptable` above only

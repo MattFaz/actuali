@@ -66,6 +66,36 @@ final class QuickAddButtonUITests: XCTestCase {
                       "the form should open on the account Quick Add was tapped in, not \(account.label)")
     }
 
+    /// Command-N opens the same form from a hardware keyboard (#350).
+    @MainActor
+    func testCommandNOpensTheForm() {
+        let app = launch(initialTab: 0)
+        XCTAssertTrue(app.buttons["accounts.topBox"].waitForExistence(timeout: 20), "Accounts did not open")
+
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["addTransaction.close"].waitForExistence(timeout: 10),
+                      "Command-N did not open the add sheet")
+    }
+
+    /// Command-N under an open sheet must leave that sheet alone: presenting
+    /// the add form from the root replaced it, dropping whatever was typed
+    /// there (an edit to a transaction, a new account).
+    @MainActor
+    func testCommandNLeavesAnOpenSheetAlone() {
+        let app = launch(initialTab: 0)
+
+        let addAccount = app.navigationBars.buttons["Add Account"]
+        XCTAssertTrue(addAccount.waitForExistence(timeout: 20), "Add Account button not found")
+        addAccount.tap()
+        let sheet = app.navigationBars["Add Account"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "Add Account sheet did not open")
+
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertFalse(app.buttons["addTransaction.close"].waitForExistence(timeout: 3),
+                       "Command-N opened the add form over the open sheet")
+        XCTAssertTrue(sheet.exists, "Command-N closed the open sheet")
+    }
+
     /// A swipe down must close the form. Before the pull-to-refresh action
     /// moved above the sheets, the form inherited it and the swipe synced the
     /// account instead.
