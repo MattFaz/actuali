@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Actuali
 
 /// The Signature widgets' data rules: the freshness gate (standard 8.3), tab
@@ -250,15 +251,70 @@ struct SignatureWidgetModelTests {
         #expect(money.signed(61240) == "+$612.40")
     }
 
+    // MARK: - Currency symbol
+
+    private func money(_ code: String, narrowSymbol: Bool = false, numberFormat: String = "comma-dot", locale: String) -> SignatureMoney {
+        SignatureMoney(
+            format: WidgetAmountFormat(currencyCode: code, narrowSymbol: narrowSymbol, numberFormat: numberFormat, hideDecimalPlaces: false),
+            hidden: false, locale: Locale(identifier: locale)
+        )
+    }
+
+    /// Every form takes the currency's symbol whatever Symbol Only says; with
+    /// it off, en_AU would spell US dollars "USD".
+    @Test(arguments: [
+        ("USD", "en_AU", "$49,032", "$49,031.50", "+$612.40"),
+        ("AUD", "en_AU", "$49,032", "$49,031.50", "+$612.40"),
+        ("GBP", "en_GB", "£49,032", "£49,031.50", "+£612.40"),
+        ("EUR", "de_DE", "49,032\u{A0}€", "49,031.50\u{A0}€", "+612.40\u{A0}€"),
+    ])
+    func amountsShowTheCurrencySymbol(code: String, locale: String, whole: String, full: String, signed: String) {
+        for narrowSymbol in [false, true] {
+            let money = money(code, narrowSymbol: narrowSymbol, locale: locale)
+            #expect(money.wholeUnits(4_903_150) == whole)
+            #expect(money.amount(4_903_150) == full)
+            #expect(money.signed(61240) == signed)
+        }
+    }
+
+    @Test func codeDisplayPreferenceStillShowsTheSymbol() {
+        let money = money("USD", narrowSymbol: false, locale: "en_AU")
+        for text in [money.wholeUnits(2300), money.amount(1_050_000), money.signed(277_148), money.wholeUnits(-164_285)] {
+            #expect(text.contains("$"))
+            #expect(!text.contains("USD") && !text.contains("US$"))
+        }
+    }
+
+    /// Currency "None" is the app's only way to hide the symbol, and it
+    /// leaves no currency to take one from, so amounts stay plain numbers.
+    @Test func noCurrencyHasNoSymbolToShow() {
+        let money = money("", locale: "en_US")
+        #expect(money.wholeUnits(4_903_150) == "49,032")
+        #expect(money.amount(4_903_150) == "49,031.50")
+    }
+
     /// The last fallback before an amount would truncate: the same rounded
     /// figure in the budget's number format, without the symbol.
     @Test func bareWholeUnitsDropOnlyTheSymbol() {
-        let money = SignatureMoney(
-            format: WidgetAmountFormat(currencyCode: "EUR", narrowSymbol: true, numberFormat: "dot-comma", hideDecimalPlaces: false),
-            hidden: false, locale: Locale(identifier: "fr_FR")
-        )
+        let money = money("EUR", numberFormat: "dot-comma", locale: "fr_FR")
+        #expect(money.wholeUnits(4_903_150) == "49.032\u{A0}€")
         #expect(money.bareWholeUnits(4_903_150) == "49.032")
         #expect(money.bareWholeUnits(-164_285) == "-1.643")
+    }
+
+    /// The hero's ladder at Small's 134pt and the locked 32pt heavy: cents
+    /// go, then the symbol form condenses, and only a figure too wide even
+    /// condensed drops its suffix symbol (D11), condensed and untruncated.
+    @Test func smallHeroCondensesBeforeTheSymbolDrops() {
+        let width = { (text: String, condensed: Bool) in
+            let font = UIFont.systemFont(ofSize: 32, weight: .heavy, width: condensed ? .condensed : .standard)
+            return (text as NSString).size(withAttributes: [.font: font]).width
+        }
+        let french = money("EUR", numberFormat: "space-comma", locale: "fr_FR")
+        #expect(width(french.wholeUnits(4_903_150), false) > 134)
+        #expect(width(french.wholeUnits(4_903_150), true) <= 134)
+        #expect(width(french.wholeUnits(999_999_900), true) > 134)
+        #expect(width(french.bareWholeUnits(999_999_900), true) <= 134)
     }
 
     @Test func percentOfBudgetRoundsHalfUp() throws {
