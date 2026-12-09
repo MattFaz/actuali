@@ -6188,8 +6188,9 @@ final class BudgetStore: ObservableObject {
     /// is open. Never from background refresh: the server would still forward
     /// this device's address, telling an Enable Banking bank the person is
     /// present when they aren't, and iOS's short window can end mid-download.
-    /// Quiet like the Wallet feed's; a problem shows on its account's sync
-    /// status.
+    /// Quiet, with no toast, alert or notification, as upstream posts none
+    /// for imports: a problem shows on its account's sync status, and
+    /// imports are marked new like any bank sync's.
     /// - Parameter budgetSynced: whether the budget sync just before this
     ///   succeeded. Upstream downloads only after one, so imports reconcile
     ///   against what other devices already imported. Offline doesn't count
@@ -6219,13 +6220,13 @@ final class BudgetStore: ObservableObject {
     /// The download the last refresh started, for tests to wait on.
     private(set) var automaticBankSync: Task<Void, Never>?
 
-    /// Started, not awaited: a bank download can take a minute, and the
-    /// refresh it rides on is for the budget. Syncing accounts show their own
-    /// progress, and imports notify when they land.
+    /// Started, not awaited, like upstream's: a bank download can take a
+    /// minute, and the refresh it rides on is for the budget. Syncing
+    /// accounts show their own progress.
     private func startAutomaticBankSyncIfDue(budgetSynced: Bool) {
         guard budgetSynced else { return }
         automaticBankSync = Task {
-            await notifyAboutTransactions(autoSyncBanksIfDue(budgetSynced: true))
+            await autoSyncBanksIfDue(budgetSynced: true)
         }
     }
 
