@@ -54,14 +54,6 @@ struct AIContext: Sendable, Equatable {
         photos = access.sharing(.chosenPhotos, provided.photos) ?? []
         categories = access.sharing(.categoryNames, budget.aiCategories()) ?? []
     }
-
-    /// What this context holds, for showing the user what is sent.
-    var manifest: AIManifest {
-        AIManifest(access: AIDataAccess(feature: feature), counts: [
-            .chosenPhotos: photos.count,
-            .categoryNames: categories.count,
-        ])
-    }
 }
 
 /// How much of each kind of data a request carries, in the order the feature

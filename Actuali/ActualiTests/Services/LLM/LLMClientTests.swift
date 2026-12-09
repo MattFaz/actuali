@@ -295,6 +295,14 @@ struct OpenRouterClientTests {
         }
     }
 
+    /// Credit running out mid-request reads as it does from a 402 status.
+    @Test func anOutOfCreditErrorInsideASuccessfulResponseSaysSo() async {
+        let body = #"{"error":{"code":402,"message":"Insufficient credits"}}"#
+        let client = OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(body: body))
+
+        await #expect(throws: LLMError.insufficientCredits) { _ = try await client.complete(prompt) }
+    }
+
     /// A string error `code` must not break reading the message.
     @Test func anErrorStatusCarriesTheProvidersMessage() async {
         let body = #"{"error":{"message":"The model does not exist","type":"invalid_request_error","code":"model_not_found"}}"#
@@ -359,7 +367,7 @@ struct AIContextTests {
     }
 
     /// What a request carries can be told before it is built, for showing
-    /// the user, and matches what the context then holds.
+    /// the user.
     @Test func theManifestCountsWhatIsSent() {
         let budget = StubBudget([hidden, AICategory(id: "cat-food", name: "Everyday: Groceries")])
         let counts: [AIData: Int] = [.chosenPhotos: 2, .categoryNames: 2]
@@ -368,11 +376,9 @@ struct AIContextTests {
         #expect(preview.lines == [
             AIManifest.Line(data: .chosenPhotos, count: 2), AIManifest.Line(data: .categoryNames, count: 2),
         ])
-        #expect(AIContext(access: open, provided: AIProvided(photos: images), budget: budget).manifest == preview)
 
         let withheld = AIManifest(access: closed, counts: counts)
         #expect(withheld.lines == [AIManifest.Line(data: .chosenPhotos, count: 2)])
-        #expect(AIContext(access: closed, provided: AIProvided(photos: images), budget: budget).manifest == withheld)
         #expect(AIManifest(access: open, counts: [.chosenPhotos: 0]).lines.isEmpty)
     }
 

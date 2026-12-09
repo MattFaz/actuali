@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-/// The Add tab's photo importer: pick receipt photos or order screenshots, or
+/// The Quick Add sheet's photo importer: pick receipt photos or order screenshots, or
 /// photograph a receipt, and have the configured AI provider read them.
 /// What it finds is reviewed in `ReceiptReviewView` before anything is
 /// written to the budget.
@@ -11,6 +11,8 @@ struct ReceiptImportView: View {
 
     /// The account new transactions are added to unless another is picked in review.
     let accountId: String
+    /// Everything was saved. The host closes the importer with its own sheet.
+    let onSaved: () -> Void
 
     private let settings = LLMSettings()
 
@@ -60,7 +62,7 @@ struct ReceiptImportView: View {
                 photos = []
                 showingReview = false
             } onSaved: {
-                dismiss()
+                onSaved()
             }
             .environmentObject(budgetStore)
         }

@@ -181,7 +181,10 @@ struct LLMUsageLog {
         month.uses += uses
         month.inputTokens += usage.inputTokens
         month.outputTokens += usage.outputTokens
-        month.costUSD += usage.costUSD(at: provider.prices(for: feature.model(for: provider))) ?? 0
+        // With no cost reported and no prices to work one out, the reference
+        // stands in. Counting the uses at $0 would pull the per-photo estimate to $0.
+        month.costUSD += usage.costUSD(at: provider.prices(for: feature.model(for: provider)))
+            ?? feature.referenceCost(for: provider) * Double(uses)
         months[monthKey] = month
         if let data = try? JSONEncoder().encode(months) {
             defaults.set(data, forKey: key)

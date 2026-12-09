@@ -149,17 +149,20 @@ enum LLMTransport {
         guard let http = response as? HTTPURLResponse else {
             throw LLMError.invalidResponse
         }
-        switch http.statusCode {
-        case 200..<300:
-            return data
-        case 401:
-            throw LLMError.unauthorized
-        case 402:
-            throw LLMError.insufficientCredits
-        case 429:
-            throw LLMError.rateLimited
-        default:
-            throw LLMError.httpError(statusCode: http.statusCode, message: errorMessage(in: data))
+        guard (200..<300).contains(http.statusCode) else {
+            throw error(statusCode: http.statusCode, message: errorMessage(in: data))
+        }
+        return data
+    }
+
+    /// The error for a failed status, whether the HTTP response carried it
+    /// or, as OpenRouter does mid-generation, the body of a 200.
+    static func error(statusCode: Int, message: String?) -> LLMError {
+        switch statusCode {
+        case 401: .unauthorized
+        case 402: .insufficientCredits
+        case 429: .rateLimited
+        default: .httpError(statusCode: statusCode, message: message)
         }
     }
 

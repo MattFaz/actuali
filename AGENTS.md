@@ -149,7 +149,7 @@ Rules that have already bitten:
 Anything that sends the user's data to their AI provider is an `AIFeature` (`Services/LLM/AIDataAccess.swift`). Three layers carry data from a permission to a prompt, and each only gets what the one before let through:
 
 1. **The declaration.** A feature's `Definition` is one block: its title, the data it sends (`required` for what it can't work without, `optional`, each with a note, for what the user may switch off), a model and reference cost per provider, and what it never sends. The AI Assistant settings pages are drawn from it, so it is also the privacy disclosure.
-2. **The context.** An `AIContext` (`AIContext.swift`) is built from the user's choices (`AIDataAccess`) and is the only way data reaches a feature. A kind that is switched off isn't in it and isn't read from the budget at all. Its `AIManifest` says what a request carries, for showing the user before it is sent.
+2. **The context.** An `AIContext` (`AIContext.swift`) is built from the user's choices (`AIDataAccess`) and is the only way data reaches a feature. A kind that is switched off isn't in it and isn't read from the budget at all. An `AIManifest`, built from the same choices, says what a request will carry, for showing the user before it is sent.
 3. **The prompt.** The feature turns its context into an `AIPrompt` and sends it through an `LLMClient` (`ReceiptReader`). Its text is laid out with `PromptText`: lines and `PromptSection`s in a builder, with Swift's own `for`, `filter` and `if` deciding what goes in. The clients know nothing of the features.
 
 - **Don't read budget data into a prompt any other way.** A new kind of data is a case in `AIData`, a property and a line in `AIContext`, and for budget data a method in `AIBudgetData`.

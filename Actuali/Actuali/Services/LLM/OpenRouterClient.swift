@@ -47,7 +47,7 @@ struct OpenRouterClient: LLMClient {
         // OpenRouter reports a failure during generation with HTTP 200 and an
         // error in the body, at the top level or on the choice.
         if let error = completion.error ?? completion.choices?.first?.error {
-            throw LLMError.httpError(statusCode: error.code ?? 200, message: error.message)
+            throw LLMTransport.error(statusCode: error.code ?? 200, message: error.message)
         }
         guard let choice = completion.choices?.first else {
             throw LLMError.invalidResponse

@@ -168,7 +168,9 @@ struct AddTransactionSheet: View {
             )
             .onAppear { canImportFromPhotos = LLMSettings().isConfigured }
             .sheet(isPresented: $showingReceiptImport) {
-                ReceiptImportView(accountId: account.id)
+                // A save closes this sheet too, so the toast saying what was
+                // saved isn't hidden behind an empty form.
+                ReceiptImportView(accountId: account.id) { dismiss() }
             }
             // A tab-root Form carries the side bar's inset itself. The same view
             // presented as a sheet must not: a sheet stops short of the bar but

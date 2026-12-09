@@ -183,6 +183,18 @@ struct LLMUsageLogTests {
         #expect(abs(measured - 0.01) < 1e-12)
     }
 
+    /// OpenRouter can leave the cost out. The photos then count at the
+    /// reference cost, not at $0.
+    @Test func aUseWithNoKnownCostCountsAtTheReference() throws {
+        let log = try makeLog(.openRouter)
+        let today = try date(2026, 12, 7)
+
+        log.record(LLMUsage(inputTokens: 1000, outputTokens: 100), uses: 2, date: today, calendar: calendar)
+
+        #expect(abs(log.month(containing: today, calendar: calendar).costUSD - 0.0002) < 1e-12)
+        #expect(abs(log.estimatedCostPerUse(date: today, calendar: calendar) - 0.0001) < 1e-12)
+    }
+
     /// Switching providers doesn't carry one provider's photos or average
     /// over to the other.
     @Test func eachProviderKeepsItsOwnMonth() throws {

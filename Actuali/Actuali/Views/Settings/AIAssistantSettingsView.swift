@@ -9,6 +9,7 @@ struct AIAssistantSettingsView: View {
     @State private var apiKey = ""
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
+    @State private var checkTask: Task<Void, Never>?
 
     private enum ConnectionCheck: Equatable {
         case idle
@@ -54,7 +55,7 @@ struct AIAssistantSettingsView: View {
 
             Section {
                 Button(String(localized: "Test Connection")) {
-                    Task { await testConnection() }
+                    checkTask = Task { await testConnection() }
                 }
                 .disabled(check == .running)
                 .accessibilityIdentifier("aiAssistant.testConnection")
@@ -80,11 +81,14 @@ struct AIAssistantSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
         .onChange(of: provider) {
+            checkTask?.cancel()
             check = .idle
             settings.provider = provider
             load()
         }
         .onChange(of: apiKey) {
+            // A check still running is for the key as it was.
+            checkTask?.cancel()
             check = .idle
             do {
                 try settings.setAPIKey(apiKey, for: provider)
@@ -105,6 +109,8 @@ struct AIAssistantSettingsView: View {
                 try await settings.makeClient(for: feature).checkAccess()
             }
             check = .passed
+        } catch is CancellationError {
+            // The key or provider changed, which already reset the check.
         } catch {
             check = .failed(error.localizedDescription)
         }
