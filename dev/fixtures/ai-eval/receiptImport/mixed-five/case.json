@@ -1,0 +1,38 @@
+{
+  "about": "A restaurant receipt, one long order captured in three overlapping screenshots, and a separate single-item order. All made up.",
+  "images": ["rest.png", "long1.png", "long2.png", "long3.png", "single.png"],
+  "categories": [
+    {"id": "groceries", "name": "Food: Groceries"},
+    {"id": "dining", "name": "Food: Restaurants"},
+    {"id": "baby", "name": "Kids: Baby supplies"},
+    {"id": "toys", "name": "Kids: Toys"},
+    {"id": "electronics", "name": "Shopping: Electronics"},
+    {"id": "pets", "name": "Pets: Supplies"},
+    {"id": "household", "name": "Home: Household"},
+    {"id": "clothing", "name": "Shopping: Clothing"}
+  ],
+  "orders": [
+    {
+      "payee": "sushi garden", "date": 20261205, "total": 7124, "images": [0],
+      "items": [
+        {"cents": 2790, "category": "dining"}, {"cents": 1650, "category": "dining"},
+        {"cents": 1595, "category": "dining"}, {"cents": 500, "category": "dining"},
+        {"cents": 250, "category": "dining"}
+      ]
+    },
+    {
+      "payee": "amazon", "date": 20261203, "total": 32986, "images": [1, 2, 3],
+      "items": [
+        {"cents": 4799, "category": "baby"}, {"cents": 3599, "category": "electronics"},
+        {"cents": 2398, "category": "groceries"}, {"cents": 1249, "category": "pets"},
+        {"cents": 2894, "category": "household"}, {"cents": 1197, "category": "household"},
+        {"cents": 2799, "category": "toys"}, {"cents": 1960, "category": "clothing"},
+        {"cents": 3750, "category": "groceries"}, {"cents": 5898, "category": "pets"}
+      ]
+    },
+    {
+      "payee": "amazon", "date": 20261205, "total": 9719, "images": [4],
+      "items": [{"cents": 8999, "category": "electronics"}]
+    }
+  ]
+}

@@ -736,6 +736,15 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// Whether Budget, Accounts and Reports float an add-transaction button.
+    /// The Home Screen quick action and the widget link open the form whatever
+    /// this says. Persisted to UserDefaults, defaults to on.
+    @Published var showsQuickAddButton: Bool = true {
+        didSet {
+            UserDefaults.standard.set(showsQuickAddButton, forKey: "showsQuickAddButton")
+        }
+    }
+
     /// How the Budget tab lays out its summary and category rows
     /// (actios-96wa). Persisted to UserDefaults; defaults to the clean
     /// card look from the App Store screenshots.
@@ -1340,8 +1349,9 @@ final class BudgetStore: ObservableObject {
         }
     }
 
-    /// Transient toast text ("Posted N scheduled transaction(s)"), cleared
-    /// automatically a few seconds after being set. Nil = no toast.
+    /// Transient toast text ("Posted N scheduled transaction(s)", what a
+    /// photo import saved), set through `showNotice` and cleared
+    /// automatically a few seconds later. Nil = no toast.
     @Published var schedulePostNotice: String?
 
     /// Count the Budget tab badge displays: the current month's overspent
@@ -2839,6 +2849,7 @@ final class BudgetStore: ObservableObject {
             _appearanceMode = Published(initialValue: mode)
         }
         _startTab = Published(initialValue: StartTab.persisted)
+        _showsQuickAddButton = Published(initialValue: persistedBool("showsQuickAddButton", default: true))
         _budgetDisplayStyle = Published(initialValue: BudgetDisplayStyle.resolved(
             from: defaults.string(forKey: "budgetDisplayStyle")
         ))
@@ -2994,6 +3005,9 @@ final class BudgetStore: ObservableObject {
     private init(forPreview mode: PreviewMode) {
         switch mode {
         case .loadPersistedPreferences:
+            _showsQuickAddButton = Published(
+                initialValue: Self.loadPersistedBool("showsQuickAddButton", default: true, from: UserDefaults.standard)
+            )
             _categoryStatusDotColors = Published(
                 initialValue: Self.loadCategoryStatusDotColors(from: UserDefaults.standard)
             )
@@ -5207,6 +5221,8 @@ final class BudgetStore: ObservableObject {
     func fetchTransactions(
         accountId: String? = nil,
         accountIds: [String]? = nil,
+        startDate: Int? = nil,
+        endDate: Int? = nil,
         limit: Int = BudgetDatabase.transactionPageSize,
         offset: Int = 0,
         search: String? = nil,
@@ -5216,6 +5232,7 @@ final class BudgetStore: ObservableObject {
         do {
             return try await database?.fetchTransactions(
                 accountId: accountId, accountIds: accountIds,
+                startDate: startDate, endDate: endDate,
                 limit: limit, offset: offset, search: search,
                 statusFilter: statusFilter,
                 runningBalanceStartingAt: runningBalanceStartingAt
@@ -9407,14 +9424,19 @@ final class BudgetStore: ObservableObject {
         }
         let count = await poster.runIfNeeded(budgetId: budgetId)
         guard count > 0 else { return 0 }
-        schedulePostNotice = Self.schedulePostNoticeText(count: count)
+        showNotice(Self.schedulePostNoticeText(count: count))
+        return count
+    }
+
+    /// Shows `text` as the toast at the top of the screen for a few seconds.
+    func showNotice(_ text: String) {
+        schedulePostNotice = text
         scheduleNoticeDismissTask?.cancel()
         scheduleNoticeDismissTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             self?.schedulePostNotice = nil
         }
-        return count
     }
 
     // MARK: - Scheduled Transactions
