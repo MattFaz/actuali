@@ -68,6 +68,47 @@ struct WidgetUpdatedFooter: View {
     }
 }
 
+/// A category's Budget tab progress bar (CategoryProgressBar): the same
+/// fill, colors and track, a point slimmer.
+struct WidgetCategoryBar: View {
+    let progress: WidgetCategoryProgress
+    let style: WidgetProgressBarStyle
+
+    var body: some View {
+        let color = style.color(for: progress.state)
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(progress.state.trackColor(status: color, inverted: style.inverted))
+                Capsule()
+                    .fill(color)
+                    .frame(width: geometry.size.width * progress.fill)
+            }
+        }
+        // A point under the Budget tab's 5pt, so barred rows packed into a
+        // widget keep some air between them.
+        .frame(height: 4)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: progress.accessibilityLabel ?? String()))
+        .accessibilityHidden(progress.accessibilityLabel == nil)
+    }
+}
+
+extension View {
+    /// Puts a category's bar under this row, as part of the row, so the
+    /// widget fits fewer rows rather than crowd them. Draws nothing without
+    /// a bar or with bars switched off (`style` nil).
+    func categoryBar(_ progress: WidgetCategoryProgress?, style: WidgetProgressBarStyle?) -> some View {
+        // Close under the row's text, so the bar reads as part of the row.
+        VStack(alignment: .leading, spacing: 3) {
+            self
+            if let progress, let style {
+                WidgetCategoryBar(progress: progress, style: style)
+            }
+        }
+    }
+}
+
 /// The small grey icon and label at the top left of every widget. A widget
 /// with a single headline figure (Net Worth, Monthly Spending, To Be
 /// Budgeted) carries it right aligned on the same line, or under the label
