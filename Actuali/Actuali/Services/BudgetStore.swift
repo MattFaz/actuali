@@ -1349,8 +1349,9 @@ final class BudgetStore: ObservableObject {
         }
     }
 
-    /// Transient toast text ("Posted N scheduled transaction(s)"), cleared
-    /// automatically a few seconds after being set. Nil = no toast.
+    /// Transient toast text ("Posted N scheduled transaction(s)", what a
+    /// photo import saved), set through `showNotice` and cleared
+    /// automatically a few seconds later. Nil = no toast.
     @Published var schedulePostNotice: String?
 
     /// Count the Budget tab badge displays: the current month's overspent
@@ -5220,6 +5221,8 @@ final class BudgetStore: ObservableObject {
     func fetchTransactions(
         accountId: String? = nil,
         accountIds: [String]? = nil,
+        startDate: Int? = nil,
+        endDate: Int? = nil,
         limit: Int = BudgetDatabase.transactionPageSize,
         offset: Int = 0,
         search: String? = nil,
@@ -5229,6 +5232,7 @@ final class BudgetStore: ObservableObject {
         do {
             return try await database?.fetchTransactions(
                 accountId: accountId, accountIds: accountIds,
+                startDate: startDate, endDate: endDate,
                 limit: limit, offset: offset, search: search,
                 statusFilter: statusFilter,
                 runningBalanceStartingAt: runningBalanceStartingAt
@@ -9266,14 +9270,19 @@ final class BudgetStore: ObservableObject {
         }
         let count = await poster.runIfNeeded(budgetId: budgetId)
         guard count > 0 else { return 0 }
-        schedulePostNotice = Self.schedulePostNoticeText(count: count)
+        showNotice(Self.schedulePostNoticeText(count: count))
+        return count
+    }
+
+    /// Shows `text` as the toast at the top of the screen for a few seconds.
+    func showNotice(_ text: String) {
+        schedulePostNotice = text
         scheduleNoticeDismissTask?.cancel()
         scheduleNoticeDismissTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             self?.schedulePostNotice = nil
         }
-        return count
     }
 
     // MARK: - Scheduled Transactions

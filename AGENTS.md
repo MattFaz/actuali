@@ -144,6 +144,20 @@ Rules that have already bitten:
 - **Search fields we build ourselves don't capitalize or autocorrect** (`PickerSearchBar` fields, `CapsuleSearchField`); the payee picker is the exception, since its field also names a new payee. **Don't chain `.textInputAutocapitalization` / `.autocorrectionDisabled` onto `.searchable`**: they are environment values, so they leak into every sheet presented from inside that view (`UpcomingScheduleSections` opens the schedule editor from within a transaction list).
 - **The clear button's accessibility label is "Clear text"**, the label iOS gives its own.
 
+### AI features
+
+Anything that sends the user's data to their AI provider is an `AIFeature` (`Services/LLM/AIDataAccess.swift`). Three layers carry data from a permission to a prompt, and each only gets what the one before let through:
+
+1. **The declaration.** A feature's `Definition` is one block: its title, the data it sends (`required` for what it can't work without, `optional`, each with a note, for what the user may switch off), a model and reference cost per provider, and what it never sends. The AI Assistant settings pages are drawn from it, so it is also the privacy disclosure.
+2. **The context.** An `AIContext` (`AIContext.swift`) is built from the user's choices (`AIDataAccess`) and is the only way data reaches a feature. A kind that is switched off isn't in it and isn't read from the budget at all. An `AIManifest`, built from the same choices, says what a request will carry, for showing the user before it is sent.
+3. **The prompt.** The feature turns its context into an `AIPrompt` and sends it through an `LLMClient` (`ReceiptReader`). Its text is laid out with `PromptText`: lines and `PromptSection`s in a builder, with Swift's own `for`, `filter` and `if` deciding what goes in. The clients know nothing of the features.
+
+- **Don't read budget data into a prompt any other way.** A new kind of data is a case in `AIData`, a property and a line in `AIContext`, and for budget data a method in `AIBudgetData`.
+- **A new feature is a new case and its `Definition`**, plus its own prompt and reply. Settings, storage, the usage log and the connection check follow; no view code is needed for them.
+- **Test that withheld data is in no request**, end to end against the captured request body (`AIContextTests`).
+- **Kinds that refer to one another aren't handled yet.** The `ponytail:` note on `AIContext` says what adding transactions, accounts and the rest has to settle there: names the user didn't allow, dependencies and scopes.
+- **A feature names its own model and reference cost for each provider**; models are not a setting. Before changing one, compare the candidate with `dev/scripts/ai-eval.sh` (`dev/fixtures/ai-eval/README.md`). A new feature gets its own eval there.
+
 Not lazy about:
 - Input validation at trust boundaries, error handling that prevents data loss, security, accessibility, or anything explicitly requested.
 - Lazy code without its check is unfinished: every behavior change needs test coverage (Swift Testing `@Test` / `#expect`), as the Testing section states. Do not skip the test because the change is small.
