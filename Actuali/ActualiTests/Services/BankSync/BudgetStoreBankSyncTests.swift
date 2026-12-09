@@ -1790,6 +1790,116 @@ struct BudgetStoreBankSyncTests {
         #expect(store.stagedBankTransactions == queue)
     }
 
+    /// How far a budget switch got when a download ended. The picker closes
+    /// the open database before downloading the new budget and keeps the id
+    /// until then; other switches set the id first and open the new database
+    /// after an await.
+    enum BudgetSwitchStep: CaseIterable {
+        case databaseClosed, idChanged, newDatabaseOpen
+    }
+
+    /// A budget opened during a download isn't the one its rows belong to.
+    /// None land in its Review queue, and the run stops without marking the
+    /// first budget's account failed: the rows come back with that budget's
+    /// next sync. Sync Now says nothing about it either, rather than
+    /// "No linked accounts to sync."
+    @Test(.timeLimit(.minutes(5)), arguments: [true, false], BudgetSwitchStep.allCases)
+    func aBudgetOpenedDuringADownloadGetsNoneOfItsRows(stageNew: Bool, step: BudgetSwitchStep) async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        let download = """
+        {"id": "sf-switch", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Switch"}
+        """
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: download)
+        defer { cleanUp() }
+        let (otherDatabase, otherURL) = try await makeDatabase(accountId: "acct-other")
+        defer { cleanup(otherURL) }
+        let otherClient = try await makeTestSyncClient(database: otherDatabase)
+        let otherBudgetId = "staging-other-\(UUID().uuidString)"
+        defer {
+            UserDefaults.standard.removeObject(forKey: "stagedBankTransactions.\(otherBudgetId)")
+            UserDefaults.standard.removeObject(forKey: "rejectedBankImports.\(otherBudgetId)")
+        }
+        let held = Gate()
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let body = accountSet(transactions: download)
+        store.setSimpleFINClientForTesting(SimpleFINClient(session: StubTransport.session { _ in
+            held.open()
+            release.wait()
+            return StubTransport.Response(body: Data(body.utf8))
+        }))
+
+        let running = Task {
+            if stageNew {
+                _ = try await store.syncBankAccounts(stageNew: true)
+            } else {
+                // Sync Now, which also says how the run went.
+                await store.runBankSync()
+            }
+        }
+        await held.wait()
+        switch step {
+        case .databaseClosed:
+            store.closeDatabaseForTesting()
+        case .idChanged:
+            store.currentBudgetId = otherBudgetId
+        case .newDatabaseOpen:
+            store.currentBudgetId = otherBudgetId
+            store.configureForTesting(database: otherDatabase, syncClient: otherClient)
+        }
+        release.signal()
+        try await running.value
+
+        #expect(store.stagedBankTransactions.isEmpty)
+        #expect(try importedRows(url).isEmpty)
+        #expect(store.bankSyncNotice == nil)
+        #expect(store.bankSyncSummary == nil)
+        #expect(try row(
+            path: url, sql: "SELECT bank_sync_status FROM accounts WHERE id = ?", arguments: [Self.accountId]
+        )?["bank_sync_status"] as String? == nil)
+    }
+
+    /// Approving reads the account before importing, and a budget opened
+    /// meanwhile isn't the one the rows belong to. They stay in the first
+    /// budget's queue rather than move into the other's.
+    /// - Parameter databaseOpened: as in the download test above.
+    @Test(arguments: [true, false])
+    func approvingAsAnotherBudgetOpensLeavesTheRowsWhereTheyWere(databaseOpened: Bool) async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: """
+        {"id": "sf-held", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Held"}
+        """)
+        defer { cleanUp() }
+        _ = try await store.syncBankAccounts(stageNew: true)
+        let staged = try #require(store.stagedBankTransactions.first)
+        let firstBudgetId = try #require(store.currentBudgetId)
+        let (otherDatabase, otherURL) = try await makeDatabase(accountId: "acct-other")
+        defer { cleanup(otherURL) }
+        let otherClient = try await makeTestSyncClient(database: otherDatabase)
+        let otherBudgetId = "staging-other-\(UUID().uuidString)"
+        defer {
+            UserDefaults.standard.removeObject(forKey: "stagedBankTransactions.\(otherBudgetId)")
+            UserDefaults.standard.removeObject(forKey: "rejectedBankImports.\(otherBudgetId)")
+        }
+
+        // Queued on the main actor, Approve runs up to its first database
+        // read, and the switch lands before that read returns.
+        let approving = Task { try await store.approveStagedBankTransactions([staged]) }
+        await Task.yield()
+        store.currentBudgetId = otherBudgetId
+        if databaseOpened {
+            store.configureForTesting(database: otherDatabase, syncClient: otherClient)
+        }
+        try await approving.value
+
+        #expect(store.stagedBankTransactions.isEmpty)
+        #expect(try importedRows(url).isEmpty)
+        store.currentBudgetId = firstBudgetId
+        #expect(store.stagedBankTransactions == [staged])
+    }
+
     @Test func theSummarySaysHowManyAreWaiting() {
         let summary = BudgetStore.BankSyncResult(accountsSynced: 1, staged: 3)
             .summary(locale: Locale(identifier: "en"), bundle: appBundle)
