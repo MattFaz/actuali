@@ -115,16 +115,21 @@ struct BankSyncSetupView: View {
             if let minutes = bankSyncInterval, showsCustomInterval {
                 let parts = Self.intervalParts(minutes: minutes, unit: customIntervalUnit)
                 let lower = Self.intervalMinutes(value: parts.value - 1, unit: parts.unit)
+                let duration = Duration.seconds(minutes * 60).formatted(
+                    .units(allowed: [parts.unit.durationUnit], width: .wide)
+                )
                 Stepper(
                     onIncrement: { saveCustomInterval(value: parts.value + 1, unit: parts.unit) },
                     // nil greys out the minus at the floor rather than leaving
                     // a button that does nothing.
                     onDecrement: lower < minutes ? { saveCustomInterval(value: parts.value - 1, unit: parts.unit) } : nil
                 ) {
-                    Text(Duration.seconds(minutes * 60).formatted(
-                        .units(allowed: [parts.unit.durationUnit], width: .wide)
-                    ))
+                    Text(duration)
                 }
+                // VoiceOver would otherwise read only the duration, with
+                // nothing saying what it adjusts.
+                .accessibilityLabel(String(localized: "Custom interval"))
+                .accessibilityValue(duration)
                 .accessibilityIdentifier("bankSync.interval.value")
                 Picker(String(localized: "Unit"), selection: Binding(
                     get: { parts.unit },

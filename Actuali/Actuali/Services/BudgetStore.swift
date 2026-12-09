@@ -6189,15 +6189,12 @@ final class BudgetStore: ObservableObject {
     /// this device's address, telling an Enable Banking bank the person is
     /// present when they aren't, and iOS's short window can end mid-download.
     /// Quiet, with no toast, alert or notification, as upstream posts none
-    /// for imports: a problem shows on its account's sync status, and
+    /// for imports: an account whose download fails shows it on its sync
+    /// status, and
     /// imports are marked new like any bank sync's.
-    /// - Parameter budgetSynced: whether the budget sync just before this
-    ///   succeeded. Upstream downloads only after one, so imports reconcile
-    ///   against what other devices already imported. Offline doesn't count
-    ///   as an attempt, so the sync runs as soon as the server is back.
     @discardableResult
-    func autoSyncBanksIfDue(budgetSynced: Bool) async -> [Transaction] {
-        guard budgetSynced, let budgetId = currentBudgetId else { return [] }
+    func autoSyncBanksIfDue() async -> [Transaction] {
+        guard let budgetId = currentBudgetId else { return [] }
         let intervalMinutes = await bankSyncIntervalMinutes()
         // Device-local and per budget, like upstream's local pref.
         let lastRunKey = "bankSyncLastAutomaticRun_\(budgetId)"
@@ -6223,12 +6220,34 @@ final class BudgetStore: ObservableObject {
     /// Started, not awaited, like upstream's: a bank download can take a
     /// minute, and the refresh it rides on is for the budget. Syncing
     /// accounts show their own progress.
+    /// - Parameter budgetSynced: whether this budget's sync just before
+    ///   succeeded. Upstream downloads only after one, so imports reconcile
+    ///   against what other devices already imported. Offline doesn't count
+    ///   as an attempt, so the sync runs as soon as the server is back.
     private func startAutomaticBankSyncIfDue(budgetSynced: Bool) {
-        guard budgetSynced else { return }
+        guard budgetSynced, !isAppInBackground else { return }
         automaticBankSync = Task {
-            await autoSyncBanksIfDue(budgetSynced: true)
+            await autoSyncBanksIfDue()
         }
     }
+
+    /// iOS also launches the app for background refresh and Shortcuts, and
+    /// those launches end in the launch refresh too. `.inactive` still
+    /// counts as in use: a system alert over the app on a cold launch would
+    /// otherwise skip the only refresh that launch gets.
+    private var isAppInBackground: Bool {
+        #if DEBUG
+        if let applicationStateForTesting {
+            return applicationStateForTesting == .background
+        }
+        #endif
+        return UIApplication.shared.applicationState == .background
+    }
+
+    #if DEBUG
+    /// Test-only: the app state the automatic bank sync checks.
+    var applicationStateForTesting: UIApplication.State?
+    #endif
 
     /// Whether this device last turned FinanceKit background delivery on.
     static let walletBackgroundDeliveryKey = "walletBackgroundDeliveryEnabled"
@@ -9154,6 +9173,10 @@ final class BudgetStore: ObservableObject {
                 logger.notice("syncClient is nil, cannot sync!")
             }
             let success = await client?.syncNow() ?? false
+            // Read here as well as at the end: a refresh iOS froze in the
+            // background can resume hours later in the foreground, with this
+            // budget sync long out of date.
+            let syncedInUse = success && !isAppInBackground
             if success, currentBudgetId == syncBudgetId, syncClient === client {
                 clearShortcutInitialSyncAfterSuccessfulSync(for: syncBudgetId)
             }
@@ -9164,7 +9187,9 @@ final class BudgetStore: ObservableObject {
             // the automatic bank sync once it is due.
             let walletTransactions = await autoSyncAppleWalletAccounts()
             await notifyAboutSyncedTransactions(additional: walletTransactions)
-            startAutomaticBankSyncIfDue(budgetSynced: success)
+            startAutomaticBankSyncIfDue(
+                budgetSynced: syncedInUse && currentBudgetId == syncBudgetId && syncClient === client
+            )
         }
         await work.value
     }
@@ -9211,6 +9236,9 @@ final class BudgetStore: ObservableObject {
         let syncBudgetId = currentBudgetId
         logger.info("syncOnForeground() - app became active, syncing...")
         let success = await client.automaticSync()
+        // As in `sync()`: a launch for background refresh can be frozen
+        // mid-refresh and resume once someone opens the app.
+        let syncedInUse = success && !isAppInBackground
         syncStatus.lastSyncTime = Date()
         // Post due schedules between the sync and the data refresh so any
         // posted transactions appear in the same refresh. Only after a
@@ -9227,7 +9255,9 @@ final class BudgetStore: ObservableObject {
         // over, so the feeds import here without anyone pressing sync.
         let walletTransactions = await autoSyncAppleWalletAccounts()
         await notifyAboutSyncedTransactions(additional: walletTransactions)
-        startAutomaticBankSyncIfDue(budgetSynced: success)
+        startAutomaticBankSyncIfDue(
+            budgetSynced: syncedInUse && currentBudgetId == syncBudgetId && syncClient === client
+        )
     }
 
     /// Headless sync for background refresh. On a cold background launch the

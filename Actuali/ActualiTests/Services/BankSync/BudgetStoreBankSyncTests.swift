@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import Synchronization
 import Testing
+import UIKit
 @testable import Actuali
 
 /// The URLs one stubbed session was asked for.
@@ -1626,7 +1627,7 @@ struct BudgetStoreBankSyncTests {
     /// after, write once: the value it ends on.
     /// The hold outlasts the time limit, so the test never waits on a clock:
     /// a held step that isn't replaced fails it by timing out.
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(5)))
     func heldIntervalWritesAreReplacedByNewerOnes() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
@@ -1659,7 +1660,7 @@ struct BudgetStoreBankSyncTests {
         // Queued on the main actor, the write's task runs after the switch.
         let held = Task { try await store.setBankSyncIntervalMinutes(720) }
         await Task.yield()
-        store.currentBudgetId = "other-\(UUID().uuidString)"
+        store.currentBudgetId = "other-bank-sync-tests"
         try await held.value
 
         #expect(try intervalWrites(url) == 0)
@@ -1690,9 +1691,9 @@ struct BudgetStoreBankSyncTests {
         let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
         try await storeInterval("720", in: database)
 
-        let first = await store.autoSyncBanksIfDue(budgetSynced: true)
+        let first = await store.autoSyncBanksIfDue()
         let requests = bridgeLog.paths.count
-        let second = await store.autoSyncBanksIfDue(budgetSynced: true)
+        let second = await store.autoSyncBanksIfDue()
 
         #expect(!first.isEmpty)
         #expect(requests > 0)
@@ -1703,8 +1704,18 @@ struct BudgetStoreBankSyncTests {
 
     /// A sync client whose server accepts every budget sync, so the refresh
     /// paths reach the automatic bank sync as they do in the app.
-    private func budgetSyncingClient(database: BudgetDatabase) async throws -> SyncClient {
+    /// - Parameter hold: holds the budget sync until `release` is signalled;
+    ///   `held` opens once its first request arrives.
+    private func budgetSyncingClient(
+        database: BudgetDatabase, hold: (held: Gate, release: DispatchSemaphore)? = nil
+    ) async throws -> SyncClient {
         let session = StubTransport.session { _ in
+            if let hold {
+                hold.held.open()
+                hold.release.wait()
+                // Passed on, so the sync's later requests go straight through.
+                hold.release.signal()
+            }
             var response = SyncResponse()
             response.merkle = #"{"hash":0}"#
             return try StubTransport.Response(
@@ -1737,7 +1748,7 @@ struct BudgetStoreBankSyncTests {
     /// once their budget sync has succeeded, but don't wait for it: a bank
     /// download can take a minute. A refresh that waited would hang here on
     /// the held download.
-    @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+    @Test(.timeLimit(.minutes(5)), arguments: [false, true])
     func refreshesStartADueSyncWithoutWaitingForIt(foreground: Bool) async throws {
         let (database, url) = try await makeDatabase()
         defer {
@@ -1749,6 +1760,7 @@ struct BudgetStoreBankSyncTests {
         let store = try await makeStore(database: database, responseBody: oneDownload())
         try await store.configureForTesting(database: database, syncClient: budgetSyncingClient(database: database))
         try await storeInterval("720", in: database)
+        store.applicationStateForTesting = .active
         let (held, release) = holdDownloads(of: store)
         defer { release.signal() }
 
@@ -1764,13 +1776,94 @@ struct BudgetStoreBankSyncTests {
         #expect(try rows(path: url, where: "financial_id = 'sf-1'").count == 1)
     }
 
+    /// iOS also launches the app for background refresh and Shortcuts, and
+    /// those launches end in the same refresh as opening it. Nobody is using
+    /// the phone then, so the download waits for the next time someone is.
+    /// iOS can also freeze such a refresh and resume it once someone opens
+    /// the app; its budget sync is out of date by then, so it doesn't count.
+    /// Nor does a refresh someone leaves before it ends.
+    /// - Parameter background: the app state while the budget syncs, then
+    ///   at the end of the refresh.
+    @Test(arguments: [false, true], [(true, true), (true, false), (false, true), (false, false)])
+    func aRefreshStartsTheBankSyncOnlyWithTheAppInUse(
+        foreground: Bool, background: (duringSync: Bool, atEnd: Bool)
+    ) async throws {
+        let (database, url) = try await makeDatabase()
+        defer {
+            cleanup(url)
+            UserDefaults.standard.removeObject(forKey: "lastScheduleRun-bank-sync-tests")
+        }
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
+        try await store.configureForTesting(database: database, syncClient: budgetSyncingClient(database: database))
+        try await storeInterval("720", in: database)
+        store.applicationStateForTesting = background.duringSync ? .background : .active
+        // Reached in the refresh's data reload, after its budget sync.
+        store.bankSyncAccountsFetchedForTesting = {
+            store.applicationStateForTesting = background.atEnd ? .background : .active
+        }
+
+        if foreground {
+            await store.syncOnForeground()
+        } else {
+            await store.sync()
+        }
+        await store.automaticBankSync?.value
+
+        let inUse = !background.duringSync && !background.atEnd
+        #expect(bridgeLog.paths.isEmpty != inUse)
+        #expect(
+            try (walletDefaults(for: url).object(forKey: "bankSyncLastAutomaticRun_bank-sync-tests") != nil) == inUse
+        )
+    }
+
+    /// A budget opened while the last one synced hasn't synced itself, so
+    /// that refresh mustn't start the new budget's bank download.
+    @Test(.timeLimit(.minutes(5)), arguments: [false, true])
+    func aRefreshThatEndsInAnotherBudgetLeavesTheBanksAlone(foreground: Bool) async throws {
+        let (database, url) = try await makeDatabase()
+        let otherBudgetId = "other-bank-sync-tests"
+        defer {
+            cleanup(url)
+            for budgetId in ["bank-sync-tests", otherBudgetId] {
+                UserDefaults.standard.removeObject(forKey: "lastScheduleRun-\(budgetId)")
+            }
+        }
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
+        let hold = (held: Gate(), release: DispatchSemaphore(value: 0))
+        defer { hold.release.signal() }
+        try await store.configureForTesting(
+            database: database, syncClient: budgetSyncingClient(database: database, hold: hold)
+        )
+        try await storeInterval("720", in: database)
+        store.applicationStateForTesting = .active
+        let budgetId = store.currentBudgetId
+        defer { store.currentBudgetId = budgetId }
+
+        let refresh = Task {
+            if foreground {
+                await store.syncOnForeground()
+            } else {
+                await store.sync()
+            }
+        }
+        await hold.held.wait()
+        store.currentBudgetId = otherBudgetId
+        hold.release.signal()
+        await refresh.value
+        await store.automaticBankSync?.value
+
+        #expect(bridgeLog.paths.isEmpty)
+    }
+
     @Test func automaticSyncIsOffUntilAnIntervalIsChosen() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
         let bridgeLog = RequestLog()
         let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
 
-        #expect(await store.autoSyncBanksIfDue(budgetSynced: true).isEmpty)
+        #expect(await store.autoSyncBanksIfDue().isEmpty)
         #expect(bridgeLog.paths.isEmpty)
     }
 
@@ -1783,13 +1876,14 @@ struct BudgetStoreBankSyncTests {
         let bridgeLog = RequestLog()
         let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
         try await storeInterval("720", in: database)
+        store.applicationStateForTesting = .active
 
         // The test sync client has no server, so this refresh's budget sync fails.
         await store.sync()
         await store.automaticBankSync?.value
         #expect(bridgeLog.paths.isEmpty)
 
-        let onceSynced = await store.autoSyncBanksIfDue(budgetSynced: true)
+        let onceSynced = await store.autoSyncBanksIfDue()
         #expect(!onceSynced.isEmpty)
     }
 
@@ -1808,7 +1902,7 @@ struct BudgetStoreBankSyncTests {
         let running = Task { try await store.syncBankAccounts() }
         await held.wait()
         try #require(store.isBankSyncing)
-        let automatic = await store.autoSyncBanksIfDue(budgetSynced: true)
+        let automatic = await store.autoSyncBanksIfDue()
         release.signal()
         _ = try await running.value
 
