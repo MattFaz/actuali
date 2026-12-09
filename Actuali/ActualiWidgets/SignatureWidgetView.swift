@@ -580,7 +580,7 @@ struct SignatureParts {
             hero(
                 label: String(localized: "Net Worth"),
                 value: small ? money.wholeUnits(figures.netWorth) : money.amount(figures.netWorth),
-                narrowValues: [money.wholeUnits(figures.netWorth), money.bareWholeUnits(figures.netWorth)],
+                narrowValues: [money.wholeUnits(figures.netWorth)], bare: money.bareWholeUnits(figures.netWorth),
                 sub: figures.netWorthChange.map { String(format: String(localized: "%@ this month", locale: locale), money.signed($0)) },
                 identifier: "netWorth"
             )
@@ -588,7 +588,7 @@ struct SignatureParts {
             hero(
                 label: String(localized: "To Budget"),
                 value: figures.toBudget.map(money.amount) ?? "—",
-                narrowValues: figures.toBudget.map { [money.wholeUnits($0), money.bareWholeUnits($0)] } ?? [],
+                narrowValues: figures.toBudget.map { [money.wholeUnits($0)] } ?? [], bare: figures.toBudget.map(money.bareWholeUnits),
                 baseColor: theme.accent, stateColor: toBudgetState, accentable: true,
                 sub: String(localized: "Not yet assigned"),
                 identifier: "toBudget"
@@ -615,17 +615,21 @@ struct SignatureParts {
 
     /// `narrowValues` are the same figure in narrower forms, tried in order
     /// where the width can't hold the one before at the locked size: without
-    /// cents (4.4), then without the symbol, before an amount truncates.
+    /// cents (4.4), then condensed, then `bare`, without the symbol (D11),
+    /// before an amount truncates.
     private func hero(
-        label: String, value: String, narrowValues: [String] = [], baseColor: Color? = nil, stateColor: Color? = nil,
-        accentable: Bool = false,
+        label: String, value: String, narrowValues: [String] = [], bare: String? = nil, baseColor: Color? = nil,
+        stateColor: Color? = nil, accentable: Bool = false,
         money: Bool = true, sub: String?, identifier: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        let forms = [value] + narrowValues
+        let condensed = money ? [forms[forms.count - 1]] + [bare].compactMap(\.self) : []
+        let ladder = forms.map { ($0, Font.Width.standard) } + condensed.map { ($0, Font.Width.condensed) }
+        return VStack(alignment: .leading, spacing: 1) {
             heroLabel(label)
             ViewThatFits(in: .horizontal) {
-                ForEach(Array(([value] + narrowValues).enumerated()), id: \.offset) { _, text in
-                    heroValue(text)
+                ForEach(Array(ladder.enumerated()), id: \.offset) { _, step in
+                    heroValue(step.0, width: step.1)
                 }
             }
             .stateColor(stateColor, base: baseColor ?? theme.ink)
@@ -638,13 +642,13 @@ struct SignatureParts {
         .accessibilityIdentifier("signatureWidget.hero.\(identifier)")
     }
 
-    private func heroValue(_ text: String) -> some View {
+    private func heroValue(_ text: String, width: Font.Width) -> some View {
         Text(text)
-            .font(theme.amountFont(SignatureToken.hero, weight: .heavy))
+            .font(theme.amountFont(SignatureToken.hero, weight: .heavy).width(width))
             .lineLimit(1)
-            // SF Heavy runs wider than the mockups' face: "$49,032" needs 138
-            // in Small's 134, which the system's tightening covers without
-            // changing the size.
+            // ViewThatFits measures each form untightened, so "$49,032" (137
+            // in SF Heavy) skips to the condensed form in Small's 134;
+            // tightening only spares the last form a truncation.
             .allowsTightening(true)
     }
 
@@ -786,7 +790,9 @@ struct SignatureParts {
             ViewThatFits(in: .horizontal) {
                 tileAmount(value, money: valueIsMoney)
                     .fixedSize()
-                tileAmount(narrowValue ?? value, money: valueIsMoney)
+                tileAmount(value, width: .condensed, money: valueIsMoney)
+                    .fixedSize()
+                tileAmount(narrowValue ?? value, width: .condensed, money: valueIsMoney)
             }
             tileSecondary(secondary ?? " ")
                 .privacySensitive(secondaryIsMoney)
@@ -836,8 +842,8 @@ struct SignatureParts {
         }
     }
 
-    /// `narrowValue` drops the symbol where whole units are wider than the
-    /// tile, before the amount truncates.
+    /// Whole units condense, then `narrowValue` drops the symbol (D11),
+    /// where the one before is wider than the tile, before it truncates.
     private func smallTile(
         label: String, value: String, narrowValue: String? = nil, color: Color? = nil, state: Color? = nil,
         accentable: Bool = false,
@@ -848,7 +854,9 @@ struct SignatureParts {
             ViewThatFits(in: .horizontal) {
                 tileAmount(value, color: color, state: state, accentable: accentable)
                     .fixedSize()
-                tileAmount(narrowValue ?? value, color: color, state: state, accentable: accentable)
+                tileAmount(value, width: .condensed, color: color, state: state, accentable: accentable)
+                    .fixedSize()
+                tileAmount(narrowValue ?? value, width: .condensed, color: color, state: state, accentable: accentable)
             }
             tileSecondary(secondary)
                 .privacySensitive()
@@ -895,10 +903,11 @@ struct SignatureParts {
     }
 
     private func tileAmount(
-        _ value: String, color: Color? = nil, state: Color? = nil, accentable: Bool = false, money: Bool = true
+        _ value: String, width: Font.Width = .standard, color: Color? = nil, state: Color? = nil, accentable: Bool = false,
+        money: Bool = true
     ) -> some View {
         Text(value)
-            .font(theme.amountFont(SignatureToken.tileAmount, weight: .heavy))
+            .font(theme.amountFont(SignatureToken.tileAmount, weight: .heavy).width(width))
             .stateColor(state, base: color ?? theme.ink)
             .lineLimit(1)
             .widgetAccentable(accentable)
@@ -1296,7 +1305,8 @@ enum SignatureSample {
         ]
         snapshot.payday = WidgetPayday(day: 19, month: 12, year: 2026, accountId: "everyday")
         snapshot.snapshotID = "sample"
-        snapshot.amountFormat = WidgetAmountFormat(currencyCode: "USD", narrowSymbol: true, numberFormat: "comma-dot", hideDecimalPlaces: false)
+        // Symbol Only off, the app's default, which Signature overrides.
+        snapshot.amountFormat = WidgetAmountFormat(currencyCode: "USD", narrowSymbol: false, numberFormat: "comma-dot", hideDecimalPlaces: false)
         return snapshot
     }
 }

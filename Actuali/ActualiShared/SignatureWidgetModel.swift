@@ -236,8 +236,10 @@ struct SignatureFigures: Equatable {
     }
 }
 
-/// Formats Signature amounts from cents with the budget's settings, masking
-/// every one when balances are hidden.
+/// Formats Signature amounts from cents with the budget's currency and number
+/// format, masking every one when balances are hidden. Always the narrow
+/// symbol ("$", not "USD" or "US$"), whatever Symbol Only says: the standard
+/// fits every amount at a locked size, and the code form is the widest.
 struct SignatureMoney {
     let format: WidgetAmountFormat
     let hidden: Bool
@@ -284,7 +286,7 @@ struct SignatureMoney {
     private func string(_ cents: Int, wholeUnits: Bool) -> String {
         guard !hidden else { return Self.mask }
         return CurrencyAmountFormat.string(
-            cents: cents, currencyCode: format.currencyCode, narrowSymbol: format.narrowSymbol,
+            cents: cents, currencyCode: format.currencyCode, narrowSymbol: true,
             wholeUnits: wholeUnits, numberFormat: ActualNumberFormat(rawValue: format.numberFormat) ?? .commaDot,
             locale: locale
         )
