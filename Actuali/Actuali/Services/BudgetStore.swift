@@ -6343,15 +6343,20 @@ final class BudgetStore: ObservableObject {
     /// account linked meanwhile without its history until someone finds Sync
     /// Now.
     func syncBankAccountsWhenIdle(accountIds: [String]) async throws -> BankSyncResult {
-        // Checked again after every wait: several callers can be waiting on
-        // one sync, and only the first to resume finds the store idle.
+        try await waitForBankSyncToFinish()
+        return try await syncBankAccounts(accountIds: accountIds)
+    }
+
+    /// Checked again after every wait: several callers can be waiting on one
+    /// sync, and only the first to resume finds the store idle, so each must
+    /// mark its own run before suspending again.
+    private func waitForBankSyncToFinish() async throws {
         while isBankSyncing {
             try Task.checkCancellation()
             for await syncing in $bankSyncingAccountIds.values where syncing.isEmpty {
                 break
             }
         }
-        return try await syncBankAccounts(accountIds: accountIds)
     }
 
     /// Download and import transactions for the linked accounts.
@@ -6980,8 +6985,10 @@ final class BudgetStore: ObservableObject {
     /// matched, not duplicated.
     func approveStagedBankTransactions(_ items: [StagedBankTransaction]) async throws {
         guard let database, let syncClient else { throw BudgetStoreError.syncNotConfigured }
-        // The same guard a sync takes, and for the same reason.
-        guard !isBankSyncing else { return }
+        // Never on top of a sync, for the same reason a sync isn't. Waited
+        // out rather than skipped: the automatic sync starts on its own, and
+        // skipping would leave the rows in Review with nothing said.
+        try await waitForBankSyncToFinish()
         let byAccount = Dictionary(grouping: items, by: \.accountId)
         bankSyncingAccountIds = Set(byAccount.keys)
         defer { bankSyncingAccountIds = [] }
