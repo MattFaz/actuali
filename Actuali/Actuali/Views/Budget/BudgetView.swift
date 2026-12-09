@@ -1597,7 +1597,9 @@ struct CategoryRowContextMenu: ViewModifier {
                           systemImage: isHidden ? "eye" : "eye.slash")
                 }
             }
-            if budgetStore.showBudgetProgressBars, category.showsProgressBar {
+            // Offered with Budget Progress Bars off too: the widgets' bars,
+            // which have their own switch, follow it.
+            if category.showsProgressBar {
                 let isProgressBarHidden = budgetStore.hiddenBudgetProgressCategoryIDs.contains(category.categoryId)
                 Button {
                     budgetStore.setBudgetProgressBarHidden(!isProgressBarHidden, for: category.categoryId)

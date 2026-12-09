@@ -115,7 +115,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             ("Hide Spent", "budgetView.hideZeroBudgetCategories", false, true),
             ("Category Status Dots", "budgetView.showCategoryStatusDots", true, true),
             ("Budget Progress Bars", "budgetView.showBudgetProgressBars", false, true),
-            ("Inverse Progress Bars", "budgetView.showInverseBudgetProgressBars", false, false),
+            ("Inverse Progress Bars", "budgetView.showInverseBudgetProgressBars", false, true),
             ("Overspent Badge", "budgetView.showOverspentBadge", true, true),
             ("Hide Income Group", "budgetView.hideIncomeGroup", false, true),
         ]
@@ -192,9 +192,9 @@ final class BudgetOptionsMenuUITests: XCTestCase {
                       "Turning Budget Progress Bars off should remove them from category rows")
 
         openBudgetViewMenu(app)
-        let disabledInverse = budgetViewToggle(app, "budgetView.showInverseBudgetProgressBars")
-        XCTAssertFalse(disabledInverse.isEnabled)
-        XCTAssertTrue(isOn(disabledInverse),
+        let inverseWithBarsOff = budgetViewToggle(app, "budgetView.showInverseBudgetProgressBars")
+        XCTAssertTrue(inverseWithBarsOff.isEnabled, "The widgets' bars follow Inverse with the Budget tab's bars off")
+        XCTAssertTrue(isOn(inverseWithBarsOff),
                       "Disabling progress bars should preserve the inverse preference")
         let restoredBars = budgetViewToggle(app, "budgetView.showBudgetProgressBars")
         tapSwitch(restoredBars)

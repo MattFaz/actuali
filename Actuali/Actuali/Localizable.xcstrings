@@ -95641,6 +95641,53 @@
         }
       }
     },
+    "Widgets follow Inverse Progress Bars and hidden progress bars, even with Budget Progress Bars off. Turn a widget's bars on or off in Edit Widget." : {
+      "comment" : "Budget view options footer: the widgets' bars follow these options even with the app's bars off",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widgets folgen „Umgekehrte Fortschrittsbalken“ und ausgeblendeten Fortschrittsbalken, auch wenn „Budget-Fortschrittsbalken“ aus ist. Die Balken eines Widgets schalten Sie unter „Widget bearbeiten“ ein oder aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widgets follow Inverse Progress Bars and hidden progress bars, even with Budget Progress Bars off. Turn a widget's bars on or off in Edit Widget."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los widgets siguen Barras de progreso inversas y las barras de progreso ocultas, incluso con Barras de progreso del presupuesto desactivadas. Active o desactive las barras de un widget en Editar widget."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les widgets suivent Barres de progression inversées et les barres de progression masquées, même avec Barres de progression du budget désactivées. Activez ou désactivez les barres d’un widget dans Modifier le widget."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I widget seguono Barre di avanzamento inverse e le barre di avanzamento nascoste, anche con Barre di avanzamento del budget disattivate. Attiva o disattiva le barre di un widget in Modifica widget."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widgets volgen Omgekeerde voortgangsbalken en verborgen voortgangsbalken, ook als Begrotingsvoortgangsbalken uit staat. Zet de balken van een widget aan of uit via Wijzig widget."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os widgets seguem Barras de progresso inversas e as barras de progresso ocultas, mesmo com Barras de progresso do orçamento desativadas. Ative ou desative as barras de um widget em Editar Widget."
+          }
+        }
+      }
+    },
     "Within budget" : {
       "extractionState" : "stale",
       "localizations" : {
