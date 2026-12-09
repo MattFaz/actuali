@@ -472,7 +472,7 @@ struct CompactCategoryBudgetRow: View {
             } else {
                 compactContent
             }
-            if showsProgressBars, category.showsProgressBar {
+            if showsProgressBars {
                 CategoryProgressBar(category: category)
             }
         }

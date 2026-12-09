@@ -31,6 +31,13 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     /// copy. nil in snapshots written before it existed. Optional so those
     /// still decode, rather than blanking the widgets until the next refresh.
     var amountTone: CategoryBalanceTone?
+    /// The Budget tab's progress bar for this category. nil where its row
+    /// has none of its own (nothing budgeted or spent, or the bar hidden for
+    /// this category), in snapshots written before it existed, and when
+    /// balances are hidden: like spentFraction's, the fill and its red would
+    /// leak what the mask hides. The app's Budget Progress Bars setting
+    /// doesn't count: the widget has its own switch (showsProgressBars).
+    var progress: WidgetCategoryProgress?
 
     var isOverspent: Bool {
         available < 0
@@ -201,6 +208,17 @@ struct WidgetSnapshot: Codable, Equatable {
     /// nil with nothing budgeted, like formattedSafeDailyRate.
     var formattedSafeWeeklyRate: String?
 
+    // MARK: - Category progress bars
+
+    /// The Budget tab's Inverse Progress Bars option; each category's
+    /// `progress.fill` already follows it. nil in snapshots written before
+    /// it existed.
+    var progressBarsInverted: Bool?
+    /// Status colors picked in the Budget view options, by
+    /// CategoryProgressState raw value. nil in snapshots written before it
+    /// existed.
+    var categoryStatusColors: [String: CategoryStatusDotColorComponents]?
+
     /// Same format as BudgetStore's yearMonthFormatter — the two must agree
     /// or the widget would flag every snapshot as stale.
     private static let yearMonthFormatter: DateFormatter = {
@@ -255,6 +273,15 @@ struct WidgetSnapshot: Codable, Equatable {
     var monthProgress: Double? {
         guard let daysElapsed, let daysRemaining else { return nil }
         return Double(daysElapsed) / Double(daysElapsed + daysRemaining - 1)
+    }
+
+    /// How the widgets draw the categories' bars: the Budget tab's options.
+    /// Each category carries its own bar, or none.
+    var progressBarStyle: WidgetProgressBarStyle {
+        WidgetProgressBarStyle(
+            inverted: progressBarsInverted ?? false,
+            customColors: categoryStatusColors ?? [:]
+        )
     }
 
     enum SpendingTrend: Equatable {

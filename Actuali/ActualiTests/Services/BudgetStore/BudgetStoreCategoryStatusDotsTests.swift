@@ -44,6 +44,34 @@ struct BudgetStoreCategoryStatusDotsTests {
         #expect(abs(Double(alpha) - 1.0) < 0.01)
     }
 
+    /// The widgets draw their bars in these colors too, so a pick reaches
+    /// their snapshot once the picker settles, and a reset takes it back off.
+    @Test func customColorReachesTheWidgetSnapshot() async throws {
+        let key = "categoryStatusDotColors"
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { restoreUserDefault(key, to: saved) }
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("BudgetStoreCategoryStatusDotsTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let snapshots = WidgetSnapshotStore(containerURL: dir)
+        let store = BudgetStore.previewInstance()
+        store.widgetSnapshotStore = snapshots
+        store.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [])
+
+        store.setCategoryStatusDotColor(Color(red: 1, green: 0.25, blue: 0.5), for: .spending)
+        await store.statusColorWidgetPublish?.value
+        let color = try #require(snapshots.read()?.categoryStatusColors?["spending"])
+        #expect(abs(color.red - 1.0) < 0.01)
+        #expect(abs(color.green - 0.25) < 0.01)
+        #expect(abs(color.blue - 0.5) < 0.01)
+
+        store.resetCategoryStatusDotColor(for: .spending)
+        await store.statusColorWidgetPublish?.value
+        let reset = try #require(snapshots.read())
+        #expect(reset.categoryStatusColors?["spending"] == nil)
+    }
+
     @Test func unrecognizedRGBColorSpaceDoesNotBecomeGrayscale() {
         let key = "categoryStatusDotColors"
         let saved = UserDefaults.standard.object(forKey: key)
