@@ -537,6 +537,9 @@ final class BudgetStore: ObservableObject {
 
     #if DEBUG
     var bankSyncBeforeMaterializationHook: (() -> Void)?
+    /// Test-only: runs after an import's reads, just before it decides what
+    /// goes into the Review queue.
+    var bankSyncBeforeStagingForTesting: (() -> Void)?
     #endif
 
     /// The current calendar month's budget, tracked separately from
@@ -6593,12 +6596,14 @@ final class BudgetStore: ObservableObject {
     ///   touch it. The id, not the database: a switch sets it before the new
     ///   database opens, and the Review queue follows it.
     ///
-    /// ponytail: checked as each account's import starts, which covers the
-    /// download, where a switch can actually land. One during an import
-    /// itself isn't caught: what it writes into the Review queue, Wallet's
-    /// voided deletes, the marks after the last account and Approve's next
-    /// account still follow the open budget. Checking again before each of
-    /// those would close it.
+    /// Checked as the import starts, which covers the download, and again
+    /// before the Review queue and Wallet's voided deletes, which follow the
+    /// open budget.
+    ///
+    /// ponytail: the new-import marks after the last account aren't checked;
+    /// stray ones are pruned on the next Review visit. Nor is Approve's next
+    /// account, should the other budget's accounts load within its import.
+    /// A check after each import in both loops would close those.
     private func importBankSync(
         _ download: BankSyncDownload,
         into target: BankSyncAccount,
@@ -6682,6 +6687,12 @@ final class BudgetStore: ObservableObject {
             existing: window,
             reimportDeleted: reimportDeleted
         )
+        #if DEBUG
+        bankSyncBeforeStagingForTesting?()
+        #endif
+        // Again before the Review queue, the open budget's: the reads above
+        // can span a switch. Nothing is written yet.
+        guard currentBudgetId == budgetId else { throw BankSyncBudgetChanged() }
         let staged = settleStagedBankTransactions(
             plan: &plan, download: download, candidates: candidates,
             target: target, startingDay: startingDay,
@@ -6831,7 +6842,9 @@ final class BudgetStore: ObservableObject {
                 voided.append(transaction)
             }
         }
-        if !voided.isEmpty {
+        // Through the open budget's sync client. The import above has landed,
+        // so a switch since only skips this; the next sync voids the holds.
+        if !voided.isEmpty, currentBudgetId == budgetId {
             await performDeleteTransactions(voided)
         }
 

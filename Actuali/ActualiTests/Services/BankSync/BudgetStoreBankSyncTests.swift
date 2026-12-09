@@ -1860,6 +1860,30 @@ struct BudgetStoreBankSyncTests {
         )?["bank_sync_status"] as String? == nil)
     }
 
+    /// The import reads the budget before it writes the Review queue, and a
+    /// budget opened during those reads isn't the one the rows belong to.
+    /// They wait for this budget's next sync instead.
+    @Test func aBudgetOpenedDuringAnImportGetsNoneOfItsRows() async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: """
+        {"id": "sf-switch", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Switch"}
+        """)
+        defer { cleanUp() }
+        let otherBudgetId = "staging-other-\(UUID().uuidString)"
+        defer {
+            UserDefaults.standard.removeObject(forKey: "stagedBankTransactions.\(otherBudgetId)")
+            UserDefaults.standard.removeObject(forKey: "rejectedBankImports.\(otherBudgetId)")
+        }
+        store.bankSyncBeforeStagingForTesting = { store.currentBudgetId = otherBudgetId }
+
+        let result = try await store.syncBankAccounts(stageNew: true)
+
+        #expect(result.staged == 0)
+        #expect(store.stagedBankTransactions.isEmpty)
+        #expect(try importedRows(url).isEmpty)
+    }
+
     /// Approving reads the account before importing, and a budget opened
     /// meanwhile isn't the one the rows belong to. They stay in the first
     /// budget's queue rather than move into the other's.
