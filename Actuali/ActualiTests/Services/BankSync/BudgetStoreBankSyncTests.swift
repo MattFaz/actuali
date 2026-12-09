@@ -1719,10 +1719,26 @@ struct BudgetStoreBankSyncTests {
         return client
     }
 
-    /// Pull-to-refresh and coming to the foreground both run a due sync once
-    /// their budget sync has succeeded.
-    @Test(arguments: [false, true])
-    func refreshesRunADueSyncOnceTheBudgetSynced(foreground: Bool) async throws {
+    /// Holds every download at the bridge until `release` is signalled;
+    /// `held` opens once one arrives.
+    private func holdDownloads(of store: BudgetStore) -> (held: Gate, release: DispatchSemaphore) {
+        let held = Gate()
+        let release = DispatchSemaphore(value: 0)
+        let body = oneDownload()
+        store.setSimpleFINClientForTesting(SimpleFINClient(session: StubTransport.session { _ in
+            held.open()
+            release.wait()
+            return StubTransport.Response(body: Data(body.utf8))
+        }))
+        return (held, release)
+    }
+
+    /// Pull-to-refresh and coming to the foreground both start a due sync
+    /// once their budget sync has succeeded, but don't wait for it: a bank
+    /// download can take a minute. A refresh that waited would hang here on
+    /// the held download.
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+    func refreshesStartADueSyncWithoutWaitingForIt(foreground: Bool) async throws {
         let (database, url) = try await makeDatabase()
         defer {
             cleanup(url)
@@ -1733,12 +1749,17 @@ struct BudgetStoreBankSyncTests {
         let store = try await makeStore(database: database, responseBody: oneDownload())
         try await store.configureForTesting(database: database, syncClient: budgetSyncingClient(database: database))
         try await storeInterval("720", in: database)
+        let (held, release) = holdDownloads(of: store)
+        defer { release.signal() }
 
         if foreground {
             await store.syncOnForeground()
         } else {
             await store.sync()
         }
+        await held.wait()
+        release.signal()
+        await store.automaticBankSync?.value
 
         #expect(try rows(path: url, where: "financial_id = 'sf-1'").count == 1)
     }
@@ -1765,6 +1786,7 @@ struct BudgetStoreBankSyncTests {
 
         // The test sync client has no server, so this refresh's budget sync fails.
         await store.sync()
+        await store.automaticBankSync?.value
         #expect(bridgeLog.paths.isEmpty)
 
         let onceSynced = await store.autoSyncBanksIfDue(budgetSynced: true)
@@ -1780,15 +1802,8 @@ struct BudgetStoreBankSyncTests {
         defer { cleanup(url) }
         let store = try await makeStore(database: database, responseBody: oneDownload())
         try await storeInterval("720", in: database)
-        let held = Gate()
-        let release = DispatchSemaphore(value: 0)
+        let (held, release) = holdDownloads(of: store)
         defer { release.signal() }
-        let body = oneDownload()
-        store.setSimpleFINClientForTesting(SimpleFINClient(session: StubTransport.session { _ in
-            held.open()
-            release.wait()
-            return StubTransport.Response(body: Data(body.utf8))
-        }))
 
         let running = Task { try await store.syncBankAccounts() }
         await held.wait()

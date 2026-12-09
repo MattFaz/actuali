@@ -6216,6 +6216,19 @@ final class BudgetStore: ObservableObject {
         return await (try? syncBankAccounts(accountIds: accountIds))?.importedTransactions ?? []
     }
 
+    /// The download the last refresh started, for tests to wait on.
+    private(set) var automaticBankSync: Task<Void, Never>?
+
+    /// Started, not awaited: a bank download can take a minute, and the
+    /// refresh it rides on is for the budget. Syncing accounts show their own
+    /// progress, and imports notify when they land.
+    private func startAutomaticBankSyncIfDue(budgetSynced: Bool) {
+        guard budgetSynced else { return }
+        automaticBankSync = Task {
+            await notifyAboutTransactions(autoSyncBanksIfDue(budgetSynced: true))
+        }
+    }
+
     /// Whether this device last turned FinanceKit background delivery on.
     static let walletBackgroundDeliveryKey = "walletBackgroundDeliveryEnabled"
 
@@ -9146,11 +9159,11 @@ final class BudgetStore: ObservableObject {
             syncStatus.lastSyncTime = Date()
             logger.debug("sync() completed, refreshing data...")
             await refreshDataOnly()
-            // Pull-to-refresh doubles as the Wallet feed's refresh, and runs
+            // Pull-to-refresh doubles as the Wallet feed's refresh, and starts
             // the automatic bank sync once it is due.
             let walletTransactions = await autoSyncAppleWalletAccounts()
-            let bankTransactions = await autoSyncBanksIfDue(budgetSynced: success)
-            await notifyAboutSyncedTransactions(additional: walletTransactions + bankTransactions)
+            await notifyAboutSyncedTransactions(additional: walletTransactions)
+            startAutomaticBankSyncIfDue(budgetSynced: success)
         }
         await work.value
     }
@@ -9212,8 +9225,8 @@ final class BudgetStore: ObservableObject {
         // Coming to the foreground is when Wallet has new purchases to hand
         // over, so the feeds import here without anyone pressing sync.
         let walletTransactions = await autoSyncAppleWalletAccounts()
-        let bankTransactions = await autoSyncBanksIfDue(budgetSynced: success)
-        await notifyAboutSyncedTransactions(additional: walletTransactions + bankTransactions)
+        await notifyAboutSyncedTransactions(additional: walletTransactions)
+        startAutomaticBankSyncIfDue(budgetSynced: success)
     }
 
     /// Headless sync for background refresh. On a cold background launch the
