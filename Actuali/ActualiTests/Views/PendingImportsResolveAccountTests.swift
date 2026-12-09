@@ -322,6 +322,14 @@ struct PendingImportsResolveAccountTests {
         ) == "-$1.234,50")
     }
 
+    /// Only bank rows depend on a running bank sync; shared messages don't.
+    @Test func aBankSyncBlocksOnlyBankRowApprovals() {
+        #expect(!PendingImportsView.blocksApproval(isProcessing: false, isBankSyncing: false, hasBankRows: true))
+        #expect(PendingImportsView.blocksApproval(isProcessing: false, isBankSyncing: true, hasBankRows: true))
+        #expect(!PendingImportsView.blocksApproval(isProcessing: false, isBankSyncing: true, hasBankRows: false))
+        #expect(PendingImportsView.blocksApproval(isProcessing: true, isBankSyncing: false, hasBankRows: false))
+    }
+
     @Test func bulkApprovalOutcomeDefersFailuresWhenReviewIsNeeded() {
         let item = PendingImport(amount: 1)
         #expect(PendingImportsView.bulkApprovalOutcome(reviewItem: item, failedCount: 0)

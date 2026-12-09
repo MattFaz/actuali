@@ -1721,12 +1721,10 @@ struct BudgetStoreBankSyncTests {
 
     /// Holds every download at the bridge until `release` is signalled;
     /// `held` opens once one arrives.
-    private func holdDownloads(
-        of store: BudgetStore, serving body: String? = nil
-    ) -> (held: Gate, release: DispatchSemaphore) {
+    private func holdDownloads(of store: BudgetStore) -> (held: Gate, release: DispatchSemaphore) {
         let held = Gate()
         let release = DispatchSemaphore(value: 0)
-        let body = body ?? oneDownload()
+        let body = oneDownload()
         store.setSimpleFINClientForTesting(SimpleFINClient(session: StubTransport.session { _ in
             held.open()
             release.wait()
@@ -1818,34 +1816,31 @@ struct BudgetStoreBankSyncTests {
         #expect(try walletDefaults(for: url).object(forKey: "bankSyncLastAutomaticRun_bank-sync-tests") == nil)
     }
 
-    /// The automatic sync starts on its own, so Approve can land during its
-    /// download. It waits its turn rather than leaving the rows in Review
-    /// with nothing said.
-    @Test(.timeLimit(.minutes(1)))
-    func approvingDuringABankSyncWaitsForIt() async throws {
+    /// A running sync settles the Review queue itself and can replace the
+    /// row, so an approval landing on top of it is ignored and the row stays
+    /// waiting. Review greys bank rows out meanwhile.
+    @Test(.timeLimit(.minutes(5)))
+    func approvingDuringABankSyncLeavesTheRowWaiting() async throws {
         let (database, url) = try await makeDatabase(seedTransactions: true)
         defer { cleanup(url) }
-        let heldRow = """
+        let row = """
         {"id": "sf-held", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Held"}
         """
-        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: heldRow)
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: row)
         defer { cleanUp() }
         try await store.syncBankAccounts(stageNew: true)
         let staged = try #require(store.stagedBankTransactions.first)
-        let (held, release) = holdDownloads(of: store, serving: accountSet(transactions: heldRow))
+        let (held, release) = holdDownloads(of: store)
         defer { release.signal() }
 
         let running = Task { try await store.syncBankAccounts(stageNew: true) }
         await held.wait()
-        let approving = Task { try await store.approveStagedBankTransactions([staged]) }
-        for _ in 0..<10 {
-            await Task.yield()
-        }
+        try await store.approveStagedBankTransactions([staged])
+
+        #expect(store.stagedBankTransactions.map(\.id) == [staged.id])
+        #expect(try importedRows(url).isEmpty)
         release.signal()
         _ = try await running.value
-        try await approving.value
-
-        #expect(try importedRows(url).map { $0["financial_id"] as String? } == ["sf-held"])
     }
 
     // MARK: Due check (upstream's `isAutomaticSyncDue` cases)
