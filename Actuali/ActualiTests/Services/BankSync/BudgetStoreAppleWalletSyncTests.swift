@@ -858,6 +858,40 @@ struct BudgetStoreAppleWalletSyncTests {
         #expect(try accountBalance(path: url) == before + 1200)
     }
 
+    /// Deleting a voided hold goes through the open budget's sync client, so
+    /// a budget opened while the import lands gets none of those deletes. The
+    /// hold goes with this budget's next sync.
+    @Test func aBudgetOpenedDuringTheImportGetsNoneOfItsDeletes() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        var wallet = appleCard()
+        wallet.transactionsByAccount[Self.externalAccountId]![0] = AppleWalletTransaction(
+            id: "11111111-1111-1111-1111-111111111111",
+            amount: Decimal(string: "33.45")!, isCredit: false,
+            merchantName: "Blue Bottle", description: "BLUE BOTTLE COFFEE",
+            status: .booked, date: Self.daysAgo(40)
+        )
+        let store = try await makeStore(database: database, walletStore: wallet)
+        _ = try await store.syncBankAccounts()
+        let (otherDatabase, otherURL) = try await makeDatabase()
+        defer { cleanup(otherURL) }
+        let otherClient = try await makeTestSyncClient(database: otherDatabase)
+        let budgetId = store.currentBudgetId
+        defer { store.currentBudgetId = budgetId }
+
+        wallet.transactionsByAccount[Self.externalAccountId] = [Self.rejectedHold]
+        store.setAppleWalletStoreForTesting(wallet)
+        store.bankSyncBeforeMaterializationHook = {
+            store.currentBudgetId = "wallet-other-tests"
+            store.configureForTesting(database: otherDatabase, syncClient: otherClient)
+        }
+        _ = try await store.syncBankAccounts()
+
+        #expect(try messageRows(path: otherURL).isEmpty)
+        let hold = try #require(try rows(path: url, where: "financial_id = '\(Self.rejectedHold.id)'").first)
+        #expect(hold["tombstone"] == 0)
+    }
+
     /// A merchant that voids a hold and charges again for the same amount: the
     /// new charge takes over the pending row, which then must not be deleted.
     @Test func aReissuedChargeKeepsTheRowItTookOver() async throws {
