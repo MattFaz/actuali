@@ -103,7 +103,7 @@ struct BankSyncSetupView: View {
     /// value and unit.
     private var automaticSyncSection: some View {
         Section {
-            Picker(String(localized: "Sync Bank Accounts"), selection: intervalChoice) {
+            Picker(String(localized: "Frequency"), selection: intervalChoice) {
                 Text(String(localized: "Never")).tag(0)
                 Text(String(localized: "Every 12 hours")).tag(720)
                 Text(String(localized: "Every day")).tag(1440)
