@@ -14,6 +14,18 @@ struct LLMSettingsTests {
         }
     }
 
+    /// Asked once per provider: agreeing to send to one says nothing about
+    /// another.
+    @Test func consentIsRecordedPerProvider() throws {
+        let settings = try makeSettings()
+
+        #expect(!settings.hasConsented(to: .anthropic))
+        settings.recordConsent(to: .anthropic)
+
+        #expect(settings.hasConsented(to: .anthropic))
+        #expect(!settings.hasConsented(to: .openRouter))
+    }
+
     @Test func startsOnAnthropicWithNoKey() throws {
         let settings = try makeSettings()
 

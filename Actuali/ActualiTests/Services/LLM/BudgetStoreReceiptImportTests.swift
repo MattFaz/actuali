@@ -10,7 +10,8 @@ import Testing
 struct BudgetStoreReceiptImportTests {
     private func makeStore() async throws -> BudgetStore {
         let (database, _) = try await makeTestDatabase(TestSchema.core + ["""
-        INSERT INTO accounts (id, name, offbudget) VALUES ('acct-card', 'Card', 0), ('acct-cash', 'Cash', 0);
+        INSERT INTO accounts (id, name, offbudget) VALUES
+            ('acct-card', 'Card', 0), ('acct-cash', 'Cash', 0), ('acct-off', 'Brokerage', 1);
         INSERT INTO category_groups (id, name, is_income) VALUES ('group-food', 'Food', 0);
         INSERT INTO categories (id, name, cat_group, is_income) VALUES
             ('cat-dining', 'Restaurants', 'group-food', 0),
@@ -22,6 +23,8 @@ struct BudgetStoreReceiptImportTests {
                     offBudget: false, closed: false, sortOrder: 0, balance: 0),
             Account(id: "acct-cash", name: "Cash", type: .checking,
                     offBudget: false, closed: false, sortOrder: 1, balance: 0),
+            Account(id: "acct-off", name: "Brokerage", type: .investment,
+                    offBudget: true, closed: false, sortOrder: 2, balance: 0),
         ]
         return store
     }
@@ -127,6 +130,51 @@ struct BudgetStoreReceiptImportTests {
         let parent = try #require(await store.fetchTransactions().first)
         #expect(parent.isParent)
         #expect(parent.amount == -4000)
+    }
+
+    private func charge(_ amount: String, to accountId: String, in store: BudgetStore) async throws {
+        try await store.saveTransaction(BudgetStore.TransactionForm(
+            accountId: accountId, type: .expense, amount: amount, payeeName: "AMZN Mktp",
+            categoryId: nil, notes: "", date: Transaction.date(fromYYYYMMDD: 20_261_205), cleared: false
+        ))
+    }
+
+    /// An off-budget transaction takes no category, which is all a receipt
+    /// would add, so it is never offered as a match.
+    @Test func offBudgetTransactionsAreNotMatched() async throws {
+        let store = try await makeStore()
+        try await charge("42.18", to: "acct-card", in: store)
+        try await charge("42.18", to: "acct-off", in: store)
+        let order = ReceiptOrder(payee: "Amazon", date: 20_261_205, totalCents: 4218, items: [])
+
+        let matchable = await store.transactions(matchable: order)
+
+        #expect(!matchable.isEmpty)
+        #expect(matchable.allSatisfy { $0.accountId == "acct-card" })
+    }
+
+    /// Save reads each matched transaction again before writing to it. Once
+    /// one order has split it, it is no longer a plain charge, so a second
+    /// order can't split it again.
+    @Test func aTransactionIsReadAsItIsNowBeforeAnOrderIsWrittenToIt() async throws {
+        let store = try await makeStore()
+        try await charge("40.00", to: "acct-card", in: store)
+        let plain = try #require(await store.fetchTransactions().first)
+        let order = ReceiptOrder(
+            payee: "Target", date: 20_261_205, totalCents: 4000,
+            items: [item("Bread", 1000, "cat-grocery"), item("Lunch", 3000, "cat-dining")]
+        )
+        #expect(try ReceiptImport.isPlainCharge(#require(await store.currentTransaction(id: plain.id))))
+
+        try await store.saveTransaction(
+            ReceiptImport.updateForm(for: plain, order: order, lines: ReceiptImport.merged(ReceiptImport.itemLines(for: order))),
+            editing: plain
+        )
+
+        let now = try #require(await store.currentTransaction(id: plain.id))
+        #expect(now.isParent)
+        #expect(!ReceiptImport.isPlainCharge(now))
+        #expect(try await store.currentTransaction(id: "missing") == nil)
     }
 
     /// Saving from photos says what it did in the app's toast.

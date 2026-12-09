@@ -29,6 +29,10 @@ struct ReceiptImportView: View {
     @State private var showingCamera = false
     @State private var showingReview = false
     @State private var showingManifest = false
+    @State private var askingConsent = false
+    /// The request in flight, kept so closing the importer stops it rather
+    /// than letting it run on, and be paid for, unseen.
+    @State private var request: Task<Void, Never>?
 
     /// Just tall enough for the tray and the buttons, so the panel isn't
     /// mostly empty space.
@@ -47,6 +51,7 @@ struct ReceiptImportView: View {
                 }
         }
         .presentationDetents([Self.panelDetent, .large])
+        .onDisappear { request?.cancel() }
         // The review opens as its own full-height sheet over the panel. The
         // panel's sheet would not grow to the large detent when asked to
         // (seen on iOS 27, simulator and device).
@@ -67,7 +72,7 @@ struct ReceiptImportView: View {
             CameraCapture { photo in
                 showingCamera = false
                 if let photo {
-                    Task { await photos.append(ReceiptPhoto(photo)) }
+                    Task { await append(photo) }
                 }
             }
             .ignoresSafeArea()
@@ -108,79 +113,109 @@ struct ReceiptImportView: View {
     /// it stopped registering taps after the first selection at half height
     /// (seen on iOS 27).
     private var picker: some View {
-        VStack(spacing: 12) {
-            if !photos.isEmpty {
-                tray
-            }
-            Spacer(minLength: 0)
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-            }
-            HStack(spacing: 12) {
-                PhotosPicker(
-                    selection: $picked,
-                    maxSelectionCount: 10,
-                    matching: .images,
-                    preferredItemEncoding: .compatible
-                ) {
-                    Label(String(localized: "Choose Photos"), systemImage: "photo.on.rectangle")
-                        .font(.title3)
-                        .frame(maxWidth: .infinity)
+        // Scrolls when large text makes it taller than the panel, starting
+        // at the bottom so Read Photos is in view.
+        ScrollView {
+            VStack(spacing: 12) {
+                if !photos.isEmpty {
+                    tray
                 }
-                .accessibilityIdentifier("receiptImport.choosePhotos")
-                // The simulator has no camera.
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button {
-                        showingCamera = true
-                    } label: {
-                        Label(String(localized: "Take Photo"), systemImage: "camera")
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                }
+                HStack(spacing: 12) {
+                    PhotosPicker(
+                        selection: $picked,
+                        maxSelectionCount: max(1, room),
+                        matching: .images,
+                        preferredItemEncoding: .compatible
+                    ) {
+                        Label(String(localized: "Choose Photos"), systemImage: "photo.on.rectangle")
                             .font(.title3)
                             .frame(maxWidth: .infinity)
                     }
-                    .accessibilityIdentifier("receiptImport.takePhoto")
+                    .accessibilityIdentifier("receiptImport.choosePhotos")
+                    // The simulator has no camera.
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button {
+                            showingCamera = true
+                        } label: {
+                            Label(String(localized: "Take Photo"), systemImage: "camera")
+                                .font(.title3)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .accessibilityIdentifier("receiptImport.takePhoto")
+                    }
                 }
-            }
-            // Icons alone; the labels still name the buttons for VoiceOver.
-            .labelStyle(.iconOnly)
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            if !photos.isEmpty {
-                // One short line says who gets the photos; what exactly goes
-                // with them is a tap away rather than spelled out every time.
+                // Icons alone; the labels still name the buttons for VoiceOver.
+                .labelStyle(.iconOnly)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .disabled(room == 0)
+                if room == 0 {
+                    Text(String(localized: "Up to \(ReceiptPrompt.maxPhotos) photos can be read at a time."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                if !photos.isEmpty {
+                    // One short line says who gets the photos; what exactly goes
+                    // with them is a tap away rather than spelled out every time.
+                    Button {
+                        showingManifest = true
+                    } label: {
+                        Label(
+                            String(localized: "Review data sent to \(settings.provider.displayName)"),
+                            systemImage: "info.circle"
+                        )
+                        .font(.footnote)
+                    }
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("receiptImport.sending")
+                    .popover(isPresented: $showingManifest) {
+                        manifestDetails
+                            .presentationCompactAdaptation(.popover)
+                    }
+                }
                 Button {
-                    showingManifest = true
+                    // Asked once per provider, before anything first goes to it.
+                    if settings.hasConsented(to: settings.provider) {
+                        startReading()
+                    } else {
+                        askingConsent = true
+                    }
                 } label: {
-                    Label(
-                        String(localized: "Review data sent to \(settings.provider.displayName)"),
-                        systemImage: "info.circle"
-                    )
-                    .font(.footnote)
+                    Text(String(localized: "Read Photos"))
+                        .frame(maxWidth: .infinity)
                 }
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("receiptImport.sending")
-                .popover(isPresented: $showingManifest) {
-                    manifestDetails
-                        .presentationCompactAdaptation(.popover)
-                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(photos.isEmpty)
+                .accessibilityIdentifier("receiptImport.read")
             }
-            Button {
-                Task { await read() }
-            } label: {
-                Text(String(localized: "Read Photos"))
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(photos.isEmpty)
-            .accessibilityIdentifier("receiptImport.read")
+            // The sheet already keeps clear of the home indicator, so only a
+            // sliver is added beneath the button.
+            .padding([.horizontal, .top])
+            .padding(.bottom, 4)
         }
-        // The sheet already keeps clear of the home indicator, so only a
-        // sliver is added beneath the button.
-        .padding([.horizontal, .top])
-        .padding(.bottom, 4)
+        .defaultScrollAnchor(.bottom)
+        .scrollBounceBehavior(.basedOnSize)
+        .alert(
+            String(localized: "Send Photos to \(settings.provider.displayName)?"),
+            isPresented: $askingConsent
+        ) {
+            Button(String(localized: "Send")) {
+                settings.recordConsent(to: settings.provider)
+                startReading()
+            }
+            .accessibilityIdentifier("receiptImport.consent")
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(verbatim: consentMessage)
+        }
         .onChange(of: picked) {
             let items = picked
             guard !items.isEmpty else { return }
@@ -191,14 +226,45 @@ struct ReceiptImportView: View {
         }
     }
 
-    /// What Read Photos is about to send: each kind of data the user
-    /// allows with how much of it, then what is never sent.
-    private var manifestDetails: some View {
-        let manifest = AIManifest(access: settings.access(for: .receiptImport), counts: [
+    /// How many more photos the tray takes.
+    private var room: Int {
+        Self.room(besides: photos.count)
+    }
+
+    /// How many more photos fit beside `count` of them in one request.
+    nonisolated static func room(besides count: Int) -> Int {
+        max(0, ReceiptPrompt.maxPhotos - count)
+    }
+
+    /// What Read Photos would send now: the kinds the user allows, with how
+    /// much of each.
+    private var manifest: AIManifest {
+        AIManifest(access: settings.access(for: .receiptImport), counts: [
             .chosenPhotos: photos.count,
             .categoryNames: budgetStore.aiCategories().count,
         ])
-        return VStack(alignment: .leading, spacing: 6) {
+    }
+
+    /// The disclosure asked before the first request to a provider: who gets
+    /// what, and whose policy then applies.
+    private var consentMessage: String {
+        let provider = settings.provider.displayName
+        return [
+            String(localized: "Read Photos sends this to \(provider), using your API key:"),
+            manifest.lines.map { "• \($0.data.title)" }.joined(separator: "\n"),
+            String(localized: "\(provider)'s own privacy policy applies to what it receives.") + " "
+                + AIFeature.receiptImport.note,
+        ].joined(separator: "\n\n")
+    }
+
+    private func startReading() {
+        request = Task { await read() }
+    }
+
+    /// What Read Photos is about to send: each kind of data the user
+    /// allows with how much of it, then what is never sent.
+    private var manifestDetails: some View {
+        VStack(alignment: .leading, spacing: 6) {
             ForEach(manifest.lines, id: \.data) { line in
                 LabeledContent(line.data.title, value: line.count.formatted())
             }
@@ -218,7 +284,7 @@ struct ReceiptImportView: View {
     private var tray: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(photos) { photo in
+                ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
                     ReceiptPhotoThumbnail(photo: photo)
                         .accessibilityHidden(true)
                         .overlay(alignment: .topTrailing) {
@@ -229,9 +295,14 @@ struct ReceiptImportView: View {
                                     .symbolRenderingMode(.palette)
                                     .foregroundStyle(.white, .black.opacity(0.6))
                                     .padding(2)
+                                    // The glyph stays in the corner; the
+                                    // target is the 44 pt a finger needs.
+                                    .frame(width: 44, height: 44, alignment: .topTrailing)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(String(localized: "Remove"))
+                            // Numbered as in the review, so each can be told apart.
+                            .accessibilityLabel(String(localized: "Remove Photo \((index + 1).formatted())"))
                         }
                 }
             }
@@ -246,8 +317,16 @@ struct ReceiptImportView: View {
                 errorMessage = String(localized: "Couldn't load one of the photos.")
                 continue
             }
-            await photos.append(ReceiptPhoto(data))
+            await append(data)
         }
+    }
+
+    /// Adds a photo to the tray unless it is full. Checked once the photo
+    /// is ready, as a pick and the camera can both be adding at once.
+    private func append(_ data: Data) async {
+        let photo = await ReceiptPhoto(data)
+        guard room > 0 else { return }
+        photos.append(photo)
     }
 
     /// Sends the photos to the provider and opens the review.
@@ -354,6 +433,8 @@ private struct ScanSweep: View {
 extension BudgetStore {
     /// The budget's transactions an order could be matched to: every one of
     /// its amount, and every one around its date for the close matches.
+    /// Off-budget accounts are left out: their transactions take no category,
+    /// which is all a receipt adds.
     func transactions(matchable order: ReceiptOrder) async -> [Transaction] {
         var found: [Transaction] = []
         // Searching by the amount reaches the whole history and every
@@ -368,6 +449,13 @@ extension BudgetStore {
                 startDate: dates.lowerBound, endDate: dates.upperBound, limit: 500
             )
         }
-        return found
+        let offBudget = offBudgetAccountIds
+        return found.filter { !offBudget.contains($0.accountId) }
+    }
+
+    /// A transaction as it is now, not as it was when the review was built:
+    /// a sync or another order may have changed it since.
+    func currentTransaction(id: String) async throws -> Transaction? {
+        try await databaseForLogger?.fetchTransaction(id: id)
     }
 }

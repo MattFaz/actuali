@@ -205,7 +205,7 @@ enum ReceiptImport {
 
     /// A transaction a receipt can be applied to: not part of a split, not a
     /// transfer, and not locked by reconciliation.
-    private static func isPlainCharge(_ transaction: Transaction) -> Bool {
+    static func isPlainCharge(_ transaction: Transaction) -> Bool {
         !transaction.isParent && transaction.parentId == nil
             && transaction.transferId == nil && transaction.transferAcct == nil
             && !transaction.reconciled && !transaction.tombstone
@@ -256,11 +256,13 @@ enum ReceiptImport {
     }
 
     /// Whether a matched transaction of another amount keeps its own amount
-    /// unless the user says otherwise. A charge above the receipt has the tip
-    /// the receipt lacks and is what was really paid; one below it is still
-    /// pending without the tip the receipt shows.
+    /// unless the user says otherwise. What was charged is what the bank
+    /// says was paid, so it stays, unless it is exactly the receipt's total
+    /// before the tip: a charge still pending without the tip the receipt
+    /// shows. A close match is only a guess from the date and a rough
+    /// amount, so it must not rewrite the bank's figure by default.
     static func keepsChargedAmount(_ order: ReceiptOrder, on transaction: Transaction) -> Bool {
-        abs(transaction.amount) > order.totalCents
+        !order.chargeAmounts.dropFirst().contains(abs(transaction.amount))
     }
 
     /// The amount `transaction` has once `order` is applied to it.
@@ -305,17 +307,48 @@ enum ReceiptImport {
         return form
     }
 
-    /// Whether applying `order` to `transaction` has to rewrite it through a
-    /// form: to split it, or to change its amount. Otherwise setting the
-    /// category is all there is to do.
-    static func needsForm(
+    /// Whether applying `order` to `transaction` writes anything: a split, a
+    /// category, or another amount. An order nobody categorised that leaves
+    /// the amount alone has nothing to write.
+    static func changes(
         _ order: ReceiptOrder,
         lines: [ReceiptCategoryLine],
         on transaction: Transaction,
         keepingCharged: Bool? = nil
     ) -> Bool {
-        lines.count > 1
+        lines.count > 1 || lines.first?.categoryId != nil
             || abs(transaction.amount) != appliedAmount(order, on: transaction, keepingCharged: keepingCharged)
+    }
+
+    /// The transactions more than one draft is set to update. Each draft is
+    /// applied to the transaction as it was before any of them, so a second
+    /// one would split an already split transaction again and count its
+    /// spending twice.
+    static func sharedTargets(_ drafts: [ReceiptDraft]) -> Set<String> {
+        var seen: Set<String> = []
+        var shared: Set<String> = []
+        for case .existing(let transactionId) in drafts.map(\.target) where !seen.insert(transactionId).inserted {
+            shared.insert(transactionId)
+        }
+        return shared
+    }
+
+    /// The draft at `index` joined onto the one before it, for photos of one
+    /// order the model took for two, and matched afresh. A transaction
+    /// another draft is set to update isn't preselected for it.
+    static func mergedDraft(
+        at index: Int,
+        in drafts: [ReceiptDraft],
+        transactions: (ReceiptOrder) async -> [Transaction]
+    ) async -> ReceiptDraft {
+        let order = drafts[index - 1].order.merging(drafts[index].order)
+        var claimed: Set<String> = []
+        for (other, draft) in drafts.enumerated() where other != index - 1 && other != index {
+            if case .existing(let transactionId) = draft.target {
+                claimed.insert(transactionId)
+            }
+        }
+        return await ReceiptDraft(order: order, transactions: transactions(order), claimed: claimed)
     }
 
     /// The form that applies an order to an existing transaction: `lines`

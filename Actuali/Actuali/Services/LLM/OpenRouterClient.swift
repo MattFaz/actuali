@@ -6,7 +6,7 @@ struct OpenRouterClient: LLMClient {
     static let endpoint = URL(string: "https://openrouter.ai/api/v1/chat/completions")!
     static let keyEndpoint = URL(string: "https://openrouter.ai/api/v1/key")!
 
-    /// Room for ten photos of long orders. It has to be sent: without a
+    /// Room for `ReceiptPrompt.maxPhotos` photos of long orders. It has to be sent: without a
     /// limit OpenRouter prices the request at the model's maximum output and
     /// refuses it on an account with little credit.
     static let maxOutputTokens = 8000

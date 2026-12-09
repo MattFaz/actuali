@@ -84,6 +84,22 @@ struct LLMSettings {
         "llm.share.\(feature.rawValue).\(data.rawValue)"
     }
 
+    /// Whether the user agreed to send their data to `provider`. App Store
+    /// guideline 5.1.2(i) asks for explicit permission before personal data
+    /// first goes to a third-party AI, naming who gets it, so this is asked
+    /// once per provider rather than once for all.
+    func hasConsented(to provider: LLMProvider) -> Bool {
+        defaults.bool(forKey: Self.consentKey(provider))
+    }
+
+    func recordConsent(to provider: LLMProvider) {
+        defaults.set(true, forKey: Self.consentKey(provider))
+    }
+
+    private static func consentKey(_ provider: LLMProvider) -> String {
+        "llm.consent.\(provider.rawValue)"
+    }
+
     private func keychainKey(for provider: LLMProvider) -> String {
         keychainPrefix + provider.rawValue
     }

@@ -47,7 +47,8 @@ struct ReceiptOrder: Sendable, Equatable {
     /// This order continued by `other`: two photos of one long order, read
     /// apart. Screenshots overlap, so an item both show is kept once, as the
     /// earlier photo read it. The larger total wins: a piece without the
-    /// grand total shows none, or only a subtotal.
+    /// grand total shows none, or only a subtotal. So does the larger tip,
+    /// since a piece without one reads it as 0 rather than nil.
     func merging(_ other: ReceiptOrder) -> ReceiptOrder {
         var merged = self
         if merged.payee.isEmpty {
@@ -55,7 +56,7 @@ struct ReceiptOrder: Sendable, Equatable {
         }
         merged.date = date ?? other.date
         merged.totalCents = max(totalCents, other.totalCents)
-        merged.tipCents = tipCents ?? other.tipCents
+        merged.tipCents = max(tipCents ?? 0, other.tipCents ?? 0)
         merged.items += other.items.filter { item in !items.contains { $0.name == item.name } }
         merged.photoIndexes += other.photoIndexes.filter { !photoIndexes.contains($0) }
         return merged
@@ -180,6 +181,11 @@ enum ReceiptPrompt {
             )
         }
     }
+
+    /// The most photos one request carries. Each provider's output limit
+    /// (`OpenRouterClient.maxOutputTokens`) is sized for this many, and a
+    /// reply cut off past it is paid for and then thrown away.
+    static let maxPhotos = 10
 
     /// The most an order or an item can come to: a hundred million. Past
     /// that the model has read something else as an amount, a barcode or an

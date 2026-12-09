@@ -327,10 +327,10 @@ struct ReceiptImportTests {
         #expect(ReceiptDraft(order: bill, transactions: [withTip]).matchedTransaction?.id == "with tip")
     }
 
-    /// The charge with the tip is what was really paid, so it keeps its
-    /// amount and the receipt's lines are fitted to it. The user can still
-    /// choose the receipt's total.
-    @Test func aChargeAboveTheReceiptKeepsItsAmountUnlessToldOtherwise() {
+    /// What was charged is what was really paid, so a close match keeps its
+    /// amount, above the receipt or below it, and the receipt's lines are
+    /// fitted to it. The user can still choose the receipt's total.
+    @Test func aCloseMatchKeepsItsAmountUnlessToldOtherwise() {
         let bill = order(total: 7124)
         let withTip = transaction("with tip", amount: -8549, date: 20_261_205)
         let lines = [
@@ -340,8 +340,10 @@ struct ReceiptImportTests {
 
         #expect(ReceiptImport.appliedAmount(bill, on: withTip) == 8549)
         #expect(ReceiptImport.appliedAmount(bill, on: withTip, keepingCharged: false) == 7124)
-        #expect(ReceiptImport.appliedAmount(bill, on: transaction("pending", amount: -5936)) == 7124)
-        #expect(ReceiptImport.appliedAmount(bill, on: transaction("pending", amount: -5936), keepingCharged: true) == 5936)
+        // Lower than the receipt and not its pre-tip amount: a weak match,
+        // which must not rewrite the bank's amount unless the user says so.
+        #expect(ReceiptImport.appliedAmount(bill, on: transaction("lower", amount: -5936)) == 5936)
+        #expect(ReceiptImport.appliedAmount(bill, on: transaction("lower", amount: -5936), keepingCharged: false) == 7124)
 
         let kept = ReceiptImport.updateForm(for: withTip, order: bill, lines: lines)
         #expect(kept.amount == "85.49")
@@ -350,10 +352,13 @@ struct ReceiptImportTests {
         #expect(changed.amount == "71.24")
         #expect(changed.splits.map(\.amount) == ["53.43", "17.81"])
 
-        // One category on a charge that keeps its amount only needs the category set.
+        // One category is still a change to write; with none, and the amount
+        // kept, there is nothing to write.
         let single = [ReceiptCategoryLine(categoryId: "dining", amountCents: 7124, itemNames: [])]
-        #expect(!ReceiptImport.needsForm(bill, lines: single, on: withTip))
-        #expect(ReceiptImport.needsForm(bill, lines: single, on: withTip, keepingCharged: false))
+        let uncategorised = [ReceiptCategoryLine(categoryId: nil, amountCents: 7124, itemNames: [])]
+        #expect(ReceiptImport.changes(bill, lines: single, on: withTip))
+        #expect(!ReceiptImport.changes(bill, lines: uncategorised, on: withTip))
+        #expect(ReceiptImport.changes(bill, lines: uncategorised, on: withTip, keepingCharged: false))
     }
 
     /// The days to fetch before looking for close matches, across a month end.
@@ -384,6 +389,49 @@ struct ReceiptImportTests {
         #expect(merged.items == [item("Diapers", 4799, "baby"), item("Charger", 3599, nil), item("Dog Toy", 1249, "pets")])
         #expect(merged.photoIndexes == [0, 1])
         #expect(second.merging(first).totalCents == 10903)
+    }
+
+    /// A piece without a tip reads it as 0, which must not hide the tip
+    /// another piece shows.
+    @Test func mergingKeepsTheTipEitherPieceShows() {
+        var first = order(total: 0)
+        first.tipCents = 0
+        var second = order(total: 23798)
+        second.tipCents = 3966
+
+        #expect(first.merging(second).tipCents == 3966)
+        #expect(second.merging(first).tipCents == 3966)
+    }
+
+    /// Each draft is applied to the transaction as it was before any of
+    /// them, so two on one transaction would split it twice.
+    @Test func transactionsTwoDraftsWouldUpdateAreFound() {
+        let charge = transaction("charge")
+        var first = ReceiptDraft(order: order(total: 4218), transactions: [charge])
+        var second = ReceiptDraft(order: order(total: 4218), transactions: [charge])
+        first.target = .existing(transactionId: "charge")
+        second.target = .new
+
+        #expect(ReceiptImport.sharedTargets([first, second]).isEmpty)
+        second.target = .existing(transactionId: "charge")
+        #expect(ReceiptImport.sharedTargets([first, second]) == ["charge"])
+        first.target = .skip
+        #expect(ReceiptImport.sharedTargets([first, second]).isEmpty)
+    }
+
+    /// Two orders merged into one aren't preselected onto a charge a third
+    /// order is already set to update.
+    @Test func aMergedDraftLeavesAnotherOrdersChargeAlone() async {
+        let charge = transaction("charge")
+        var drafts = [4218, 4218, 4218].map { ReceiptDraft(order: order(total: $0), transactions: []) }
+        drafts[2].target = .existing(transactionId: "charge")
+
+        let merged = await ReceiptImport.mergedDraft(at: 1, in: drafts) { _ in [charge] }
+        let alone = await ReceiptImport.mergedDraft(at: 1, in: Array(drafts.prefix(2))) { _ in [charge] }
+
+        #expect(merged.target == .new)
+        #expect(merged.candidates.map(\.id) == ["charge"])
+        #expect(alone.target == .existing(transactionId: "charge"))
     }
 
     /// A refund or a misread total has no charge to match or add.
@@ -498,12 +546,13 @@ struct ReceiptImportTests {
 
         let form = ReceiptImport.updateForm(for: pending, order: tipped, lines: lines)
 
-        #expect(ReceiptImport.needsForm(tipped, lines: lines, on: pending))
-        #expect(!ReceiptImport.needsForm(tipped, lines: lines, on: transaction("settled", amount: -23798)))
+        let uncategorised = [ReceiptCategoryLine(categoryId: nil, amountCents: 23798, itemNames: [])]
+        #expect(ReceiptImport.keepsChargedAmount(tipped, on: pending) == false)
+        #expect(ReceiptImport.changes(tipped, lines: uncategorised, on: pending))
+        #expect(!ReceiptImport.changes(tipped, lines: uncategorised, on: transaction("settled", amount: -23798)))
         #expect(form.amount == "237.98")
         #expect(form.categoryId == "dining")
         // An order nobody categorised leaves the transaction's category alone.
-        let uncategorised = [ReceiptCategoryLine(categoryId: nil, amountCents: 23798, itemNames: [])]
         #expect(ReceiptImport.updateForm(for: pending, order: tipped, lines: uncategorised).categoryId == "old")
     }
 }

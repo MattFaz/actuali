@@ -59,6 +59,7 @@ struct ReceiptReviewView: View {
     @State private var choiceCount = 0
     @State private var errorMessage: String?
     @State private var isSaving = false
+    @State private var isMerging = false
 
     private struct LineReference: Identifiable {
         let draftId: ReceiptDraft.ID
@@ -98,7 +99,7 @@ struct ReceiptReviewView: View {
                 Image(uiImage: UIImage(data: photo.data) ?? UIImage())
                     .resizable()
                     .scaledToFit()
-                    .accessibilityLabel(String(localized: "Photo"))
+                    .accessibilityLabel(String(localized: "Photo \(((photos.firstIndex { $0.id == photo.id } ?? 0) + 1).formatted())"))
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(String(localized: "Done")) { enlarged = nil }
@@ -218,6 +219,7 @@ struct ReceiptReviewView: View {
                     Button(String(localized: "Merge with Previous Order")) {
                         Task { await mergeWithPrevious(index) }
                     }
+                    .disabled(isMerging)
                     .accessibilityIdentifier("receiptImport.merge")
                 }
             }
@@ -325,18 +327,19 @@ struct ReceiptReviewView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            let shown = draft.order.photoIndexes.filter { photos.indices.contains($0) }.map { photos[$0] }
+            let shown = draft.order.photoIndexes.filter { photos.indices.contains($0) }
             if !shown.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(shown) { photo in
+                        ForEach(shown, id: \.self) { index in
                             Button {
-                                enlarged = photo
+                                enlarged = photos[index]
                             } label: {
-                                ReceiptPhotoThumbnail(photo: photo)
+                                ReceiptPhotoThumbnail(photo: photos[index])
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(String(localized: "Photo"))
+                            // Numbered as they were added, so each can be told apart.
+                            .accessibilityLabel(String(localized: "Photo \((index + 1).formatted())"))
                         }
                     }
                 }
@@ -345,7 +348,8 @@ struct ReceiptReviewView: View {
         }
     }
 
-    /// A row that is one of several exclusive choices, all of them visible.
+    /// A row that is one of several exclusive choices, all of them visible,
+    /// marked as the app's pickers mark one: a checkmark on the right.
     private func choiceRow(
         selected: Bool,
         action: @escaping () -> Void,
@@ -356,11 +360,14 @@ struct ReceiptReviewView: View {
             choiceCount += 1
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                    .accessibilityHidden(true)
                 label()
                     .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "checkmark")
+                    .foregroundStyle(.tint)
+                    // Kept in the layout when hidden, so rows don't shift
+                    // as the choice moves.
+                    .opacity(selected ? 1 : 0)
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
@@ -511,11 +518,19 @@ struct ReceiptReviewView: View {
     /// Joins this order onto the one before it, for photos of one order the
     /// model took for two. The joined order is matched afresh.
     private func mergeWithPrevious(_ index: Int) async {
-        guard index > 0, drafts.indices.contains(index) else { return }
-        let order = drafts[index - 1].order.merging(drafts[index].order)
-        let merged = await ReceiptDraft(order: order, transactions: budgetStore.transactions(matchable: order))
-        drafts.replaceSubrange((index - 1)...index, with: [merged])
-        page = index - 1
+        guard index > 0, drafts.indices.contains(index), !isMerging else { return }
+        isMerging = true
+        defer { isMerging = false }
+        let pair = (drafts[index - 1].id, drafts[index].id)
+        let merged = await ReceiptImport.mergedDraft(at: index, in: drafts) {
+            await budgetStore.transactions(matchable: $0)
+        }
+        // Matching took a moment, so the two are found again rather than
+        // trusted to be where they were.
+        guard let first = drafts.firstIndex(where: { $0.id == pair.0 }),
+              drafts.indices.contains(first + 1), drafts[first + 1].id == pair.1 else { return }
+        drafts.replaceSubrange(first...(first + 1), with: [merged])
+        page = first
         choiceCount += 1
     }
 
@@ -585,8 +600,12 @@ struct ReceiptReviewView: View {
     /// Applies each draft and drops it from the list as it lands, so a retry
     /// after a failure can't write the earlier ones twice.
     private func save() async {
-        isSaving = true
         errorMessage = nil
+        guard ReceiptImport.sharedTargets(drafts).isEmpty else {
+            errorMessage = String(localized: "Two orders are set to update the same transaction. Merge them, or pick another transaction for one.")
+            return
+        }
+        isSaving = true
         defer { isSaving = false }
         var updated = 0
         var added = 0
@@ -603,28 +622,32 @@ struct ReceiptReviewView: View {
                         )
                     )
                     added += 1
-                case .existing:
-                    if let transaction = draft.matchedTransaction {
-                        if ReceiptImport.needsForm(
-                            draft.order, lines: lines, on: transaction, keepingCharged: draft.keepsChargedAmount
-                        ) {
-                            try await budgetStore.saveTransaction(
-                                ReceiptImport.updateForm(
-                                    for: transaction, order: draft.order, lines: lines,
-                                    keepingCharged: draft.keepsChargedAmount
-                                ),
-                                editing: transaction
-                            )
-                        } else if let categoryId = lines.first?.categoryId {
-                            await budgetStore.setCategory(categoryId, for: [transaction])
-                        } else {
-                            // Nothing to write onto the matched transaction.
-                            // The order stays listed so that isn't mistaken
-                            // for having been saved.
-                            continue
-                        }
-                        updated += 1
+                case .existing(let transactionId):
+                    // Written onto the transaction as it is now, which a sync
+                    // may have split, reconciled or deleted during the review.
+                    guard let transaction = try await budgetStore.currentTransaction(id: transactionId),
+                          ReceiptImport.isPlainCharge(transaction) else {
+                        throw ReceiptSaveError.transactionChanged
                     }
+                    guard ReceiptImport.changes(
+                        draft.order, lines: lines, on: transaction, keepingCharged: draft.keepsChargedAmount
+                    ) else {
+                        // Nothing to write onto the matched transaction. The
+                        // order stays listed so that isn't mistaken for
+                        // having been saved.
+                        continue
+                    }
+                    // Through the form rather than `setCategory` even for a
+                    // category alone, so a failed write throws instead of
+                    // counting as saved.
+                    try await budgetStore.saveTransaction(
+                        ReceiptImport.updateForm(
+                            for: transaction, order: draft.order, lines: lines,
+                            keepingCharged: draft.keepsChargedAmount
+                        ),
+                        editing: transaction
+                    )
+                    updated += 1
                 }
                 drafts.removeAll { $0.id == draft.id }
             }
@@ -644,5 +667,13 @@ struct ReceiptReviewView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+private enum ReceiptSaveError: LocalizedError {
+    case transactionChanged
+
+    var errorDescription: String? {
+        String(localized: "A matched transaction changed during the review. Pick it again, or set its order to New Transaction or Don't Add.")
     }
 }

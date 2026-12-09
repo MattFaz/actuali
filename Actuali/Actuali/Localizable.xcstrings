@@ -281,6 +281,52 @@
         }
       }
     },
+    "%@'s own privacy policy applies to what it receives." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für das, was %@ erhält, gilt dessen eigene Datenschutzerklärung."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@'s own privacy policy applies to what it receives."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que recibe %@ queda sujeto a su propia política de privacidad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que reçoit %@ est soumis à sa propre politique de confidentialité."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A ciò che riceve %@ si applica la sua informativa sulla privacy."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Op wat %@ ontvangt, is zijn eigen privacybeleid van toepassing."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que %@ recebe fica sujeito à própria política de privacidade."
+          }
+        }
+      }
+    },
     "%@, %@, spent %@, balance %@" : {
       "localizations" : {
         "de" : {
@@ -681,6 +727,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O pagamento de um empréstimo precisa sair de uma conta aberta e incluída no orçamento. Adicione uma primeiro."
+          }
+        }
+      }
+    },
+    "A matched transaction changed during the review. Pick it again, or set its order to New Transaction or Don't Add." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine zugeordnete Transaktion hat sich während der Prüfung geändert. Wähle sie erneut oder stelle ihre Bestellung auf „Neue Transaktion“ oder „Nicht hinzufügen“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matched transaction changed during the review. Pick it again, or set its order to New Transaction or Don't Add."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una transacción emparejada cambió durante la revisión. Elígela de nuevo o cambia su pedido a Nueva transacción o No añadir."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une transaction associée a changé pendant la vérification. Choisissez-la à nouveau, ou réglez sa commande sur Nouvelle transaction ou Ne pas ajouter."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una transazione abbinata è cambiata durante la revisione. Sceglila di nuovo, oppure imposta il suo ordine su Nuova transazione o Non aggiungere."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een gekoppelde transactie is tijdens het controleren gewijzigd. Kies haar opnieuw, of zet de bestelling op Nieuwe transactie of Niet toevoegen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma transação correspondente mudou durante a revisão. Escolha-a de novo ou defina o pedido como Nova transação ou Não adicionar."
           }
         }
       }
@@ -2065,48 +2157,48 @@
         }
       }
     },
-    "Photo" : {
+    "Photo %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Foto"
+            "value" : "Foto %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photo"
+            "value" : "Photo %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Foto"
+            "value" : "Foto %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photo"
+            "value" : "Photo %@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Foto"
+            "value" : "Foto %@"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Foto"
+            "value" : "Foto %@"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Foto"
+            "value" : "Foto %@"
           }
         }
       }
@@ -2433,6 +2525,52 @@
         }
       }
     },
+    "Read Photos sends this to %@, using your API key:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Fotos lesen“ sendet Folgendes mit Ihrem API-Schlüssel an %@:"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Photos sends this to %@, using your API key:"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer fotos envía esto a %@ con su clave de API:"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire les photos envoie ceci à %@ avec votre clé API :"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leggi foto invia questi dati a %@ con la tua chiave API:"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto’s lezen stuurt dit met je API-sleutel naar %@:"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ler fotos envia isto para %@ com sua chave de API:"
+          }
+        }
+      }
+    },
     "Reading photos…" : {
       "localizations" : {
         "de" : {
@@ -2523,6 +2661,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reautorizar"
+          }
+        }
+      }
+    },
+    "Remove Photo %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto %@ entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Photo %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar foto %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer la photo %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi foto %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto %@ verwijderen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover foto %@"
           }
         }
       }
@@ -2801,6 +2985,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revisar os dados enviados para %@"
+          }
+        }
+      }
+    },
+    "Send Photos to %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos an %@ senden?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Photos to %@?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Enviar fotos a %@?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer les photos à %@ ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inviare le foto a %@?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto’s naar %@ sturen?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar fotos para %@?"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invia"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versturen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar"
           }
         }
       }
@@ -4231,6 +4507,182 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tokens"
+          }
+        }
+      }
+    },
+    "Two orders are set to update the same transaction. Merge them, or pick another transaction for one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwei Bestellungen sollen dieselbe Transaktion aktualisieren. Führe sie zusammen oder wähle für eine davon eine andere Transaktion."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two orders are set to update the same transaction. Merge them, or pick another transaction for one."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dos pedidos van a actualizar la misma transacción. Combínalos o elige otra transacción para uno de ellos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deux commandes doivent mettre à jour la même transaction. Fusionnez-les, ou choisissez une autre transaction pour l’une d’elles."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Due ordini aggiornerebbero la stessa transazione. Uniscili, oppure scegli un’altra transazione per uno dei due."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twee bestellingen werken dezelfde transactie bij. Voeg ze samen, of kies voor een ervan een andere transactie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dois pedidos vão atualizar a mesma transação. Mescle-os ou escolha outra transação para um deles."
+          }
+        }
+      }
+    },
+    "Up to %lld photos can be read at a time." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Es kann bis zu %lld Foto auf einmal gelesen werden."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Es können bis zu %lld Fotos auf einmal gelesen werden."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Up to %lld photo can be read at a time."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Up to %lld photos can be read at a time."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se puede leer hasta %lld foto a la vez."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se pueden leer hasta %lld fotos a la vez."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Jusqu’à %lld photo peut être lue à la fois."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Jusqu’à %lld photos peuvent être lues à la fois."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Si può leggere fino a %lld foto alla volta."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Si possono leggere fino a %lld foto alla volta."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Er kan maximaal %lld foto tegelijk worden gelezen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Er kunnen maximaal %lld foto’s tegelijk worden gelezen."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "É possível ler até %lld foto por vez."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "É possível ler até %lld fotos por vez."
+                }
+              }
+            }
           }
         }
       }
