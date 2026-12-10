@@ -217,27 +217,25 @@ enum ReceiptImport {
     }
 
     /// Transactions that could be the order although the amount differs: a
-    /// plain outflow within a few days of it and within a tip of its total.
-    /// A restaurant bill photographed before the tip was added is charged
-    /// for more than it shows. Nearest date first, then nearest amount.
-    /// Empty for an undated order, which has nothing but the amount to match.
+    /// plain outflow from the order's payee, within a few days of it and
+    /// within a tip of its total. A restaurant bill photographed before the
+    /// tip was added is charged for more than it shows. Nearest date first,
+    /// then nearest amount. Empty for an undated order.
     ///
-    /// A charge from the order's payee is far likelier than one that only
-    /// falls near it: it is offered across the whole `matchWindowDays`, and
-    /// when there is one, charges from other payees aren't offered at all.
-    /// They still are when none is, as a bank's name for a merchant can be
-    /// nothing like the one on its receipt.
+    /// Without the payee, a date and a rough amount offered whatever else
+    /// was bought that week. A charge the bank names nothing like its
+    /// receipt is no longer offered here; an equal amount still finds it.
     static func closeMatches(for order: ReceiptOrder, among transactions: [Transaction]) -> [Transaction] {
         guard let orderDate = order.date, order.totalCents > 0 else { return [] }
         let total = Double(order.totalCents)
         let matching = transactions.filter {
             let charged = Double(-$0.amount)
-            let offset = days(from: orderDate, to: $0.date)
             return isPlainCharge($0) && !order.chargeAmounts.contains(-$0.amount)
+                && abs(days(from: orderDate, to: $0.date)) <= closeMatchDays
                 && charged >= total / closeAmountRatio && charged <= total * closeAmountRatio
-                && (abs(offset) <= closeMatchDays || matchWindowDays.contains(offset) && payeeMatches(order, $0))
+                && payeeMatches(order, $0)
         }
-        return fromPayee(of: order, among: matching).sorted { lhs, rhs in
+        return matching.sorted { lhs, rhs in
             let left = abs(days(from: orderDate, to: lhs.date))
             let right = abs(days(from: orderDate, to: rhs.date))
             if left != right {
@@ -253,10 +251,8 @@ enum ReceiptImport {
         guard let orderDate = order.date else { return nil }
         let day = Transaction.date(fromYYYYMMDD: orderDate)
         let calendar = Calendar.current
-        let earliest = min(-closeMatchDays, matchWindowDays.lowerBound)
-        let latest = max(closeMatchDays, matchWindowDays.upperBound)
-        guard let first = calendar.date(byAdding: .day, value: earliest, to: day),
-              let last = calendar.date(byAdding: .day, value: latest, to: day) else { return nil }
+        guard let first = calendar.date(byAdding: .day, value: -closeMatchDays, to: day),
+              let last = calendar.date(byAdding: .day, value: closeMatchDays, to: day) else { return nil }
         return Transaction.yyyymmdd(from: first)...Transaction.yyyymmdd(from: last)
     }
 
@@ -303,21 +299,34 @@ enum ReceiptImport {
     }
 
     /// Whether the transaction's payee reads like the order's: the two names
-    /// share a word, or the start of one ("McDonald's", "MCDONALDS #123").
-    /// The bank's own text for the payee counts too, as the payee may have
-    /// been renamed since.
+    /// share a word, the start of one ("McDonald's", "MCDONALDS #123"), or a
+    /// bank's shortening of one ("AMZN" for Amazon). The bank's own text for
+    /// the payee counts too, as the payee may have been renamed since.
     ///
-    /// ponytail: whole words only, so an abbreviation ("AMZN" for Amazon)
-    /// or a name of one or two characters isn't recognised, and a generic
-    /// word two merchants share ("Market") is. It only ranks and narrows
-    /// what is offered, and falls back to every payee when nothing matches.
-    /// The upgrade is an edit distance, or asking the model to pick.
+    /// ponytail: word by word, so a name of one or two characters isn't
+    /// recognised, nor a bank's name that shares nothing with the receipt's
+    /// (a parent company), and a generic word two merchants share
+    /// ("Market") is. The upgrade is asking the model to pick among the
+    /// transactions, which means sending them: a new kind of `AIData`.
     static func payeeMatches(_ order: ReceiptOrder, _ transaction: Transaction) -> Bool {
         let wanted = payeeWords(order.payee)
         return [transaction.payeeName, transaction.importedPayee].contains { name in
             payeeWords(name ?? "").contains { word in
-                wanted.contains { $0.hasPrefix(word) || word.hasPrefix($0) }
+                wanted.contains { $0.hasPrefix(word) || word.hasPrefix($0) || shortens(word, $0) || shortens($0, word) }
             }
+        }
+    }
+
+    /// Whether `short` is `word` with letters left out, as a card statement
+    /// shortens a name: the same first letter, then its letters in order.
+    /// Four letters at least, as fewer turn up inside most words.
+    private static func shortens(_ short: String, _ word: String) -> Bool {
+        guard short.count >= 4, short.first == word.first else { return false }
+        var rest = word[...]
+        return short.allSatisfy { letter in
+            guard let found = rest.firstIndex(of: letter) else { return false }
+            rest = rest[rest.index(after: found)...]
+            return true
         }
     }
 
