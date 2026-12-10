@@ -249,6 +249,25 @@ func seedBudget(id: String, in manager: BudgetFileManager, sql: String = TestSch
     )).write(to: manager.metadataPath(for: id))
 }
 
+/// A second budget on disk for `store` to switch to, through the switch a
+/// failed transaction's notification offers. Its id is the test's own,
+/// since the bank sync queue and marks persist per budget id.
+@MainActor
+func addSwitchTarget(to store: BudgetStore) throws -> (budgetId: String, cleanUp: () -> Void) {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("budgets-\(UUID().uuidString)", isDirectory: true)
+    let manager = BudgetFileManager(rootDirectoryForTesting: root)
+    store.setFileManagerForTesting(manager)
+    let budgetId = "switch-target-\(UUID().uuidString)"
+    try seedBudget(id: budgetId, in: manager)
+    return (budgetId, {
+        for key in ["stagedBankTransactions", "rejectedBankImports", "unreviewedTransactions", "matchedTransactions"] {
+            UserDefaults.standard.removeObject(forKey: "\(key).\(budgetId)")
+        }
+        try? FileManager.default.removeItem(at: root)
+    })
+}
+
 // MARK: - Concurrency
 
 /// A one-shot latch for forcing an interleaving: `wait()` suspends until
