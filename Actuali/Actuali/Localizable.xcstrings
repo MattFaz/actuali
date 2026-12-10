@@ -57338,49 +57338,49 @@
         }
       }
     },
-    "Log \\(\\.$amount) at \\(\\.$payee) for \\(\\.$budget) in \\(\\.$account)" : {
+    "Log a transaction in \\(\\.$budget) for \\(\\.$amount) using \\(\\.$account) at \\(\\.$payee)" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erfasse \\(\\.$amount) bei \\(\\.$payee) für das Budget \\(\\.$budget) auf dem Konto \\(\\.$account)"
+            "value" : "Transaktion im Budget \\(\\.$budget) über \\(\\.$amount) mit dem Konto \\(\\.$account) bei \\(\\.$payee) erfassen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log \\(\\.$amount) at \\(\\.$payee) for \\(\\.$budget) in \\(\\.$account)"
+            "value" : "Log a transaction in \\(\\.$budget) for \\(\\.$amount) using \\(\\.$account) at \\(\\.$payee)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Registrar \\(\\.$amount) en \\(\\.$payee) para el presupuesto \\(\\.$budget) en la cuenta \\(\\.$account)"
+            "value" : "Registrar una transacción en el presupuesto \\(\\.$budget) por \\(\\.$amount) usando la cuenta \\(\\.$account) en \\(\\.$payee)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enregistrer \\(\\.$amount) chez \\(\\.$payee) pour le budget \\(\\.$budget) sur le compte \\(\\.$account)"
+            "value" : "Enregistrer une transaction dans le budget \\(\\.$budget) de \\(\\.$amount) avec le compte \\(\\.$account) chez \\(\\.$payee)"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Registra \\(\\.$amount) presso \\(\\.$payee) per il budget \\(\\.$budget) sul conto \\(\\.$account)"
+            "value" : "Registra una transazione nel budget \\(\\.$budget) di \\(\\.$amount) usando il conto \\(\\.$account) presso \\(\\.$payee)"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boek \\(\\.$amount) bij \\(\\.$payee) voor budget \\(\\.$budget) op rekening \\(\\.$account)"
+            "value" : "Boek een transactie in budget \\(\\.$budget) voor \\(\\.$amount) met rekening \\(\\.$account) bij \\(\\.$payee)"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Registrar \\(\\.$amount) em \\(\\.$payee) para o orçamento \\(\\.$budget) na conta \\(\\.$account)"
+            "value" : "Registrar uma transação no orçamento \\(\\.$budget) de \\(\\.$amount) usando a conta \\(\\.$account) em \\(\\.$payee)"
           }
         }
       }
