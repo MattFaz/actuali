@@ -184,12 +184,17 @@ enum ReceiptImport {
     /// order's total, or of the total before its tip, whether or not it has a category yet (a wrong category
     /// is as good a reason to read a receipt as a missing one). Nearest the
     /// order date first, or newest first when the order has no date;
-    /// uncategorised ones win ties.
+    /// uncategorised ones win ties. Those from the order's payee come before
+    /// all the rest.
     static func candidates(for order: ReceiptOrder, among transactions: [Transaction]) -> [Transaction] {
         let matching = transactions.filter {
             order.chargeAmounts.contains(-$0.amount) && order.totalCents > 0 && isPlainCharge($0)
         }
         return matching.sorted { lhs, rhs in
+            let (leftPayee, rightPayee) = (payeeMatches(order, lhs), payeeMatches(order, rhs))
+            if leftPayee != rightPayee {
+                return leftPayee
+            }
             if let orderDate = order.date {
                 let left = abs(days(from: orderDate, to: lhs.date))
                 let right = abs(days(from: orderDate, to: rhs.date))
@@ -216,16 +221,23 @@ enum ReceiptImport {
     /// A restaurant bill photographed before the tip was added is charged
     /// for more than it shows. Nearest date first, then nearest amount.
     /// Empty for an undated order, which has nothing but the amount to match.
+    ///
+    /// A charge from the order's payee is far likelier than one that only
+    /// falls near it: it is offered across the whole `matchWindowDays`, and
+    /// when there is one, charges from other payees aren't offered at all.
+    /// They still are when none is, as a bank's name for a merchant can be
+    /// nothing like the one on its receipt.
     static func closeMatches(for order: ReceiptOrder, among transactions: [Transaction]) -> [Transaction] {
         guard let orderDate = order.date, order.totalCents > 0 else { return [] }
         let total = Double(order.totalCents)
         let matching = transactions.filter {
             let charged = Double(-$0.amount)
+            let offset = days(from: orderDate, to: $0.date)
             return isPlainCharge($0) && !order.chargeAmounts.contains(-$0.amount)
-                && abs(days(from: orderDate, to: $0.date)) <= closeMatchDays
                 && charged >= total / closeAmountRatio && charged <= total * closeAmountRatio
+                && (abs(offset) <= closeMatchDays || matchWindowDays.contains(offset) && payeeMatches(order, $0))
         }
-        return matching.sorted { lhs, rhs in
+        return fromPayee(of: order, among: matching).sorted { lhs, rhs in
             let left = abs(days(from: orderDate, to: lhs.date))
             let right = abs(days(from: orderDate, to: rhs.date))
             if left != right {
@@ -241,8 +253,10 @@ enum ReceiptImport {
         guard let orderDate = order.date else { return nil }
         let day = Transaction.date(fromYYYYMMDD: orderDate)
         let calendar = Calendar.current
-        guard let first = calendar.date(byAdding: .day, value: -closeMatchDays, to: day),
-              let last = calendar.date(byAdding: .day, value: closeMatchDays, to: day) else { return nil }
+        let earliest = min(-closeMatchDays, matchWindowDays.lowerBound)
+        let latest = max(closeMatchDays, matchWindowDays.upperBound)
+        guard let first = calendar.date(byAdding: .day, value: earliest, to: day),
+              let last = calendar.date(byAdding: .day, value: latest, to: day) else { return nil }
         return Transaction.yyyymmdd(from: first)...Transaction.yyyymmdd(from: last)
     }
 
@@ -273,14 +287,57 @@ enum ReceiptImport {
     /// The candidate to preselect, when one is a confident match. For a dated
     /// order that is the nearest one inside the window, taking a transaction
     /// that still needs a category over one that already has one; for an
-    /// undated order, the only candidate. Anything less certain is left for
-    /// the user to pick.
+    /// undated order, the only candidate. Candidates from the order's payee
+    /// are the only ones considered when there are any. Anything less
+    /// certain is left for the user to pick.
     static func bestMatch(for order: ReceiptOrder, among candidates: [Transaction]) -> Transaction? {
         guard let orderDate = order.date else {
-            return candidates.count == 1 ? candidates[0] : nil
+            let likely = fromPayee(of: order, among: candidates)
+            return likely.count == 1 ? likely[0] : nil
         }
-        let inWindow = candidates.filter { matchWindowDays.contains(days(from: orderDate, to: $0.date)) }
+        let inWindow = fromPayee(
+            of: order,
+            among: candidates.filter { matchWindowDays.contains(days(from: orderDate, to: $0.date)) }
+        )
         return inWindow.first { $0.categoryId == nil } ?? inWindow.first
+    }
+
+    /// Whether the transaction's payee reads like the order's: the two names
+    /// share a word, or the start of one ("McDonald's", "MCDONALDS #123").
+    /// The bank's own text for the payee counts too, as the payee may have
+    /// been renamed since.
+    ///
+    /// ponytail: whole words only, so an abbreviation ("AMZN" for Amazon)
+    /// or a name of one or two characters isn't recognised, and a generic
+    /// word two merchants share ("Market") is. It only ranks and narrows
+    /// what is offered, and falls back to every payee when nothing matches.
+    /// The upgrade is an edit distance, or asking the model to pick.
+    static func payeeMatches(_ order: ReceiptOrder, _ transaction: Transaction) -> Bool {
+        let wanted = payeeWords(order.payee)
+        return [transaction.payeeName, transaction.importedPayee].contains { name in
+            payeeWords(name ?? "").contains { word in
+                wanted.contains { $0.hasPrefix(word) || word.hasPrefix($0) }
+            }
+        }
+    }
+
+    /// The words that tell one payee from another: three characters or more
+    /// with a letter among them, so not a store number, and not the filler
+    /// any name can carry.
+    private static func payeeWords(_ name: String) -> Set<String> {
+        let filler: Set = ["the", "and", "inc", "llc", "ltd", "com", "www"]
+        let words = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
+            .filter { $0.count >= 3 && $0.contains(where: \.isLetter) }
+        return Set(words).subtracting(filler)
+    }
+
+    /// Those of `transactions` from the order's payee, or all of them when
+    /// none is.
+    private static func fromPayee(of order: ReceiptOrder, among transactions: [Transaction]) -> [Transaction] {
+        let matching = transactions.filter { payeeMatches(order, $0) }
+        return matching.isEmpty ? transactions : matching
     }
 
     /// The form that adds the order as a new transaction.

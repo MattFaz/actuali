@@ -36,9 +36,10 @@ struct ReceiptImportView: View {
     /// than letting it run on, and be paid for, unseen.
     @State private var request: Task<Void, Never>?
 
-    /// Just tall enough for the tray and the buttons, so the panel isn't
-    /// mostly empty space.
-    private static let panelDetent = PresentationDetent.height(310)
+    /// Just tall enough for the tray, the buttons and the line on what is
+    /// sent, so the panel isn't mostly empty space. Any shorter and the tray
+    /// scrolls up under the title bar.
+    private static let panelDetent = PresentationDetent.height(350)
 
     var body: some View {
         NavigationStack {
@@ -434,7 +435,8 @@ private struct ScanSweep: View {
 
 extension BudgetStore {
     /// The budget's transactions an order could be matched to: every one of
-    /// its amount, and every one around its date for the close matches.
+    /// its amount, and every one around its date for the close matches and
+    /// those from its payee.
     /// Off-budget accounts are left out: their transactions take no category,
     /// which is all a receipt adds.
     func transactions(matchable order: ReceiptOrder) async -> [Transaction] {
