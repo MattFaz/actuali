@@ -30,27 +30,36 @@ private extension Array {
 
 private extension CategoryBalanceEntry {
     /// Preview-only: 12 rows so Large (8) and Extra Large Portrait (12) are
-    /// filled to their provider limits, with one overspent category.
-    static func previewSample(count: Int, balancesHidden: Bool = false) -> CategoryBalanceEntry {
-        let rows: [(String, Int)] = [
-            ("🛒 Groceries", 34218), ("🍽️ Dining Out", 12350), ("🏠 Rent", 0), ("💡 Utilities", 8742),
-            ("🎉 Fun Money", -4275), ("🚌 Transport", 6000), ("💪 Health & Fitness", 2599),
-            ("📺 Subscriptions", 1497), ("👕 Clothing", 15000), ("🎁 Gifts & Donations", 7525),
-            ("🔨 Home Maintenance", 22010), ("🛟 Emergency Fund", 450_000),
+    /// filled to their provider limits, with every bar status: one overspent
+    /// category, one fully spent, two funded, the rest partly spent.
+    static func previewSample(
+        count: Int, balancesHidden: Bool = false, barStyle: WidgetProgressBarStyle? = WidgetProgressBarStyle()
+    ) -> CategoryBalanceEntry {
+        let rows: [(String, Int, spent: Double)] = [
+            ("🛒 Groceries", 34218, 0.43), ("🍽️ Dining Out", 12350, 0.51), ("🏠 Rent", 0, 1), ("💡 Utilities", 8742, 0.56),
+            ("🎉 Fun Money", -4275, 1), ("🚌 Transport", 6000, 0.25), ("💪 Health & Fitness", 2599, 0.74),
+            ("📺 Subscriptions", 1497, 0.85), ("👕 Clothing", 15000, 0), ("🎁 Gifts & Donations", 7525, 0.62),
+            ("🔨 Home Maintenance", 22010, 0.12), ("🛟 Emergency Fund", 450_000, 0),
         ]
         let format = FloatingPointFormatStyle<Double>.Currency(code: "USD").locale(Locale(identifier: "en_US"))
         return CategoryBalanceEntry(
             date: .now.addingTimeInterval(-300),
             balancesHidden: balancesHidden,
             categories: rows.cycled(to: count).enumerated().map { index, row in
-                WidgetCategoryBalance(
+                let state: CategoryProgressState = row.1 < 0 ? .overspent : row.1 == 0 ? .spent : row.spent == 0 ? .funded : .spending
+                return WidgetCategoryBalance(
                     id: "preview-\(index)",
                     name: row.0,
                     available: row.1,
-                    formattedAvailable: balancesHidden ? "\u{2022}\u{2022}\u{2022}\u{2022}" : (Double(row.1) / 100).formatted(format)
+                    formattedAvailable: balancesHidden ? "\u{2022}\u{2022}\u{2022}\u{2022}" : (Double(row.1) / 100).formatted(format),
+                    // Hidden balances carry no bars in a real snapshot either.
+                    progress: balancesHidden ? nil : WidgetCategoryProgress(
+                        fill: barStyle?.inverted == true ? 1 - row.spent : row.spent, state: state
+                    )
                 )
             },
-            hasSnapshot: true
+            hasSnapshot: true,
+            barStyle: barStyle
         )
     }
 }
@@ -68,6 +77,8 @@ private extension CategoryBalanceEntry {
     CategoryBalanceWidget()
 } timeline: {
     CategoryBalanceEntry.previewSample(count: 4)
+    CategoryBalanceEntry.previewSample(count: 4, barStyle: nil)
+    CategoryBalanceEntry.previewSample(count: 4, barStyle: WidgetProgressBarStyle(inverted: true))
     CategoryBalanceEntry.previewSample(count: 4, balancesHidden: true)
 }
 
@@ -925,7 +936,11 @@ private extension OverviewEntry {
                 )
             },
             categories: sample.categories.map {
-                WidgetCategoryBalance(id: $0.id, name: $0.name, available: $0.available, formattedAvailable: mask($0.formattedAvailable) ?? "")
+                // Hidden balances carry no bars, as the app writes them.
+                WidgetCategoryBalance(
+                    id: $0.id, name: $0.name, available: $0.available, formattedAvailable: mask($0.formattedAvailable) ?? "",
+                    progress: balancesHidden ? nil : $0.progress
+                )
             },
             transactions: sample.transactions.map {
                 WidgetTransaction(
@@ -939,7 +954,8 @@ private extension OverviewEntry {
                     dueDay: $0.dueDay, dueMonth: $0.dueMonth, dueYear: $0.dueYear, status: $0.status
                 )
             },
-            hasSnapshot: true
+            hasSnapshot: true,
+            barStyle: sample.barStyle
         )
     }
 }

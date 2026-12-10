@@ -1,6 +1,8 @@
 import Foundation
 import GRDB
+import struct SwiftUI.Color
 import Testing
+import class UIKit.UIColor
 @testable import Actuali
 
 struct WidgetSnapshotTests {
@@ -712,6 +714,114 @@ struct WidgetSnapshotTests {
         #expect(store.read() == snapshot)
     }
 
+    // MARK: - Category progress bars
+
+    /// One of each bar status, plus a category with nothing budgeted or spent
+    /// and one whose bar is hidden, in this order.
+    private func barBudgets() -> [CategoryBudget] {
+        [
+            ("spending", 10000, -2500, 7500), ("funded", 10000, 0, 10000), ("overspent", 10000, -12000, -2000),
+            ("unused", 0, 0, 0), ("hidden", 10000, -2500, 7500),
+        ].enumerated().map { order, row in
+            CategoryBudget(
+                month: "2026-08", categoryId: row.0, categoryName: row.0,
+                groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: Double(order),
+                budgeted: row.1, spent: row.2, available: row.3, carryover: 0
+            )
+        }
+    }
+
+    private func makeBarSnapshot(
+        inverted: Bool = false, balancesHidden: Bool = false, locale: Locale = Locale(identifier: "en_US")
+    ) -> WidgetSnapshot {
+        WidgetSnapshot.make(
+            from: barBudgets(),
+            month: "2026-08", balancesHidden: balancesHidden, generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            format: { "$\($0)" },
+            progressBarsInverted: inverted,
+            hiddenProgressCategoryIds: ["hidden"],
+            locale: locale
+        )
+    }
+
+    /// Each category carries the bar its Budget row shows, by the row's own
+    /// rules, and none where the row shows none: nothing budgeted or spent,
+    /// or its bar hidden. VoiceOver's words come along in the app's
+    /// language. It survives the trip through the app group file.
+    @Test func makeCarriesEachCategorysBudgetTabBar() throws {
+        let snapshot = makeBarSnapshot()
+        let store = try makeStore()
+        try store.write(snapshot)
+
+        #expect(snapshot.categories.map(\.progress) == [
+            WidgetCategoryProgress(
+                fill: 0.25, state: .spending, accessibilityLabel: "Partially spent, spent 25 percent of available"
+            ),
+            WidgetCategoryProgress(fill: 0, state: .funded, accessibilityLabel: "Funded, spent 0 percent of available"),
+            WidgetCategoryProgress(fill: 1, state: .overspent, accessibilityLabel: "Overspent, spent 100 percent of available"),
+            nil,
+            nil,
+        ])
+        #expect(snapshot.progressBarsInverted == false)
+        #expect(store.read() == snapshot)
+
+        let french = makeBarSnapshot(locale: Locale(identifier: "fr_FR"))
+        #expect(french.categories.first?.progress?.accessibilityLabel
+            == "Partiellement dépensé, 25 pour cent des fonds disponibles dépensés")
+    }
+
+    /// With Inverse Progress Bars on, a bar fills with what's left, as in the
+    /// Budget tab, while VoiceOver's spent share stays the same.
+    @Test func invertedBarsFillWithWhatIsLeft() {
+        let snapshot = makeBarSnapshot(inverted: true)
+
+        #expect(snapshot.categories.map { $0.progress?.fill } == [0.75, 1, 0, nil, nil])
+        #expect(snapshot.categories.map { $0.progress?.accessibilityLabel }
+            == makeBarSnapshot().categories.map { $0.progress?.accessibilityLabel })
+        #expect(snapshot.progressBarStyle.inverted)
+    }
+
+    /// Hidden balances drop the bars, as they zero spentFraction: a fill and
+    /// its red would show what the mask hides.
+    @Test func hiddenBalancesDropTheBars() {
+        let snapshot = makeBarSnapshot(balancesHidden: true)
+
+        #expect(snapshot.categories.allSatisfy { $0.progress == nil })
+    }
+
+    /// A snapshot written before bars existed decodes without them, and with
+    /// the Budget tab's default bar options.
+    @Test func snapshotsFromBeforeBarsDecodeWithoutThem() throws {
+        let legacy = """
+        {"month":"2026-08","generatedAt":0,"balancesHidden":false,"categories":[
+            {"id":"dining","name":"Dining Out","available":12350,"formattedAvailable":"$123.50"}
+        ]}
+        """
+        let old = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(legacy.utf8))
+        #expect(old.categories.map(\.progress) == [nil])
+        #expect(old.progressBarStyle == WidgetProgressBarStyle())
+    }
+
+    /// Bars take the status colors picked in the Budget view options, and
+    /// each status's own tint where none was picked.
+    @Test func barColorsFollowTheBudgetTabsStatusColors() {
+        let pink = CategoryStatusDotColorComponents(red: 1, green: 0.25, blue: 0.5, alpha: 1)
+        let style = WidgetProgressBarStyle(customColors: ["spending": pink])
+
+        #expect(style.color(for: .spending) == pink.color)
+        #expect(style.color(for: .overspent) == .red)
+        #expect(style.color(for: .spent) == .orange)
+    }
+
+    /// One track rule for the Budget tab and the widgets: the status color,
+    /// faint, behind a funded bar or any inverted one, so an inverted bar
+    /// that has run empty still shows its status; the system fill otherwise.
+    @Test func barTrackShowsTheStatusWhereTheFillCannot() {
+        #expect(CategoryProgressState.funded.trackColor(status: .green, inverted: false) == Color.green.opacity(0.25))
+        #expect(CategoryProgressState.overspent.trackColor(status: .red, inverted: true) == Color.red.opacity(0.25))
+        #expect(CategoryProgressState.spending.trackColor(status: .blue, inverted: false) == Color(UIColor.systemFill))
+    }
+
     // MARK: - BudgetStore publishing
 
     private func makeBudget(id: String, name: String, month: String) -> CategoryBudget {
@@ -808,8 +918,10 @@ struct WidgetSnapshotTests {
             from: budgets,
             month: "2026-08",
             balancesHidden: false,
-            generatedAt: generated
-        ) { cents in "<\(cents)>" }
+            generatedAt: generated,
+            format: { cents in "<\(cents)>" },
+            locale: Locale(identifier: "en_US")
+        )
 
         #expect(snapshot.month == "2026-08")
         #expect(snapshot.generatedAt == generated)
@@ -817,15 +929,20 @@ struct WidgetSnapshotTests {
         #expect(snapshot.categories == [
             WidgetCategoryBalance(
                 id: "rent", name: "Rent", available: 0, formattedAvailable: "<0>", budgeted: 100_000,
-                spent: -100_000, formattedSpent: "<100000>", formattedBudgeted: "<100000>", amountTone: .muted
+                spent: -100_000, formattedSpent: "<100000>", formattedBudgeted: "<100000>", amountTone: .muted,
+                progress: WidgetCategoryProgress(fill: 1, state: .spent, accessibilityLabel: "Fully spent, spent 100 percent of available")
             ),
             WidgetCategoryBalance(
                 id: "dining", name: "Dining Out", available: 12345, formattedAvailable: "<12345>", budgeted: 30000,
-                spent: -17655, formattedSpent: "<17655>", formattedBudgeted: "<30000>", amountTone: .positive
+                spent: -17655, formattedSpent: "<17655>", formattedBudgeted: "<30000>", amountTone: .positive,
+                progress: WidgetCategoryProgress(
+                    fill: 17655.0 / 30000, state: .spending, accessibilityLabel: "Partially spent, spent 59 percent of available"
+                )
             ),
             WidgetCategoryBalance(
                 id: "grocery", name: "Groceries", available: -2000, formattedAvailable: "<-2000>", budgeted: 40000,
-                spent: -42000, formattedSpent: "<42000>", formattedBudgeted: "<40000>", amountTone: .overspent
+                spent: -42000, formattedSpent: "<42000>", formattedBudgeted: "<40000>", amountTone: .overspent,
+                progress: WidgetCategoryProgress(fill: 1, state: .overspent, accessibilityLabel: "Overspent, spent 100 percent of available")
             ),
         ])
     }

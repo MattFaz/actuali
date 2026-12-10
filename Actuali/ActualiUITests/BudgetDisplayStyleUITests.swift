@@ -486,4 +486,25 @@ final class BudgetDisplayStyleUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Hide"].firstMatch.waitForExistence(timeout: 5),
                       "the clean income row offers hide/show without a swipe action")
     }
+
+    /// The widgets' bars follow a row's hidden bar, so its menu offers to
+    /// hide the bar while the Budget tab's own bars are off too.
+    @MainActor
+    func testCategoryMenuOffersHideProgressBarWithBarsOff() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-budgetDisplayStyle", "clean", "-showBudgetProgressBars", "NO",
+            "-hiddenBudgetProgressCategoryIDs", "()", "-collapsedBudgetGroups", "", "-initialTab", "1",
+        ]
+        app.launch()
+
+        let groceries = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Transactions for Groceries in")
+        ).firstMatch
+        XCTAssertTrue(groceries.waitForExistence(timeout: 10))
+        scrollUntilHittable(groceries, in: app)
+        groceries.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Hide progress bar"].firstMatch.waitForExistence(timeout: 5),
+                      "a category's menu offers to hide its bar with the Budget tab's bars off")
+    }
 }

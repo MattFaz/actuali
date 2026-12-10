@@ -53,11 +53,12 @@ struct BudgetViewSheet: View {
                         Label("Budget Progress Bars", systemImage: "chart.bar.fill")
                     }
                     .accessibilityIdentifier("budgetView.showBudgetProgressBars")
+                    // Not tied to Budget Progress Bars: the widgets' bars,
+                    // which have their own switch, follow it too.
                     Toggle(isOn: $budgetStore.showInverseBudgetProgressBars) {
                         Label("Inverse Progress Bars", systemImage: "arrow.left.arrow.right")
                     }
                     .accessibilityIdentifier("budgetView.showInverseBudgetProgressBars")
-                    .disabled(!budgetStore.showBudgetProgressBars)
                     Toggle(isOn: $budgetStore.showOverspentBadge) {
                         Label("Overspent Badge", systemImage: "exclamationmark.circle")
                     }
@@ -68,6 +69,8 @@ struct BudgetViewSheet: View {
                     .accessibilityIdentifier("budgetView.hideIncomeGroup")
                 } header: {
                     Text("Category Display")
+                } footer: {
+                    Text("Widgets follow Inverse Progress Bars and hidden progress bars, even with Budget Progress Bars off. Turn a widget's bars on or off in Edit Widget.")
                 }
 
                 Section {
