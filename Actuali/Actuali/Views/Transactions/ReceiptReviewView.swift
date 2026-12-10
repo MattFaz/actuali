@@ -40,8 +40,6 @@ struct ReceiptReviewView: View {
     @Binding var drafts: [ReceiptDraft]
     /// The photos that were read, in the order sent.
     let photos: [ReceiptPhoto]
-    /// The account new transactions are added to unless another is picked.
-    let accountId: String
     /// Nothing was found: drop the photos and go back to choosing some.
     let onStartOver: () -> Void
     /// Everything was saved: close the importer.
@@ -82,12 +80,10 @@ struct ReceiptReviewView: View {
                 .navigationDestination(item: $pickingAccountFor) { draftId in
                     AccountPickerView(
                         selectedAccountId: Binding {
-                            drafts.first { $0.id == draftId }?.newAccountId ?? accountId
+                            drafts.first { $0.id == draftId }?.newAccountId ?? ""
                         } set: { picked in
-                            if let index = drafts.firstIndex(where: { $0.id == draftId }) {
-                                drafts[index].newAccountId = picked
-                                choiceCount += 1
-                            }
+                            ReceiptImport.setAccount(picked, for: draftId, in: &drafts)
+                            choiceCount += 1
                         },
                         accounts: budgetStore.accounts.filter { !$0.closed }
                     )
@@ -217,6 +213,10 @@ struct ReceiptReviewView: View {
             .foregroundStyle(.orange)
     }
 
+    private func accountName(_ accountId: String?) -> String? {
+        accountId.flatMap { id in budgetStore.accounts.first { $0.id == id }?.name }
+    }
+
     private func categoryName(_ categoryId: String?) -> String? {
         categoryId.flatMap { id in budgetStore.categoryGroups.flatMap(\.categories).first { $0.id == id }?.name }
     }
@@ -279,11 +279,16 @@ struct ReceiptReviewView: View {
                         HStack {
                             Text(String(localized: "Account"))
                             Spacer()
-                            Text(verbatim: budgetStore.accounts.first {
-                                $0.id == draft.wrappedValue.newAccountId ?? accountId
-                            }?.name ?? "")
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                            if let name = accountName(draft.wrappedValue.newAccountId) {
+                                Text(verbatim: name)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            } else {
+                                // No account is assumed, so this has to be
+                                // picked before the order can be saved.
+                                Label(String(localized: "Pick an account"), systemImage: "exclamationmark.circle.fill")
+                                    .foregroundStyle(.orange)
+                            }
                             Image(systemName: "chevron.right")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.tertiary)
@@ -475,7 +480,9 @@ struct ReceiptReviewView: View {
         case .skip:
             return String(localized: "This order won't be added.")
         case .new:
-            let account = budgetStore.accounts.first { $0.id == draft.newAccountId ?? accountId }?.name ?? ""
+            guard let account = accountName(draft.newAccountId) else {
+                return String(localized: "Pick an account to add a new transaction.")
+            }
             return String(localized: "Adds a new transaction of \(budgetStore.formatCurrency(draft.order.totalCents)) to \(account).")
         case .existing:
             guard let transaction = draft.matchedTransaction else { return "" }
@@ -628,6 +635,11 @@ struct ReceiptReviewView: View {
             errorMessage = String(localized: "Two orders are set to update the same transaction. Merge them, or pick another transaction for one.")
             return
         }
+        // Before anything is written, so the orders aren't half saved.
+        guard !drafts.contains(where: \.needsAccount) else {
+            errorMessage = String(localized: "Pick an account to add a new transaction.")
+            return
+        }
         isSaving = true
         defer { isSaving = false }
         var updated = 0
@@ -639,10 +651,10 @@ struct ReceiptReviewView: View {
                 case .skip:
                     break
                 case .new:
+                    // Checked above: every new transaction has an account.
+                    guard let accountId = draft.newAccountId else { continue }
                     try await budgetStore.saveTransaction(
-                        ReceiptImport.newTransactionForm(
-                            order: draft.order, lines: lines, accountId: draft.newAccountId ?? accountId
-                        )
+                        ReceiptImport.newTransactionForm(order: draft.order, lines: lines, accountId: accountId)
                     )
                     added += 1
                 case .existing(let transactionId):
