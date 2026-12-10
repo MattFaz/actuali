@@ -435,8 +435,7 @@ private struct ScanSweep: View {
 
 extension BudgetStore {
     /// The budget's transactions an order could be matched to: every one of
-    /// its amount, and every one around its date for the close matches and
-    /// those from its payee.
+    /// its amount, and every one around its date for the close matches.
     /// Off-budget accounts are left out: their transactions take no category,
     /// which is all a receipt adds.
     func transactions(matchable order: ReceiptOrder) async -> [Transaction] {
