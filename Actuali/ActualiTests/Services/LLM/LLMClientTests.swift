@@ -1,0 +1,423 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import Actuali
+
+/// The requests one client sent, body included.
+private final class CapturedRequests: Sendable {
+    let all = Mutex<[(request: URLRequest, body: Data)]>([])
+
+    func first() throws -> (request: URLRequest, body: [String: Any]) {
+        let sent = try #require(all.withLock { $0.first })
+        let body = try #require(JSONSerialization.jsonObject(with: sent.body) as? [String: Any])
+        return (sent.request, body)
+    }
+}
+
+private let categories = [AICategory(id: "cat-food", name: "Everyday: Groceries")]
+private let images = [
+    AIImage(data: Data("first".utf8), mediaType: "image/jpeg"),
+    AIImage(data: Data("second".utf8), mediaType: "image/png"),
+]
+private let ordersJSON = #"{"orders":[{"payee":"Amazon","date":"2026-12-05","total":12.99,"items":[{"name":"Olive oil","amount":12.99,"category_id":"cat-food"}]}]}"#
+private let expectedOrders = [ReceiptOrder(
+    payee: "Amazon",
+    date: 20_261_205,
+    totalCents: 1299,
+    items: [ReceiptItem(name: "Olive oil", amountCents: 1299, categoryId: "cat-food")]
+)]
+
+/// A question as a feature would ask it. The clients know nothing of
+/// receipts: they send what they are given.
+private let prompt = AIPrompt(
+    system: "Read the receipts.",
+    images: images,
+    text: "Extract the orders.",
+    schemaName: "receipt_orders",
+    schema: Data(#"{"type":"object"}"#.utf8)
+)
+
+/// The budget as a context sees it, counting how often it is asked.
+@MainActor
+private final class StubBudget: AIBudgetData {
+    var categories: [AICategory]
+    private(set) var reads = 0
+
+    init(_ categories: [AICategory]) {
+        self.categories = categories
+    }
+
+    func aiCategories() -> [AICategory] {
+        reads += 1
+        return categories
+    }
+}
+
+/// A client that answers with a canned reply and keeps what it was asked.
+private final class StubClient: LLMClient {
+    let reply: AIReply
+    let asked = Mutex<[AIPrompt]>([])
+
+    init(_ text: String) {
+        reply = AIReply(text: text, usage: LLMUsage(inputTokens: 10, outputTokens: 5))
+    }
+
+    func complete(_ prompt: AIPrompt) async throws -> AIReply {
+        asked.withLock { $0.append(prompt) }
+        return reply
+    }
+
+    func checkAccess() async throws {}
+}
+
+private func stubSession(
+    status: Int = 200,
+    body: String,
+    captured: CapturedRequests = CapturedRequests()
+) -> URLSession {
+    StubTransport.session { request in
+        captured.all.withLock { $0.append((request, request.bodyData)) }
+        return StubTransport.Response(status: status, contentType: "application/json", body: Data(body.utf8))
+    }
+}
+
+/// `value` as a JSON string literal, quotes included.
+private func jsonString(_ value: String) throws -> String {
+    try #require(String(data: JSONEncoder().encode(value), encoding: .utf8))
+}
+
+struct AnthropicClientTests {
+    private func response(stopReason: String = "end_turn", text: String = ordersJSON) throws -> String {
+        // A thinking block precedes the answer on current models and carries
+        // no `text`.
+        try #"{"content":[{"type":"thinking","thinking":""},{"type":"text","text":\#(jsonString(text))}],"stop_reason":"\#(stopReason)","usage":{"input_tokens":2900,"output_tokens":850}}"#
+    }
+
+    @Test func sendsImagesPromptAndSchemaToTheMessagesAPI() async throws {
+        let captured = CapturedRequests()
+        let client = try AnthropicClient(apiKey: "sk-test", model: "claude-sonnet-5-5",
+                                         session: stubSession(body: response(), captured: captured))
+
+        _ = try await client.complete(prompt)
+
+        let (request, body) = try captured.first()
+        #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/messages")
+        #expect(request.httpMethod == "POST")
+        #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-test")
+        #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
+        #expect(body["model"] as? String == "claude-sonnet-5-5")
+        #expect(body["system"] as? String == "Read the receipts.")
+
+        let message = try #require((body["messages"] as? [[String: Any]])?.first)
+        let content = try #require(message["content"] as? [[String: Any]])
+        // Each image follows its number, which the reply uses to say which
+        // images show an order.
+        #expect(content.map { $0["type"] as? String } == ["text", "image", "text", "image", "text"])
+        #expect(content[2]["text"] as? String == "Image 2:")
+        let source = try #require(content[3]["source"] as? [String: String])
+        #expect(source == [
+            "type": "base64",
+            "media_type": "image/png",
+            "data": Data("second".utf8).base64EncodedString(),
+        ])
+        #expect(content[4]["text"] as? String == "Extract the orders.")
+
+        let format = try #require((body["output_config"] as? [String: Any])?["format"] as? [String: Any])
+        #expect(format["type"] as? String == "json_schema")
+        #expect(format["schema"] as? [String: String] == ["type": "object"])
+    }
+
+    @Test func returnsTheReplyAndTokenUsage() async throws {
+        let client = try AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: stubSession(body: response()))
+
+        let analysis = try await client.complete(prompt)
+
+        #expect(analysis.text == ordersJSON)
+        #expect(analysis.usage == LLMUsage(inputTokens: 2900, outputTokens: 850))
+    }
+
+    @Test(arguments: [("refusal", LLMError.refused), ("max_tokens", LLMError.truncated)])
+    func aStopReasonThatIsNotAnAnswerIsAnError(_ stopReason: String, _ expected: LLMError) async throws {
+        let client = try AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: stubSession(body: response(stopReason: stopReason, text: "")))
+
+        await #expect(throws: expected) {
+            _ = try await client.complete(prompt)
+        }
+    }
+
+    @Test(arguments: [
+        (401, LLMError.unauthorized),
+        (402, LLMError.insufficientCredits),
+        (429, LLMError.rateLimited),
+        (400, LLMError.httpError(statusCode: 400, message: "model: not found")),
+    ])
+    func anErrorStatusMapsToItsError(_ status: Int, _ expected: LLMError) async {
+        let body = #"{"type":"error","error":{"type":"invalid_request_error","message":"model: not found"}}"#
+        let client = AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: stubSession(status: status, body: body))
+
+        await #expect(throws: expected) {
+            _ = try await client.complete(prompt)
+        }
+    }
+
+    @Test func aBodyThatIsNotAMessageIsAnInvalidResponse() async {
+        let client = AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: stubSession(body: "<html>"))
+
+        await #expect(throws: LLMError.invalidResponse) {
+            _ = try await client.complete(prompt)
+        }
+    }
+
+    @Test func aTransportFailureIsANetworkError() async {
+        let session = StubTransport.session { _ in throw URLError(.notConnectedToInternet) }
+        let client = AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: session)
+
+        do {
+            _ = try await client.complete(prompt)
+            Issue.record("expected a network error")
+        } catch LLMError.networkError {
+            // Expected: the message is the system's, so only the case matters.
+        } catch {
+            Issue.record("unexpected error: \(error)")
+        }
+    }
+}
+
+/// "Test Connection": each provider is asked about the key through a lookup
+/// that sends no photo and spends no tokens.
+struct LLMClientAccessCheckTests {
+    @Test func anthropicLooksItsModelUpWithTheKey() async throws {
+        let captured = CapturedRequests()
+        let client = AnthropicClient(apiKey: "sk-test", model: "claude-sonnet-5-5",
+                                     session: stubSession(body: #"{"type":"model","id":"claude-sonnet-5-5"}"#, captured: captured))
+
+        try await client.checkAccess()
+
+        let request = try #require(captured.all.withLock { $0.first?.request })
+        #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/models/claude-sonnet-5-5")
+        #expect(request.httpMethod == "GET")
+        #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-test")
+        #expect(request.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
+    }
+
+    @Test func openRouterAsksAboutTheKey() async throws {
+        let captured = CapturedRequests()
+        let client = OpenRouterClient(apiKey: "sk-or-test", model: "openai/gpt-6-luna", session: stubSession(body: #"{"data":{"label":"test"}}"#, captured: captured))
+
+        try await client.checkAccess()
+
+        let request = try #require(captured.all.withLock { $0.first?.request })
+        #expect(request.url?.absoluteString == "https://openrouter.ai/api/v1/key")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test")
+    }
+
+    @Test func aRejectedKeyIsReported() async {
+        let anthropic = AnthropicClient(apiKey: "k", model: "claude-sonnet-5-5", session: stubSession(status: 401, body: "{}"))
+        let openRouter = OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(status: 401, body: "{}"))
+
+        await #expect(throws: LLMError.unauthorized) { try await anthropic.checkAccess() }
+        await #expect(throws: LLMError.unauthorized) { try await openRouter.checkAccess() }
+    }
+}
+
+struct OpenRouterClientTests {
+    private func response(
+        content: String = ordersJSON,
+        finishReason: String = "stop",
+        refusal: String? = nil,
+        usage: String = #"{"prompt_tokens":3100,"completion_tokens":400,"cost":0.0042}"#
+    ) throws -> String {
+        let refusalJSON = try refusal.map(jsonString) ?? "null"
+        return try #"{"choices":[{"message":{"content":\#(jsonString(content)),"refusal":\#(refusalJSON)},"finish_reason":"\#(finishReason)"}],"usage":\#(usage)}"#
+    }
+
+    @Test func sendsNumberedImagesPromptAndStrictSchemaInOneRequest() async throws {
+        let captured = CapturedRequests()
+        let client = try OpenRouterClient(apiKey: "sk-or-test", model: "openai/gpt-6-luna", session: stubSession(body: response(), captured: captured))
+
+        _ = try await client.complete(prompt)
+
+        #expect(captured.all.withLock { $0.count } == 1)
+        let (sent, body) = try captured.first()
+        #expect(sent.url?.absoluteString == "https://openrouter.ai/api/v1/chat/completions")
+        #expect(sent.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-test")
+        #expect(body["model"] as? String == "openai/gpt-6-luna")
+        // Without a limit OpenRouter refuses the request on a low balance.
+        #expect(body["max_tokens"] as? Int == 8000)
+
+        let messages = try #require(body["messages"] as? [[String: Any]])
+        #expect(messages.map { $0["role"] as? String } == ["system", "user"])
+        #expect(messages[0]["content"] as? String == "Read the receipts.")
+        let content = try #require(messages[1]["content"] as? [[String: Any]])
+        #expect(content.map { $0["type"] as? String } == ["text", "image_url", "text", "image_url", "text"])
+        #expect(content[2]["text"] as? String == "Image 2:")
+        #expect(content[3]["image_url"] as? [String: String] == [
+            "url": "data:image/png;base64,\(Data("second".utf8).base64EncodedString())",
+        ])
+        #expect(content[4]["text"] as? String == "Extract the orders.")
+
+        let format = try #require(body["response_format"] as? [String: Any])
+        #expect(format["type"] as? String == "json_schema")
+        let jsonSchema = try #require(format["json_schema"] as? [String: Any])
+        #expect(jsonSchema["strict"] as? Bool == true)
+        #expect(jsonSchema["name"] as? String == "receipt_orders")
+        #expect(jsonSchema["schema"] as? [String: String] == ["type": "object"])
+    }
+
+    @Test func returnsTheReplyAndTheCostOpenRouterCharged() async throws {
+        let client = try OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(body: response()))
+
+        let analysis = try await client.complete(prompt)
+
+        #expect(analysis.text == ordersJSON)
+        #expect(analysis.usage == LLMUsage(inputTokens: 3100, outputTokens: 400, reportedCostUSD: 0.0042))
+    }
+
+    @Test func aRefusalIsAnError() async throws {
+        let client = try OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(body: response(refusal: "I can't help with that.")))
+
+        await #expect(throws: LLMError.refused) { _ = try await client.complete(prompt) }
+    }
+
+    @Test func anAnswerCutOffAtTheTokenLimitIsAnError() async throws {
+        let client = try OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(body: response(finishReason: "length")))
+
+        await #expect(throws: LLMError.truncated) { _ = try await client.complete(prompt) }
+    }
+
+    /// OpenRouter answers 200 when the model it routed to fails mid-request.
+    @Test func anErrorInsideASuccessfulResponseIsAnError() async {
+        let body = #"{"error":{"code":502,"message":"Provider returned error"}}"#
+        let client = OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(body: body))
+
+        await #expect(throws: LLMError.httpError(statusCode: 502, message: "Provider returned error")) {
+            _ = try await client.complete(prompt)
+        }
+    }
+
+    /// Credit running out mid-request reads as it does from a 402 status.
+    @Test func anOutOfCreditErrorInsideASuccessfulResponseSaysSo() async {
+        let body = #"{"error":{"code":402,"message":"Insufficient credits"}}"#
+        let client = OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(body: body))
+
+        await #expect(throws: LLMError.insufficientCredits) { _ = try await client.complete(prompt) }
+    }
+
+    /// A string error `code` must not break reading the message.
+    @Test func anErrorStatusCarriesTheProvidersMessage() async {
+        let body = #"{"error":{"message":"The model does not exist","type":"invalid_request_error","code":"model_not_found"}}"#
+        let client = OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(status: 404, body: body))
+
+        await #expect(throws: LLMError.httpError(statusCode: 404, message: "The model does not exist")) {
+            _ = try await client.complete(prompt)
+        }
+    }
+
+    @Test(arguments: [(401, LLMError.unauthorized), (402, LLMError.insufficientCredits), (429, LLMError.rateLimited)])
+    func accountProblemsAreNamed(_ status: Int, _ expected: LLMError) async {
+        let client = OpenRouterClient(apiKey: "k", model: "openai/gpt-6-luna", session: stubSession(status: status, body: "{}"))
+
+        await #expect(throws: expected) { _ = try await client.complete(prompt) }
+    }
+}
+
+/// From what the user allows to what a provider is sent: the context is the
+/// only way data reaches a feature, and it carries only what is allowed.
+@MainActor
+struct AIContextTests {
+    private let hidden = AICategory(id: "cat-secret", name: "Hidden: Surprise Party")
+    private let open = AIDataAccess(feature: .receiptImport)
+    private let closed = AIDataAccess(feature: .receiptImport, withheld: [.categoryNames, .chosenPhotos])
+
+    /// A feature may send what it declared, less what the user switched
+    /// off. What it must have can't be switched off.
+    @Test func accessIsWhatTheFeatureDeclaredLessWhatIsWithheld() {
+        #expect(open.allows(.chosenPhotos) && open.allows(.categoryNames))
+        #expect(closed.allows(.chosenPhotos))
+        #expect(!closed.allows(.categoryNames))
+        #expect(open.sharing(.categoryNames, "names") == "names")
+        #expect(closed.sharing(.categoryNames, "names") == nil)
+    }
+
+    /// Settings and the checks both follow from the declaration, so every
+    /// feature has to say what it sends, each piece once.
+    @Test(arguments: AIFeature.allCases)
+    func everyFeatureDeclaresItsData(_ feature: AIFeature) {
+        #expect(!(feature.required + feature.optional).isEmpty)
+        #expect(Set(feature.required).isDisjoint(with: feature.optional))
+        #expect(!feature.title.isEmpty && !feature.note.isEmpty)
+        // Every switch the user can turn off says what turning it off does.
+        #expect(feature.optional.allSatisfy { feature.note(for: $0) != nil })
+    }
+
+    /// Data that is switched off isn't in the context, and the budget isn't
+    /// even asked for it.
+    @Test func aContextHoldsOnlyWhatIsAllowed() {
+        let budget = StubBudget([hidden])
+
+        let allowed = AIContext(access: open, provided: AIProvided(photos: images), budget: budget)
+        #expect(allowed.photos == images)
+        #expect(allowed.categories == [hidden])
+        #expect(budget.reads == 1)
+
+        let withheld = AIContext(access: closed, provided: AIProvided(photos: images), budget: budget)
+        #expect(withheld.photos == images)
+        #expect(withheld.categories.isEmpty)
+        #expect(budget.reads == 1)
+    }
+
+    /// What a request carries can be told before it is built, for showing
+    /// the user.
+    @Test func theManifestCountsWhatIsSent() {
+        let budget = StubBudget([hidden, AICategory(id: "cat-food", name: "Everyday: Groceries")])
+        let counts: [AIData: Int] = [.chosenPhotos: 2, .categoryNames: 2]
+
+        let preview = AIManifest(access: open, counts: counts)
+        #expect(preview.lines == [
+            AIManifest.Line(data: .chosenPhotos, count: 2), AIManifest.Line(data: .categoryNames, count: 2),
+        ])
+
+        let withheld = AIManifest(access: closed, counts: counts)
+        #expect(withheld.lines == [AIManifest.Line(data: .chosenPhotos, count: 2)])
+        #expect(AIManifest(access: open, counts: [.chosenPhotos: 0]).lines.isEmpty)
+    }
+
+    /// Add from Photos, end to end over a stand-in client: the prompt is
+    /// made from the context, and the reply comes back as orders.
+    @Test func theReceiptReaderAsksWithTheContextAndReadsTheReply() async throws {
+        let client = StubClient(ordersJSON)
+        let context = AIContext(access: open, provided: AIProvided(photos: images), budget: StubBudget(categories))
+
+        let analysis = try await ReceiptReader.read(context, with: client)
+
+        #expect(analysis.orders == expectedOrders)
+        #expect(analysis.usage == LLMUsage(inputTokens: 10, outputTokens: 5))
+        let asked = try #require(client.asked.withLock { $0.first })
+        #expect(asked.system == ReceiptPrompt.system)
+        #expect(asked.images == images)
+        #expect(asked.text == ReceiptPrompt.userText(categories: categories))
+        #expect(asked.schemaName == "receipt_orders")
+        let schema = try #require(JSONSerialization.jsonObject(with: asked.schema) as? [String: Any])
+        #expect(schema["type"] as? String == "object")
+    }
+
+    /// End to end: with category names off, neither a name nor an id is in
+    /// what either provider is sent.
+    @Test(arguments: LLMProvider.allCases)
+    func withheldCategoryNamesAreInNoRequest(_ provider: LLMProvider) async throws {
+        let captured = CapturedRequests()
+        let client: any LLMClient = switch provider {
+        case .anthropic: AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
+        case .openRouter: OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
+        }
+        let context = AIContext(access: closed, provided: AIProvided(photos: images), budget: StubBudget([hidden]))
+
+        _ = try? await ReceiptReader.read(context, with: client)
+
+        let sent = try #require(captured.all.withLock { $0.first?.body })
+        let text = String(decoding: sent, as: UTF8.self)
+        #expect(!text.contains("Surprise Party"))
+        #expect(!text.contains("cat-secret"))
+        #expect(text.contains(Data("first".utf8).base64EncodedString()))
+    }
+}

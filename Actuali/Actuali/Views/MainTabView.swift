@@ -4,7 +4,6 @@ struct MainTabView: View {
     @State private var selectedTab = initialTab()
     @StateObject private var notificationRouter = NotificationRouter.shared
     @EnvironmentObject private var budgetStore: BudgetStore
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.isWideLayout) private var isWideLayout
 
     private static func initialTab() -> Int {
@@ -33,13 +32,14 @@ struct MainTabView: View {
 
     var body: some View {
         Group {
-            // A wide iPad window (never iPhone) offers the sidebar as an
-            // alternative to the floating tab bar. Gated on width, not just on
-            // regular size class: in an 11-inch portrait window the sidebar
-            // has no room to sit beside the content, so the toggle only ever
-            // swaps the tab bar for a drawer over the top of it. Narrower
-            // windows — and every phone — keep the plain tab bar.
-            if horizontalSizeClass == .regular, isWideLayout {
+            // A wide window offers the sidebar as an alternative to the
+            // floating tab bar. Gated on the measured width AND size class —
+            // `WideLayout` owns both — not on width alone: in an 11-inch
+            // portrait window the sidebar has no room to sit beside the
+            // content, so the toggle only ever swaps the tab bar for a drawer
+            // over the top of it. Narrower windows — and every phone, iPhone
+            // Duo's inner display included — keep the plain tab bar.
+            if isWideLayout {
                 tabs.tabViewStyle(.sidebarAdaptable)
             } else {
                 tabs
@@ -50,27 +50,54 @@ struct MainTabView: View {
                 selectedTab = 0
             }
         }
-        // A credit card reminder tap or a save in the tab-hosted add flow
-        // routes to a transaction list, which lives on the Accounts tab.
+        // A credit card reminder tap routes to a transaction list, which
+        // lives on the Accounts tab.
         .onChange(of: notificationRouter.pendingAccountNavigation) { _, accountId in
             if accountId != nil {
                 selectedTab = 0
             }
         }
-        .onChange(of: notificationRouter.pendingSavedTransactionAccount) { _, accountId in
-            if accountId != nil {
-                selectedTab = 0
-            }
-        }
-        // Cancel in the tab-hosted add flow returns to the user's Start Page.
-        // initial: true also covers a cold-launch Home Screen shortcut, which
-        // the scene delegate records before this view exists.
+        // initial: true covers a widget link that arrives on a cold launch,
+        // before this view exists.
         .onChange(of: notificationRouter.pendingTabNavigation, initial: true) { _, tab in
             if let tab {
                 selectedTab = tab
                 notificationRouter.pendingTabNavigation = nil
             }
         }
+        // One sheet for every way in: the Quick Add button, the Home Screen
+        // quick action and the widget link. It lives here rather than on a
+        // page so it opens from any tab, and with the button switched off.
+        .sheet(isPresented: $notificationRouter.pendingAddTransaction) {
+            AddTransactionSheet()
+        }
+        // Here rather than on the Quick Add button, which isn't on More and
+        // can be switched off. Invisible, like the form's Command-Return.
+        .background {
+            Button {
+                // The shortcut still fires under a sheet or alert, and presenting
+                // from here would replace that sheet, dropping an unsaved edit.
+                guard !Self.keyWindowIsPresenting else { return }
+                notificationRouter.pendingAddTransaction = true
+            } label: { EmptyView() }
+                .keyboardShortcut("n", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        #if DEBUG
+        // Lets UI tests start with the form open.
+        .onAppear {
+            if CommandLine.arguments.contains("-presentAddTransaction") {
+                notificationRouter.pendingAddTransaction = true
+            }
+        }
+        #endif
+    }
+
+    private static var keyWindowIsPresenting: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first(where: \.isKeyWindow)?.rootViewController?.presentedViewController != nil
     }
 
     /// The `Tab` value API rather than `tabItem`: `sidebarAdaptable` above only
@@ -95,12 +122,8 @@ struct MainTabView: View {
                 Label("Accounts", systemImage: "building.columns")
             }
 
-            Tab(value: 2) {
-                AddTransactionTabView(isSelected: selectedTab == 2)
-            } label: {
-                Label("Add", systemImage: "plus")
-            }
-
+            // Tag 2 was the Add tab. The others keep their numbers, which the
+            // `-initialTab` launch argument and StartTab.tabTag rely on.
             Tab(value: 3) {
                 ReportsTabView()
             } label: {
@@ -116,10 +139,15 @@ struct MainTabView: View {
     }
 }
 
-struct AddTransactionTabView: View {
+/// The add-transaction form for the default account, else the first open one.
+struct AddTransactionSheet: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var budgetStore: BudgetStore
     @State private var showingDefaultAccountAlert = false
-    var isSelected = false
+    @State private var showingReceiptImport = false
+    /// The photo importer is only offered once an AI provider is set up, so
+    /// the button can't be hit by accident by someone who doesn't use it.
+    @State private var canImportFromPhotos = false
 
     private func handleManualTransactionSaved(_ savedTransactionId: String?) {
         CategoryFundingAutomation.processIfNeeded(savedTransactionId, using: budgetStore)
@@ -135,9 +163,19 @@ struct AddTransactionTabView: View {
         if let account = validDefaultAccount ?? fallbackAccount {
             AddTransactionView(
                 accountId: account.id,
-                autofocusAmount: isSelected,
-                onSaved: handleManualTransactionSaved
+                onSaved: handleManualTransactionSaved,
+                onImportFromPhotos: canImportFromPhotos ? { showingReceiptImport = true } : nil
             )
+            .onAppear { canImportFromPhotos = LLMSettings().isConfigured }
+            .sheet(isPresented: $showingReceiptImport) {
+                // A save closes this sheet too, so the toast saying what was
+                // saved isn't hidden behind an empty form.
+                ReceiptImportView(accountId: account.id) { dismiss() }
+            }
+            // A tab-root Form carries the side bar's inset itself. The same view
+            // presented as a sheet must not: a sheet stops short of the bar but
+            // would inherit it.
+            .clearOfSideBar()
             .onAppear {
                 if configuredId != nil, validDefaultAccount == nil {
                     budgetStore.defaultAccountId = nil
@@ -150,11 +188,15 @@ struct AddTransactionTabView: View {
                 Text(String(localized: "Your default account is no longer available. Please configure a new default in More → Transactions & Automation."))
             }
         } else {
-            ContentUnavailableView(
-                "No Accounts",
-                systemImage: "building.columns",
-                description: Text("Add an account to create transactions")
-            )
+            // Reached from the quick action or the widget link; the Quick Add
+            // button is hidden without an open account.
+            ContentUnavailableView {
+                Label("No Accounts", systemImage: "building.columns")
+            } description: {
+                Text("Add an account to create transactions")
+            } actions: {
+                Button("Close") { dismiss() }
+            }
         }
     }
 }

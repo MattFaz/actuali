@@ -343,20 +343,170 @@ struct CompactBudgetPresentationTests {
             locale: locale,
             bundle: actualiBundle
         ) == "Détails pour Courses, Financé")
-        #expect(CompactBudgetAccessibility.incomeBudgeted(
-            category: "Salaire",
-            amount: "1 000,00 €",
-            locale: locale,
-            bundle: actualiBundle
-        ) == "Budget prévu pour Salaire, 1 000,00 €")
     }
 
     @Test @MainActor func balanceColorUsesGoalStateWhenEnabled() {
         var underfunded = category(budgeted: 5000, spent: 0, available: 5000)
         underfunded.goal = 10000
 
-        #expect(balanceColor(underfunded, goalsEnabled: true, zero: .secondary) == .orange)
-        #expect(balanceColor(underfunded, goalsEnabled: false, zero: .secondary) == .green)
+        #expect(balanceColor(underfunded, goalsEnabled: true, isMasked: false) == .orange)
+        #expect(balanceColor(underfunded, goalsEnabled: false, isMasked: false) == .green)
+    }
+
+    /// GH #909: exactly zero is gray in both styles, like the web's
+    /// makeAmountGrey, while a goal still decides the color when templates
+    /// are on — a funded goal stays green at zero, as on the web.
+    @Test func balanceColorGraysAZeroBalance() {
+        let empty = category(budgeted: 5000, spent: -5000, available: 0)
+        #expect(balanceColor(empty, goalsEnabled: false, isMasked: false) == .secondary)
+        #expect(balanceColor(empty, goalsEnabled: true, isMasked: false) == .secondary)
+        #expect(balanceColor(category(budgeted: 5000, spent: -4000, available: 1000), goalsEnabled: false, isMasked: false) == .green)
+        #expect(balanceColor(category(budgeted: 5000, spent: -6000, available: -1000), goalsEnabled: false, isMasked: false) == .red)
+
+        var funded = empty
+        funded.goal = 5000
+        #expect(balanceColor(funded, goalsEnabled: true, isMasked: false) == .green)
+        #expect(balanceColor(funded, goalsEnabled: false, isMasked: false) == .secondary)
+    }
+
+    /// Hide Balances keeps the Available amount and the rollover arrow
+    /// neutral in both styles, so the color can't reveal what the mask hides.
+    @Test func balanceColorStaysNeutralWhenMasked() {
+        var funded = category(budgeted: 5000, spent: -5000, available: 0)
+        funded.goal = 5000
+        var underfunded = category(budgeted: 5000, spent: 0, available: 5000)
+        underfunded.goal = 10000
+        let plain = [-1000, 0, 1000].map { category(budgeted: 5000, spent: $0 - 5000, available: $0) }
+        for row in plain + [funded, underfunded] {
+            #expect(balanceColor(row, goalsEnabled: true, isMasked: true) == .primary)
+        }
+    }
+
+    // MARK: - Rounded cards that fuse where a header docks against the summary
+
+    @Test @MainActor func trackerDocksOnlyAHeaderAtTheSummaryBottom() {
+        let tracker = CompactDockTracker()
+        tracker.setHeaderTop(140, for: "a")
+        #expect(tracker.dockedID == nil) // summary bottom unknown yet
+
+        tracker.setSummaryBottom(140)
+        #expect(tracker.dockedID == "a") // flush
+
+        tracker.setHeaderTop(138, for: "a")
+        #expect(tracker.dockedID == "a") // small overlap
+
+        tracker.setHeaderTop(146, for: "a")
+        #expect(tracker.dockedID == "a") // native List hosting inset
+
+        tracker.setHeaderTop(160, for: "a")
+        #expect(tracker.dockedID == nil) // real gap
+
+        tracker.setHeaderTop(110, for: "a")
+        #expect(tracker.dockedID == nil) // well under the summary
+
+        tracker.setHeaderTop(100, for: "a")
+        tracker.setHeaderTop(142, for: "b")
+        #expect(tracker.dockedID == "b") // closest one wins
+
+        tracker.setSummaryBottom(100)
+        #expect(tracker.dockedID == "a") // the summary edge moved
+
+        tracker.removeHeader("a")
+        #expect(tracker.dockedID == nil) // header left the tree
+    }
+
+    @Test func cardShapeSquaresOnlyTheEdgeThatDocks() {
+        let radius = CompactBudgetCard.cornerRadius
+
+        let header = CompactBudgetCard.shape(topSquare: true).cornerRadii
+        #expect([header.topLeading, header.topTrailing] == [0, 0])
+        #expect([header.bottomLeading, header.bottomTrailing] == [radius, radius])
+
+        let summary = CompactBudgetCard.shape(bottomSquare: true).cornerRadii
+        #expect([summary.bottomLeading, summary.bottomTrailing] == [0, 0])
+        #expect([summary.topLeading, summary.topTrailing] == [radius, radius])
+
+        let apart = CompactBudgetCard.shape().cornerRadii
+        #expect([apart.topLeading, apart.topTrailing, apart.bottomLeading, apart.bottomTrailing]
+            == [radius, radius, radius, radius])
+    }
+
+    @Test func compactBackdropIsWhiteInLightMode() {
+        let traits = UITraitCollection(userInterfaceStyle: .light)
+        #expect(CompactBudgetCard.backdrop.resolvedColor(with: traits) == UIColor.white)
+    }
+
+    @Test func cardFillStandsOutFromTheBackdropInBothAppearances() {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            #expect(
+                CompactBudgetCard.fill.resolvedColor(with: traits)
+                    != CompactBudgetCard.backdrop.resolvedColor(with: traits)
+            )
+        }
+    }
+
+    @Test func uncategorizedBannerFillUsesWhiteInLightModeAndBlackInDarkMode() {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            let expected = style == .dark ? UIColor.black : UIColor.white
+            #expect(BudgetView.uncategorizedFill.resolvedColor(with: traits) == expected)
+        }
+    }
+
+    /// Fusing squares corners, never the card's size. The corners themselves are
+    /// asserted in `cardShapeSquaresOnlyTheEdgeThatDocks`; a pixel diff of the
+    /// header isn't reliable under `ImageRenderer`.
+    @Test @MainActor func dockedHeaderKeepsItsHeight() throws {
+        let store = BudgetStore.previewInstance()
+        let totals = CategoryGroupTotals([
+            category(budgeted: 50000, spent: -31500, available: 18500),
+        ])
+
+        let images = try [false, true].map { isConnected in
+            try renderedImage(
+                CompactBudgetGroupHeader(
+                    name: "Emergency Savings",
+                    isCollapsed: false,
+                    totals: totals,
+                    showsSpent: true,
+                    showsBudgeted: true,
+                    onToggleCollapse: {},
+                    isConnectedToSummary: isConnected
+                )
+                .environmentObject(store)
+                .frame(width: 390)
+            )
+        }
+
+        #expect(images[0].height == images[1].height)
+    }
+
+    @Test @MainActor func summaryKeepsItsHeightWhenAHeaderDocks() throws {
+        let store = BudgetStore.previewInstance()
+        let budget = BudgetMonth(
+            month: "2026-08",
+            categoryBudgets: [
+                category(budgeted: 50000, spent: -31500, available: 18500),
+            ],
+            toBudget: 12500
+        )
+
+        let images = try [false, true].map { isConnected in
+            try renderedImage(
+                CompactBudgetSummary(
+                    budget: budget,
+                    showsSpent: true,
+                    showsBudgeted: true,
+                    isHeaderDocked: isConnected
+                )
+                .environmentObject(store)
+                .frame(width: 390)
+            )
+        }
+
+        #expect(images[0].height == images[1].height)
+        #expect(images[0].dataProvider?.data as Data? != images[1].dataProvider?.data as Data?)
     }
 
     private func category(id: String = "category", budgeted: Int, spent: Int, available: Int) -> CategoryBudget {

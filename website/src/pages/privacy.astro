@@ -1,7 +1,7 @@
 ---
 import Layout from "../layouts/Layout.astro";
 
-const effectiveDate = "October 13, 2026";
+const effectiveDate = "December 8, 2026";
 ---
 
 <Layout title="Privacy Policy · Actuali" description="Privacy policy for the Actuali app.">
@@ -23,7 +23,9 @@ const effectiveDate = "October 13, 2026";
         <strong>Short version:</strong> the app collects no personal data for the
         developer. Your financial data stays on your device and on the Actual Budget
         server you configure. If you turn on SimpleFIN bank sync, the app also
-        connects to SimpleFIN to download your bank transactions.
+        connects to SimpleFIN to download your bank transactions. If you add
+        your own AI provider key, the photos you ask it to read are sent to
+        that provider.
       </p>
     </section>
 
@@ -50,13 +52,17 @@ const effectiveDate = "October 13, 2026";
           in the iOS Keychain.
         </li>
         <li>
+          Your AI provider API key, if you add one, held in the iOS Keychain.
+        </li>
+        <li>
           Payee locations, if you allow location access, held in your budget
           data.
         </li>
       </ul>
       <p class="text-neutral-700">
         This data never leaves your device except to synchronise with the
-        Actual Budget server you specify.
+        Actual Budget server you specify, and the photos and category names
+        described under AI Assistant below.
       </p>
     </section>
 
@@ -74,12 +80,45 @@ const effectiveDate = "October 13, 2026";
         downloads your bank accounts, balances, and transactions. SimpleFIN
         handles that data under its own privacy policy. If you set up SimpleFIN
         on your Actual server instead, the app talks only to your Actual
-        server. No other network destinations are contacted by the app.
+        server.
+      </p>
+      <p class="text-neutral-700">
+        If you set up the AI Assistant, the app also connects to the AI
+        provider you choose, as described below. No other network
+        destinations are contacted by the app.
       </p>
       <p class="text-neutral-700">
         The developer of the app does not operate a server, does not see your
         traffic, and does not receive your data. If your server is
         self-hosted, your data stays entirely between you and your server.
+      </p>
+    </section>
+
+    <section class="space-y-2">
+      <h2 class="text-xl font-semibold">AI Assistant</h2>
+      <p class="text-neutral-700">
+        The AI Assistant is off until you add an API key of your own for
+        <a href="https://www.anthropic.com/legal/privacy" class="underline hover:text-neutral-900"
+          >Anthropic</a
+        > or
+        <a href="https://openrouter.ai/privacy" class="underline hover:text-neutral-900"
+          >OpenRouter</a
+        >. OpenRouter passes each request on to the company that runs the
+        model. Before the first request to a provider, the app asks for your
+        permission and names that provider.
+      </p>
+      <p class="text-neutral-700">
+        When you use Add from Photos, the app sends that provider the photos
+        you picked or took and, unless you switch it off in More → AI
+        Assistant, your budget's category names. Nothing else is sent: your
+        transactions, payees, accounts and balances stay on your device, where
+        the orders the model reads are matched to your transactions.
+      </p>
+      <p class="text-neutral-700">
+        The request goes from your device straight to the provider under your
+        own account, and the provider handles it under its own privacy policy.
+        The developer of the app does not see these requests or what comes
+        back.
       </p>
     </section>
 

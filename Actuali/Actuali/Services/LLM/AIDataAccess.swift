@@ -1,0 +1,176 @@
+import Foundation
+
+/// A kind of the user's data that an AI feature may send to a provider.
+enum AIData: String, CaseIterable, Sendable {
+    /// Photos the user picked or took for the feature.
+    case chosenPhotos
+    /// The budget's category names, with their groups.
+    case categoryNames
+
+    var title: String {
+        switch self {
+        case .chosenPhotos: String(localized: "Photos You Choose")
+        case .categoryNames: String(localized: "Category Names")
+        }
+    }
+}
+
+/// A feature that sends data to the user's AI provider. Everything settings
+/// and the checks need to know about one is in its `definition`, a single
+/// block, so that block is also the privacy disclosure.
+///
+/// To add a feature: add a case and its `Definition`, build its prompt from
+/// an `AIContext` and send it through an `LLMClient`, as `ReceiptReader`
+/// does. Its settings page, storage, usage log and connection check follow
+/// from the definition. A kind of data that isn't in `AIData` yet is added
+/// there and to `AIContext`.
+enum AIFeature: String, CaseIterable, Identifiable, Sendable {
+    /// Reading receipt photos and order screenshots into transactions.
+    case receiptImport
+
+    /// What a feature declares about itself.
+    struct Definition: Sendable {
+        /// The model the feature uses with one provider, and what one use
+        /// cost with it, in US dollars, when we measured.
+        struct Model: Sendable {
+            let name: String
+            let referenceCost: Double
+
+            init(_ name: String, referenceCost: Double) {
+                self.name = name
+                self.referenceCost = referenceCost
+            }
+        }
+
+        /// A model for every provider. Fixed, one good choice each instead
+        /// of a field to fill in, and chosen per feature because what reads
+        /// a photo well isn't what suits another job. Before changing one,
+        /// compare it with the feature's eval (`dev/fixtures/ai-eval`).
+        struct Models: Sendable {
+            let anthropic: Model
+            let openRouter: Model
+
+            subscript(provider: LLMProvider) -> Model {
+                switch provider {
+                case .anthropic: anthropic
+                case .openRouter: openRouter
+                }
+            }
+        }
+
+        let title: String
+        /// What the feature can't work without, sent whenever it is used.
+        let required: [AIData]
+        /// What the feature sends unless the user switches it off, each with
+        /// what it is for and what switching it off costs, shown under its
+        /// switch.
+        let optional: KeyValuePairs<AIData, String>
+        let models: Models
+        /// What one use is, as a count's label: "Photos".
+        let usesLabel: String
+        /// The label of the cost estimate for one use.
+        let costLabel: String
+        /// What the feature never sends, shown under its switches.
+        let neverSent: String
+    }
+
+    var definition: Definition {
+        Self.definitions[self] ?? built
+    }
+
+    /// Built once: settings reads a definition for every row it draws, and
+    /// each one looks its strings up in the catalog.
+    private static let definitions = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.built) })
+
+    private var built: Definition {
+        switch self {
+        case .receiptImport:
+            Definition(
+                title: String(localized: "Add from Photos"),
+                required: [.chosenPhotos],
+                optional: [
+                    .categoryNames: String(localized: "Lets the AI suggest a category for each item. When off, it still reads each order and you pick the categories yourself."),
+                ],
+                // Measured in December 2026 per photo: Anthropic on a
+                // four-item order screenshot (1179 x 2556 px, twelve
+                // categories), OpenRouter averaged over five small test
+                // photos.
+                models: Definition.Models(
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.014),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.0001)
+                ),
+                usesLabel: String(localized: "Photos"),
+                costLabel: String(localized: "Estimated cost per photo"),
+                neverSent: String(localized: "Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it.")
+            )
+        }
+    }
+
+    var id: String {
+        rawValue
+    }
+
+    var title: String {
+        definition.title
+    }
+
+    var required: [AIData] {
+        definition.required
+    }
+
+    var optional: [AIData] {
+        definition.optional.map(\.key)
+    }
+
+    func model(for provider: LLMProvider) -> String {
+        definition.models[provider].name
+    }
+
+    /// Shown as the cost of a use until the user's own use gives a real
+    /// average.
+    func referenceCost(for provider: LLMProvider) -> Double {
+        definition.models[provider].referenceCost
+    }
+
+    var usesLabel: String {
+        definition.usesLabel
+    }
+
+    var costLabel: String {
+        definition.costLabel
+    }
+
+    func note(for data: AIData) -> String? {
+        definition.optional.first { $0.key == data }?.value
+    }
+
+    var note: String {
+        definition.neverSent
+    }
+}
+
+/// What one feature may send right now: what it declared, less what the user
+/// switched off. An `AIContext` is built through this, so data that isn't
+/// allowed has no way into a prompt.
+struct AIDataAccess: Sendable, Equatable {
+    let feature: AIFeature
+    private let withheld: Set<AIData>
+
+    /// - Parameter withheld: the optional data the user switched off.
+    init(feature: AIFeature, withheld: Set<AIData> = []) {
+        self.feature = feature
+        self.withheld = withheld
+    }
+
+    /// Whether `data` may be sent. Never true for data the feature didn't
+    /// declare, so a feature can't quietly start sending something new.
+    func allows(_ data: AIData) -> Bool {
+        feature.required.contains(data) || (feature.optional.contains(data) && !withheld.contains(data))
+    }
+
+    /// `value` when `data` may be sent, otherwise nil. The value isn't even
+    /// worked out when it may not be.
+    func sharing<Value>(_ data: AIData, _ value: @autoclosure () -> Value) -> Value? {
+        allows(data) ? value() : nil
+    }
+}

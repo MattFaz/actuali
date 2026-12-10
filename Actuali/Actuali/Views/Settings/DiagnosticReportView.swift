@@ -329,7 +329,7 @@ enum DiagnosticReportBuilder {
             "Category status dots: \(yesNo(settings.showCategoryStatusDots))",
             "Custom category status colors: \(settings.customCategoryStatusColorCount)",
             "Budget progress bars: \(yesNo(settings.showBudgetProgressBars))",
-            "Inverse progress bars: \(yesNo(settings.showInverseBudgetProgressBars))\(!settings.showBudgetProgressBars ? " (inactive; progress bars disabled)" : "")",
+            "Inverse progress bars: \(yesNo(settings.showInverseBudgetProgressBars))",
             "Categories with hidden progress bars: \(settings.hiddenBudgetProgressCategoryCount)",
             "Categories excluded from spent: \(settings.spentCategoryExclusionCount)",
             "Overspent badge: \(yesNo(settings.showOverspentBadge))",
@@ -485,6 +485,8 @@ struct DiagnosticReportView: View {
                 ProgressView()
             }
         }
+        // Lays out its own edges, so it opts out of the root side margin.
+        .contentMargins(.horizontal, 0, for: .scrollContent)
         .readableWidth()
         .navigationTitle(String(localized: "Diagnostic Report"))
         .navigationBarTitleDisplayMode(.inline)

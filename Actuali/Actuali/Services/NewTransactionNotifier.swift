@@ -51,6 +51,9 @@ enum NewTransactionNotifier {
                        offBudgetAccountIds: Set<String> = [],
                        settings: TransactionNotificationSettings = TransactionNotificationSettings(),
                        center: any NotificationPosting = UNUserNotificationCenter.current()) async {
+        let transactions = settings.includesOffBudget
+            ? transactions
+            : transactions.filter { !offBudgetAccountIds.contains($0.accountId) }
         guard settings.isEnabled, let request = makeRequest(for: transactions, currencyCode: currencyCode,
                                                             narrowSymbol: narrowSymbol,
                                                             numberFormat: numberFormat,
@@ -59,7 +62,7 @@ enum NewTransactionNotifier {
 
         let granted: Bool
         do {
-            granted = try await center.requestAuthorization(options: [.alert, .sound])
+            granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
         } catch {
             notifLog.error("Notification authorization failed: \(error.localizedDescription, privacy: .public)")
             return

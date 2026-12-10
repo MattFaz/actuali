@@ -48,11 +48,11 @@ enum BudgetCategoryAccessibility {
 /// Insets applied to the two top summary surfaces. UI coverage checks their
 /// rendered frames because List adds its own row and section insets.
 enum TopBoxLayout {
-    static let horizontalContentMargin: CGFloat = 4
     static let verticalContentMargin: CGFloat = 8
 }
 
 struct BudgetView: View {
+    nonisolated static let uncategorizedFill = UIColor.systemBackground
     nonisolated static let incomeGroupCollapseID = "__income_group__"
 
     /// IDs controlled by Expand/Collapse All for the budget currently shown.
@@ -70,9 +70,11 @@ struct BudgetView: View {
 
     @EnvironmentObject var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
+    @Environment(\.sideMargin) private var sideMargin
     @State private var selectedMonth = currentMonthString()
-    @State private var editingCategory: CategoryBudget?
+    @State private var editingBudgetAmount: EditBudgetAmountTarget?
     @State private var editingCategoryGroup: CategoryGroup?
+    @State private var pendingCategoryDeletion: CategoryDeletionRequest?
     @State private var selectedCategory: CategoryBudget?
     @State private var renamingCategory: CategoryBudget?
     @State private var renameText = ""
@@ -90,15 +92,17 @@ struct BudgetView: View {
     /// open budget file.
     @State private var monthNoteMonth: String?
     @State private var editingMonthNote = false
+    @State private var editingBudgetViewOptions = false
+    // Not observed here: see DockObserver.
+    @State private var dock = CompactDockTracker()
 
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.isWideLayout) private var isWideLayout
 
     /// Category details present as an inspector column beside the table in a
     /// wide window, and as the usual sheet everywhere else. Same gate as
     /// AccountsListView's split layout.
     private var usesInspector: Bool {
-        horizontalSizeClass == .regular && isWideLayout
+        isWideLayout
     }
 
     /// Comma-joined group ids the user has collapsed, PWA-style. Stored as a
@@ -176,6 +180,7 @@ struct BudgetView: View {
                     }
                 }
             }
+            .quickAddButton()
             // Keep the toolbar a fixed height above the pinned summary.
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { budgetToolbar }
@@ -215,11 +220,17 @@ struct BudgetView: View {
                     note: displayedMonthNote.text
                 )
             }
-            .sheet(item: $editingCategory) { category in
-                EditBudgetAmountSheet(category: category)
+            .sheet(isPresented: $editingBudgetViewOptions) {
+                BudgetViewSheet()
+            }
+            .sheet(item: $editingBudgetAmount) { target in
+                EditBudgetAmountSheet(target: target)
             }
             .sheet(item: $editingCategoryGroup) { group in
                 CategoryGroupSheet(group: group, month: selectedMonth)
+            }
+            .sheet(item: $pendingCategoryDeletion) { request in
+                CategoryDeletionSheet(request: request)
             }
             // Compact only — in a wide window the inspector below presents
             // the same selection instead. The conditional binding also hands
@@ -321,34 +332,41 @@ struct BudgetView: View {
                         showsSpent: budgetStore.showCompactSpentColumn,
                         showsBudgeted: budgetStore.showBudgetedAmounts,
                         showsProgressBars: budgetStore.showBudgetProgressBars
-                            && !budgetStore.hiddenBudgetProgressCategoryIDs.contains(category.categoryId),
+                            && category.showsProgressBar(hiding: budgetStore.hiddenBudgetProgressCategoryIDs),
                         showsStatusDots: budgetStore.showCategoryStatusDots,
                         onShowDetails: { selectedCategory = $0 },
-                        onEditBudget: { editingCategory = $0 },
+                        onEditBudget: { editingBudgetAmount = EditBudgetAmountTarget(category: $0) },
                         onShowTransactions: showTransactions,
                         onMoveMoney: moveMoney,
                         onApplyTemplate: budgetStore.goalTemplatesEnabled
                             ? { runTemplates(.apply, for: $0) } : nil,
-                        onRename: { beginRenaming($0) }
+                        onRename: { beginRenaming($0) },
+                        onDelete: { requestDeleteCategory(id: $0.categoryId, name: $0.categoryName, isIncome: false) }
                     )
                 }
             }
         } header: {
-            CompactBudgetGroupHeader(
-                name: group.name,
-                isCollapsed: isCollapsed,
-                isHidden: group.isHidden,
-                onSetHidden: {
-                    setCategoryGroupHidden(group.id, hidden: $0)
-                },
-                onRename: { editCategoryGroup(group.id) },
-                onApplyTemplate: groupTemplateAction(.apply, for: group),
-                onOverwriteTemplate: groupTemplateAction(.overwrite, for: group),
-                totals: budgetStore.showGroupTotals ? group.totals : nil,
-                showsSpent: budgetStore.showCompactSpentColumn,
-                showsBudgeted: budgetStore.showBudgetedAmounts,
-                onToggleCollapse: { toggleCollapsed(group.id) }
-            )
+            DockObserver(dock) { docked in
+                CompactBudgetGroupHeader(
+                    name: group.name,
+                    isCollapsed: isCollapsed,
+                    isHidden: group.isHidden,
+                    onSetHidden: {
+                        setCategoryGroupHidden(group.id, hidden: $0)
+                    },
+                    onRename: { editCategoryGroup(group.id) },
+                    onDelete: { requestDeleteCategoryGroup(group.id) },
+                    onApplyTemplate: groupTemplateAction(.apply, for: group),
+                    onOverwriteTemplate: groupTemplateAction(.overwrite, for: group),
+                    totals: budgetStore.showGroupTotals ? group.totals : nil,
+                    showsSpent: budgetStore.showCompactSpentColumn,
+                    showsBudgeted: budgetStore.showBudgetedAmounts,
+                    onToggleCollapse: { toggleCollapsed(group.id) },
+                    isConnectedToSummary: docked == group.id && budgetStore.showCompactBudgetOverview,
+                    dockID: group.id,
+                    dockTracker: dock
+                )
+            }
         }
     }
 
@@ -372,26 +390,33 @@ struct BudgetView: View {
                         isTrackingBudget: budget.isTrackingBudget,
                         showsSpent: budgetStore.showCompactSpentColumn,
                         showsBudgeted: budgetStore.showBudgetedAmounts,
-                        onShowTransactions: showTransactions
+                        onEditBudget: { editingBudgetAmount = EditBudgetAmountTarget(income: $0) },
+                        onShowTransactions: showTransactions,
+                        onDelete: { requestDeleteCategory(id: income.categoryId, name: income.categoryName, isIncome: true) }
                     )
                 }
             }
         } header: {
-            CompactIncomeGroupHeader(
-                name: header.name,
-                isCollapsed: isCollapsed,
-                isHidden: header.isHidden,
-                onSetHidden: header.onSetHidden,
-                onRename: header.onRename,
-                totalBudgeted: budget.totalBudgetedIncome,
-                totalReceived: budget.totalIncome,
-                isTrackingBudget: budget.isTrackingBudget,
-                showsSpent: budgetStore.showCompactSpentColumn,
-                showsBudgeted: budgetStore.showBudgetedAmounts,
-                onToggleCollapse: {
-                    toggleCollapsed(Self.incomeGroupCollapseID)
-                }
-            )
+            DockObserver(dock) { docked in
+                CompactIncomeGroupHeader(
+                    name: header.name,
+                    isCollapsed: isCollapsed,
+                    isHidden: header.isHidden,
+                    onSetHidden: header.onSetHidden,
+                    onRename: header.onRename,
+                    totalBudgeted: budget.totalBudgetedIncome,
+                    totalReceived: budget.totalIncome,
+                    isTrackingBudget: budget.isTrackingBudget,
+                    showsSpent: budgetStore.showCompactSpentColumn,
+                    showsBudgeted: budgetStore.showBudgetedAmounts,
+                    onToggleCollapse: {
+                        toggleCollapsed(Self.incomeGroupCollapseID)
+                    },
+                    isConnectedToSummary: docked == Self.incomeGroupCollapseID && budgetStore.showCompactBudgetOverview,
+                    dockID: Self.incomeGroupCollapseID,
+                    dockTracker: dock
+                )
+            }
         }
     }
 
@@ -444,12 +469,13 @@ struct BudgetView: View {
                 onCopyPreviousMonthBudget: hasBudget ? { copyPreviousMonthBudget() } : nil,
                 onSetBudgetsToZero: hasBudget ? { setBudgetsToZero() } : nil,
                 // Keep template actions visible in the ellipsis, but disabled until
-                // the synced Goal Templates feature is enabled in Budget View Settings.
+                // the synced Goal Templates feature is enabled in More → Transactions & Automation.
                 onTemplateAction: hasBudget ? { runTemplates($0) } : nil,
                 onCleanup: hasBudget && budgetStore.currentBudgetMonth?.isTrackingBudget == false
                     ? { runCleanup() } : nil,
                 monthNote: displayedMonthNote,
-                onEditMonthNote: hasBudget ? { editingMonthNote = true } : nil
+                onEditMonthNote: hasBudget ? { editingMonthNote = true } : nil,
+                onEditBudgetViewOptions: { editingBudgetViewOptions = true }
             )
             .tint(.primary)
             .accessibilityIdentifier("budget.optionsMenu")
@@ -660,11 +686,16 @@ struct BudgetView: View {
     /// budget month has loaded. Extracted from `body` so the whole screen
     /// stays within the compiler's type-check budget.
     private func loadedBudgetContent(_ budget: BudgetMonth) -> some View {
-        VStack(spacing: 0) {
+        let backdrop = Color(isCompact ? CompactBudgetCard.backdrop : .systemGroupedBackground)
+        // The Compact backdrop is white in light mode, so surfaces that sit
+        // directly on it take the card fill to stay visible.
+        let headerFill = Color(isCompact ? CompactBudgetCard.fill : .secondarySystemGroupedBackground)
+        return VStack(spacing: 0) {
             if budgetStore.showBudgetCheckInStrip {
                 BudgetCheckInStrip(
                     budget: budget,
-                    selection: $categoryFilter
+                    selection: $categoryFilter,
+                    unselectedFill: headerFill
                 )
                 // Since GH #546 the strip is the top surface whenever it's
                 // shown, so it carries the standardized top gutter (GH #542).
@@ -696,18 +727,16 @@ struct BudgetView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        Color(isCompact ? .systemBackground : .secondarySystemGroupedBackground),
-                        in: uncategorizedShape
-                    )
+                    .background(Color(BudgetView.uncategorizedFill), in: uncategorizedShape)
                 }
                 .accessibilityIdentifier("budgetUncategorized")
+                .transition(.opacity)
                 // With the strip hidden, clean style makes the bar the top
                 // surface, so it carries the standardized top gutter (GH #542);
                 // the summary's own padding supplies the gap below it. Compact
                 // rows stay edge-to-edge.
                 .padding(.top, isCompact ? 0 : TopBoxLayout.verticalContentMargin)
-                .padding(.horizontal, isCompact ? 0 : 4)
+                .padding(.horizontal, isCompact ? 0 : sideMargin)
                 .padding(.bottom, isCompact ? 8 : 0)
             }
 
@@ -732,24 +761,32 @@ struct BudgetView: View {
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("budget.topBox")
                     case .compact:
-                        CompactBudgetSummary(
-                            budget: budget,
-                            showsSpent: budgetStore.showCompactSpentColumn,
-                            showsBudgeted: budgetStore.showBudgetedAmounts
-                        )
+                        DockObserver(dock) { docked in
+                            CompactBudgetSummary(
+                                budget: budget,
+                                showsSpent: budgetStore.showCompactSpentColumn,
+                                showsBudgeted: budgetStore.showBudgetedAmounts,
+                                isHeaderDocked: docked != nil
+                            )
+                        }
+                        // Headers compare their frames to this edge to tell
+                        // when they touch the summary.
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: {
+                            dock.setSummaryBottom($0)
+                        }
                     }
                 }
                 .padding(
                     .horizontal,
-                    isCompact ? 0 : TopBoxLayout.horizontalContentMargin
+                    isCompact ? 0 : sideMargin
                 )
                 .padding(.vertical, isCompact ? 0 : TopBoxLayout.verticalContentMargin)
-                .background(Color(.systemGroupedBackground).ignoresSafeArea())
+                .background(backdrop.ignoresSafeArea())
             } else if !isCompact, budget.toBudget != nil {
                 // With the Clean overview hidden, what's left to budget stays
                 // in view as a single filled row, as in Actua's plan view.
                 ReadyToBudgetRow(budget: budget)
-                    .padding(.horizontal, TopBoxLayout.horizontalContentMargin)
+                    .padding(.horizontal, sideMargin)
                     .padding(.vertical, TopBoxLayout.verticalContentMargin)
                     .background(Color(.systemGroupedBackground).ignoresSafeArea())
             }
@@ -769,11 +806,14 @@ struct BudgetView: View {
                         }
                 )
         }
+        // The uncategorized bar comes and goes with a sync or the last
+        // transaction categorized; unanimated, the table jumped under it.
+        .animation(AppAnimation.appearance, value: budgetStore.uncategorizedCount > 0)
         // The budget table is a fixed grid of narrow amount columns;
         // stretched to iPad width it becomes a category name and its numbers
         // separated by a foot of nothing.
-        .readableWidth()
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .readableWidth(background: backdrop)
+        .background(backdrop.ignoresSafeArea())
     }
 
     /// The scrolling budget table: a pinned-header ScrollView in Clean style
@@ -878,6 +918,8 @@ struct BudgetView: View {
         }
         // A little air under the last row once scrolling ends.
         .contentMargins(.bottom, 8, for: .scrollContent)
+        // The cards pad themselves so the pinned group headers stay full width.
+        .contentMargins(.horizontal, 0, for: .scrollContent)
         // Pull-to-refresh belongs to the table alone, not the check-in strip.
         .refreshable {
             await budgetStore.sync()
@@ -898,14 +940,15 @@ struct BudgetView: View {
                             setCategoryHidden(category.categoryId, hidden: $0)
                         },
                         onShowDetails: { selectedCategory = $0 },
-                        onEditBudget: { editingCategory = $0 },
+                        onEditBudget: { editingBudgetAmount = EditBudgetAmountTarget(category: $0) },
                         // Name shows all time, Spent shows
                         // the displayed month (GH #56).
                         onShowTransactions: showTransactions,
                         onMoveMoney: moveMoney,
                         onApplyTemplate: budgetStore.goalTemplatesEnabled
                             ? { runTemplates(.apply, for: $0) } : nil,
-                        onRename: { beginRenaming($0) }
+                        onRename: { beginRenaming($0) },
+                        onDelete: { requestDeleteCategory(id: $0.categoryId, name: $0.categoryName, isIncome: false) }
                     )
                 }
             }
@@ -918,6 +961,7 @@ struct BudgetView: View {
                     setCategoryGroupHidden(group.id, hidden: $0)
                 },
                 onRename: { editCategoryGroup(group.id) },
+                onDelete: { requestDeleteCategoryGroup(group.id) },
                 onApplyTemplate: groupTemplateAction(.apply, for: group),
                 onOverwriteTemplate: groupTemplateAction(.overwrite, for: group),
                 balanceTotal: group.totals.balance,
@@ -942,7 +986,9 @@ struct BudgetView: View {
                             setCategoryHidden(income.categoryId, hidden: $0)
                         },
                         showsBudgeted: budget.toBudget == nil && budgetStore.showBudgetedAmounts,
-                        onShowTransactions: showTransactions
+                        onEditBudget: { editingBudgetAmount = EditBudgetAmountTarget(income: $0) },
+                        onShowTransactions: showTransactions,
+                        onDelete: { requestDeleteCategory(id: income.categoryId, name: income.categoryName, isIncome: true) }
                     )
                 }
             }
@@ -958,6 +1004,7 @@ struct BudgetView: View {
                     toggleCollapsed(Self.incomeGroupCollapseID)
                 }
             )
+            .accessibilityIdentifier("budget.incomeGroupHeader")
         }
     }
 
@@ -998,7 +1045,7 @@ struct BudgetView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, TopBoxLayout.horizontalContentMargin)
+        .padding(.horizontal, sideMargin)
         .padding(.bottom, 4)
     }
 
@@ -1113,6 +1160,39 @@ struct BudgetView: View {
 
     private func editCategoryGroup(_ id: String) {
         editingCategoryGroup = budgetStore.categoryGroups.first { $0.id == id }
+    }
+
+    private func requestDeleteCategory(id: String, name: String, isIncome: Bool) {
+        Task {
+            // A failed preflight must not allow existing history or balances to
+            // be deleted without a destination.
+            let requiresTransfer = await (try? budgetStore.categoryRequiresTransfer(id: id)) ?? true
+            pendingCategoryDeletion = CategoryDeletionRequest(
+                id: id,
+                name: name,
+                categoryIds: [id],
+                isIncome: isIncome,
+                kind: .category,
+                month: selectedMonth,
+                requiresTransfer: requiresTransfer
+            )
+        }
+    }
+
+    private func requestDeleteCategoryGroup(_ id: String) {
+        Task {
+            guard let group = budgetStore.categoryGroups.first(where: { $0.id == id }) else { return }
+            let requiresTransfer = await (try? budgetStore.categoryGroupRequiresTransfer(id: id)) ?? true
+            pendingCategoryDeletion = CategoryDeletionRequest(
+                id: group.id,
+                name: group.name,
+                categoryIds: group.categories.map(\.id),
+                isIncome: group.isIncome,
+                kind: .group,
+                month: selectedMonth,
+                requiresTransfer: requiresTransfer
+            )
+        }
     }
 
     private func setCategoryGroupHidden(_ id: String, hidden: Bool) {
@@ -1263,6 +1343,7 @@ private struct TwoLineName: View {
 struct BudgetCheckInStrip: View {
     let budget: BudgetMonth
     @Binding var selection: BudgetCategoryFilter
+    let unselectedFill: Color
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -1277,7 +1358,7 @@ struct BudgetCheckInStrip: View {
                             isTrackingBudget: budget.isTrackingBudget,
                             locale: locale
                         ))
-                        .filterChip(isSelected: selection == filter)
+                        .filterChip(isSelected: selection == filter, unselectedFill: unselectedFill)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(ReportStrings.format("Show %@ categories", filter.title(
@@ -1291,7 +1372,6 @@ struct BudgetCheckInStrip: View {
             }
         }
         .scrollIndicators(.hidden)
-        .contentMargins(.horizontal, 4, for: .scrollContent)
     }
 
     private func count(for filter: BudgetCategoryFilter) -> Int {
@@ -1342,6 +1422,7 @@ struct CleanCategoryBudgetRow: View {
     /// callers gate it on the goalTemplatesEnabled flag.
     var onApplyTemplate: ((CategoryBudget) -> Void)?
     let onRename: (CategoryBudget) -> Void
+    var onDelete: ((CategoryBudget) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1355,6 +1436,7 @@ struct CleanCategoryBudgetRow: View {
                         }
                         Text(category.categoryName)
                             .font(.body)
+                            .lineLimit(2)
                     }
                 }
                 .buttonStyle(.plain)
@@ -1367,7 +1449,11 @@ struct CleanCategoryBudgetRow: View {
                 } label: {
                     Text(budgetStore.displayBalance(category.available))
                         .foregroundColor(balanceTint)
+                        .lineLimit(1)
                 }
+                // The figure keeps its width and the name gives way: a
+                // balance growing a digit must not break onto two lines.
+                .layoutPriority(1)
                 .buttonStyle(.borderless)
                 .disabled(category.available == 0)
                 .accessibilityLabel(BudgetCategoryAccessibility.balanceAction(
@@ -1378,8 +1464,7 @@ struct CleanCategoryBudgetRow: View {
                 .rolloverIndicator(category.carryoverEnabled, color: balanceTint)
             }
             if budgetStore.showBudgetProgressBars,
-               category.showsProgressBar,
-               !budgetStore.hiddenBudgetProgressCategoryIDs.contains(category.categoryId) {
+               category.showsProgressBar(hiding: budgetStore.hiddenBudgetProgressCategoryIDs) {
                 CategoryProgressBar(category: category)
             }
             HStack {
@@ -1408,9 +1493,12 @@ struct CleanCategoryBudgetRow: View {
                         // read as spending (GH #102).
                         Text("Spent: \(budgetStore.displaySpentCaption(category.spent))")
                             .font(.caption)
-                            .foregroundStyle(category.spent > 0
-                                ? AnyShapeStyle(Color.green)
-                                : AnyShapeStyle(.secondary))
+                            .foregroundStyle(amountSignalColor(
+                                .green,
+                                when: category.spent > 0,
+                                otherwise: .secondary,
+                                isMasked: budgetStore.hideBalances
+                            ))
                         Image(systemName: "list.bullet")
                             .font(.caption2)
                             .foregroundStyle(.tint)
@@ -1441,12 +1529,17 @@ struct CleanCategoryBudgetRow: View {
             onShowTransactions: onShowTransactions,
             onMoveMoney: onMoveMoney,
             onApplyTemplate: onApplyTemplate,
-            onRename: onRename
+            onRename: onRename,
+            onDelete: onDelete
         ))
     }
 
     private var balanceTint: Color {
-        balanceColor(category, goalsEnabled: budgetStore.goalTemplatesEnabled, zero: .green)
+        balanceColor(
+            category,
+            goalsEnabled: budgetStore.goalTemplatesEnabled,
+            isMasked: budgetStore.hideBalances
+        )
     }
 }
 
@@ -1465,6 +1558,7 @@ struct CategoryRowContextMenu: ViewModifier {
     let onMoveMoney: (CategoryBudget) -> Void
     let onApplyTemplate: ((CategoryBudget) -> Void)?
     let onRename: (CategoryBudget) -> Void
+    var onDelete: ((CategoryBudget) -> Void)?
 
     func body(content: Content) -> some View {
         content.contextMenu {
@@ -1503,7 +1597,9 @@ struct CategoryRowContextMenu: ViewModifier {
                           systemImage: isHidden ? "eye" : "eye.slash")
                 }
             }
-            if budgetStore.showBudgetProgressBars, category.showsProgressBar {
+            // Offered with Budget Progress Bars off too: the widgets' bars,
+            // which have their own switch, follow it.
+            if category.showsProgressBar {
                 let isProgressBarHidden = budgetStore.hiddenBudgetProgressCategoryIDs.contains(category.categoryId)
                 Button {
                     budgetStore.setBudgetProgressBarHidden(!isProgressBarHidden, for: category.categoryId)
@@ -1514,6 +1610,12 @@ struct CategoryRowContextMenu: ViewModifier {
                     )
                 }
             }
+            if let onDelete {
+                Button(role: .destructive) { onDelete(category) } label: {
+                    Label("Delete Category", systemImage: "trash")
+                }
+                .accessibilityIdentifier("categoryDelete.action")
+            }
         }
     }
 }
@@ -1521,15 +1623,51 @@ struct CategoryRowContextMenu: ViewModifier {
 /// Balance color with goal awareness — port of the web's
 /// `makeBalanceAmountStyle`: negative is always red; with goal templates
 /// enabled and a goal on the row, orange marks an underfunded goal and green
-/// a funded one; otherwise the caller's zero-balance color applies.
-func balanceColor(_ category: CategoryBudget, goalsEnabled: Bool, zero: Color) -> Color {
+/// a funded one; otherwise exactly zero is gray, as the web's
+/// `makeAmountGrey` makes it, and money left is green. Both Budget styles
+/// use it as is, so an empty category reads the same in each (GH #909).
+/// A masked amount stays neutral, so with Hide Balances on the Available
+/// amount and its rollover arrow don't give the balance away. The rest of
+/// the row (the status dot and progress bar) still shows the status, which
+/// GH #913 left open: it shows a status rather than an amount.
+func balanceColor(_ category: CategoryBudget, goalsEnabled: Bool, isMasked: Bool) -> Color {
+    balanceTone(category, goalsEnabled: goalsEnabled).color(hidden: isMasked)
+}
+
+/// What `balanceColor` shows, as a tone rather than a color, so the widgets
+/// can be sent the same answer and follow the Budget tab.
+func balanceTone(_ category: CategoryBudget, goalsEnabled: Bool) -> CategoryBalanceTone {
     if category.isOverspent {
-        return .red
+        return .overspent
     }
     if goalsEnabled, category.goal != nil {
-        return category.isGoalUnderfunded ? .orange : .green
+        return category.isGoalUnderfunded ? .warning : .positive
     }
-    return category.available == 0 ? zero : .green
+    return CategoryBalanceTone(available: category.available)
+}
+
+/// To Budget and the tracking budget's Saved / Projected: red below zero,
+/// green otherwise. Neutral with Hide Balances on, so the color can't give
+/// away the sign the mask hides (GH #913).
+func budgetResultColor(_ amount: Int, isMasked: Bool) -> Color {
+    if isMasked {
+        return .primary
+    }
+    return amount < 0 ? .red : .green
+}
+
+/// Whether To Budget is labelled "Overbudgeted": below zero, unless balances
+/// are hidden, where the label must not give the sign away either (GH #913).
+func showsOverbudgeted(_ toBudget: Int, isMasked: Bool) -> Bool {
+    toBudget < 0 && !isMasked
+}
+
+/// `signal` where the color tells something about an amount (red below zero,
+/// gray at zero, green for an inflow), `neutral` otherwise. Always `neutral`
+/// with Hide Balances on, so the color can't give away what the mask hides
+/// (GH #913).
+func amountSignalColor(_ signal: Color, when signals: Bool, otherwise neutral: Color, isMasked: Bool) -> Color {
+    signals && !isMasked ? signal : neutral
 }
 
 extension View {
@@ -1612,7 +1750,7 @@ struct CleanBudgetSummary: View {
                         label: "To Budget",
                         value: budgetStore.displayBalance(toBudget),
                         budget: budget,
-                        valueColor: toBudget >= 0 ? .green : .red,
+                        valueColor: budgetResultColor(toBudget, isMasked: budgetStore.hideBalances),
                         alignment: .trailing
                     )
                 } else {
@@ -1623,7 +1761,7 @@ struct CleanBudgetSummary: View {
                     SummaryStat(
                         label: trackingSavingsLabel(budget),
                         value: budgetStore.displayBalance(value),
-                        valueColor: value >= 0 ? .green : .red,
+                        valueColor: budgetResultColor(value, isMasked: budgetStore.hideBalances),
                         alignment: .trailing
                     )
                 }
@@ -1645,7 +1783,7 @@ struct ReadyToBudgetRow: View {
 
     var body: some View {
         let amount = budget.toBudget ?? 0
-        let label = amount < 0
+        let label = showsOverbudgeted(amount, isMasked: budgetStore.hideBalances)
             ? String(localized: "Overbudgeted", locale: locale)
             : String(localized: "Ready to Budget", locale: locale)
         let value = budgetStore.displayBalance(amount)
@@ -1661,7 +1799,7 @@ struct ReadyToBudgetRow: View {
                 Spacer(minLength: 8)
                 Text(value)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(amount < 0 ? Color.red : Color.green)
+                    .foregroundStyle(budgetResultColor(amount, isMasked: budgetStore.hideBalances))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .animatedAmount(value)
@@ -1699,7 +1837,7 @@ struct SummaryStat: View {
 
     private var displayedLabel: String {
         guard let toBudget = budget?.toBudget else { return label }
-        return toBudget < 0
+        return showsOverbudgeted(toBudget, isMasked: budgetStore.hideBalances)
             ? String(localized: "Overbudgeted", locale: locale)
             : String(localized: "To Budget", locale: locale)
     }
@@ -1752,6 +1890,7 @@ struct BudgetGroupHeader: View {
     var isHidden = false
     var onSetHidden: ((Bool) -> Void)?
     var onRename: (() -> Void)?
+    var onDelete: (() -> Void)?
     var onApplyTemplate: (() -> Void)?
     var onOverwriteTemplate: (() -> Void)?
     /// Income groups show the money received beside their name.
@@ -1806,7 +1945,7 @@ struct BudgetGroupHeader: View {
             } else if let balanceTotal {
                 Text(budgetStore.displayBalance(balanceTotal))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(balanceTotal < 0 ? Color.red : Color.secondary)
+                    .foregroundStyle(amountSignalColor(.red, when: balanceTotal < 0, otherwise: .secondary, isMasked: budgetStore.hideBalances))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -1821,10 +1960,11 @@ struct BudgetGroupHeader: View {
             onOverwriteTemplate: onOverwriteTemplate,
             onRename: onRename,
             onSetHidden: onSetHidden,
+            onDelete: onDelete,
             locale: locale
         )
         return ForEach(items.indices, id: \.self) { index in
-            Button(action: items[index].handler) {
+            Button(role: items[index].isDestructive ? .destructive : nil, action: items[index].handler) {
                 Label(items[index].title, systemImage: items[index].systemImage)
             }
         }
@@ -1854,7 +1994,9 @@ struct IncomeCategoryRow: View {
     var isDimmed = false
     var onSetHidden: ((Bool) -> Void)?
     var showsBudgeted = false
+    var onEditBudget: (IncomeCategory) -> Void = { _ in }
     var onShowTransactions: (IncomeCategory, String?) -> Void = { _, _ in }
+    var onDelete: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1875,7 +2017,7 @@ struct IncomeCategoryRow: View {
 
                 Button { onShowTransactions(income, income.month) } label: {
                     Text(budgetStore.displayBalance(income.received))
-                        .foregroundColor(income.received > 0 ? .green : .secondary)
+                        .foregroundColor(amountSignalColor(.green, when: income.received > 0, otherwise: .secondary, isMasked: budgetStore.hideBalances))
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(BudgetCategoryAccessibility.monthTransactions(
@@ -1885,9 +2027,25 @@ struct IncomeCategoryRow: View {
                 ))
             }
             if showsBudgeted {
-                Text("Budgeted: \(budgetStore.displayBalance(income.budgeted))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Button {
+                    onEditBudget(income)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Budgeted: \(budgetStore.displayBalance(income.budgeted))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "pencil")
+                            .font(.caption2)
+                            .foregroundStyle(.tint)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(CompactBudgetAccessibility.editBudget(
+                    category: income.categoryName,
+                    amount: budgetStore.displayBalance(income.budgeted),
+                    locale: locale
+                ))
+                .accessibilityIdentifier("incomeBudgeted.\(income.categoryId)")
             }
         }
         .opacity(isDimmed ? 0.5 : 1)
@@ -1905,6 +2063,12 @@ struct IncomeCategoryRow: View {
                 } label: {
                     Label(BudgetCategoryAccessibility.visibility(isHidden: isHidden, locale: locale), systemImage: isHidden ? "eye" : "eye.slash")
                 }
+            }
+            if let onDelete {
+                Button(role: .destructive, action: onDelete) {
+                    Label("Delete Category", systemImage: "trash")
+                }
+                .accessibilityIdentifier("categoryDelete.action")
             }
         }
     }
@@ -2082,6 +2246,10 @@ struct CategoryBudgetDetailSheet: View {
                     .disabled(isSavingName || trimmedName.isEmpty)
                 }
             }
+            // The note and the history load after the sheet is up; their
+            // rows ease in instead of knocking the sections below them down.
+            .animation(AppAnimation.appearance, value: note.supported)
+            .animation(AppAnimation.appearance, value: history.count)
             .task { await reloadSupportingDetails() }
             .sheet(isPresented: $editingNote, onDismiss: {
                 Task { note = await budgetStore.fetchNote(id: category.categoryId) }
@@ -2262,21 +2430,12 @@ struct CategoryBudgetDetailSheet: View {
     }
 }
 
-/// One place for the status color and mode-neutral wording, shared by the
-/// bar, the dot, and the detail sheet — so VoiceOver says the same thing for
-/// the same category everywhere. The detail sheet keeps its own
-/// envelope/tracking titles on top of this.
+/// One place for the mode-neutral wording (the status color, `tint`, lives
+/// with the type in ActualiShared), shared by the bar, the dot, and the
+/// detail sheet — so VoiceOver says the same thing for the same category
+/// everywhere. The detail sheet keeps its own envelope/tracking titles on
+/// top of this.
 extension CategoryProgressState {
-    var tint: Color {
-        switch self {
-        case .overspent: .red
-        case .spent: .orange
-        case .spending: .blue
-        case .funded: .green
-        case .unassigned: .secondary
-        }
-    }
-
     var statusText: String {
         statusText(locale: .autoupdatingCurrent)
     }
@@ -2289,6 +2448,19 @@ extension CategoryProgressState {
         case .funded: ReportStrings.text("budget.status.funded", locale: locale, bundle: bundle)
         case .unassigned: ReportStrings.text("budget.status.noMoneyAssigned", locale: locale, bundle: bundle)
         }
+    }
+}
+
+extension CategoryBudget {
+    /// What VoiceOver reads for the row's progress bar. The widgets read
+    /// the same words, which the app writes into their snapshot.
+    func progressAccessibilityLabel(locale: Locale) -> String {
+        ReportStrings.format(
+            "%@, spent %lld percent of available",
+            progressState.statusText(locale: locale),
+            Int64((progressFraction * 100).rounded()),
+            locale: locale
+        )
     }
 }
 
@@ -2308,11 +2480,8 @@ struct CategoryProgressBar: View {
         budgetStore.categoryStatusDotColor(for: category.progressState)
     }
 
-    /// Inverse mode empties the fill as money runs out, so the status color
-    /// has to live in the track or an overspent row reads as a spent one.
     private var trackTint: Color {
-        budgetStore.showInverseBudgetProgressBars || category.progressState == .funded
-            ? statusColor.opacity(0.25) : Color(.systemFill)
+        category.progressState.trackColor(status: statusColor, inverted: budgetStore.showInverseBudgetProgressBars)
     }
 
     var body: some View {
@@ -2331,13 +2500,7 @@ struct CategoryProgressBar: View {
         // itself and not only in the pill.
         .animation(AppAnimation.amount, value: fraction)
         .accessibilityElement()
-        .accessibilityLabel(ReportStrings.format(
-            "%@, spent %lld percent of available",
-            category.progressState.statusText(locale: locale, bundle: .main),
-            Int64((category.progressFraction * 100).rounded()),
-            locale: locale,
-            bundle: .main
-        ))
+        .accessibilityLabel(category.progressAccessibilityLabel(locale: locale))
     }
 }
 
@@ -2357,23 +2520,49 @@ struct CompactCategoryStatusDot: View {
     }
 }
 
+/// Shared fields needed to edit a category-month's budget, whether income or expense.
+private struct EditBudgetAmountTarget: Identifiable {
+    let month: String
+    let categoryId: String
+    let categoryName: String
+    let budgeted: Int
+
+    var id: String {
+        "\(month)-\(categoryId)"
+    }
+
+    init(category: CategoryBudget) {
+        month = category.month
+        categoryId = category.categoryId
+        categoryName = category.categoryName
+        budgeted = category.budgeted
+    }
+
+    init(income: IncomeCategory) {
+        month = income.month
+        categoryId = income.categoryId
+        categoryName = income.categoryName
+        budgeted = income.budgeted
+    }
+}
+
 /// Edit the budgeted amount for one category-month. Saving writes through
 /// the sync engine (optimistic local-first) and refreshes the month.
-struct EditBudgetAmountSheet: View {
+private struct EditBudgetAmountSheet: View {
     @EnvironmentObject var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
-    let category: CategoryBudget
+    let target: EditBudgetAmountTarget
 
     @State private var amountText: String
     @State private var errorMessage: String?
     @State private var isSaving = false
 
-    init(category: CategoryBudget) {
-        self.category = category
-        let initial = category.budgeted == 0
+    init(target: EditBudgetAmountTarget) {
+        self.target = target
+        let initial = target.budgeted == 0
             ? ""
-            : String(format: "%.2f", Double(category.budgeted) / 100.0)
+            : String(format: "%.2f", Double(target.budgeted) / 100.0)
         _amountText = State(initialValue: initial)
     }
 
@@ -2388,7 +2577,7 @@ struct EditBudgetAmountSheet: View {
                         autofocus: true
                     )
                 } header: {
-                    Text(ReportStrings.format("Budgeted in %@", MonthPicker.title(for: category.month, locale: locale), locale: locale, bundle: .main))
+                    Text(ReportStrings.format("Budgeted in %@", MonthPicker.title(for: target.month, locale: locale), locale: locale, bundle: .main))
                 } footer: {
                     if let errorMessage {
                         Text(errorMessage)
@@ -2396,7 +2585,7 @@ struct EditBudgetAmountSheet: View {
                     }
                 }
             }
-            .navigationTitle(category.categoryName)
+            .navigationTitle(target.categoryName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -2423,8 +2612,8 @@ struct EditBudgetAmountSheet: View {
                     allowNegative: true
                 )
                 try await budgetStore.setBudgetAmount(
-                    month: category.month,
-                    categoryId: category.categoryId,
+                    month: target.month,
+                    categoryId: target.categoryId,
                     amountCents: cents
                 )
                 dismiss()

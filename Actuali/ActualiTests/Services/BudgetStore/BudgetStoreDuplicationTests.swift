@@ -405,7 +405,9 @@ struct BudgetStoreDuplicationTests {
             notes: nil, cleared: false, reconciled: false, transferId: nil,
             isParent: false, parentId: nil, tombstone: false, sortOrder: 100
         )
-        try await store.createTransaction(orphan)
+        // Seeded directly: creating it through the store would add the partner
+        // leg (#923).
+        try database.insertTransaction(orphan)
 
         // Duplicate the row as fetched, so transferAcct is populated the way
         // list rows have it.

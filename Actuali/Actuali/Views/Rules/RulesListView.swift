@@ -138,7 +138,11 @@ struct RulesListView: View {
                 }
             }
         }
-        .searchable(text: $searchText, prompt: String(localized: "Search rules"))
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: String(localized: "Search rules")
+        )
     }
 
     private func delete(_ rule: Rule) {

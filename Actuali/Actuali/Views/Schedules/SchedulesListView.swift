@@ -125,7 +125,11 @@ struct SchedulesListView: View {
         }
         .navigationTitle(ReportStrings.text("Scheduled Transactions", locale: locale))
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, prompt: ReportStrings.text("Search schedules", locale: locale))
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: ReportStrings.text("Search schedules", locale: locale)
+        )
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
@@ -267,6 +271,8 @@ struct ScheduleRow: View {
     let payeeName: String?
     var runningBalance: Int?
     var showsNextDate = true
+    /// The other side of a transfer booked on another account.
+    var inverted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -276,10 +282,10 @@ struct ScheduleRow: View {
                     .lineLimit(1)
                 ScheduleStatusBadge(status: status)
                 Spacer()
-                Text(amountText)
+                Text(Self.amountText(schedule, inverted: inverted) { budgetStore.displayBalance($0) })
                     .font(.body)
                     .monospacedDigit()
-                    .foregroundStyle(schedule.postAmount > 0 ? Color.green : Color.primary)
+                    .foregroundStyle(schedule.postAmount * (inverted ? -1 : 1) > 0 ? Color.green : Color.primary)
             }
             HStack {
                 if let accountName, !accountName.isEmpty {
@@ -335,15 +341,16 @@ struct ScheduleRow: View {
 
     /// `~` for an approximate amount and a range for `isbetween`, matching the
     /// web's amount cell.
-    private var amountText: String {
+    nonisolated static func amountText(
+        _ schedule: ScheduleSummary, inverted: Bool, format: (Int) -> String
+    ) -> String {
+        let sign = inverted ? -1 : 1
         switch (schedule.amountOp, schedule.amount) {
         case (.isBetween, .range(let low, let high)):
-            let ordered = low <= high ? (low, high) : (high, low)
-            return "\(budgetStore.displayBalance(ordered.0)) – \(budgetStore.displayBalance(ordered.1))"
+            let ordered = [low * sign, high * sign].sorted()
+            return "\(format(ordered[0])) – \(format(ordered[1]))"
         default:
-            return Self.formattedAmount(
-                budgetStore.displayBalance(schedule.postAmount), amountOp: schedule.amountOp
-            )
+            return formattedAmount(format(schedule.postAmount * sign), amountOp: schedule.amountOp)
         }
     }
 
@@ -371,7 +378,7 @@ struct UpcomingScheduleSections: View {
     var showRunningBalance = false
     @AppStorage("upcomingScheduledTransactionsExpanded") private var isExpanded = true
     @State private var actionError: String?
-    @State private var actionSchedule: ScheduleSummary?
+    @State private var actionEntryId: String?
     @State private var editingSchedule: ScheduleSummary?
 
     private func run(_ operation: @escaping () async throws -> Void) {
@@ -460,8 +467,8 @@ struct UpcomingScheduleSections: View {
                 Text(actionError ?? "")
             }
             .onChange(of: entries.map(\.id)) { _, ids in
-                if Self.hasStaleAction(actionSchedule?.id, visibleIds: ids) {
-                    actionSchedule = nil
+                if Self.hasStaleAction(actionEntryId, visibleIds: ids) {
+                    actionEntryId = nil
                 }
             }
             .textCase(nil)
@@ -472,36 +479,43 @@ struct UpcomingScheduleSections: View {
                     ForEach(group.value) { entry in
                         let schedule = entry.schedule
                         Button {
-                            actionSchedule = schedule
+                            actionEntryId = entry.id
                         } label: {
+                            let names = entry.names(
+                                account: { id in budgetStore.accounts.first { $0.id == id }?.name },
+                                payee: { id in budgetStore.payees.first { $0.id == id }?.name }
+                            )
                             ScheduleRow(
                                 schedule: schedule,
-                                status: budgetStore.scheduleStatuses[schedule.id] ?? .scheduled,
-                                accountName: schedule.accountId.flatMap { id in
-                                    budgetStore.accounts.first { $0.id == id }?.name
-                                },
-                                payeeName: schedule.payeeId.flatMap { id in
-                                    budgetStore.payees.first { $0.id == id }?.name
-                                },
+                                status: entry.status(in: budgetStore.scheduleStatuses),
+                                accountName: names.account,
+                                payeeName: names.payee,
                                 runningBalance: showRunningBalance ? entry.runningBalance : nil,
-                                showsNextDate: false
+                                showsNextDate: false,
+                                inverted: entry.invertedInto != nil
                             )
                         }
-                        .accessibilityIdentifier("scheduleRegister.row.\(schedule.id)")
+                        .accessibilityIdentifier("scheduleRegister.row.\(schedule.id).\(entry.date.iso)")
                         // Per row, so the iOS 26 popover anchors to the tapped row (GH #675).
                         .confirmationDialog(
                             String(localized: "Scheduled Transactions"),
                             isPresented: Binding(
-                                get: { actionSchedule?.id == schedule.id },
+                                get: { actionEntryId == entry.id },
                                 set: {
                                     if !$0 {
-                                        actionSchedule = nil
+                                        actionEntryId = nil
                                     }
                                 }
                             ),
                             titleVisibility: .visible
                         ) {
                             scheduleActions(schedule)
+                        } message: {
+                            // Every row acts on the schedule's next date, which
+                            // the menu names like upstream ScheduledTransactionMenuModal.
+                            if let nextDate = schedule.nextDate {
+                                Text(Transaction.formattedDate(from: nextDate.yyyymmdd, style: .long))
+                            }
                         }
                     }
                 }
@@ -532,7 +546,7 @@ struct ScheduleRowUITestFixture: View {
                 List {
                     if showUpcomingSchedules {
                         UpcomingScheduleSections(entries: [
-                            UpcomingScheduleEntry(schedule: schedule, date: .today(), runningBalance: nil),
+                            UpcomingScheduleEntry(schedule: schedule, date: DayDate(year: 2026, month: 10, day: 1), runningBalance: nil),
                         ])
                     }
                 }

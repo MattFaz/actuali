@@ -14,6 +14,8 @@
 -->
 <plist version="1.0">
 <dict>
+	<key>ActualiAppGroupID</key>
+	<string>$(ACTUALI_APP_GROUP_ID)</string>
 	<!--
 	  Background refresh keys must match Info-Release.plist and
 	  BackgroundRefresh.taskIdentifier (guarded by BackgroundRefreshTests).
@@ -21,6 +23,21 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.mfazz.ActualiOS.refresh</string>
+	</array>
+	<!--
+	  Opens actuali:// links from Safari, Shortcuts, notifications and other
+	  apps, not just the widgets (GH #919). Routes: ContentView.onOpenURL.
+	-->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>actuali</string>
+			</array>
+		</dict>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

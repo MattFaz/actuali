@@ -1,0 +1,209 @@
+import SwiftUI
+
+/// Bring-your-own-key setup for the AI features: which provider reads receipt
+/// photos, and what that has cost this month.
+struct AIAssistantSettingsView: View {
+    private let settings = LLMSettings()
+
+    @State private var provider = LLMSettings().provider
+    @State private var apiKey = ""
+    @State private var keySaveFailed = false
+    @State private var check = ConnectionCheck.idle
+    @State private var checkTask: Task<Void, Never>?
+
+    private enum ConnectionCheck: Equatable {
+        case idle
+        case running
+        case passed
+        case failed(String)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(String(localized: "Provider"), selection: $provider) {
+                    ForEach(LLMProvider.allCases) { provider in
+                        Text(verbatim: provider.displayName).tag(provider)
+                    }
+                }
+                .accessibilityIdentifier("aiAssistant.provider")
+                SecureField(String(localized: "API Key"), text: $apiKey)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("aiAssistant.apiKey")
+            } footer: {
+                Text(keySaveFailed
+                    ? String(localized: "Couldn't save the API key.")
+                    : String(localized: "Requests go to this provider with your own API key. Nothing is sent until you pick photos."))
+            }
+
+            // Each AI feature is a row, with the model it uses beside it,
+            // that opens its own page: the levels of a settings screen say
+            // what belongs to what better than rows folded out in place.
+            Section {
+                ForEach(AIFeature.allCases) { feature in
+                    NavigationLink {
+                        AIFeatureSettingsView(feature: feature, provider: provider)
+                    } label: {
+                        LabeledContent(feature.title, value: feature.model(for: provider))
+                    }
+                    .accessibilityIdentifier("aiAssistant.feature.\(feature.rawValue)")
+                }
+            } header: {
+                Text(String(localized: "Features"))
+            }
+
+            Section {
+                Button(String(localized: "Test Connection")) {
+                    checkTask = Task { await testConnection() }
+                }
+                .disabled(check == .running)
+                .accessibilityIdentifier("aiAssistant.testConnection")
+            } footer: {
+                switch check {
+                case .idle: EmptyView()
+                case .running: ProgressView()
+                case .passed:
+                    Label(String(localized: "Connected. The key works."), systemImage: "checkmark.circle")
+                        .foregroundStyle(.green)
+                case .failed(let message):
+                    Label(message, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
+                }
+            }
+
+            Section {} footer: {
+                Text(String(localized: "Costs shown here are estimates. Your provider bills you directly, so check its dashboard for what you actually spend."))
+            }
+        }
+        .readableWidth()
+        .navigationTitle(String(localized: "AI Assistant"))
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: load)
+        .onChange(of: provider) {
+            checkTask?.cancel()
+            check = .idle
+            settings.provider = provider
+            load()
+        }
+        .onChange(of: apiKey) {
+            // A check still running is for the key as it was.
+            checkTask?.cancel()
+            check = .idle
+            do {
+                try settings.setAPIKey(apiKey, for: provider)
+                keySaveFailed = false
+            } catch {
+                keySaveFailed = true
+            }
+        }
+    }
+
+    /// Asks the provider whether the key as saved is usable. No
+    /// photo is sent and no tokens are spent.
+    private func testConnection() async {
+        check = .running
+        do {
+            // Each feature may use a model of its own, so each is checked.
+            for feature in AIFeature.allCases {
+                try await settings.makeClient(for: feature).checkAccess()
+            }
+            check = .passed
+        } catch is CancellationError {
+            // The key or provider changed, which already reset the check.
+        } catch {
+            check = .failed(error.localizedDescription)
+        }
+    }
+
+    private func load() {
+        apiKey = settings.apiKey(for: provider)
+    }
+
+    /// A US dollar amount with enough decimals for a fraction of a cent, which
+    /// is what a single photo costs on the cheaper models.
+    nonisolated static func dollars(_ amount: Double, locale: Locale = .current) -> String {
+        amount.formatted(.currency(code: "USD").precision(.fractionLength(2...4)).locale(locale))
+    }
+}
+
+/// One AI feature's page: the model it uses with the selected provider and
+/// what a use costs, then a switch for every piece of data it sends, locked
+/// on for what it can't work without.
+private struct AIFeatureSettingsView: View {
+    let feature: AIFeature
+    let provider: LLMProvider
+
+    private let settings = LLMSettings()
+    /// Bumped when a switch changes, since the switches read straight from
+    /// settings.
+    @State private var sharingRevision = 0
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent(String(localized: "Provider"), value: provider.displayName)
+                LabeledContent(String(localized: "Model")) {
+                    Text(verbatim: feature.model(for: provider))
+                }
+                .accessibilityIdentifier("aiAssistant.model.\(feature.rawValue)")
+                LabeledContent(
+                    feature.costLabel,
+                    value: AIAssistantSettingsView.dollars(
+                        LLMUsageLog(feature: feature, provider: provider).estimatedCostPerUse()
+                    )
+                )
+            }
+            Section {
+                ForEach(feature.required, id: \.self) { data in
+                    Toggle(isOn: .constant(true)) {
+                        Text(verbatim: data.title)
+                        Text(String(localized: "Required"))
+                    }
+                    .disabled(true)
+                }
+                ForEach(feature.optional, id: \.self) { data in
+                    Toggle(isOn: shares(data)) {
+                        Text(verbatim: data.title)
+                        if let note = feature.note(for: data) {
+                            Text(verbatim: note)
+                        }
+                    }
+                    .accessibilityIdentifier("aiAssistant.share.\(feature.rawValue).\(data.rawValue)")
+                }
+            } header: {
+                Text(String(localized: "Data Sent to the AI"))
+            } footer: {
+                Text(verbatim: feature.note)
+            }
+            Section(String(localized: "This Month")) {
+                let month = LLMUsageLog(feature: feature, provider: provider).month()
+                LabeledContent(feature.usesLabel, value: month.uses.formatted())
+                LabeledContent(
+                    String(localized: "Tokens"),
+                    value: (month.inputTokens + month.outputTokens).formatted()
+                )
+            }
+        }
+        .readableWidth()
+        .navigationTitle(feature.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func shares(_ data: AIData) -> Binding<Bool> {
+        Binding {
+            // Read so the switch redraws after a change.
+            _ = sharingRevision
+            return settings.access(for: feature).allows(data)
+        } set: {
+            settings.setShared($0, data, for: feature)
+            sharingRevision += 1
+        }
+    }
+}
+
+#Preview {
+    NavigationStack {
+        AIAssistantSettingsView()
+    }
+}

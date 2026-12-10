@@ -19,6 +19,11 @@ enum AppAnimation {
     /// Something appearing or disappearing in place: a banner, a status
     /// icon, a toast.
     static let appearance = Animation.easeInOut(duration: 0.25)
+
+    /// One leg of a pulse that runs for as long as something is in progress,
+    /// such as a bank sync. Slow on purpose: at `appearance`'s pace a
+    /// repeating fade reads as a flicker.
+    static let pulse = Animation.easeInOut(duration: 0.7)
 }
 
 extension View {

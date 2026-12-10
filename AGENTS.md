@@ -31,16 +31,16 @@ xcodebuild test \
 protoc --swift_out=Actuali/Actuali/Generated/ Actuali/Actuali/Resources/sync.proto
 ```
 
-Requirements: Xcode with the iOS 26.1+ SDK. Swift Package Manager resolves dependencies (GRDB, SwiftProtobuf, ZIPFoundation) on first build.
+Requirements: Xcode 27 with the iOS 27 SDK (CI pins Xcode 27.2) — the widgets' Extra Large Portrait family, `systemExtraLargePortrait`, doesn't exist in Xcode 26. Xcode 26 can still make Debug builds. There, the `canImport(WidgetKit, _version: 749)` gates in `ActualiWidgets/` drop the Overview widget and Extra Large Portrait. A Release build without the iOS 27 SDK stops at an `#error`. Swift Package Manager resolves dependencies (GRDB, SwiftProtobuf, ZIPFoundation) on first build.
 
-`IPHONEOS_DEPLOYMENT_TARGET` is 18.0, so the app ships to iOS 18 while still building against the iOS 26 SDK — the two are independent and both are needed. Code may use an iOS 26 API behind `@available` / `#available` (`.prominent` in `AddTransactionView`, `FoundationModels` in `TransactionTextParser`), which is why the newer SDK stays a hard requirement. Adding an iOS 26 API without a gate is a compile error, so the build itself guards the floor.
+`IPHONEOS_DEPLOYMENT_TARGET` is 18.0, so the app ships to iOS 18 while still building against the iOS 27 SDK — the two are independent and both are needed. Code may use an API newer than iOS 18 behind `@available` / `#available` (iOS 26's `FoundationModels` in `TransactionTextParser`, iOS 27's `systemExtraLargePortrait` in `ActualiWidgets/WidgetSupport.swift`), which is why the newer SDK stays a hard requirement. Using any API newer than the deployment target without a gate is a compile error, so the build itself guards the floor for API availability.
 
-What the compiler can't guard is anything the OS resolves at runtime, so CI runs the unit suite twice: once on the newest runtime and once on iOS 18. Two known traps live in that gap — SF Symbols added after SF Symbols 6 render blank rather than failing, and SQLite in iOS 18 predates 3.46.0, so a numeric separator inside a SQL string (`500_000`) throws `unrecognized token` at runtime. Plain Swift numeric literals are fine; only digits inside a SQL string matter.
+What the compiler can't guard is anything the OS resolves at runtime, so the unit suite should run on both the newest runtime and iOS 18. CI currently runs only the iOS 27 leg — Xcode 27.2 can't download an iOS 18 simulator runtime — so check the floor locally with `dev/scripts/sim-test.sh ios18` where one is installed. Two known traps live in that gap — SF Symbols added after SF Symbols 6 render blank rather than failing, and SQLite in iOS 18 predates 3.46.0, so a numeric separator inside a SQL string (`500_000`) throws `unrecognized token` at runtime. Plain Swift numeric literals are fine; only digits inside a SQL string matter.
 
 ### Notes for agents
 
 - **Always pass an explicit timeout** on `xcodebuild` (600000 ms is safe). A full `xcodebuild test` exceeds the default 2-minute shell limit and will be killed mid-run, which looks like a build failure but isn't.
-- **Run simulator work through `dev/scripts/sim-test.sh`** when other agents may share the machine. It picks a free available iPhone simulator and holds it for the run, so parallel runs wait instead of cancelling each other. `dev/scripts/sim-test.sh <iosN|any> [xcodebuild args]` runs the unit tests (`ios18` for the deployment floor; UI tests only when named with `-only-testing:ActualiUITests/...`). `dev/scripts/sim-test.sh run <iosN|any> [driver command]` launches the app with a fresh demo budget, then runs the driver with `$UDID` set. The header documents exit codes; its tests are in `dev/scripts/test_sim_test.py`.
+- **Run simulator work through `dev/scripts/sim-test.sh`** when other agents may share the machine. It picks a free available iPhone simulator and holds it for the run, so parallel runs wait instead of cancelling each other. `dev/scripts/sim-test.sh <iosN|any|duo> [xcodebuild args]` runs the unit tests (`ios18` for the deployment floor, `duo` for an iPhone Duo, which no other target picks; UI tests only when named with `-only-testing:ActualiUITests/...`). `dev/scripts/sim-test.sh run <iosN|any|duo> [driver command]` launches the app with a fresh demo budget, then runs the driver with `$UDID` set. The header documents exit codes; its tests are in `dev/scripts/test_sim_test.py`.
 - **Reuse the existing simulators; don't `simctl create`/`delete` per run.** Booting a fresh device costs more than the test run.
 - **Narrow the test run.** `-only-testing:ActualiTests/SomeTests` for a single suite; `-skip-testing:ActualiUITests` is the CI-equivalent full run. Don't run UI tests to validate a unit-level change.
 - **Pipe to a filter, don't read raw output.** `xcodebuild ... 2>&1 | grep -E 'error:|warning:|\*\* (TEST|BUILD) (SUCCEEDED|FAILED) \*\*'` — full xcodebuild output is tens of thousands of lines.
@@ -126,6 +126,37 @@ Rules:
 - Every user-facing string must come from the appropriate String Catalog through `String(localized:)` or a localized SwiftUI initializer; this includes accessibility labels, errors, notifications, AppIntents, and service messages. Main app strings go in `Actuali/Actuali/Localizable.xcstrings`, App Shortcut phrases in `Actuali/Actuali/AppShortcuts.xcstrings`, and widget strings in `Actuali/ActualiWidgets/Localizable.xcstrings`.
 - Add all seven supported locale values when introducing a catalog key, keep format placeholders identical, and run `python3 dev/scripts/validate-localization.py`.
 - When adding a language, update both the catalog and the Xcode `knownRegions` metadata, then extend the validator's supported locale list.
+
+### Search
+
+There are already three search implementations; pick one, don't add another.
+
+- **Pickers** (choose one item, then dismiss — payee, category, account): `PickerSearchBar` in a `.safeAreaInset(edge: .top)`, always visible. It draws the same capsule and 16 pt side margins as the system search field; don't put a bare field against the screen edge.
+- **On-demand search** (the Accounts list, an account's transactions, All Accounts): `.onDemandSearch`, so those screens keep the list's space until search is asked for (#766). It is the native minimized toolbar search on iOS 26 and 27.3+, and the `CapsuleSearchField` fallback on iOS 18 and 27.0–27.2, so every change has two paths to check. `ActualiUITests/SearchUITestHelpers.swift` drives both.
+- **Plain `.searchable`** for the rest (the category, tag and uncategorized transaction lists, plus Rules, Schedules, Tags), always with `placement: .navigationBarDrawer(displayMode: .always)` so the field doesn't hide on scroll.
+
+Rules that have already bitten:
+
+- **The fallback field is a top `safeAreaInset`, and insets stack inward.** Apply `.onDemandSearch` *after* any other top inset (a pinned summary card), or the field opens underneath it instead of at the top of the screen.
+- **A UIKit text field in a search bar must behave like a SwiftUI `TextField`.** Give it `.preferredFont(forTextStyle: .body)` with `adjustsFontForContentSizeCategory`, and size it with `sizeThatFits` rather than a fixed `.frame(height:)` (`CategorySearchField`). Otherwise it ignores Dynamic Type and makes its bar taller than the others.
+- **Prompts are "Search" plus a lowercase plural noun** ("Search accounts", "Search payees"), not title case.
+- **A query with no matches shows `ContentUnavailableView.search(text:)`**, never an empty list or the screen's "nothing here yet" state. (`AccountDetailView` keeps its own "No matching transactions" because its status filter shares the message.)
+- **Search fields we build ourselves don't capitalize or autocorrect** (`PickerSearchBar` fields, `CapsuleSearchField`); the payee picker is the exception, since its field also names a new payee. **Don't chain `.textInputAutocapitalization` / `.autocorrectionDisabled` onto `.searchable`**: they are environment values, so they leak into every sheet presented from inside that view (`UpcomingScheduleSections` opens the schedule editor from within a transaction list).
+- **The clear button's accessibility label is "Clear text"**, the label iOS gives its own.
+
+### AI features
+
+Anything that sends the user's data to their AI provider is an `AIFeature` (`Services/LLM/AIDataAccess.swift`). Three layers carry data from a permission to a prompt, and each only gets what the one before let through:
+
+1. **The declaration.** A feature's `Definition` is one block: its title, the data it sends (`required` for what it can't work without, `optional`, each with a note, for what the user may switch off), a model and reference cost per provider, and what it never sends. The AI Assistant settings pages are drawn from it, so it is also the privacy disclosure.
+2. **The context.** An `AIContext` (`AIContext.swift`) is built from the user's choices (`AIDataAccess`) and is the only way data reaches a feature. A kind that is switched off isn't in it and isn't read from the budget at all. An `AIManifest`, built from the same choices, says what a request will carry, for showing the user before it is sent.
+3. **The prompt.** The feature turns its context into an `AIPrompt` and sends it through an `LLMClient` (`ReceiptReader`). Its text is laid out with `PromptText`: lines and `PromptSection`s in a builder, with Swift's own `for`, `filter` and `if` deciding what goes in. The clients know nothing of the features.
+
+- **Don't read budget data into a prompt any other way.** A new kind of data is a case in `AIData`, a property and a line in `AIContext`, and for budget data a method in `AIBudgetData`.
+- **A new feature is a new case and its `Definition`**, plus its own prompt and reply. Settings, storage, the usage log and the connection check follow; no view code is needed for them.
+- **Test that withheld data is in no request**, end to end against the captured request body (`AIContextTests`).
+- **Kinds that refer to one another aren't handled yet.** The `ponytail:` note on `AIContext` says what adding transactions, accounts and the rest has to settle there: names the user didn't allow, dependencies and scopes.
+- **A feature names its own model and reference cost for each provider**; models are not a setting. Before changing one, compare the candidate with `dev/scripts/ai-eval.sh` (`dev/fixtures/ai-eval/README.md`). A new feature gets its own eval there.
 
 Not lazy about:
 - Input validation at trust boundaries, error handling that prevents data loss, security, accessibility, or anything explicitly requested.

@@ -38,9 +38,9 @@ struct BudgetStoreCreditCardStatementDueTests {
         // Insert a charge on pending statement closing, and a payment after
         try await database.dbQueueForTesting.write { db in
             try db.execute(sql: """
-                INSERT INTO transactions (id, acct, amount, date, tombstone, isParent, isChild, parent_id) VALUES
-                    ('tx_charge', 'card_open', -50000, ?, 0, 0, 0, NULL),
-                    ('tx_payment', 'card_open', 50000, ?, 0, 0, 0, NULL);
+                INSERT INTO transactions (id, acct, amount, date, cleared, tombstone, isParent, isChild, parent_id) VALUES
+                    ('tx_charge', 'card_open', -50000, ?, 1, 0, 0, 0, NULL),
+                    ('tx_payment', 'card_open', 50000, ?, 1, 0, 0, 0, NULL);
             """, arguments: [pending.yyyymmdd, pending.adding(days: 1).yyyymmdd])
         }
 
@@ -80,10 +80,10 @@ struct BudgetStoreCreditCardStatementDueTests {
 
         try await database.dbQueueForTesting.write { db in
             try db.execute(sql: """
-                INSERT INTO transactions (id, acct, amount, date, tombstone, isParent, isChild, parent_id) VALUES
-                    ('older_charge', 'card', -50000, ?, 0, 0, 0, NULL),
-                    ('older_payment', 'card', 50000, ?, 0, 0, 0, NULL),
-                    ('newer_charge', 'card', -30000, ?, 0, 0, 0, NULL);
+                INSERT INTO transactions (id, acct, amount, date, cleared, tombstone, isParent, isChild, parent_id) VALUES
+                    ('older_charge', 'card', -50000, ?, 1, 0, 0, 0, NULL),
+                    ('older_payment', 'card', 50000, ?, 1, 0, 0, 0, NULL),
+                    ('newer_charge', 'card', -30000, ?, 1, 0, 0, 0, NULL);
             """, arguments: [
                 older.end.yyyymmdd,
                 older.end.adding(days: 1).yyyymmdd,
@@ -105,6 +105,7 @@ struct BudgetStoreCreditCardStatementDueTests {
             "card1": [CreditCardCycle.StatementDue(
                 statementBalance: 1000,
                 paymentsSince: 0,
+                pendingPaymentsSince: 0,
                 remainingDue: 1000,
                 dueDate: .today()
             )],

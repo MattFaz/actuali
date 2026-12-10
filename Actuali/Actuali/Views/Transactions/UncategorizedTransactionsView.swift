@@ -81,8 +81,7 @@ struct UncategorizedTransactionsView: View {
             } else {
                 List {
                     if !transactions.isEmpty, filteredTransactions.isEmpty {
-                        Text("No matching transactions")
-                            .foregroundStyle(.secondary)
+                        ContentUnavailableView.search(text: searchText)
                     }
                     if budgetStore.transactionDisplayMode == .groupedByDate {
                         ForEach(filteredTransactions.groupedByDate()) { group in

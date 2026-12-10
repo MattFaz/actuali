@@ -3,16 +3,18 @@ import Foundation
 import UIKit
 import UserNotifications
 
-/// Screen a tapped new-transaction notification resolves to. Identifiable so
-/// ContentView can drive a sheet from it.
+/// Screen a tapped new-transaction notification or an `actuali://` link
+/// resolves to. Identifiable so ContentView can drive a sheet from it.
 enum NotificationDestination: Identifiable, Equatable {
     case editor(Transaction)
     case uncategorized
+    case tag(Tag)
 
     var id: String {
         switch self {
         case .editor(let transaction): "editor-\(transaction.id)"
         case .uncategorized: "uncategorized"
+        case .tag(let tag): "tag-\(tag.id)"
         }
     }
 }
@@ -37,17 +39,15 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
     /// `AccountsListView` consumes the id by pushing the account.
     @Published var pendingAccountNavigation: String?
 
-    /// Account of the transaction the tab-hosted add flow just saved (see
-    /// `AddTransactionView.saveTransaction`). Not set by notifications, but
-    /// this router is the app's cross-tab navigation channel. Consumed like
-    /// `pendingAccountNavigation`, except that All Accounts stays showing
-    /// because it already lists the transaction (GH #722).
-    @Published var pendingSavedTransactionAccount: String?
-
-    /// Tab tag to select after the tab-hosted add flow cancels (the user's
-    /// Start Page, GH #281). Also not set by notifications; consumed by
-    /// `MainTabView`.
+    /// Tab tag to select for an `actuali://` widget link. Not set by
+    /// notifications, but this router is the app's cross-tab navigation
+    /// channel; consumed by `MainTabView`.
     @Published var pendingTabNavigation: Int?
+
+    /// Set to open the add-transaction sheet: by the Quick Add button, the
+    /// Home Screen quick action and the `actuali://add-transaction` link.
+    /// `MainTabView` presents the sheet, and dismissing it clears the flag.
+    @Published var pendingAddTransaction = false
 
     /// From a tapped new-transaction notification.
     @Published var destination: NotificationDestination?
@@ -55,6 +55,21 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
     enum Route: Equatable {
         case editTransaction(id: String)
         case uncategorized
+        case tag(name: String)
+    }
+
+    /// `actuali://uncategorized` and `actuali://tag/<name>` (GH #919). The tab
+    /// links stay with `ContentView.tab(forDeepLink:)`.
+    nonisolated static func route(deepLink url: URL) -> Route? {
+        switch url.host {
+        case "uncategorized":
+            return .uncategorized
+        case "tag":
+            let name = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            return name.isEmpty ? nil : .tag(name: name)
+        default:
+            return nil
+        }
     }
 
     /// Pure mapping from a tapped notification's payload to a route.
@@ -73,7 +88,8 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
     /// Resolve a route against the store. Waits for the budget to load (a
     /// cold-launch tap arrives before `loadLocalBudget` finishes) and degrades
     /// to the uncategorized list when the transaction has since disappeared.
-    static func destination(for route: Route, in store: BudgetStore) async -> NotificationDestination {
+    /// A tag that doesn't exist resolves to nothing, so the link just opens the app.
+    static func destination(for route: Route, in store: BudgetStore) async -> NotificationDestination? {
         switch route {
         case .uncategorized:
             return .uncategorized
@@ -83,6 +99,17 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
                 return .editor(transaction)
             }
             return .uncategorized
+        case .tag(let name):
+            await store.ensureBudgetReady()
+            return store.tagsByName[Tag.normalizeTagName(name).lowercased()].map { .tag($0) }
+        }
+    }
+
+    /// Shows the route's screen. A route that resolves to nothing leaves an
+    /// open sheet alone rather than dismissing it (and any edit in progress).
+    func open(_ route: Route, in store: BudgetStore) async {
+        if let destination = await Self.destination(for: route, in: store) {
+            self.destination = destination
         }
     }
 
@@ -98,7 +125,7 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
         let content = response.notification.request.content
         if let newTransactionRoute = Self.route(categoryIdentifier: content.categoryIdentifier,
                                                 userInfo: content.userInfo) {
-            destination = await Self.destination(for: newTransactionRoute, in: BudgetStore.shared)
+            await open(newTransactionRoute, in: BudgetStore.shared)
             return
         }
         if content.categoryIdentifier == CreditCardDueNotifier.categoryIdentifier {

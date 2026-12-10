@@ -16,6 +16,22 @@ enum BillFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Account scope for the Bills Calendar: every account, on or off budget, or one account.
+enum BillAccountFilter: Hashable, Sendable {
+    case all
+    case onBudget
+    case offBudget
+    case account(String)
+
+    /// A deleted account leaves nothing to match, so fall back to every account.
+    func resolved(in accounts: [Account]) -> BillAccountFilter {
+        if case .account(let id) = self, !accounts.contains(where: { $0.id == id }) {
+            return .all
+        }
+        return self
+    }
+}
+
 /// Tab switcher between Recurring Schedules and Credit Card Bills.
 enum BillsTabMode: String, CaseIterable, Identifiable, Sendable {
     case recurring = "Recurring"
@@ -32,11 +48,17 @@ enum BillsTabMode: String, CaseIterable, Identifiable, Sendable {
 
 /// Month cashflow summary for the bills calendar header.
 struct BillsMonthSummary: Equatable, Sendable {
-    let upcomingTotal: Int // cents
+    let upcomingBills: Int // cents (upcoming outflows)
+    let upcomingIncome: Int // cents (upcoming deposits)
     let overdueTotal: Int // cents
     let paidTotal: Int // cents
     let clearedCount: Int
     let totalCount: Int
+
+    /// Positive means bills exceed income (amount to cover), negative means surplus.
+    var upcomingNet: Int {
+        upcomingBills - upcomingIncome
+    }
 }
 
 /// Pure functions for generating calendar grid cells, occurrences, and summary statistics.
@@ -116,6 +138,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: .completed,
                             kind: .schedule(schedule),
                             relativeDueText: String(localized: "Completed")
@@ -185,6 +208,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: itemStatus,
                             kind: .schedule(schedule),
                             relativeDueText: relativeDueText(for: date, today: today, status: itemStatus)
@@ -202,6 +226,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: baseStatus,
                             kind: .schedule(schedule),
                             relativeDueText: relativeDueText(for: day, today: today, status: baseStatus)
@@ -219,6 +244,7 @@ enum BillsCalendarEngine: Sendable {
                             amount: schedule.postAmount,
                             categoryName: categoryName,
                             accountName: accountName,
+                            accountId: schedule.accountId,
                             status: baseStatus,
                             kind: .schedule(schedule),
                             relativeDueText: relativeDueText(for: next, today: today, status: baseStatus)
@@ -262,6 +288,10 @@ enum BillsCalendarEngine: Sendable {
                         status = .paid
                         billAmount = 0
                         dueText = String(localized: "Paid / Zero Balance")
+                    } else if statementDue.isPending {
+                        status = .upcoming
+                        billAmount = statementDue.remainingDue
+                        dueText = String(localized: "Pending")
                     } else {
                         billAmount = statementDue.remainingDue
                         if dueDate < today {
@@ -299,6 +329,7 @@ enum BillsCalendarEngine: Sendable {
                         amount: -billAmount, // Represented as negative outflow/bill
                         categoryName: String(localized: "Credit Card Payment"),
                         accountName: account.name,
+                        accountId: account.id,
                         status: status,
                         kind: .creditCard,
                         relativeDueText: dueText
@@ -312,31 +343,62 @@ enum BillsCalendarEngine: Sendable {
 
     /// Computes month cashflow totals and cleared count.
     static func summarize(items: [BillCalendarItem]) -> BillsMonthSummary {
-        var upcoming = 0
+        // Outflows and inflows are summed separately so scheduled deposits reduce the
+        // net requirement without inflating the bills totals.
+        var upcomingBills = 0
+        var upcomingIncome = 0
         var overdue = 0
         var paid = 0
         var cleared = 0
 
         for item in items {
-            let absAmt = abs(item.amount)
             switch item.status {
             case .paid, .completed:
-                paid += absAmt
+                if item.amount < 0 {
+                    paid += -item.amount
+                }
                 cleared += 1
             case .missed:
-                overdue += absAmt
+                if item.amount < 0 {
+                    overdue += -item.amount
+                }
             case .due, .upcoming, .scheduled:
-                upcoming += absAmt
+                if item.amount < 0 {
+                    upcomingBills += -item.amount
+                } else if item.amount > 0 {
+                    upcomingIncome += item.amount
+                }
             }
         }
 
         return BillsMonthSummary(
-            upcomingTotal: upcoming,
+            upcomingBills: upcomingBills,
+            upcomingIncome: upcomingIncome,
             overdueTotal: overdue,
             paidTotal: paid,
             clearedCount: cleared,
             totalCount: items.count
         )
+    }
+
+    /// Narrows items to an account scope. An item with no known account has no budget
+    /// status, so both budget scopes keep it rather than hide a schedule the user must repair.
+    static func filter(
+        items: [BillCalendarItem],
+        account filter: BillAccountFilter,
+        accounts: [Account]
+    ) -> [BillCalendarItem] {
+        guard filter != .all else { return items }
+        let offBudget = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0.offBudget) })
+        return items.filter { item in
+            let isOffBudget = item.accountId.flatMap { offBudget[$0] }
+            switch filter {
+            case .all: return true
+            case .onBudget: return isOffBudget != true
+            case .offBudget: return isOffBudget != false
+            case .account(let id): return item.accountId == id
+            }
+        }
     }
 
     /// Filters items by the selected filter pill and optional selected date.

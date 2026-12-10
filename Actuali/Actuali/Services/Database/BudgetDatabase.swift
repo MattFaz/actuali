@@ -340,8 +340,8 @@ final class BudgetDatabase: Sendable {
 
     /// Tables added upstream after the original budget file was created. These run
     /// unconditionally so CRDT messages targeting these tables have somewhere to land.
-    private static let createTableMigrations: [(id: Int64, sql: String)] = [
-        (1_780_606_215_005, """
+    private static let createTableMigrations: [(id: Int64, table: String, sql: String)] = [
+        (1_780_606_215_005, "bank_sync_local_links", """
             CREATE TABLE IF NOT EXISTS bank_sync_local_links (
                 account_id TEXT PRIMARY KEY,
                 external_account_id TEXT NOT NULL,
@@ -351,7 +351,7 @@ final class BudgetDatabase: Sendable {
         // Envelope buffers are synced rows in Actual's zero_budget_months
         // table. Older files may not have received the table-creation
         // migration yet, but local writes still need a real CRDT target.
-        (1_780_606_215_006, """
+        (1_780_606_215_006, "zero_budget_months", """
             CREATE TABLE IF NOT EXISTS zero_budget_months (
                 id TEXT PRIMARY KEY,
                 buffered INTEGER NOT NULL DEFAULT 0
@@ -364,7 +364,7 @@ final class BudgetDatabase: Sendable {
         // it, so doing it here would add yet another divergent page. Pageless
         // widgets still render via the nil-page fallback (ReportsTabView's
         // resolvePageId → fetchWidgets(pageId: nil)).
-        (1_765_518_577_215, """
+        (1_765_518_577_215, "dashboard_pages", """
         CREATE TABLE IF NOT EXISTS dashboard_pages (
             id TEXT PRIMARY KEY,
             name TEXT,
@@ -374,7 +374,7 @@ final class BudgetDatabase: Sendable {
         // Upstream 1768872504000 (Actual 26.4.0): payee locations. Same SQL
         // as upstream's migration, so we reuse its id — a file already
         // migrated by a modern client skips this cleanly.
-        (1_768_872_504_000, """
+        (1_768_872_504_000, "payee_locations", """
         CREATE TABLE IF NOT EXISTS payee_locations (
             id TEXT PRIMARY KEY,
             payee_id TEXT,
@@ -387,7 +387,7 @@ final class BudgetDatabase: Sendable {
         CREATE INDEX IF NOT EXISTS idx_payee_locations_tombstone_payee_created ON payee_locations (tombstone, payee_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_payee_locations_geo_tombstone ON payee_locations (tombstone, latitude, longitude)
         """),
-        (1_770_000_000_001, """
+        (1_770_000_000_001, "dashboard", """
             CREATE TABLE IF NOT EXISTS dashboard (
                 id TEXT PRIMARY KEY,
                 type TEXT,
@@ -400,7 +400,7 @@ final class BudgetDatabase: Sendable {
                 tombstone INTEGER NOT NULL DEFAULT 0
             )
         """),
-        (1_770_000_000_002, """
+        (1_770_000_000_002, "custom_reports", """
             CREATE TABLE IF NOT EXISTS custom_reports (
                 id TEXT PRIMARY KEY,
                 name TEXT,
@@ -423,14 +423,14 @@ final class BudgetDatabase: Sendable {
                 tombstone INTEGER NOT NULL DEFAULT 0
             )
         """),
-        (1_778_510_362_740, """
+        (1_778_510_362_740, "cleanup_groups", """
             CREATE TABLE IF NOT EXISTS cleanup_groups (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
                 tombstone INTEGER DEFAULT 0
             )
         """),
-        (1_787_013_118_115, """
+        (1_787_013_118_115, "account_groups", """
             CREATE TABLE IF NOT EXISTS account_groups (
                 id TEXT PRIMARY KEY,
                 name TEXT,
@@ -442,7 +442,7 @@ final class BudgetDatabase: Sendable {
         // the bank-sync link writes both the row and the accounts.bank pointer
         // to it, and a runtime check on one without the other would only half
         // protect the write.
-        (1_770_000_000_003, """
+        (1_770_000_000_003, "banks", """
             CREATE TABLE IF NOT EXISTS banks (
                 id TEXT PRIMARY KEY,
                 bank_id TEXT,
@@ -450,7 +450,7 @@ final class BudgetDatabase: Sendable {
                 tombstone INTEGER DEFAULT 0
             )
         """),
-        (1_770_000_000_004, """
+        (1_770_000_000_004, "tags", """
             CREATE TABLE IF NOT EXISTS tags (
                 id TEXT PRIMARY KEY,
                 tag TEXT,
@@ -483,11 +483,14 @@ final class BudgetDatabase: Sendable {
         1_780_606_215_003, // locally minted accounts.account_sync_source backfill
         1_780_606_215_004, // locally minted accounts.last_sync backfill
         1_787_013_118_116, // locally minted accounts.account_group_id backfill
+        1_787_013_118_117, // locally minted one-off replay of stored messages into created tables
         1_770_000_000_003, // defensive CREATE banks
         1_770_000_000_004, // defensive CREATE tags
         1_780_606_215_005, // device-local FinanceKit link identities
         1_780_606_215_006, // envelope buffer rows
     ]
+
+    static let storedMessageReplayMigrationId: Int64 = 1_787_013_118_117
 
     /// Whether `runPendingMigrations()` would perform any write. Mirrors the
     /// guards of the write path below so a fully migrated file opens without
@@ -510,6 +513,9 @@ final class BudgetDatabase: Sendable {
             // needs its bookkeeping row — either way the write path has work.
             return true
         }
+        if !appliedIds.contains(storedMessageReplayMigrationId) {
+            return true
+        }
         return false
     }
 
@@ -521,6 +527,7 @@ final class BudgetDatabase: Sendable {
             let appliedIds = try Set(Int64.fetchAll(db, sql: "SELECT id FROM __migrations__"))
 
             // CREATE migrations: run unconditionally (CREATE IF NOT EXISTS handles existing tables)
+            var createdTables: [String] = []
             for migration in Self.createTableMigrations where !appliedIds.contains(migration.id) {
                 logger.info("Applying create-table migration \(migration.id, privacy: .public)")
                 try db.execute(sql: migration.sql)
@@ -528,6 +535,7 @@ final class BudgetDatabase: Sendable {
                     sql: "INSERT INTO __migrations__ (id) VALUES (?)",
                     arguments: [migration.id]
                 )
+                createdTables.append(migration.table)
             }
 
             // Schema-guarded migrations: skip if the source table doesn't exist
@@ -556,7 +564,22 @@ final class BudgetDatabase: Sendable {
                 }
             }
 
-            try Self.replayStoredMessages(db, into: addedColumns)
+            // Messages for a table that didn't exist yet stay in messages_crdt
+            // too, so a new table replays every column. Tables created before
+            // this replay existed get it once, under storedMessageReplayMigrationId.
+            let replayAllTables = !appliedIds.contains(Self.storedMessageReplayMigrationId)
+            let replayTables = try (replayAllTables ? Self.createTableMigrations.map(\.table) : createdTables)
+                .filter { try db.tableExists($0) }
+            let tableColumns = try replayTables.flatMap { table in
+                try db.columns(in: table).map { (table, $0.name) }
+            }
+            try Self.replayStoredMessages(db, into: addedColumns + tableColumns)
+            if replayAllTables {
+                try db.execute(
+                    sql: "INSERT INTO __migrations__ (id) VALUES (?)",
+                    arguments: [Self.storedMessageReplayMigrationId]
+                )
+            }
         }
     }
 
@@ -572,7 +595,10 @@ final class BudgetDatabase: Sendable {
     ) throws {
         guard !addedColumns.isEmpty, try db.tableExists("messages_crdt") else { return }
 
-        for (table, column) in addedColumns {
+        // Same whitelist as applyMessages: the stored messages are server
+        // data, and device-local tables like bank_sync_local_links have no id.
+        let schema = try syncableSchema(db)
+        for (table, column) in addedColumns where schema[table]?.contains(column) == true {
             let rows = try Row.fetchAll(db, sql: """
             SELECT row, value, MAX(timestamp) AS ts
             FROM messages_crdt
@@ -604,6 +630,28 @@ final class BudgetDatabase: Sendable {
     }
 
     // MARK: - Accounts
+
+    /// Refuse to emit a CRDT update for an account that has been deleted
+    /// locally, or whose new name another account already uses. The name check
+    /// mirrors the web app's `validateAccountName` (exact match, closed
+    /// accounts included).
+    func validateAccountRename(id: String, name: String) throws {
+        try dbQueue.read { db in
+            let exists = try Bool.fetchOne(db, sql: """
+            SELECT 1 FROM accounts
+            WHERE id = ? AND tombstone IS NOT 1
+            """, arguments: [id]) ?? false
+            guard exists else { throw AccountWriteError.accountNotFound }
+
+            let taken = try Bool.fetchOne(db, sql: """
+            SELECT 1 FROM accounts
+            WHERE name = ? AND id != ? AND tombstone IS NOT 1
+            """, arguments: [name, id]) ?? false
+            if taken {
+                throw AccountWriteError.duplicateAccountName(name)
+            }
+        }
+    }
 
     func fetchAccounts() async throws -> [Account] {
         try await dbQueue.read { db in
@@ -698,6 +746,75 @@ final class BudgetDatabase: Sendable {
     func setAccountGroup(accountId: String, groupId: String?) throws {
         try dbQueue.write { db in
             try db.execute(sql: "UPDATE accounts SET account_group_id = ? WHERE id = ?", arguments: [groupId, accountId])
+        }
+    }
+
+    func setAccountClosed(accountId: String, closed: Bool) throws {
+        try dbQueue.write { db in
+            try db.execute(sql: "UPDATE accounts SET closed = ? WHERE id = ?", arguments: [closed ? 1 : 0, accountId])
+        }
+    }
+
+    func tombstoneAccount(accountId: String) throws {
+        try dbQueue.write { db in
+            try db.execute(sql: "UPDATE accounts SET tombstone = 1 WHERE id = ?", arguments: [accountId])
+        }
+    }
+
+    /// Whether the account has any non-deleted transaction. Unlike
+    /// `hasAnyTransactionRow`, deleted rows don't count: upstream's close
+    /// only deletes an account outright when `v_transactions` is empty for it.
+    /// A NULL tombstone counts as alive, as in every other query here.
+    func hasLiveTransactions(accountId: String) async throws -> Bool {
+        try await dbQueue.read { db in
+            try Bool.fetchOne(db, sql: """
+            SELECT EXISTS (
+                SELECT 1 FROM transactions
+                WHERE acct = ? AND (tombstone = 0 OR tombstone IS NULL)
+            )
+            """, arguments: [accountId]) ?? false
+        }
+    }
+
+    struct ForceCloseTargets: Sendable {
+        /// Every live row in the account (split children included).
+        let transactionIds: [String]
+        /// Transfer partners to unlink; rows in the account itself are
+        /// tombstoned anyway, so they are left out.
+        let partnerIds: [String]
+    }
+
+    /// Same live predicate as the account balance, so every row the write
+    /// below tombstones gets a CRDT message.
+    func forceCloseTargets(accountId: String) throws -> ForceCloseTargets {
+        try dbQueue.read { db in
+            let ids = try String.fetchAll(db, sql: """
+            SELECT id FROM transactions WHERE acct = ? AND (tombstone = 0 OR tombstone IS NULL)
+            """, arguments: [accountId])
+            let partners = try String.fetchAll(db, sql: """
+            SELECT p.id FROM transactions t JOIN transactions p ON p.id = t.transferred_id
+            WHERE t.acct = ? AND (t.tombstone = 0 OR t.tombstone IS NULL) AND p.acct != ?
+            """, arguments: [accountId, accountId])
+            return ForceCloseTargets(transactionIds: ids, partnerIds: partners)
+        }
+    }
+
+    /// Delete the account, its transactions and its transfer payee, and unlink
+    /// the partner legs, with all CRDT messages, in one SQLite transaction.
+    func forceCloseAccount(
+        accountId: String,
+        targets: ForceCloseTargets,
+        transferPayeeId: String,
+        messages: [CRDTMessage]
+    ) throws -> [CRDTMessage] {
+        try dbQueue.write { db in
+            try db.execute(sql: "UPDATE transactions SET tombstone = 1 WHERE acct = ?", arguments: [accountId])
+            for partnerId in targets.partnerIds {
+                try db.execute(sql: "UPDATE transactions SET description = NULL, transferred_id = NULL WHERE id = ?", arguments: [partnerId])
+            }
+            try db.execute(sql: "UPDATE accounts SET tombstone = 1 WHERE id = ?", arguments: [accountId])
+            try db.execute(sql: "UPDATE payees SET tombstone = 1 WHERE id = ?", arguments: [transferPayeeId])
+            return try Self.insertMessageRows(db, messages)
         }
     }
 
@@ -813,6 +930,17 @@ final class BudgetDatabase: Sendable {
         month: String,
         excludingCategoryIds: Set<String> = []
     ) async throws -> AccountsMonthSummary {
+        let monthStart = Self.monthStringToInt(month) * 100
+        return try await fetchAccountsMonthSummary(
+            dates: (monthStart + 1)...(monthStart + 31),
+            excludingCategoryIds: excludingCategoryIds
+        )
+    }
+
+    func fetchAccountsMonthSummary(
+        dates: ClosedRange<Int>,
+        excludingCategoryIds: Set<String> = []
+    ) async throws -> AccountsMonthSummary {
         try await dbQueue.read { db in
             // Categories the user left out of Spent drop out of expense only,
             // so Net stays Income less the Spent shown beside it, as the
@@ -840,8 +968,8 @@ final class BudgetDatabase: Sendable {
               AND (g.hidden = 0 OR g.hidden IS NULL)
               AND a.offbudget = 0
               AND (a.tombstone = 0 OR a.tombstone IS NULL)
-              AND (t.date / 100) = ?
-            """, arguments: StatementArguments(excluded) + [Self.monthStringToInt(month)]) else {
+              AND t.date BETWEEN ? AND ?
+            """, arguments: StatementArguments(excluded) + [dates.lowerBound, dates.upperBound]) else {
                 return AccountsMonthSummary()
             }
             let income: Int = row["income"] ?? 0
@@ -860,6 +988,43 @@ final class BudgetDatabase: Sendable {
     private static func aliveChildPredicate(parent: String) -> String {
         "(t.isChild = 0 OR t.isChild IS NULL OR (\(parent).id IS NOT NULL AND (\(parent).tombstone = 0 OR \(parent).tombstone IS NULL)))"
     }
+
+    /// FROM + display-name joins for queries that list split children:
+    /// a child with no payee of its own shows its parent's. `par` is the
+    /// parent row `aliveChildPredicate(parent: "par")` checks.
+    private static let splitAwareJoins = """
+    FROM transactions t
+    LEFT JOIN payee_mapping pm ON pm.id = t.description
+    LEFT JOIN payees p ON p.id = pm.targetId
+    -- Transfer payees carry no name; their display name is the
+    -- linked account's name (matches Actual's v_payees view).
+    LEFT JOIN accounts pa ON pa.id = p.transfer_acct
+        AND (pa.tombstone = 0 OR pa.tombstone IS NULL)
+    -- Parent's payee, as the fallback for split children.
+    LEFT JOIN transactions par ON par.id = t.parent_id
+    LEFT JOIN payee_mapping ppm ON ppm.id = par.description
+    LEFT JOIN payees pp ON pp.id = ppm.targetId
+    LEFT JOIN accounts ppa ON ppa.id = pp.transfer_acct
+        AND (ppa.tombstone = 0 OR ppa.tombstone IS NULL)
+    LEFT JOIN category_mapping cm ON cm.id = t.category
+    LEFT JOIN categories c ON c.id = COALESCE(cm.transferId, t.category)
+    """
+
+    /// FROM + WHERE behind every category's Spent figure; see the spent
+    /// query in fetchBudgetMonth for why each condition is there. Callers
+    /// append their own date bounds with AND.
+    private static let spentSource = """
+    FROM transactions t
+    LEFT JOIN category_mapping cm ON cm.id = t.category
+    LEFT JOIN accounts a ON a.id = t.acct
+    LEFT JOIN transactions p ON p.id = t.parent_id
+    WHERE (t.tombstone = 0 OR t.tombstone IS NULL)
+      AND \(aliveChildPredicate(parent: "p"))
+      AND (t.isParent = 0 OR t.isParent IS NULL)
+      AND t.category IS NOT NULL
+      AND a.offbudget = 0
+      AND (a.tombstone = 0 OR a.tombstone IS NULL)
+    """
 
     /// SELECT + display-name joins + liveness filter shared by the
     /// creation-detection and single-id transaction queries. The list query
@@ -909,7 +1074,10 @@ final class BudgetDatabase: Sendable {
             sortOrder: row["sort_order"],
             importedPayee: row["imported_description"],
             schedule: row["schedule"],
-            transferAcct: row["transfer_acct"]
+            transferAcct: row["transfer_acct"],
+            // Only selected when fetchTransactions was given an anchor; a
+            // missing column reads as nil.
+            runningBalance: row["running_balance"]
         )
     }
 
@@ -919,6 +1087,18 @@ final class BudgetDatabase: Sendable {
         try await dbQueue.read { db in
             try Row.fetchOne(db, sql: Self.transactionSelect + " AND t.id = ?", arguments: [id])
                 .map(Self.mapTransaction)
+        }
+    }
+
+    /// The live transactions among `ids`, newest first, with display names.
+    func fetchTransactions(ids: [String]) async throws -> [Transaction] {
+        guard !ids.isEmpty else { return [] }
+        return try await dbQueue.read { db in
+            let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ", ")
+            return try Row.fetchAll(db, sql: Self.transactionSelect + """
+             AND t.id IN (\(placeholders))
+            ORDER BY t.date DESC, t.sort_order DESC
+            """, arguments: StatementArguments(ids)).map(Self.mapTransaction)
         }
     }
 
@@ -935,19 +1115,43 @@ final class BudgetDatabase: Sendable {
     /// reason: pages stay full-sized and cover full history.
     func fetchTransactions(
         accountId: String? = nil,
+        accountIds: [String]? = nil,
         startDate: Int? = nil,
         endDate: Int? = nil,
         limit: Int = BudgetDatabase.transactionPageSize,
         offset: Int = 0,
         search: String? = nil,
-        statusFilter: TransactionStatusFilter = .all
+        statusFilter: TransactionStatusFilter = .all,
+        runningBalanceStartingAt: Int? = nil,
+        creditCardCycle: (start: DayDate, end: DayDate)? = nil
     ) async throws -> [Transaction] {
         try await dbQueue.read { db in
+            let includesRunningBalance = runningBalanceStartingAt != nil && accountId != nil
             // The list's display payee: own payee first (transfer payees show
             // the linked account's name), else the split children's agreed
             // payee. Referenced by both SELECT and the search filter, which
             // must match what the row visibly shows.
             let payeeNameSQL = "COALESCE(pa.name, p.name, cpa.name, cp.name)"
+            let transactionSourceSQL = if includesRunningBalance {
+                """
+                (
+                    SELECT register_tx.*,
+                           ? - COALESCE(
+                               SUM(register_tx.amount) OVER (
+                                   ORDER BY register_tx.date DESC, register_tx.sort_order DESC
+                                   ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                               ), 0
+                           ) AS running_balance
+                    FROM transactions register_tx
+                    WHERE (register_tx.tombstone = 0 OR register_tx.tombstone IS NULL)
+                      AND (register_tx.isChild = 0 OR register_tx.isChild IS NULL)
+                      AND register_tx.date IS NOT NULL
+                      AND register_tx.acct = ?
+                )
+                """
+            } else {
+                "transactions"
+            }
             var sql = """
             SELECT
                 t.id, t.isParent, t.isChild, t.acct, t.category, t.amount,
@@ -958,7 +1162,8 @@ final class BudgetDatabase: Sendable {
                 \(payeeNameSQL) as payee_name,
                 c.name as category_name,
                 p.transfer_acct as transfer_acct
-            FROM transactions t
+                \(includesRunningBalance ? ", t.running_balance" : "")
+            FROM \(transactionSourceSQL) t
             LEFT JOIN payee_mapping pm ON pm.id = t.description
             LEFT JOIN payees p ON p.id = pm.targetId
             -- Transfer payees carry no name; their display name is the
@@ -968,7 +1173,7 @@ final class BudgetDatabase: Sendable {
             -- Split parents may carry no payee of their own (payees can
             -- live on the children, GH #47). When the live children agree
             -- on one payee, display it; mixed payees resolve NULL and the
-            -- UI labels the row "Split".
+            -- row uses "No payee" with "Split" on the category line.
             LEFT JOIN (
                 SELECT ct.parent_id AS parent_id,
                        CASE WHEN COUNT(DISTINCT ct.description) = 1
@@ -994,19 +1199,39 @@ final class BudgetDatabase: Sendable {
 
             var arguments: [(any DatabaseValueConvertible)?] = []
 
+            if includesRunningBalance, let runningBalanceStartingAt, let accountId {
+                arguments.append(runningBalanceStartingAt)
+                arguments.append(accountId)
+            }
+
             if let accountId {
                 sql += " AND t.acct = ?"
                 arguments.append(accountId)
             }
 
-            if let startDate {
-                sql += " AND t.date >= ?"
-                arguments.append(startDate)
+            if let accountIds {
+                guard !accountIds.isEmpty else { return [] }
+                let placeholders = Array(repeating: "?", count: accountIds.count).joined(separator: ", ")
+                sql += " AND t.acct IN (\(placeholders))"
+                for id in accountIds {
+                    arguments.append(id)
+                }
             }
 
-            if let endDate {
-                sql += " AND t.date <= ?"
-                arguments.append(endDate)
+            if let creditCardCycle {
+                sql += " AND ((t.date >= ? AND t.date <= ?) OR (t.notes LIKE '%#stmt-%' AND t.transferred_id IS NULL))"
+                arguments.append(creditCardCycle.start.yyyymmdd)
+                arguments.append(creditCardCycle.end.yyyymmdd)
+            } else {
+                if let startDate {
+                    sql += " AND t.date >= ?"
+                    arguments.append(startDate)
+                }
+
+                if let endDate {
+                    sql += " AND t.date <= ?"
+                    arguments.append(endDate)
+                }
             }
 
             switch statusFilter {
@@ -1080,40 +1305,19 @@ final class BudgetDatabase: Sendable {
             arguments.append(offset)
 
             let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
-
-            // Split parents have no category of their own; carry the live
-            // children's category + amount as portions so the list row can
-            // show the breakdown ("Food $6.00, Fun $4.00") without opening it.
-            let parentIds: [String] = rows.compactMap { row in
-                (row["isParent"] == 1) ? row["id"] : nil
-            }
-            var splitPortions: [String: [Transaction.SplitPortion]] = [:]
-            if !parentIds.isEmpty {
-                let placeholders = Array(repeating: "?", count: parentIds.count).joined(separator: ", ")
-                let childRows = try Row.fetchAll(db, sql: """
-                SELECT ct.parent_id AS parent_id, ct.amount AS amount,
-                       c.name AS category_name
-                FROM transactions ct
-                LEFT JOIN category_mapping cm ON cm.id = ct.category
-                LEFT JOIN categories c ON c.id = COALESCE(cm.transferId, ct.category)
-                WHERE ct.parent_id IN (\(placeholders))
-                  AND (ct.tombstone = 0 OR ct.tombstone IS NULL)
-                ORDER BY ct.sort_order DESC
-                """, arguments: StatementArguments(parentIds))
-                for childRow in childRows {
-                    guard let parentId: String = childRow["parent_id"] else { continue }
-                    splitPortions[parentId, default: []].append(Transaction.SplitPortion(
-                        categoryName: childRow["category_name"],
-                        amount: childRow["amount"] ?? 0
-                    ))
+            let mapped = rows.map(Self.mapTransaction)
+            if let creditCardCycle {
+                return mapped.filter {
+                    CreditCardCycle.isTransactionInCycle(
+                        date: $0.date,
+                        notes: $0.notes,
+                        isTransfer: $0.transferId != nil,
+                        start: creditCardCycle.start,
+                        end: creditCardCycle.end
+                    )
                 }
             }
-
-            return rows.map { row in
-                var transaction = Self.mapTransaction(row)
-                transaction.splitPortions = splitPortions[transaction.id]
-                return transaction
-            }
+            return mapped
         }
     }
 
@@ -1294,52 +1498,150 @@ final class BudgetDatabase: Sendable {
 
     /// Total charges / debits in cents for an account between two dates (inclusive).
     /// Amounts in Actual are negative for expenses, so this sums negative transactions and returns positive cents.
-    func fetchAccountSpend(accountId: String, fromDate: Int, toDate: Int) async throws -> Int {
+    func fetchAccountSpend(
+        accountId: String,
+        fromDate: Int,
+        toDate: Int
+    ) async throws -> Int {
         try await dbQueue.read { db in
-            try Int.fetchOne(db, sql: """
-            SELECT COALESCE(SUM(CASE WHEN t.amount < 0 THEN -t.amount ELSE 0 END), 0)
+            guard let start = DayDate(yyyymmdd: fromDate),
+                  let end = DayDate(yyyymmdd: toDate) else {
+                return 0
+            }
+            // The split parent owns the tag, even when a child has its own note, so the
+            // amounts move with the parent row the statement list shows.
+            let rows = try Row.fetchAll(db, sql: """
+            SELECT t.amount, t.date, COALESCE(p.notes, t.notes) AS notes, t.transferred_id
             FROM transactions t
             LEFT JOIN transactions p ON p.id = t.parent_id
             WHERE t.acct = ?
-              AND t.date >= ?
-              AND t.date <= ?
+              AND t.amount < 0
+              AND ((t.date >= ? AND t.date <= ?) OR ((t.notes LIKE '%#stmt-%' OR p.notes LIKE '%#stmt-%') AND t.transferred_id IS NULL))
               AND (t.tombstone = 0 OR t.tombstone IS NULL)
               AND \(Self.aliveChildPredicate(parent: "p"))
               AND (t.isParent = 0 OR t.isParent IS NULL)
-            """, arguments: [accountId, fromDate, toDate]) ?? 0
+            """, arguments: [accountId, fromDate, toDate])
+
+            var total = 0
+            for row in rows {
+                let amount: Int = row["amount"] ?? 0
+                let date: Int = row["date"] ?? 0
+                let notes: String? = row["notes"]
+                let isTransfer = (row["transferred_id"] as String?) != nil
+                if CreditCardCycle.isTransactionInCycle(
+                    date: date,
+                    notes: notes,
+                    isTransfer: isTransfer,
+                    start: start,
+                    end: end
+                ) {
+                    total += -amount
+                }
+            }
+            return total
         }
     }
 
-    /// Statement balance, payments made since statement closing, and remaining statement due
-    /// for credit card accounts. Run in a single read lock.
+    private struct CreditCardTxProjection: Sendable {
+        let amount: Int
+        let date: Int
+        let notes: String?
+        let cleared: Bool
+        let isTransfer: Bool
+        let statementDate: Int
+    }
+
+    // ponytail: Tag routing needs the note of every row, so the aggregate moved
+    // into Swift. Ceiling is O(cycles x account history) per call, held in memory.
+    // Upgrade path: keep the SQL SUM for untagged rows and correct only the rows
+    // whose notes LIKE '%#stmt-%'.
+    private static func fetchCreditCardTransactions(
+        db: Database,
+        accountId: String
+    ) throws -> [CreditCardTxProjection] {
+        // The split parent owns the tag, even when a child has its own note, so the
+        // amounts move with the parent row the statement list shows.
+        let rows = try Row.fetchAll(db, sql: """
+        SELECT t.amount, t.date, COALESCE(p.notes, t.notes) AS notes, t.cleared, t.transferred_id
+        FROM transactions t
+        LEFT JOIN transactions p ON p.id = t.parent_id
+        WHERE t.acct = ?
+          AND t.date IS NOT NULL
+          AND (t.tombstone = 0 OR t.tombstone IS NULL)
+          AND \(Self.aliveChildPredicate(parent: "p"))
+          AND (t.isParent = 0 OR t.isParent IS NULL)
+        """, arguments: [accountId])
+
+        return rows.map { row in
+            let date: Int = row["date"] ?? 0
+            let notes: String? = row["notes"]
+            let isTransfer = (row["transferred_id"] as String?) != nil
+            return CreditCardTxProjection(
+                amount: row["amount"] ?? 0,
+                date: date,
+                notes: notes,
+                cleared: (row["cleared"] as Int?) == 1,
+                isTransfer: isTransfer,
+                statementDate: CreditCardCycle.effectiveStatementDate(
+                    date: date,
+                    notes: notes,
+                    isTransfer: isTransfer
+                )
+            )
+        }
+    }
+
+    /// Raw balance at `closing`, plus cleared and uncleared payments/credits after it.
+    /// Rows on or before `closing` count whatever their cleared flag: hand-entered
+    /// payments default to uncleared, and one made during this cycle usually
+    /// settles the previous statement, so holding it back would inflate this one.
+    private static func statementTotals(
+        _ rows: [CreditCardTxProjection],
+        closing: DayDate
+    ) -> (rawBalance: Int, paymentsSince: Int, pendingPaymentsSince: Int) {
+        var totals = (rawBalance: 0, paymentsSince: 0, pendingPaymentsSince: 0)
+        for row in rows {
+            if row.statementDate <= closing.yyyymmdd {
+                totals.rawBalance += row.amount
+            } else if row.amount > 0 {
+                if row.cleared {
+                    totals.paymentsSince += row.amount
+                } else {
+                    totals.pendingPaymentsSince += row.amount
+                }
+            }
+        }
+        return totals
+    }
+
+    /// Statement balance, cleared/pending payments made since statement closing,
+    /// and remaining statement due for credit card accounts. Run in a single read lock.
     func fetchCreditCardStatementDues(
-        for requests: [(accountId: String, statementDate: DayDate, dueDate: DayDate, liveBalance: Int)]
+        for requests: [(accountId: String, statementDate: DayDate, dueDate: DayDate, liveBalance: Int)],
+        today: DayDate = .today()
     ) async throws -> [String: [CreditCardCycle.StatementDue]] {
         guard !requests.isEmpty else { return [:] }
         return try await dbQueue.read { db in
+            var txByAccount: [String: [CreditCardTxProjection]] = [:]
             var results: [String: [CreditCardCycle.StatementDue]] = [:]
             for req in requests {
-                let row = try Row.fetchOne(db, sql: """
-                SELECT
-                    COALESCE(SUM(CASE WHEN t.date <= ? THEN t.amount ELSE 0 END), 0) AS statementRawBalance,
-                    COALESCE(SUM(CASE WHEN t.date > ? AND t.amount > 0 THEN t.amount ELSE 0 END), 0) AS paymentsSince
-                FROM transactions t
-                LEFT JOIN transactions p ON p.id = t.parent_id
-                WHERE t.acct = ?
-                  AND t.date IS NOT NULL
-                  AND (t.tombstone = 0 OR t.tombstone IS NULL)
-                  AND \(Self.aliveChildPredicate(parent: "p"))
-                  AND (t.isParent = 0 OR t.isParent IS NULL)
-                """, arguments: [req.statementDate.yyyymmdd, req.statementDate.yyyymmdd, req.accountId])
+                let rows: [CreditCardTxProjection]
+                if let cached = txByAccount[req.accountId] {
+                    rows = cached
+                } else {
+                    let fetched = try Self.fetchCreditCardTransactions(db: db, accountId: req.accountId)
+                    txByAccount[req.accountId] = fetched
+                    rows = fetched
+                }
 
-                let statementRawBalance: Int = row?["statementRawBalance"] ?? 0
-                let paymentsSince: Int = row?["paymentsSince"] ?? 0
-
+                let totals = Self.statementTotals(rows, closing: req.statementDate)
                 results[req.accountId, default: []].append(CreditCardCycle.calculateStatementDue(
-                    statementRawBalance: statementRawBalance,
-                    paymentsSince: paymentsSince,
+                    statementRawBalance: totals.rawBalance,
+                    paymentsSince: totals.paymentsSince,
+                    pendingPaymentsSince: totals.pendingPaymentsSince,
                     liveBalance: req.liveBalance,
-                    dueDate: req.dueDate
+                    dueDate: req.dueDate,
+                    today: today
                 ))
             }
             return results
@@ -1351,45 +1653,39 @@ final class BudgetDatabase: Sendable {
     func fetchRecentStatements(
         accountId: String,
         cycles: [(start: DayDate, end: DayDate, dueDate: DayDate)],
-        liveBalance: Int
+        liveBalance: Int,
+        today: DayDate = .today()
     ) async throws -> [CreditCardCycle.StatementRecord] {
         guard !cycles.isEmpty else { return [] }
         return try await dbQueue.read { db in
+            let rows = try Self.fetchCreditCardTransactions(db: db, accountId: accountId)
             var records: [CreditCardCycle.StatementRecord] = []
             for cycle in cycles {
-                let row = try Row.fetchOne(db, sql: """
-                SELECT
-                    COALESCE(SUM(CASE WHEN t.date <= ? THEN t.amount ELSE 0 END), 0) AS statementRawBalance,
-                    COALESCE(SUM(CASE WHEN t.date > ? AND t.amount > 0 THEN t.amount ELSE 0 END), 0) AS paymentsSince,
-                    COALESCE(SUM(CASE WHEN t.date >= ? AND t.date <= ? AND t.amount < 0 THEN -t.amount ELSE 0 END), 0) AS totalSpend,
-                    COUNT(CASE WHEN t.date >= ? AND t.date <= ? THEN 1 ELSE NULL END) AS transactionCount
-                FROM transactions t
-                LEFT JOIN transactions p ON p.id = t.parent_id
-                WHERE t.acct = ?
-                  AND t.date IS NOT NULL
-                  AND (t.tombstone = 0 OR t.tombstone IS NULL)
-                  AND \(Self.aliveChildPredicate(parent: "p"))
-                  AND (t.isParent = 0 OR t.isParent IS NULL)
-                """, arguments: [
-                    cycle.end.yyyymmdd,
-                    cycle.end.yyyymmdd,
-                    cycle.start.yyyymmdd,
-                    cycle.end.yyyymmdd,
-                    cycle.start.yyyymmdd,
-                    cycle.end.yyyymmdd,
-                    accountId,
-                ])
+                var totalSpend = 0
+                var transactionCount = 0
+                for row in rows {
+                    if CreditCardCycle.isTransactionInCycle(
+                        date: row.date,
+                        notes: row.notes,
+                        isTransfer: row.isTransfer,
+                        start: cycle.start,
+                        end: cycle.end
+                    ) {
+                        transactionCount += 1
+                        if row.amount < 0 {
+                            totalSpend += -row.amount
+                        }
+                    }
+                }
 
-                let statementRawBalance: Int = row?["statementRawBalance"] ?? 0
-                let paymentsSince: Int = row?["paymentsSince"] ?? 0
-                let totalSpend: Int = row?["totalSpend"] ?? 0
-                let transactionCount: Int = row?["transactionCount"] ?? 0
-
+                let totals = Self.statementTotals(rows, closing: cycle.end)
                 let statementDue = CreditCardCycle.calculateStatementDue(
-                    statementRawBalance: statementRawBalance,
-                    paymentsSince: paymentsSince,
+                    statementRawBalance: totals.rawBalance,
+                    paymentsSince: totals.paymentsSince,
+                    pendingPaymentsSince: totals.pendingPaymentsSince,
                     liveBalance: liveBalance,
-                    dueDate: cycle.dueDate
+                    dueDate: cycle.dueDate,
+                    today: today
                 )
 
                 // Only include if data is available (has transactions or non-zero statement balance)
@@ -1400,6 +1696,7 @@ final class BudgetDatabase: Sendable {
                         dueDate: cycle.dueDate,
                         statementBalance: statementDue.statementBalance,
                         paymentsSince: statementDue.paymentsSince,
+                        pendingPaymentsSince: statementDue.pendingPaymentsSince,
                         remainingDue: statementDue.remainingDue,
                         totalSpend: totalSpend
                     ))
@@ -1598,6 +1895,28 @@ final class BudgetDatabase: Sendable {
         }
     }
 
+    /// Net spending per category in one "yyyy-MM" month from its 1st through
+    /// `through` (YYYYMMDD), keyed by the mapped category id. The Spent
+    /// figure's rules (spentSource), bounded by date for month-to-date
+    /// comparisons. A category with no transactions in the window has no key.
+    func spentByCategory(month: String, through: Int) async throws -> [String: Int] {
+        guard let monthInt = Int(month.replacingOccurrences(of: "-", with: "")) else { return [:] }
+        return try await dbQueue.read { db in
+            try Row.fetchAll(db, sql: """
+            SELECT COALESCE(cm.transferId, t.category) AS category_id, SUM(t.amount) AS spent
+            \(Self.spentSource)
+              AND (t.date / 100) = ?
+              AND t.date <= ?
+            GROUP BY COALESCE(cm.transferId, t.category)
+            """, arguments: [monthInt, through])
+                .reduce(into: [:]) { result, row in
+                    if let categoryId: String = row["category_id"] {
+                        result[categoryId] = row["spent"] ?? 0
+                    }
+                }
+        }
+    }
+
     /// Every transaction that counts toward a category's spend, newest first,
     /// optionally narrowed to one "yyyy-MM" month (GH #56). Mirrors the
     /// budget month's spent query so the list reconciles with the "Spent"
@@ -1617,22 +1936,8 @@ final class BudgetDatabase: Sendable {
                 t.tombstone, t.parent_id,
                 COALESCE(pa.name, p.name, ppa.name, pp.name) as payee_name,
                 c.name as category_name
-            FROM transactions t
+            \(Self.splitAwareJoins)
             JOIN accounts a ON a.id = t.acct
-            LEFT JOIN payee_mapping pm ON pm.id = t.description
-            LEFT JOIN payees p ON p.id = pm.targetId
-            -- Transfer payees carry no name; their display name is the
-            -- linked account's name (matches Actual's v_payees view).
-            LEFT JOIN accounts pa ON pa.id = p.transfer_acct
-                AND (pa.tombstone = 0 OR pa.tombstone IS NULL)
-            -- Parent's payee, as the fallback for split children.
-            LEFT JOIN transactions par ON par.id = t.parent_id
-            LEFT JOIN payee_mapping ppm ON ppm.id = par.description
-            LEFT JOIN payees pp ON pp.id = ppm.targetId
-            LEFT JOIN accounts ppa ON ppa.id = pp.transfer_acct
-                AND (ppa.tombstone = 0 OR ppa.tombstone IS NULL)
-            LEFT JOIN category_mapping cm ON cm.id = t.category
-            LEFT JOIN categories c ON c.id = COALESCE(cm.transferId, t.category)
             WHERE (t.tombstone = 0 OR t.tombstone IS NULL)
               AND t.date IS NOT NULL
               AND \(Self.aliveChildPredicate(parent: "par"))
@@ -1726,6 +2031,20 @@ final class BudgetDatabase: Sendable {
         let movedSiblings: [SortOrder.Position]
     }
 
+    enum AccountWriteError: LocalizedError, Equatable {
+        case accountNotFound
+        case duplicateAccountName(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .accountNotFound:
+                String(localized: "That account no longer exists")
+            case .duplicateAccountName(let name):
+                String(localized: "An account named \"\(name)\" already exists")
+            }
+        }
+    }
+
     /// Refusals that come from the budget's own contents rather than SQLite,
     /// worded for the person who typed the name. Upstream rejects the same
     /// two cases in `insertCategoryGroup` / `insertCategory`.
@@ -1734,6 +2053,7 @@ final class BudgetDatabase: Sendable {
         case duplicateCategoryName(name: String, groupName: String)
         case groupNotFound
         case categoryNotFound
+        case transferCategoryTypeMismatch
 
         var errorDescription: String? {
             switch self {
@@ -1745,6 +2065,8 @@ final class BudgetDatabase: Sendable {
                 String(localized: "That category group no longer exists")
             case .categoryNotFound:
                 String(localized: "That category no longer exists")
+            case .transferCategoryTypeMismatch:
+                String(localized: "You can only transfer to a category of the same type.")
             }
         }
     }
@@ -2204,16 +2526,7 @@ final class BudgetDatabase: Sendable {
             (t.date / 100) AS month,
             COALESCE(cm.transferId, t.category) AS category_id,
             SUM(t.amount) AS spent
-        FROM transactions t
-        LEFT JOIN category_mapping cm ON cm.id = t.category
-        LEFT JOIN accounts a ON a.id = t.acct
-        LEFT JOIN transactions p ON p.id = t.parent_id
-        WHERE (t.tombstone = 0 OR t.tombstone IS NULL)
-          AND \(Self.aliveChildPredicate(parent: "p"))
-          AND (t.isParent = 0 OR t.isParent IS NULL)
-          AND t.category IS NOT NULL
-          AND a.offbudget = 0
-          AND (a.tombstone = 0 OR a.tombstone IS NULL)
+        \(Self.spentSource)
           AND (t.date / 100) <= ?
         GROUP BY (t.date / 100), COALESCE(cm.transferId, t.category)
         """, arguments: [targetMonthInt])
@@ -2554,6 +2867,191 @@ final class BudgetDatabase: Sendable {
                 amount: existing?["amount"] ?? 0
             )
         }
+    }
+
+    /// One CRDT write needed to preserve a month's budget when categories
+    /// are merged. The source cell is cleared after its value is added to the
+    /// surviving category so report reads cannot count the allocation twice.
+    struct CategoryBudgetTransferWrite {
+        let table: String
+        let rowId: String
+        let monthInt: Int
+        let categoryId: String
+        let amount: Int
+        let createsRow: Bool
+    }
+
+    /// Related budget and mapping writes captured from the same SQLite read.
+    struct CategoryTransferPlan {
+        let budgetWrites: [CategoryBudgetTransferWrite]
+        let mappings: [CategoryMapping]
+    }
+
+    func categoryTransferPlan(
+        sourceCategoryIds: [String],
+        toCategoryId: String
+    ) throws -> CategoryTransferPlan {
+        let sourceIds = Array(Set(sourceCategoryIds).filter { $0 != toCategoryId }).sorted()
+        guard !sourceIds.isEmpty else {
+            return CategoryTransferPlan(budgetWrites: [], mappings: [])
+        }
+
+        return try dbQueue.read { db in
+            let placeholders = sourceIds.map { _ in "?" }.joined(separator: ",")
+            let activeSources = try Int.fetchOne(
+                db,
+                sql: """
+                SELECT COUNT(*) FROM categories
+                WHERE id IN (\(placeholders)) AND (tombstone = 0 OR tombstone IS NULL)
+                """,
+                arguments: StatementArguments(sourceIds)
+            ) ?? 0
+            guard activeSources == sourceIds.count else {
+                throw CategoryWriteError.categoryNotFound
+            }
+
+            let targetIsActive = try Bool.fetchOne(db, sql: """
+            SELECT 1 FROM categories
+            WHERE id = ? AND (tombstone = 0 OR tombstone IS NULL)
+            LIMIT 1
+            """, arguments: [toCategoryId]) ?? false
+            guard targetIsActive else { throw CategoryWriteError.categoryNotFound }
+
+            let mappingIds = try Self.categoryMappingIdsForTransfer(db, sourceCategoryIds: sourceIds)
+            // Budget rows move only for the categories being deleted, as in
+            // upstream doTransfer: an older alias already gave its amount to
+            // its survivor when it merged, so sweeping it again double-counts.
+            let budgetWrites = try Self.categoryBudgetTransferWrites(
+                db,
+                sourceCategoryIds: sourceIds,
+                toCategoryId: toCategoryId
+            )
+            let mappings = mappingIds.map { CategoryMapping(id: $0, targetId: toCategoryId) }
+            return CategoryTransferPlan(budgetWrites: budgetWrites, mappings: mappings)
+        }
+    }
+
+    /// Redirect every removed category ID and any older IDs already mapped to
+    /// one of them straight to the survivor. Mapping lookups resolve one hop.
+    private static func categoryMappingIdsForTransfer(
+        _ db: Database,
+        sourceCategoryIds: [String]
+    ) throws -> [String] {
+        let placeholders = sourceCategoryIds.map { _ in "?" }.joined(separator: ",")
+        let rows = try Row.fetchAll(db, sql: """
+        SELECT id FROM category_mapping
+        WHERE id IN (\(placeholders)) OR transferId IN (\(placeholders))
+        """, arguments: StatementArguments(sourceCategoryIds + sourceCategoryIds))
+        var mappingIds = Set(rows.compactMap { row -> String? in row["id"] })
+        // A self-mapping can be missing in older/imported files. Creating
+        // it here prevents transaction history pointing to a deleted ID.
+        mappingIds.formUnion(sourceCategoryIds)
+        return mappingIds.sorted()
+    }
+
+    private static func categoryBudgetTransferWrites(
+        _ db: Database,
+        sourceCategoryIds: [String],
+        toCategoryId: String
+    ) throws -> [CategoryBudgetTransferWrite] {
+        let sourceIds = Array(Set(sourceCategoryIds).filter { $0 != toCategoryId }).sorted()
+        guard !sourceIds.isEmpty, let table = try Self.budgetTable(db) else { return [] }
+
+        let placeholders = sourceIds.map { _ in "?" }.joined(separator: ",")
+        let rows = try Row.fetchAll(db, sql: """
+        SELECT id, month, category, amount
+        FROM \(table)
+        WHERE category IN (\(placeholders)) AND amount != 0
+        ORDER BY month, category, id
+        """, arguments: StatementArguments(sourceIds))
+
+        var sourceRowsByMonth: [Int: [(id: String, categoryId: String, amount: Int)]] = [:]
+        for row in rows {
+            guard let rowId: String = row["id"],
+                  let monthInt: Int = row["month"],
+                  let categoryId: String = row["category"]
+            else { continue }
+            sourceRowsByMonth[monthInt, default: []].append((
+                id: rowId,
+                categoryId: categoryId,
+                amount: row["amount"] ?? 0
+            ))
+        }
+
+        var writes: [CategoryBudgetTransferWrite] = []
+        for monthInt in sourceRowsByMonth.keys.sorted() {
+            guard let sourceRows = sourceRowsByMonth[monthInt] else { continue }
+            let sourceTotal = sourceRows.reduce(0) { $0 + $1.amount }
+
+            if sourceTotal != 0 {
+                let targetRow = try Row.fetchOne(
+                    db,
+                    sql: "SELECT id, amount FROM \(table) WHERE month = ? AND category = ?",
+                    arguments: [monthInt, toCategoryId]
+                )
+                let targetAmount: Int = targetRow?["amount"] ?? 0
+                let targetRowId: String = targetRow?["id"] ?? "\(monthInt)-\(toCategoryId)"
+                let createsTargetRow = targetRow.map { _ in false } ?? true
+                writes.append(CategoryBudgetTransferWrite(
+                    table: table,
+                    rowId: targetRowId,
+                    monthInt: monthInt,
+                    categoryId: toCategoryId,
+                    amount: targetAmount + sourceTotal,
+                    createsRow: createsTargetRow
+                ))
+            }
+
+            for sourceRow in sourceRows {
+                writes.append(CategoryBudgetTransferWrite(
+                    table: table,
+                    rowId: sourceRow.id,
+                    monthInt: monthInt,
+                    categoryId: sourceRow.categoryId,
+                    amount: 0,
+                    createsRow: false
+                ))
+            }
+        }
+        return writes
+    }
+
+    /// Whether a category has transactions or a non-zero budget that must be
+    /// preserved by choosing a destination before deletion. Mirrors upstream
+    /// isCategoryTransferRequired: transactions resolve through
+    /// category_mapping, but only the category's own budget cells count.
+    func categoryRequiresTransfer(id: String) async throws -> Bool {
+        try await dbQueue.read { db in
+            try Self.categoryRequiresTransfer(db, id: id)
+        }
+    }
+
+    private static func categoryRequiresTransfer(_ db: Database, id: String) throws -> Bool {
+        if try db.tableExists("transactions") {
+            let hasTransactions = try Bool.fetchOne(db, sql: """
+            SELECT 1
+            FROM transactions t
+            LEFT JOIN category_mapping cm ON cm.id = t.category
+            WHERE (t.tombstone = 0 OR t.tombstone IS NULL)
+              AND COALESCE(cm.transferId, t.category) = ?
+            LIMIT 1
+            """, arguments: [id]) ?? false
+            if hasTransactions {
+                return true
+            }
+        }
+
+        guard let table = try budgetTable(db) else { return false }
+        return try Bool.fetchOne(
+            db,
+            sql: """
+            SELECT 1
+            FROM \(table) b
+            WHERE b.category = ? AND b.amount != 0
+            LIMIT 1
+            """,
+            arguments: [id]
+        ) ?? false
     }
 
     /// Which budget table this file uses, or nil when it has neither. Real
@@ -3187,20 +3685,19 @@ final class BudgetDatabase: Sendable {
     /// is the convergent outcome.
     private static func insertMessageRows(_ db: Database, _ messages: [CRDTMessage]) throws -> [CRDTMessage] {
         var inserted: [CRDTMessage] = []
+        // Compiled once for the batch, not once per message.
+        let insert = try db.cachedStatement(sql: """
+        INSERT OR IGNORE INTO messages_crdt (timestamp, dataset, row, column, value)
+        VALUES (?, ?, ?, ?, ?)
+        """)
         for msg in messages {
-            try db.execute(
-                sql: """
-                INSERT OR IGNORE INTO messages_crdt (timestamp, dataset, row, column, value)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                arguments: [
-                    msg.timestamp.toString(),
-                    msg.dataset,
-                    msg.row,
-                    msg.column,
-                    msg.value,
-                ]
-            )
+            try insert.execute(arguments: [
+                msg.timestamp.toString(),
+                msg.dataset,
+                msg.row,
+                msg.column,
+                msg.value,
+            ])
             if db.changesCount > 0 {
                 inserted.append(msg)
             }
@@ -3271,12 +3768,14 @@ final class BudgetDatabase: Sendable {
     func filterNewMessages(_ messages: [CRDTMessage]) throws -> [CRDTMessage] {
         try dbQueue.read { db in
             var newMessages: [CRDTMessage] = []
+            // Compiled once for the batch, not once per message.
+            let newer = try db.cachedStatement(sql: """
+            SELECT timestamp FROM messages_crdt
+            WHERE dataset = ? AND row = ? AND column = ? AND timestamp >= ?
+            """)
 
             for msg in messages {
-                let existing = try Row.fetchOne(db, sql: """
-                SELECT timestamp FROM messages_crdt
-                WHERE dataset = ? AND row = ? AND column = ? AND timestamp >= ?
-                """, arguments: [
+                let existing = try Row.fetchOne(newer, arguments: [
                     msg.dataset,
                     msg.row,
                     msg.column,
@@ -3353,20 +3852,17 @@ final class BudgetDatabase: Sendable {
         rowId: String,
         value: DatabaseValue
     ) throws {
-        let exists = try Row.fetchOne(db, sql: """
-        SELECT id FROM \(table) WHERE id = ?
-        """, arguments: [rowId]) != nil
+        // Cached by SQL text, so a batch compiles each table/column pair once.
+        let exists = try Row.fetchOne(
+            db.cachedStatement(sql: "SELECT id FROM \(table) WHERE id = ?"), arguments: [rowId]
+        ) != nil
 
         if exists {
-            try db.execute(
-                sql: "UPDATE \(table) SET \(column) = ? WHERE id = ?",
-                arguments: [value, rowId]
-            )
+            try db.cachedStatement(sql: "UPDATE \(table) SET \(column) = ? WHERE id = ?")
+                .execute(arguments: [value, rowId])
         } else {
-            try db.execute(
-                sql: "INSERT INTO \(table) (id, \(column)) VALUES (?, ?)",
-                arguments: [rowId, value]
-            )
+            try db.cachedStatement(sql: "INSERT INTO \(table) (id, \(column)) VALUES (?, ?)")
+                .execute(arguments: [rowId, value])
         }
     }
 
@@ -3945,7 +4441,8 @@ final class BudgetDatabase: Sendable {
                 return []
             }
             return try Row.fetchAll(db, sql: """
-            SELECT id, name, account_id, account_sync_source, offbudget, closed
+            SELECT id, name, account_id, account_sync_source, offbudget, closed,
+                   (SELECT name FROM banks WHERE banks.id = accounts.bank) AS institution_name
             FROM accounts
             WHERE (tombstone = 0 OR tombstone IS NULL)
               AND account_id IS NOT NULL AND account_id <> ''
@@ -3958,9 +4455,56 @@ final class BudgetDatabase: Sendable {
                     externalAccountId: row["account_id"],
                     syncSource: row["account_sync_source"],
                     offBudget: row["offbudget"] == 1,
-                    closed: row["closed"] == 1
+                    closed: row["closed"] == 1,
+                    institutionName: row["institution_name"]
                 )
             }
+        }
+    }
+
+    /// When each account's newest link message was written, on any device,
+    /// keyed by account id. Linking follows a bank authorization within
+    /// minutes, and the server never says when an Enable Banking permission
+    /// ends, so this date is what a person can count from.
+    ///
+    /// Kept out of `fetchBankSyncAccounts`: every reload runs that for every
+    /// provider, one screen shows these dates, and a budget without a message
+    /// log must not lose its linked accounts over them. Reads the accounts
+    /// messages only, through upstream's `messages_crdt_search` index.
+    func fetchBankLinkDates() async throws -> [String: Date] {
+        try await dbQueue.read { db in
+            guard try db.tableExists("messages_crdt") else { return [:] }
+            // Timestamps are fixed width, so the string max is the newest.
+            let rows = try Row.fetchAll(db, sql: """
+            SELECT "row" AS account, MAX(timestamp) AS newest FROM messages_crdt
+            WHERE dataset = 'accounts' AND "column" = 'account_id'
+            GROUP BY "row"
+            """)
+            return rows.reduce(into: [String: Date]()) { dates, row in
+                guard let stamp = (row["newest"] as String?).flatMap(HLCTimestamp.parse) else { return }
+                dates[row["account"] as String] = Date(timeIntervalSince1970: Double(stamp.millis) / 1000)
+            }
+        }
+    }
+
+    /// What bank sync last stamped on each account: when a download last
+    /// completed and how the latest attempt ended. Keyed by account id, and
+    /// read apart from `fetchBankSyncAccounts` because Wallet links aren't in
+    /// the columns that query filters on but are stamped all the same.
+    func fetchBankSyncStamps() async throws -> [String: (lastSync: Date?, status: String?)] {
+        try await dbQueue.read { db in
+            let columns = try db.columns(in: "accounts").map(\.name)
+            guard columns.contains("last_sync"), columns.contains("bank_sync_status") else { return [:] }
+            let rows = try Row.fetchAll(db, sql: """
+            SELECT id, last_sync, bank_sync_status FROM accounts
+            WHERE last_sync IS NOT NULL OR bank_sync_status IS NOT NULL
+            """)
+            return Dictionary(uniqueKeysWithValues: rows.map { row in
+                // Milliseconds since the epoch as a string, as upstream writes it.
+                let lastSync = (row["last_sync"] as String?).flatMap { Double($0) }
+                    .map { Date(timeIntervalSince1970: $0 / 1000) }
+                return (row["id"] as String, (lastSync: lastSync, status: row["bank_sync_status"] as String?))
+            })
         }
     }
 
@@ -4103,7 +4647,7 @@ final class BudgetDatabase: Sendable {
         openingUpdate: BankSyncOpeningUpdate?,
         expectedLink: ExpectedBankSyncLink,
         rulesFingerprint: BankSyncRulesFingerprint
-    ) throws -> (updatedCount: Int, inserted: [Transaction], messages: [CRDTMessage]) {
+    ) throws -> (updatedIds: Set<String>, inserted: [Transaction], messages: [CRDTMessage]) {
         try dbQueue.write { db in
             if try Self.rulesFingerprint(db) != rulesFingerprint {
                 throw BankSyncDatabaseError.bankSyncRulesChanged
@@ -4218,7 +4762,7 @@ final class BudgetDatabase: Sendable {
                 }
                 allMessages += try Self.insertMessageRows(db, openingUpdate.messages)
             }
-            return (appliedIds.count, inserted, allMessages)
+            return (appliedIds, inserted, allMessages)
         }
     }
 
@@ -4708,6 +5252,12 @@ final class BudgetDatabase: Sendable {
             SELECT transfer_acct FROM payees
             WHERE id = ? AND (tombstone = 0 OR tombstone IS NULL)
             """, arguments: [payeeId])
+        }
+    }
+
+    func isOffBudget(accountId: String) throws -> Bool {
+        try dbQueue.read { db in
+            try Bool.fetchOne(db, sql: "SELECT offbudget = 1 FROM accounts WHERE id = ?", arguments: [accountId]) ?? false
         }
     }
 
@@ -5778,11 +6328,12 @@ final class BudgetDatabase: Sendable {
 
         return try await dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
-            SELECT id, amount, notes
-            FROM transactions
-            WHERE notes IS NOT NULL AND notes != ''
-              AND (tombstone = 0 OR tombstone IS NULL)
-              AND (isChild = 0 OR isChild IS NULL)
+            SELECT t.amount, t.notes, par.notes AS parent_notes
+            FROM transactions t
+            LEFT JOIN transactions par ON par.id = t.parent_id
+            WHERE t.notes IS NOT NULL AND t.notes != ''
+              AND (t.tombstone = 0 OR t.tombstone IS NULL)
+              AND \(Self.aliveChildPredicate(parent: "par"))
             """)
 
             let requestedTags = Set(allTags.map { "#\($0.tag)".lowercased() })
@@ -5790,7 +6341,8 @@ final class BudgetDatabase: Sendable {
             for row in rows {
                 guard let notes: String = row["notes"], !notes.isEmpty else { continue }
                 let amount: Int = row["amount"] ?? 0
-                let hashtags = Set(TagFilter.extractHashtags(from: notes).map { $0.lowercased() })
+                let hashtags = Self.lowercasedHashtags(notes)
+                    .subtracting(Self.lowercasedHashtags(row["parent_notes"]))
                 for needle in hashtags where requestedTags.contains(needle) {
                     var aggregate = aggregates[needle] ?? (count: 0, spent: 0, net: 0)
                     aggregate.count += 1
@@ -5816,18 +6368,41 @@ final class BudgetDatabase: Sendable {
     }
 
     /// Transactions carrying the given tag in their notes, newest first.
+    /// Tagged split lines count on their own (GH #785), unless their parent
+    /// carries the same tag and already covers their amount.
     func fetchTransactions(taggedWith tag: String) async throws -> [Transaction] {
         let needle = "#\(tag)"
         return try await dbQueue.read { db in
-            let sql = Self.transactionSelect + """
-             AND t.notes LIKE ?
+            let rows = try Row.fetchAll(db, sql: """
+            SELECT
+                t.id, t.isParent, t.isChild, t.acct, t.category, t.amount,
+                t.description, t.notes, t.date, t.imported_description,
+                t.schedule,
+                t.transferred_id, t.cleared, t.reconciled, t.sort_order,
+                t.tombstone, t.parent_id,
+                COALESCE(pa.name, p.name, ppa.name, pp.name) as payee_name,
+                c.name as category_name,
+                p.transfer_acct as transfer_acct,
+                par.notes AS parent_notes
+            \(Self.splitAwareJoins)
+            WHERE (t.tombstone = 0 OR t.tombstone IS NULL)
+              AND \(Self.aliveChildPredicate(parent: "par"))
+              AND t.date IS NOT NULL
+              AND t.acct IS NOT NULL
+              AND t.notes LIKE ?
             ORDER BY t.date DESC, t.sort_order DESC
-            """
-            let rows = try Row.fetchAll(db, sql: sql, arguments: ["%#\(tag)%"])
-            return rows.map(Self.mapTransaction).filter { tx in
-                guard let notes = tx.notes, !notes.isEmpty else { return false }
-                return TagFilter.notesContainTag(notes, tag: needle, caseSensitive: false)
-            }
+            """, arguments: ["%#\(tag)%"])
+            return rows.filter { row in
+                guard let notes: String = row["notes"], !notes.isEmpty,
+                      TagFilter.notesContainTag(notes, tag: needle, caseSensitive: false)
+                else { return false }
+                guard let parentNotes: String = row["parent_notes"] else { return true }
+                return !TagFilter.notesContainTag(parentNotes, tag: needle, caseSensitive: false)
+            }.map(Self.mapTransaction)
         }
+    }
+
+    private static func lowercasedHashtags(_ notes: String?) -> Set<String> {
+        Set(TagFilter.extractHashtags(from: notes ?? "").map { $0.lowercased() })
     }
 }

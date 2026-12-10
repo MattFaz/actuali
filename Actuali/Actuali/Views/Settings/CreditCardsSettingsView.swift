@@ -52,6 +52,14 @@ struct CreditCardsSettingsView: View {
         }
     }
 
+    /// Formats a day-of-month picker option. Day 31 clarifies that shorter
+    /// months clamp to their final day (e.g. Apple Card statements, GH #716).
+    nonisolated static func dayOptionLabel(_ day: Int, locale: Locale = .current, bundle: Bundle = .main) -> String {
+        let ordinal = ScheduleDescription.ordinal(day, locale: locale)
+        guard day == 31 else { return ordinal }
+        return ReportStrings.format("%@ (Last day of month)", ordinal, locale: locale, bundle: bundle)
+    }
+
     private var unconfiguredAccounts: [Account] {
         let configuredIds = Set(budgetStore.creditCardStatementDays.keys)
         return budgetStore.accounts
@@ -169,7 +177,7 @@ struct CreditCardsSettingsView: View {
 
                     Picker(String(localized: "Statement Closing Day"), selection: $selectedStatementDay) {
                         ForEach(1...31, id: \.self) { day in
-                            Text(ScheduleDescription.ordinal(day, locale: locale)).tag(day)
+                            Text(Self.dayOptionLabel(day, locale: locale)).tag(day)
                         }
                     }
 
@@ -189,7 +197,7 @@ struct CreditCardsSettingsView: View {
                     } else {
                         Picker(String(localized: "Payment Due Day"), selection: $selectedDueDay) {
                             ForEach(1...31, id: \.self) { day in
-                                Text(ScheduleDescription.ordinal(day, locale: locale)).tag(day)
+                                Text(Self.dayOptionLabel(day, locale: locale)).tag(day)
                             }
                         }
                     }
@@ -311,11 +319,18 @@ struct CreditCardCycleRow: View {
         statementDue?.isPaid ?? false
     }
 
+    private var isPending: Bool {
+        statementDue?.isPending ?? false
+    }
+
     /// Pill text and its VoiceOver twin. The short form drives the pill; the
     /// long form keeps the calendar date the pill drops (GH #535).
     private func dueText(short: Bool) -> String {
         if isPaid {
             return String(localized: "Paid")
+        }
+        if isPending {
+            return String(localized: "Pending")
         }
         let summary = short
             ? cycle.dueShortSummary(dueDate: statementDue?.dueDate)
@@ -352,7 +367,7 @@ struct CreditCardCycleRow: View {
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background((isPaid ? Color.green : dueColor).opacity(0.22), in: .capsule)
+                    .background((isPaid ? Color.green : isPending ? Color.orange : dueColor).opacity(0.22), in: .capsule)
                     // The pill is the actionable half of this line, so the
                     // spend text takes the squeeze at large Dynamic Type sizes.
                     .fixedSize()

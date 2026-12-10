@@ -10,6 +10,7 @@ struct BillsCalendarView: View {
     @State private var selectedMonth: Int = DayDate.today().month
     @State private var tabMode: BillsTabMode = .recurring
     @State private var activeFilter: BillFilter = .upcoming
+    @State private var accountFilter: BillAccountFilter = .all
     @State private var selectedDate: DayDate? = nil
 
     @State private var editingSchedule: ScheduleSummary? = nil
@@ -17,6 +18,7 @@ struct BillsCalendarView: View {
     @State private var showingCreditCardsSetup: Bool = false
     @State private var actionError: String? = nil
     @State private var pendingDelete: ScheduleSummary? = nil
+    @State private var showingUpcomingBreakdown: Bool = false
 
     private var today: DayDate {
         DayDate.today()
@@ -93,7 +95,8 @@ struct BillsCalendarView: View {
     // MARK: - View Body
 
     var body: some View {
-        let items = rawItems
+        // Scopes the grid and summary too, not just the list, so tracking accounts stop cluttering the calendar.
+        let items = BillsCalendarEngine.filter(items: rawItems, account: accountFilter, accounts: budgetStore.accounts)
         let itemsByDate = Dictionary(grouping: items, by: \.date)
         let summary = BillsCalendarEngine.summarize(items: items)
         let filtered = BillsCalendarEngine.filter(
@@ -159,7 +162,6 @@ struct BillsCalendarView: View {
 
                 // Filter Pills
                 filterPillsSection
-                    .padding(.horizontal)
 
                 // Cards List Section
                 cardsListSection(items: filtered)
@@ -167,6 +169,8 @@ struct BillsCalendarView: View {
             }
             .padding(.vertical, 8)
         }
+        // Lays out its own edges, so it opts out of the root side margin.
+        .contentMargins(.horizontal, 0, for: .scrollContent)
         .navigationTitle("Bills")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -185,6 +189,9 @@ struct BillsCalendarView: View {
         }
         .refreshable {
             await budgetStore.loadSchedules()
+        }
+        .onChange(of: budgetStore.accounts) { _, accounts in
+            accountFilter = accountFilter.resolved(in: accounts)
         }
         .sheet(isPresented: $isAddingSchedule) {
             NavigationStack {
@@ -302,12 +309,60 @@ struct BillsCalendarView: View {
     // MARK: - Summary Strip
 
     private func summaryStripSection(summary: BillsMonthSummary) -> some View {
-        HStack(spacing: 12) {
-            summaryMetric(title: String(localized: "Upcoming"), amount: summary.upcomingTotal, color: .primary)
+        let hasIncome = summary.upcomingIncome > 0
+        let upcomingTitle = hasIncome
+            ? (summary.upcomingNet >= 0
+                ? String(localized: "Net to Cover")
+                : String(localized: "Net Surplus"))
+            : String(localized: "Upcoming")
+        // displaySpentCaption keeps the mask and adds "+" only for an inflow / surplus.
+        let upcomingText = hasIncome
+            ? budgetStore.displaySpentCaption(-summary.upcomingNet)
+            : budgetStore.displayBalance(summary.upcomingBills)
+
+        return HStack(spacing: 12) {
+            summaryMetric(
+                title: upcomingTitle,
+                text: upcomingText,
+                color: .primary,
+                accessory: hasIncome ? {
+                    AnyView(
+                        Button {
+                            showingUpcomingBreakdown = true
+                        } label: {
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(String(localized: "Upcoming Breakdown"))
+                        .accessibilityIdentifier("billsCalendar.upcomingBreakdownButton")
+                    )
+                } : nil
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if hasIncome {
+                    showingUpcomingBreakdown = true
+                }
+            }
+            .popover(isPresented: $showingUpcomingBreakdown, arrowEdge: .top) {
+                upcomingBreakdownPopover(summary: summary)
+                    .presentationCompactAdaptation(.popover)
+            }
+
             Divider().frame(height: 24)
-            summaryMetric(title: String(localized: "Overdue"), amount: summary.overdueTotal, color: .red)
+            summaryMetric(
+                title: String(localized: "Overdue"),
+                text: budgetStore.displayBalance(summary.overdueTotal),
+                color: .red
+            )
             Divider().frame(height: 24)
-            summaryMetric(title: String(localized: "Paid"), amount: summary.paidTotal, color: .green)
+            summaryMetric(
+                title: String(localized: "Paid"),
+                text: budgetStore.displayBalance(summary.paidTotal),
+                color: .green
+            )
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
@@ -315,19 +370,76 @@ struct BillsCalendarView: View {
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private func summaryMetric(title: String, amount: Int, color: Color) -> some View {
+    private func upcomingBreakdownPopover(summary: BillsMonthSummary) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(String(localized: "Upcoming Breakdown"))
+                .font(.headline)
+
+            VStack(spacing: 10) {
+                HStack {
+                    Label(String(localized: "Bills Due"), systemImage: "arrow.down.circle.fill")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(budgetStore.displayBalance(summary.upcomingBills))
+                        .monospacedDigit()
+                        .fontWeight(.medium)
+                }
+
+                HStack {
+                    Label(String(localized: "Expected Income"), systemImage: "arrow.up.circle.fill")
+                        .foregroundStyle(.green)
+                    Spacer()
+                    // displaySpentCaption keeps the mask and adds "+" only when unmasked.
+                    Text(budgetStore.displaySpentCaption(summary.upcomingIncome))
+                        .monospacedDigit()
+                        .fontWeight(.medium)
+                        .foregroundStyle(.green)
+                }
+
+                Divider()
+
+                HStack {
+                    Text(summary.upcomingNet >= 0
+                        ? String(localized: "Net to Cover")
+                        : String(localized: "Net Surplus"))
+                        .fontWeight(.semibold)
+                    Spacer()
+                    Text(budgetStore.displaySpentCaption(-summary.upcomingNet))
+                        .monospacedDigit()
+                        .fontWeight(.bold)
+                        .foregroundStyle(summary.upcomingNet >= 0 ? Color.primary : Color.green)
+                }
+            }
+            .font(.subheadline)
+        }
+        .padding(16)
+        .frame(minWidth: 260)
+    }
+
+    private func summaryMetric(
+        title: String,
+        text: String,
+        color: Color,
+        accessory: (() -> AnyView)? = nil
+    ) -> some View {
         HStack(spacing: 6) {
             Circle()
                 .fill(color)
                 .frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Text(budgetStore.displayBalance(amount))
+                HStack(spacing: 4) {
+                    Text(title)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    accessory?()
+                }
+                Text(text)
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
+                    // A third of the strip can't fit "USD 1,872.99" or "+USD 500.00"
+                    // at full size, so shrink to fit instead of truncating the headline.
+                    .minimumScaleFactor(0.8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -335,7 +447,17 @@ struct BillsCalendarView: View {
 
     // MARK: - Filter Pills
 
+    /// Scrolls rather than squeezes: the four status pills, a named account scope, and
+    /// the Day chip together overflow a 402 pt wide phone, which made the pill labels wrap.
     private var filterPillsSection: some View {
+        ScrollView(.horizontal) {
+            filterPillsRow
+                .padding(.horizontal)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private var filterPillsRow: some View {
         HStack(spacing: 8) {
             ForEach(BillFilter.allCases) { filter in
                 Button {
@@ -354,8 +476,9 @@ struct BillsCalendarView: View {
                 .buttonStyle(.plain)
             }
 
+            accountFilterMenu
+
             if selectedDate != nil {
-                Spacer()
                 Button {
                     selectedDate = nil
                 } label: {
@@ -368,6 +491,50 @@ struct BillsCalendarView: View {
                 }
             }
         }
+    }
+
+    private var accountFilterLabel: String? {
+        switch accountFilter {
+        case .all: nil
+        case .onBudget: String(localized: "On Budget")
+        case .offBudget: String(localized: "Off Budget")
+        case .account(let id): budgetStore.accounts.first { $0.id == id }?.name
+        }
+    }
+
+    private var accountFilterMenu: some View {
+        let isActive = accountFilter != .all
+        return Menu {
+            Picker("Account", selection: $accountFilter) {
+                Section {
+                    Text("All Accounts").tag(BillAccountFilter.all)
+                    Text("On Budget").tag(BillAccountFilter.onBudget)
+                    Text("Off Budget").tag(BillAccountFilter.offBudget)
+                }
+                Section {
+                    ForEach(budgetStore.accounts.filter { !$0.closed }) { account in
+                        Text(account.name).tag(BillAccountFilter.account(account.id))
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "line.3.horizontal.decrease")
+                if let accountFilterLabel {
+                    Text(accountFilterLabel)
+                        .lineLimit(1)
+                        .frame(maxWidth: 160)
+                }
+            }
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(isActive ? Color.accentColor : Color(uiColor: .tertiarySystemFill), in: Capsule())
+            .foregroundStyle(isActive ? Color.white : Color.primary)
+        }
+        .accessibilityLabel("Account")
+        .accessibilityValue(accountFilterLabel ?? String(localized: "All Accounts"))
+        .accessibilityIdentifier("billsCalendar.accountFilter")
     }
 
     // MARK: - Cards List

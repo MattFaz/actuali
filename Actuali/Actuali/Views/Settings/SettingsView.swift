@@ -36,8 +36,9 @@ struct SettingsView: View {
 
     static var preferencesItems: [SettingsItem] {
         [
-            SettingsItem(title: String(localized: "Budget View"), systemImage: "wallet.bifold", destination: { AnyView(BudgetViewSettingsView()) }),
+            SettingsItem(title: String(localized: "AI Assistant"), systemImage: "sparkles", destination: { AnyView(AIAssistantSettingsView()) }),
             SettingsItem(title: String(localized: "Display"), systemImage: "iphone", destination: { AnyView(DisplaySettingsView()) }),
+            SettingsItem(title: String(localized: "Notifications"), systemImage: "bell", destination: { AnyView(NotificationsSettingsView()) }),
             SettingsItem(title: String(localized: "Privacy"), systemImage: "hand.raised", destination: { AnyView(PrivacySettingsView()) }),
             SettingsItem(title: String(localized: "Transactions & Automation"), systemImage: "arrow.left.arrow.right", destination: { AnyView(TransactionAutomationSettingsView()) }),
         ].sorted { Self.titlePrecedes($0.title, $1.title) }
@@ -140,7 +141,7 @@ struct SettingsView: View {
                 } footer: {
                     Text(String(localized: "Before using a shortcut, set up Card & Account Mappings in More → Transactions & Automation so purchases route to the right account."))
                 }
-                Section(String(localized: "Information")) {
+                Section {
                     ForEach(Self.informationLinkItems, id: \.title) { item in
                         Link(destination: item.url) {
                             LinkRowLabel(title: item.title, systemImage: item.systemImage)
@@ -154,17 +155,21 @@ struct SettingsView: View {
                             Label(item.title, systemImage: item.systemImage)
                         }
                     }
-                    HStack {
-                        Text(String(localized: "Version"))
-                        Spacer()
-                        Text(appVersion)
-                            .foregroundStyle(.secondary)
-                    }
+                } header: {
+                    Text(String(localized: "Information"))
+                } footer: {
+                    Text(String(localized: "Actuali • App Version \(appVersion)"))
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("settings.appVersion")
                 }
             }
             .readableWidth()
+            // This hub's root is a Form, and a Form's rows would otherwise run
+            // under iPhone Duo's side bar. The Add tab applies the same modifier
+            // at its call site, because that Form also opens as a sheet.
+            .clearOfSideBar()
             .toolbar(.hidden, for: .navigationBar)
-            .contentMargins(.horizontal, 6, for: .scrollContent)
         }
         // Keep the store-wide loading indicator above the navigation stack so
         // operations started from any destination remain covered, not only

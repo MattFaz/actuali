@@ -127,6 +127,73 @@ struct BudgetStoreDisplayStyleTests {
         }
     }
 
+    /// A throwaway app group container, and a month whose one category has
+    /// spent a quarter of its money, for the widget snapshot.
+    private func makeWidgetSnapshots(for store: BudgetStore) throws -> WidgetSnapshotStore {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("BudgetStoreDisplayStyleTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let snapshots = WidgetSnapshotStore(containerURL: dir)
+        store.widgetSnapshotStore = snapshots
+        store.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [
+            CategoryBudget(
+                month: "2026-08", categoryId: "dining", categoryName: "Dining Out",
+                groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
+                budgeted: 10000, spent: -2500, available: 7500, carryover: 0
+            ),
+        ])
+        return snapshots
+    }
+
+    /// The widgets draw the Budget tab's bars, so flipping Inverse Progress
+    /// Bars republishes their snapshot rather than leaving it for the next
+    /// data refresh.
+    @Test func inverseBudgetProgressRepublishesTheWidgetBars() throws {
+        let key = "showInverseBudgetProgressBars"
+        let store = BudgetStore.previewInstance()
+        let snapshots = try makeWidgetSnapshots(for: store)
+
+        withSavedDefaults(for: [key]) {
+            store.showInverseBudgetProgressBars = true
+            #expect(snapshots.read()?.progressBarsInverted == true)
+            #expect(snapshots.read()?.categories.first?.progress?.fill == 0.75)
+
+            store.showInverseBudgetProgressBars = false
+            #expect(snapshots.read()?.progressBarsInverted == false)
+            #expect(snapshots.read()?.categories.first?.progress?.fill == 0.25)
+        }
+    }
+
+    /// The widgets have their own Budget Progress Bars switch in Edit
+    /// Widget, so turning off the app's, which is for the Budget tab, leaves
+    /// the widgets' bars alone.
+    @Test func appProgressBarSwitchLeavesTheWidgetBars() throws {
+        let key = "showBudgetProgressBars"
+        let store = BudgetStore.previewInstance()
+        let snapshots = try makeWidgetSnapshots(for: store)
+
+        withSavedDefaults(for: [key]) {
+            store.showBudgetProgressBars = false
+            store.publishWidgetSnapshot()
+            #expect(snapshots.read()?.categories.first?.progress?.fill == 0.25)
+        }
+    }
+
+    /// A bar hidden in the Budget tab leaves the widgets at once too.
+    @Test func hidingACategoryProgressBarRepublishesTheWidgetBars() throws {
+        let key = "hiddenBudgetProgressCategoryIDs"
+        let store = BudgetStore.previewInstance()
+        let snapshots = try makeWidgetSnapshots(for: store)
+
+        withSavedDefaults(for: [key]) {
+            store.setBudgetProgressBarHidden(true, for: "dining")
+            #expect(snapshots.read()?.categories.map(\.progress) == [nil])
+
+            store.setBudgetProgressBarHidden(false, for: "dining")
+            #expect(snapshots.read()?.categories.first?.progress?.state == .spending)
+        }
+    }
+
     /// GH #562: hiding budgeted amounts is a per-device display preference
     /// that defaults on so existing users see no change.
     @Test func budgetedAmountsPreferenceDefaultsOnAndPersists() {

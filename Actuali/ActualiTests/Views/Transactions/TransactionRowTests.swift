@@ -7,19 +7,13 @@ import UIKit
 struct TransactionRowTests {
     private let locale = Locale(identifier: "en_US")
 
-    private func payee(_ name: String?, isParent: Bool = false, offBudget: Bool = false) -> String {
-        TransactionRow.payeeLabel(
-            payeeName: name,
-            isParent: isParent,
-            isInOffBudgetAccount: offBudget,
-            locale: locale
-        )
+    private func payee(_ name: String?) -> String {
+        TransactionRow.payeeLabel(payeeName: name, locale: locale)
     }
 
     private func category(
         _ name: String?,
         isParent: Bool = false,
-        splitBreakdown: String? = nil,
         offBudget: Bool = false,
         isTransfer: Bool = false,
         needsCategory: Bool = false
@@ -27,7 +21,6 @@ struct TransactionRowTests {
         TransactionRow.categoryLabel(
             categoryName: name,
             isParent: isParent,
-            splitBreakdown: splitBreakdown,
             isInOffBudgetAccount: offBudget,
             isTransfer: isTransfer,
             needsCategory: needsCategory,
@@ -36,30 +29,19 @@ struct TransactionRowTests {
     }
 
     @Test func payeeLabelShowsResolvedPayee() {
-        #expect(payee("Grocery Store", isParent: true) == "Grocery Store")
         #expect(payee("Grocery Store") == "Grocery Store")
     }
 
     @Test func payeeLabelFallbacks() {
-        // Mixed child payees resolve nil; the parent still reads as a split.
-        #expect(payee(nil, isParent: true) == "Split")
-        #expect(payee(nil, isParent: true, offBudget: true) == "Split")
-        #expect(payee(nil, offBudget: true) == "No payee")
-        #expect(payee(nil) == "Unknown")
+        // Mixed child payees resolve nil; the category line carries the
+        // split label and icon, so the payee line must not repeat "Split".
+        #expect(payee(nil) == "No payee")
+        #expect(payee("") == "No payee")
+        #expect(payee("   ") == "No payee")
     }
 
-    @Test func splitParentShowsSplitThenBreakdown() {
-        #expect(category(nil, isParent: true, splitBreakdown: "Food $6.00\nFun +$4.00")
-            == "Split\nFood $6.00\nFun +$4.00")
+    @Test func splitParentShowsOnlySplit() {
         #expect(category(nil, isParent: true) == "Split")
-    }
-
-    @Test @MainActor func splitPortionsEachGetTheirOwnLine() throws {
-        let food = Actuali.Transaction.SplitPortion(categoryName: "Food", amount: -60)
-        let fun = Actuali.Transaction.SplitPortion(categoryName: "Fun", amount: -40)
-        let one = try renderedRow(splitPortions: [food])
-        let two = try renderedRow(splitPortions: [food, fun])
-        #expect(two.height > one.height)
     }
 
     @Test func categoryLabelPreservesCategoryTransferAndUncategorized() {
@@ -70,8 +52,14 @@ struct TransactionRowTests {
     }
 
     @Test func offBudgetTakesPrecedenceOverSplit() {
-        #expect(category("Food", isParent: true, splitBreakdown: "Food $6.00", offBudget: true)
-            == "Off budget")
+        #expect(category("Food", isParent: true, offBudget: true) == "Off budget")
+    }
+
+    @Test func metadataAccessibilityLabelIncludesCategoryAndFullNote() {
+        #expect(TransactionRow.metadataAccessibilityLabel(
+            category: "Food",
+            notes: "Lunch with the team #work"
+        ) == "Food, Lunch with the team #work")
     }
 
     @Test @MainActor func accountNamesWrapAtDefaultAndAccessibilitySizes() throws {
@@ -85,18 +73,58 @@ struct TransactionRowTests {
         }
     }
 
-    @Test @MainActor func notesHaveTheirOwnLineAndWrapInNarrowRows() throws {
-        let empty = try renderedRow(width: 320)
-        let short = try renderedRow(notes: "Memo", width: 320)
-        let long = try renderedRow(
+    @Test @MainActor func emptyNotesDoNotAddASeparatorOrAnotherLine() throws {
+        let withoutNotes = try renderedRow()
+        for notes in ["", " ", "\n\t"] {
+            let empty = try renderedRow(notes: notes)
+            #expect(UIImage(cgImage: empty).pngData() == UIImage(cgImage: withoutNotes).pngData())
+        }
+    }
+
+    @Test @MainActor func shortNotesUseTheExistingCategoryLine() throws {
+        let withoutNotes = try renderedRow(width: 600)
+        let withNotes = try renderedRow(notes: "Memo", width: 600)
+        #expect(withNotes.height == withoutNotes.height)
+    }
+
+    @Test @MainActor func separatorDoesNotAppearOnItsOwnWhenNotesWrap() throws {
+        let category = String(repeating: "Household supplies and essentials ", count: 4)
+        let automatic = try renderedRow(notes: "Memo", categoryName: category, width: 320)
+        let explicit = try renderedRow(notes: "\nMemo", categoryName: category, width: 320)
+        #expect(UIImage(cgImage: automatic).pngData() == UIImage(cgImage: explicit).pngData())
+    }
+
+    @Test @MainActor func notesShareTheCategoryLineAndWrapWhenTheRowRunsOutOfSpace() throws {
+        let shortNote = try renderedRow(notes: "Memo", width: 320)
+        let longNote = try renderedRow(
             notes: "Paid for groceries and household supplies at the neighborhood market.",
             width: 320
         )
-        #expect(short.height > empty.height)
-        #expect(long.height > short.height)
+        #expect(longNote.height > shortNote.height)
+
+        let oneTag = try renderedRow(notes: "#reimbursable", width: 220)
+        let multipleTags = try renderedRow(
+            notes: "#reimbursable #household #travel #business #receipts",
+            width: 220
+        )
+        #expect(multipleTags.height > oneTag.height)
     }
 
-    @Test @MainActor func tagChipsRenderOnceInlineAtNarrowAndWideWidths() throws {
+    @Test @MainActor func longCategoryNamesWrapInsteadOfTruncating() throws {
+        let short = try renderedRow(categoryName: "Food", width: 320)
+        let long = try renderedRow(
+            categoryName: String(repeating: "Household supplies and recurring essentials ", count: 3),
+            width: 320
+        )
+        let longer = try renderedRow(
+            categoryName: String(repeating: "Household supplies and recurring essentials ", count: 6),
+            width: 320
+        )
+        #expect(long.height > short.height)
+        #expect(longer.height > long.height)
+    }
+
+    @Test @MainActor func tagChipColorsRenderAtNarrowAndWideWidths() throws {
         for width: CGFloat in [220, 600] {
             let red = try renderedRow(notes: "#reimbursable", width: width, tagColor: "#ff0000")
             let blue = try renderedRow(notes: "#reimbursable", width: width, tagColor: "#0000ff")
@@ -108,19 +136,21 @@ struct TransactionRowTests {
                 let end = start + red.bytesPerRow
                 return redPixels[start..<end] != bluePixels[start..<end]
             })
-            // One band of colored pixels means the tag is not also beside the category.
+            // The configured tag color is rendered as a capsule.
             #expect(changedRows.filter { !changedRows.contains($0 - 1) }.count == 1)
         }
     }
 
-    @Test @MainActor func longUnbrokenNotesWrapInNarrowRows() throws {
+    @Test @MainActor func longUnbrokenNotesWrapToAnotherLine() throws {
         let short = try renderedRow(notes: "Memo", width: 320)
         for note in [
             "https://example.com/receipts/" + String(repeating: "abcdef", count: 20),
             String(repeating: "食料品の領収書", count: 12),
         ] {
             let long = try renderedRow(notes: note, width: 320)
+            let longer = try renderedRow(notes: note + note, width: 320)
             #expect(long.height > short.height)
+            #expect(longer.height > long.height)
         }
     }
 
@@ -130,55 +160,102 @@ struct TransactionRowTests {
         let blankLine = try renderedRow(notes: "First\n\nSecond", width: 320)
         #expect(twoLines.height > oneLine.height)
         #expect(blankLine.height > twoLines.height)
+
         let spacedBlankLine = try renderedRow(notes: "First\n \nSecond", width: 320)
         #expect(spacedBlankLine.height == blankLine.height)
+
         for newline in ["\r\n", "\u{2028}"] {
             let alternate = try renderedRow(notes: "First" + newline + "Second", width: 320)
             #expect(alternate.height == twoLines.height)
         }
-        let taggedLines = try renderedRow(notes: "#reimbursable\nSecond", width: 320)
-        let taggedSingleLine = try renderedRow(notes: "#reimbursable Second", width: 320)
+
+        let taggedLines = try renderedRow(notes: "#reimbursable\nSecond", width: 600)
+        let taggedSingleLine = try renderedRow(notes: "#reimbursable Second", width: 600)
         #expect(taggedLines.height > taggedSingleLine.height)
     }
 
-    @Test @MainActor func overlongTagKeepsTheAmountVisible() throws {
-        let short = try renderedRow(notes: "#item", width: 220)
+    @Test @MainActor func overlongTagDoesNotShiftTheAmount() throws {
+        // Compare an explicitly wrapped short tag to an automatically wrapped
+        // long tag: both have the category on its own metadata line.
+        let short = try renderedRow(notes: "\n#item", width: 220)
         let long = try renderedRow(notes: "#" + String(repeating: "item", count: 100), width: 220)
         #expect(long.height == short.height)
+
         let amountBounds = CGRect(x: 172, y: 0, width: 48, height: short.height)
         let shortAmount = try #require(short.cropping(to: amountBounds))
         let longAmount = try #require(long.cropping(to: amountBounds))
         #expect(UIImage(cgImage: longAmount).pngData() == UIImage(cgImage: shortAmount).pngData())
     }
 
+    @Test @MainActor func wrappedAccountNameKeepsPayeeOnTheAmountLine() throws {
+        let short = try renderedRow(accountName: "A", width: 320)
+        let tall = try renderedRow(accountName: "Everyday Rewards Credit Card (Joint)", width: 320)
+        #expect(tall.height > short.height)
+
+        // Right of the status dot, the payee's line at the top of the row.
+        let payeeBounds = CGRect(x: 38, y: 0, width: 60, height: 20)
+        let shortPayee = try #require(short.cropping(to: payeeBounds))
+        let tallPayee = try #require(tall.cropping(to: payeeBounds))
+        #expect(UIImage(cgImage: tallPayee).pngData() == UIImage(cgImage: shortPayee).pngData())
+    }
+
+    /// Selection takes the status dot's slot with the status on its corner:
+    /// the lock that says Mark Cleared will skip a reconciled row stays in
+    /// view, and the row gives the payee and amount the same width it did
+    /// before selection began.
+    @Test @MainActor func selectionKeepsTheStatusAndTheRowsWidth() throws {
+        let reconciled = try renderedRow(reconciled: true, isSelectionMode: true)
+        let open = try renderedRow(isSelectionMode: true)
+        let slot = CGRect(x: 0, y: 0, width: 28, height: reconciled.height)
+        let reconciledSlot = try #require(reconciled.cropping(to: slot))
+        let openSlot = try #require(open.cropping(to: slot))
+        #expect(UIImage(cgImage: reconciledSlot).pngData() != UIImage(cgImage: openSlot).pngData())
+
+        let browsing = try renderedRow(notes: "Team lunch after the offsite #work")
+        let selecting = try renderedRow(notes: "Team lunch after the offsite #work", isSelectionMode: true, isSelected: true)
+        #expect(selecting.height == browsing.height)
+        let content = CGRect(x: 38, y: 0, width: CGFloat(browsing.width) - 38, height: CGFloat(browsing.height))
+        let browsingContent = try #require(browsing.cropping(to: content))
+        let selectingContent = try #require(selecting.cropping(to: content))
+        #expect(UIImage(cgImage: selectingContent).pngData() == UIImage(cgImage: browsingContent).pngData())
+    }
+
     @MainActor
     private func renderedRow(
         accountName: String = "A",
         notes: String? = nil,
-        splitPortions: [Actuali.Transaction.SplitPortion]? = nil,
+        categoryName: String = "Food",
         width: CGFloat = 390,
         size: DynamicTypeSize = .large,
-        tagColor: String = "#ff0000"
+        tagColor: String = "#ff0000",
+        reconciled: Bool = false,
+        isSelectionMode: Bool = false,
+        isSelected: Bool = false
     ) throws -> CGImage {
         let store = BudgetStore.previewInstance()
         store.accounts = [Account(
             id: "account", name: accountName, type: .checking,
             offBudget: false, closed: false, sortOrder: 0, balance: 0
         )]
-        store.tags = [Tag(tag: "reimbursable", color: tagColor)]
-        var transaction = Transaction(
+        store.tags = [
+            Tag(tag: "reimbursable", color: tagColor),
+            Tag(tag: "work", color: "#0000ff"),
+        ]
+        let transaction = Transaction(
             id: "transaction", accountId: "account", date: 20_261_004, amount: -100,
-            payeeId: nil, payeeName: "Cafe", categoryId: "category", categoryName: "Food",
-            notes: notes, cleared: false, reconciled: false, transferId: nil,
-            isParent: splitPortions != nil, parentId: nil, tombstone: false, sortOrder: nil, importedPayee: nil
+            payeeId: nil, payeeName: "Cafe", categoryId: "category", categoryName: categoryName,
+            notes: notes, cleared: reconciled, reconciled: reconciled, transferId: nil,
+            isParent: false, parentId: nil, tombstone: false, sortOrder: nil, importedPayee: nil
         )
-        transaction.splitPortions = splitPortions
-        let renderer = ImageRenderer(content: TransactionRow(transaction: transaction, showDate: false)
-            .environmentObject(store)
-            .environment(\.locale, locale)
-            .environment(\.colorScheme, .light)
-            .dynamicTypeSize(size)
-            .frame(width: width))
+        let renderer = ImageRenderer(content: TransactionRow(
+            transaction: transaction, showDate: false,
+            isSelectionMode: isSelectionMode, isSelected: isSelected
+        )
+        .environmentObject(store)
+        .environment(\.locale, locale)
+        .environment(\.colorScheme, .light)
+        .dynamicTypeSize(size)
+        .frame(width: width))
         renderer.scale = 1
         return try #require(renderer.uiImage?.cgImage)
     }

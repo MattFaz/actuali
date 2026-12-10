@@ -103,6 +103,12 @@ struct CreditCardCycle: Equatable, Hashable {
         return pendingStatement
     }
 
+    /// Payment due date of the statement still open on `today`. The statement
+    /// dues end with this entry once every closed statement is past due.
+    func openCycleDueDate(for today: DayDate = .today()) -> DayDate {
+        dueDate(forStatement: cycleRange(for: today).end)
+    }
+
     /// Next upcoming payment due date.
     func upcomingDueDate(for today: DayDate = .today()) -> DayDate {
         dueDate(forStatement: upcomingStatementDate(for: today))
@@ -127,8 +133,10 @@ struct CreditCardCycle: Equatable, Hashable {
     struct StatementDue: Equatable, Hashable, Sendable {
         /// Balance in cents owed when the statement closed (positive).
         let statementBalance: Int
-        /// Payments/credits in cents received since the statement closed (positive).
+        /// Cleared payments/credits in cents received since the statement closed (positive).
         let paymentsSince: Int
+        /// Uncleared (`cleared = 0`) payments/credits in cents received since the statement closed (positive).
+        let pendingPaymentsSince: Int
         /// Remaining balance in cents to pay for this statement (positive).
         let remainingDue: Int
         /// Payment due date for this statement.
@@ -137,6 +145,11 @@ struct CreditCardCycle: Equatable, Hashable {
         /// Whether this statement has been fully paid off.
         var isPaid: Bool {
             remainingDue == 0 && statementBalance > 0
+        }
+
+        /// Whether uncleared payments cover the remaining statement balance.
+        var isPending: Bool {
+            remainingDue > 0 && pendingPaymentsSince >= remainingDue
         }
     }
 
@@ -151,8 +164,10 @@ struct CreditCardCycle: Equatable, Hashable {
         let dueDate: DayDate
         /// Balance in cents owed when the statement closed (positive).
         let statementBalance: Int
-        /// Payments/credits in cents received since the statement closed (positive).
+        /// Cleared payments/credits in cents received since the statement closed (positive).
         let paymentsSince: Int
+        /// Uncleared (`cleared = 0`) payments/credits in cents received since the statement closed (positive).
+        let pendingPaymentsSince: Int
         /// Remaining balance in cents to pay for this statement (positive).
         let remainingDue: Int
         /// Outflow spend in cents during the billing cycle (positive).
@@ -161,6 +176,11 @@ struct CreditCardCycle: Equatable, Hashable {
         /// Whether this statement has been fully paid off.
         var isPaid: Bool {
             remainingDue == 0 && statementBalance > 0
+        }
+
+        /// Whether uncleared payments cover the remaining statement balance.
+        var isPending: Bool {
+            remainingDue > 0 && pendingPaymentsSince >= remainingDue
         }
     }
 
@@ -177,21 +197,79 @@ struct CreditCardCycle: Equatable, Hashable {
     }
 
     /// Computes the statement payment status given raw balances and payments.
+    /// `liveBalance` in Actual already includes uncleared transactions, so hold
+    /// `pendingPaymentsSince` back only until `dueDate` passes. After that they
+    /// count as payments, so manually entered payments that are never marked
+    /// cleared still settle the statement.
     static func calculateStatementDue(
         statementRawBalance: Int,
         paymentsSince: Int,
+        pendingPaymentsSince: Int = 0,
         liveBalance: Int,
-        dueDate: DayDate
+        dueDate: DayDate,
+        today: DayDate = .today()
     ) -> StatementDue {
         let statementOwed = max(0, -statementRawBalance)
-        let unpaid = max(0, statementOwed - paymentsSince)
-        let remaining = min(unpaid, max(0, -liveBalance))
+        let held = today <= dueDate ? pendingPaymentsSince : 0
+        let paid = paymentsSince + pendingPaymentsSince - held
+        let unpaid = max(0, statementOwed - paid)
+        let remaining = min(unpaid, max(0, -liveBalance + held))
         return StatementDue(
             statementBalance: statementOwed,
-            paymentsSince: paymentsSince,
+            paymentsSince: paid,
+            pendingPaymentsSince: held,
             remainingDue: remaining,
             dueDate: dueDate
         )
+    }
+
+    private static let statementMonthRegex = try! NSRegularExpression(
+        pattern: #"^#stmt-(\d{4})-(0[1-9]|1[0-2])$"#,
+        options: .caseInsensitive
+    )
+
+    /// Extracts a single unambiguous `#stmt-YYYY-MM` statement tag from transaction notes
+    /// via `TagFilter.extractHashtags`, as `YYYYMM`. Returns `nil` when absent or conflicting.
+    nonisolated static func statementTag(in notes: String?) -> Int? {
+        guard let notes, notes.contains("#") else { return nil }
+        let months = Set(TagFilter.extractHashtags(from: notes).compactMap { tag -> Int? in
+            let range = NSRange(tag.startIndex..., in: tag)
+            guard let match = statementMonthRegex.firstMatch(in: tag, range: range),
+                  let yearRange = Range(match.range(at: 1), in: tag),
+                  let monthRange = Range(match.range(at: 2), in: tag),
+                  let year = Int(tag[yearRange]),
+                  let month = Int(tag[monthRange]) else {
+                return nil
+            }
+            return year * 100 + month
+        })
+        return months.count == 1 ? months.first : nil
+    }
+
+    /// `YYYYMMDD` key that places a transaction on or before a statement closing date.
+    /// A `#stmt-YYYY-MM` tag maps to day 00 of that month, so it sorts before every
+    /// closing date in the month (`20261100 <= 20261115`). Transfers ignore statement
+    /// tags so payments stay anchored to their date.
+    nonisolated static func effectiveStatementDate(date: Int, notes: String?, isTransfer: Bool) -> Int {
+        if !isTransfer, let tag = statementTag(in: notes) {
+            return tag * 100
+        }
+        return date
+    }
+
+    /// Whether a transaction belongs to the `[start, end]` billing cycle,
+    /// honouring a single non-transfer `#stmt-YYYY-MM` note tag over its date.
+    nonisolated static func isTransactionInCycle(
+        date: Int,
+        notes: String?,
+        isTransfer: Bool,
+        start: DayDate,
+        end: DayDate
+    ) -> Bool {
+        if !isTransfer, let tag = statementTag(in: notes) {
+            return tag == end.year * 100 + end.month
+        }
+        return date >= start.yyyymmdd && date <= end.yyyymmdd
     }
 
     /// Days remaining until the current billing cycle closes.

@@ -13,7 +13,7 @@ struct CategoryBalanceWidget: Widget {
         }
         .configurationDisplayName(String(localized: "Category Balances"))
         .description(String(localized: "Remaining available amount for your chosen categories."))
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies(WidgetFamily.systemFamilies())
     }
 }
 
@@ -22,17 +22,32 @@ struct CategoryBalanceEntry: TimelineEntry {
     let balancesHidden: Bool
     let categories: [WidgetCategoryBalance]
     let hasSnapshot: Bool
+    /// nil with Budget Progress Bars switched off in the widget's settings.
+    var barStyle: WidgetProgressBarStyle?
 
     static let sample = CategoryBalanceEntry(
         date: .now,
         balancesHidden: false,
         categories: [
-            WidgetCategoryBalance(id: "dining", name: "Dining Out", available: 12350, formattedAvailable: "$123.50"),
-            WidgetCategoryBalance(id: "groceries", name: "Groceries", available: 8020, formattedAvailable: "$80.20"),
-            WidgetCategoryBalance(id: "fun", name: "Fun Money", available: -1550, formattedAvailable: "-$15.50"),
-            WidgetCategoryBalance(id: "transport", name: "Transport", available: 4000, formattedAvailable: "$40.00"),
+            WidgetCategoryBalance(
+                id: "dining", name: "🍽️ Dining Out", available: 12350, formattedAvailable: "$123.50",
+                progress: WidgetCategoryProgress(fill: 0.51, state: .spending)
+            ),
+            WidgetCategoryBalance(
+                id: "groceries", name: "🛒 Groceries", available: 8020, formattedAvailable: "$80.20",
+                progress: WidgetCategoryProgress(fill: 0.84, state: .spending)
+            ),
+            WidgetCategoryBalance(
+                id: "fun", name: "🎉 Fun Money", available: -1550, formattedAvailable: "-$15.50",
+                progress: WidgetCategoryProgress(fill: 1, state: .overspent)
+            ),
+            WidgetCategoryBalance(
+                id: "transport", name: "🚌 Transport", available: 4000, formattedAvailable: "$40.00",
+                progress: WidgetCategoryProgress(fill: 0.33, state: .spending)
+            ),
         ],
-        hasSnapshot: true
+        hasSnapshot: true,
+        barStyle: WidgetProgressBarStyle()
     )
 }
 
@@ -54,7 +69,7 @@ struct CategoryBalanceProvider: AppIntentTimelineProvider {
     }
 
     private func entry(for configuration: SelectCategoriesIntent, in context: Context) -> CategoryBalanceEntry {
-        let limit = context.family == .systemSmall ? 1 : 4
+        let limit = WidgetRowLimits.categoryBalance.rows(for: context.family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {
             return CategoryBalanceEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
@@ -64,14 +79,14 @@ struct CategoryBalanceProvider: AppIntentTimelineProvider {
             date: snapshot.generatedAt,
             balancesHidden: snapshot.balancesHidden,
             categories: snapshot.categories(matching: chosenIds, limit: limit),
-            hasSnapshot: true
+            hasSnapshot: true,
+            barStyle: configuration.showsProgressBars ? snapshot.progressBarStyle : nil
         )
     }
 }
 
 struct CategoryBalanceWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.locale) private var locale
 
     let entry: CategoryBalanceEntry
 
@@ -82,10 +97,11 @@ struct CategoryBalanceWidgetView: View {
             } else if family == .systemSmall {
                 smallLayout(entry.categories[0])
             } else {
-                mediumLayout
+                listLayout
             }
         }
         .containerBackground(.fill.tertiary, for: .widget)
+        .widgetURL(URL(string: "actuali://budget"))
     }
 
     private var emptyState: some View {
@@ -109,48 +125,72 @@ struct CategoryBalanceWidgetView: View {
             Spacer(minLength: 0)
             Text(category.formattedAvailable)
                 .font(.title2.weight(.semibold))
+                .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .foregroundStyle(amountColor(for: category))
+                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
+            if let progress = category.progress, let barStyle = entry.barStyle {
+                WidgetCategoryBar(progress: progress, style: barStyle)
+                    .padding(.vertical, 3)
+            }
             Text(String(localized: "available"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+            WidgetUpdatedFooter(date: entry.date)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    private var mediumLayout: some View {
+    /// Medium, large, and extra-large portrait share one single-column list;
+    /// Medium lists its provider's four (fewer fit with bars), and the
+    /// larger families as many of the chosen categories as fit.
+    private var listLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(entry.categories) { category in
-                HStack {
-                    Text(category.name)
-                        .font(.subheadline)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text(category.formattedAvailable)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .foregroundStyle(amountColor(for: category))
+            WidgetHeader(title: String(localized: "Category Balances"), icon: "chart.pie")
+            // With the header above them, Medium's four rows fall a few
+            // points short at standard spacing, so Medium packs them a little
+            // closer and the rows, not a Spacer with its extra stack spacing,
+            // take the spare height.
+            WidgetFittedRows(items: entry.categories, spacing: family == .systemMedium ? 4 : 6) { category in
+                if let rowIdentifier {
+                    categoryRow(category).accessibilityIdentifier(rowIdentifier)
+                } else {
+                    categoryRow(category)
                 }
             }
-            Spacer(minLength: 0)
-            Text(String(
-                format: String(localized: "Updated %@", locale: locale),
-                WidgetDateFormatting.relative(entry.date, locale: locale)
-            ))
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
+            .frame(maxHeight: .infinity, alignment: .top)
+            WidgetUpdatedFooter(date: entry.date)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// Matches the Budget tab's row semantics: red when overspent, green
-    /// otherwise — muted to neutral when balances are hidden so the mask
-    /// doesn't leak the sign.
-    private func amountColor(for category: WidgetCategoryBalance) -> Color {
-        if entry.balancesHidden {
-            return .primary
+    private func categoryRow(_ category: WidgetCategoryBalance) -> some View {
+        HStack {
+            Text(category.name)
+                .font(.subheadline)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Text(category.formattedAvailable)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                // Truncate the name, never the balance, at large Dynamic Type sizes.
+                .layoutPriority(1)
+                .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
         }
-        return category.isOverspent ? .red : .green
+        .categoryBar(category.progress, style: entry.barStyle)
+    }
+
+    /// Medium rows stay untagged.
+    private var rowIdentifier: String? {
+        if family == .systemLarge {
+            return "widgetLarge.categoryRow"
+        }
+        if family.isExtraLargePortrait {
+            return "widgetExtraLarge.categoryRow"
+        }
+        return nil
     }
 }

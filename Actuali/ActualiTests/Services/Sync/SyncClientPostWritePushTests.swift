@@ -16,7 +16,7 @@ import Testing
 /// triggers firing at once); it must never swallow a local write.
 struct SyncClientPostWritePushTests {
     private func makeDatabase() async throws -> (BudgetDatabase, URL) {
-        try await makeTestDatabase(TestSchema.transactions, TestSchema.messagesCrdt)
+        try await makeTestDatabase(TestSchema.transactions, TestSchema.payees, TestSchema.messagesCrdt)
     }
 
     /// Every body POSTed to /sync/sync.
