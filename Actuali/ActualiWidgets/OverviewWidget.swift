@@ -40,6 +40,9 @@ struct OverviewEntry: TimelineEntry {
     let transactions: [WidgetTransaction]
     let bills: [WidgetBillItem]
     let hasSnapshot: Bool
+    /// The category rows' bars; nil with Budget Progress Bars switched off
+    /// in the widget's settings.
+    var barStyle: WidgetProgressBarStyle?
 
     static let sample = OverviewEntry(
         date: .now,
@@ -56,7 +59,8 @@ struct OverviewEntry: TimelineEntry {
         categories: CategoryBalanceEntry.sample.categories,
         transactions: RecentTransactionsEntry.sample.transactions,
         bills: UpcomingBillsEntry.sample.bills,
-        hasSnapshot: true
+        hasSnapshot: true,
+        barStyle: CategoryBalanceEntry.sample.barStyle
     )
 
     static let empty = OverviewEntry(
@@ -104,7 +108,8 @@ struct OverviewProvider: AppIntentTimelineProvider {
             ),
             transactions: snapshot.latestTransactions(limit: WidgetRowLimits.overview.transactions),
             bills: snapshot.nextBills(limit: WidgetRowLimits.overview.bills),
-            hasSnapshot: true
+            hasSnapshot: true,
+            barStyle: configuration.showsProgressBars ? snapshot.progressBarStyle : nil
         )
     }
 }
@@ -119,10 +124,11 @@ struct OverviewWidgetView: View {
         Group {
             if entry.hasSnapshot {
                 // Thirteen rows under the headline overfill the widget above
-                // X Large text. Drop trailing rows first, as the list widgets
-                // do, so the user's text size holds: every section shrinks
-                // toward one row, the longest first. Only if a row per
-                // section still overflows does the text step down.
+                // X Large text, and the category bars can tip it sooner.
+                // Drop trailing rows first, as the list widgets do, so the
+                // user's text size holds: every section shrinks toward one
+                // row, the longest first. Only if a row per section still
+                // overflows does the text step down.
                 ViewThatFits(in: .vertical) {
                     ForEach(rowLimitLadder, id: \.self) { limits in
                         content(limits: limits)
@@ -171,6 +177,7 @@ struct OverviewWidgetView: View {
             }
             section(String(localized: "Categories"), icon: "chart.pie", empty: String(localized: "No categories to show"), rows: entry.categories, limit: limits[1]) { category in
                 row(category.name, amount: category.formattedAvailable, color: category.availableColor(hidden: entry.balancesHidden))
+                    .categoryBar(category.progress, style: entry.barStyle)
                     .accessibilityIdentifier("overviewWidget.categoryRow")
             }
             section(String(localized: "Recent Transactions"), icon: "list.bullet.rectangle", empty: String(localized: "No transactions yet"), rows: entry.transactions, limit: limits[2]) { transaction in

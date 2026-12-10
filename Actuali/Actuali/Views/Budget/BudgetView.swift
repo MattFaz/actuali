@@ -332,7 +332,7 @@ struct BudgetView: View {
                         showsSpent: budgetStore.showCompactSpentColumn,
                         showsBudgeted: budgetStore.showBudgetedAmounts,
                         showsProgressBars: budgetStore.showBudgetProgressBars
-                            && !budgetStore.hiddenBudgetProgressCategoryIDs.contains(category.categoryId),
+                            && category.showsProgressBar(hiding: budgetStore.hiddenBudgetProgressCategoryIDs),
                         showsStatusDots: budgetStore.showCategoryStatusDots,
                         onShowDetails: { selectedCategory = $0 },
                         onEditBudget: { editingBudgetAmount = EditBudgetAmountTarget(category: $0) },
@@ -1464,8 +1464,7 @@ struct CleanCategoryBudgetRow: View {
                 .rolloverIndicator(category.carryoverEnabled, color: balanceTint)
             }
             if budgetStore.showBudgetProgressBars,
-               category.showsProgressBar,
-               !budgetStore.hiddenBudgetProgressCategoryIDs.contains(category.categoryId) {
+               category.showsProgressBar(hiding: budgetStore.hiddenBudgetProgressCategoryIDs) {
                 CategoryProgressBar(category: category)
             }
             HStack {
@@ -1598,7 +1597,9 @@ struct CategoryRowContextMenu: ViewModifier {
                           systemImage: isHidden ? "eye" : "eye.slash")
                 }
             }
-            if budgetStore.showBudgetProgressBars, category.showsProgressBar {
+            // Offered with Budget Progress Bars off too: the widgets' bars,
+            // which have their own switch, follow it.
+            if category.showsProgressBar {
                 let isProgressBarHidden = budgetStore.hiddenBudgetProgressCategoryIDs.contains(category.categoryId)
                 Button {
                     budgetStore.setBudgetProgressBarHidden(!isProgressBarHidden, for: category.categoryId)
@@ -2429,21 +2430,12 @@ struct CategoryBudgetDetailSheet: View {
     }
 }
 
-/// One place for the status color and mode-neutral wording, shared by the
-/// bar, the dot, and the detail sheet — so VoiceOver says the same thing for
-/// the same category everywhere. The detail sheet keeps its own
-/// envelope/tracking titles on top of this.
+/// One place for the mode-neutral wording (the status color, `tint`, lives
+/// with the type in ActualiShared), shared by the bar, the dot, and the
+/// detail sheet — so VoiceOver says the same thing for the same category
+/// everywhere. The detail sheet keeps its own envelope/tracking titles on
+/// top of this.
 extension CategoryProgressState {
-    var tint: Color {
-        switch self {
-        case .overspent: .red
-        case .spent: .orange
-        case .spending: .blue
-        case .funded: .green
-        case .unassigned: .secondary
-        }
-    }
-
     var statusText: String {
         statusText(locale: .autoupdatingCurrent)
     }
@@ -2456,6 +2448,19 @@ extension CategoryProgressState {
         case .funded: ReportStrings.text("budget.status.funded", locale: locale, bundle: bundle)
         case .unassigned: ReportStrings.text("budget.status.noMoneyAssigned", locale: locale, bundle: bundle)
         }
+    }
+}
+
+extension CategoryBudget {
+    /// What VoiceOver reads for the row's progress bar. The widgets read
+    /// the same words, which the app writes into their snapshot.
+    func progressAccessibilityLabel(locale: Locale) -> String {
+        ReportStrings.format(
+            "%@, spent %lld percent of available",
+            progressState.statusText(locale: locale),
+            Int64((progressFraction * 100).rounded()),
+            locale: locale
+        )
     }
 }
 
@@ -2475,11 +2480,8 @@ struct CategoryProgressBar: View {
         budgetStore.categoryStatusDotColor(for: category.progressState)
     }
 
-    /// Inverse mode empties the fill as money runs out, so the status color
-    /// has to live in the track or an overspent row reads as a spent one.
     private var trackTint: Color {
-        budgetStore.showInverseBudgetProgressBars || category.progressState == .funded
-            ? statusColor.opacity(0.25) : Color(.systemFill)
+        category.progressState.trackColor(status: statusColor, inverted: budgetStore.showInverseBudgetProgressBars)
     }
 
     var body: some View {
@@ -2498,13 +2500,7 @@ struct CategoryProgressBar: View {
         // itself and not only in the pill.
         .animation(AppAnimation.amount, value: fraction)
         .accessibilityElement()
-        .accessibilityLabel(ReportStrings.format(
-            "%@, spent %lld percent of available",
-            category.progressState.statusText(locale: locale, bundle: .main),
-            Int64((category.progressFraction * 100).rounded()),
-            locale: locale,
-            bundle: .main
-        ))
+        .accessibilityLabel(category.progressAccessibilityLabel(locale: locale))
     }
 }
 

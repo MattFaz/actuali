@@ -837,6 +837,8 @@ final class BudgetStore: ObservableObject {
                 showInverseBudgetProgressBars,
                 forKey: "showInverseBudgetProgressBars"
             )
+            // The widgets' category bars run the same way as the Budget tab's.
+            publishWidgetSnapshot()
         }
     }
 
@@ -848,6 +850,8 @@ final class BudgetStore: ObservableObject {
                 hiddenBudgetProgressCategoryIDs.sorted(),
                 forKey: "hiddenBudgetProgressCategoryIDs"
             )
+            // A bar hidden here is hidden on the widgets too.
+            publishWidgetSnapshot()
         }
     }
 
@@ -874,20 +878,6 @@ final class BudgetStore: ObservableObject {
     /// Device-local presentation preferences, shared across budgets like the
     /// existing show/hide presentation toggles.
     private static let categoryStatusDotColorsDefaultsKey = "categoryStatusDotColors"
-
-    /// Colors persist as JSON RGBA components in extended sRGB — exactly what
-    /// `UIColor.getRed` returns for any color a picker can produce, including
-    /// out-of-sRGB-gamut Display P3 picks (components outside 0...1 are legal).
-    private struct CategoryStatusDotColorComponents: Codable {
-        let red: Double
-        let green: Double
-        let blue: Double
-        let alpha: Double
-
-        var isFinite: Bool {
-            [red, green, blue, alpha].allSatisfy(\.isFinite)
-        }
-    }
 
     private static func colorComponents(from data: Data) -> CategoryStatusDotColorComponents? {
         guard let components = try? JSONDecoder().decode(CategoryStatusDotColorComponents.self, from: data),
@@ -928,16 +918,33 @@ final class BudgetStore: ObservableObject {
     @Published private var categoryStatusDotColors: [String: Data] = [:] {
         didSet {
             persistCategoryStatusDotColors()
+            // The widgets draw the progress bars in these colors too. A
+            // ColorPicker drag sets one on every tick, so they get a single
+            // snapshot once it settles rather than a rebuild per tick.
+            statusColorWidgetPublish?.cancel()
+            statusColorWidgetPublish = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                self?.publishWidgetSnapshot()
+            }
         }
     }
 
+    /// The pending widget publish after a status color change; tests await it.
+    private(set) var statusColorWidgetPublish: Task<Void, Never>?
+
     func categoryStatusDotColor(for state: CategoryProgressState) -> Color {
-        guard let data = categoryStatusDotColors[state.rawValue],
-              let components = Self.colorComponents(from: data) else {
+        let components = categoryStatusDotColors[state.rawValue].flatMap(Self.colorComponents(from:))
+        if components == nil {
             logger.debug("Invalid persisted category status color for \(state.rawValue, privacy: .public)")
-            return state.tint
         }
-        return Color(.sRGB, red: components.red, green: components.green, blue: components.blue, opacity: components.alpha)
+        return state.color(custom: components)
+    }
+
+    /// The custom status colors, by CategoryProgressState raw value, for the
+    /// widget snapshot; states the user hasn't changed are absent.
+    var customCategoryStatusColors: [String: CategoryStatusDotColorComponents] {
+        categoryStatusDotColors.compactMapValues(Self.colorComponents(from:))
     }
 
     func setCategoryStatusDotColor(_ color: Color, for state: CategoryProgressState) {

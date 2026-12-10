@@ -4,9 +4,9 @@ import WidgetKit
 extension BudgetStore {
     /// Writes the category-balance snapshot to the app group container and
     /// asks WidgetKit to redraw. Called after every data refresh and when a
-    /// setting the widgets show flips: amount formatting and goal templates.
-    /// No-op until a budget month is loaded, or when the build's provisioning
-    /// lacks the app group.
+    /// setting the widgets show flips: amount formatting, goal templates and
+    /// the progress bar options. No-op until a budget month is loaded, or
+    /// when the build's provisioning lacks the app group.
     func publishWidgetSnapshot() {
         guard !isPublishingReload, let store = widgetSnapshotStore,
               let month = widgetBudgetMonth else { return }
@@ -25,7 +25,10 @@ extension BudgetStore {
             payees: payees,
             transactions: transactions,
             monthToDateSpending: widgetMonthToDateSpending,
-            goalsEnabled: goalTemplatesEnabled
+            goalsEnabled: goalTemplatesEnabled,
+            progressBarsInverted: showInverseBudgetProgressBars,
+            hiddenProgressCategoryIds: hiddenBudgetProgressCategoryIDs,
+            categoryStatusColors: customCategoryStatusColors
         )
         // Keep the footer's refresh time current without reloading unchanged balances.
         var comparable = snapshot
@@ -81,7 +84,11 @@ extension WidgetSnapshot {
         payees: [Payee] = [],
         transactions: [Transaction] = [],
         monthToDateSpending: MonthToDateSpending? = nil,
-        goalsEnabled: Bool = false
+        goalsEnabled: Bool = false,
+        progressBarsInverted: Bool = false,
+        hiddenProgressCategoryIds: Set<String> = [],
+        categoryStatusColors: [String: CategoryStatusDotColorComponents] = [:],
+        locale: Locale = .autoupdatingCurrent
     ) -> WidgetSnapshot {
         let comparison = monthToDateSpending.flatMap { $0.lastMonth.isEmpty ? nil : $0 }
         let sortedCategories = budgets
@@ -102,7 +109,16 @@ extension WidgetSnapshot {
                     formattedBudgeted: format($0.budgeted),
                     spendingDifference: balancesHidden ? difference.map { _ in 0 } : difference,
                     formattedSpendingDifference: difference.map(format),
-                    amountTone: balanceTone($0, goalsEnabled: goalsEnabled)
+                    amountTone: balanceTone($0, goalsEnabled: goalsEnabled),
+                    // The Budget row's own bar (CategoryProgressBar), where it
+                    // shows one; none with balances hidden.
+                    progress: !balancesHidden && $0.showsProgressBar(hiding: hiddenProgressCategoryIds)
+                        ? WidgetCategoryProgress(
+                            fill: $0.progressFraction(inverted: progressBarsInverted),
+                            state: $0.progressState,
+                            accessibilityLabel: $0.progressAccessibilityLabel(locale: locale)
+                        )
+                        : nil
                 )
             }
 
@@ -138,6 +154,8 @@ extension WidgetSnapshot {
             balancesHidden: balancesHidden,
             categories: sortedCategories
         )
+        snapshot.progressBarsInverted = progressBarsInverted
+        snapshot.categoryStatusColors = categoryStatusColors
         snapshot.accounts = widgetAccounts
         snapshot.netWorth = netWorth
         snapshot.formattedNetWorth = format(netWorth)
