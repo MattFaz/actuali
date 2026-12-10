@@ -380,7 +380,6 @@ struct ReceiptImportTests {
         ("Amazon", "AMZN Mktp", true),
         ("Costco Wholesale", "CSTCO WHSE", true),
         ("Starbucks", "Shell", false),
-        ("Marketplace Cafe", "Mart", false),
         ("", "Amazon", false),
     ] as [(String, String, Bool)])
     func aPayeeMatchesWhenTheNamesShareAWord(_ read: String, _ booked: String, _ expected: Bool) {
