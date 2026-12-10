@@ -34,11 +34,6 @@ struct ReceiptImportView: View {
     /// than letting it run on, and be paid for, unseen.
     @State private var request: Task<Void, Never>?
 
-    /// Just tall enough for the tray, the buttons and the line on what is
-    /// sent, so the panel isn't mostly empty space. Any shorter and the tray
-    /// scrolls up under the title bar.
-    private static let panelDetent = PresentationDetent.height(350)
-
     var body: some View {
         NavigationStack {
             content
@@ -51,11 +46,10 @@ struct ReceiptImportView: View {
                     }
                 }
         }
-        .presentationDetents([Self.panelDetent, .large])
+        // Full height. A panel sized to fit was outgrown by what went into
+        // it, and the photo tray slid up under the title bar.
         .onDisappear { request?.cancel() }
-        // The review opens as its own full-height sheet over the panel. The
-        // panel's sheet would not grow to the large detent when asked to
-        // (seen on iOS 27, simulator and device).
+        // The review opens as its own sheet over this one.
         .sheet(isPresented: $showingReview) {
             ReceiptReviewView(drafts: $drafts, photos: photos) {
                 photos = []
@@ -109,12 +103,12 @@ struct ReceiptImportView: View {
 
     // MARK: Picking
 
-    /// A small panel: the photos gathered so far, and the ways to add more.
-    /// The library opens in the system's own picker. Embedded in this sheet
-    /// it stopped registering taps after the first selection at half height
-    /// (seen on iOS 27).
+    /// The photos gathered so far, and the ways to add more, at the bottom
+    /// of the sheet where a thumb reaches them. The library opens in the
+    /// system's own picker. Embedded in this sheet it stopped registering
+    /// taps after the first selection at half height (seen on iOS 27).
     private var picker: some View {
-        // Scrolls when large text makes it taller than the panel, starting
+        // Scrolls when large text makes it taller than the sheet, starting
         // at the bottom so Read Photos is in view.
         ScrollView {
             VStack(spacing: 12) {
