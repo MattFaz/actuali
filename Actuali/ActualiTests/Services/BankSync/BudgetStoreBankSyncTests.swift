@@ -527,9 +527,9 @@ struct BudgetStoreBankSyncTests {
         #expect(manual["cleared"] == 0)
     }
 
-    /// A first sync still seeds the starting balance — the setting's remaining
-    /// job — mirroring upstream's initial sync, which inserts it regardless of
-    /// the transaction-import preference.
+    /// A first sync still seeds the starting balance, the setting's remaining
+    /// job. Upstream's initial sync ignores the preference and imports the
+    /// download too; this follows the setting instead (GH #734).
     @Test func investmentAccountFirstSyncSeedsOnlyItsBalance() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
@@ -547,9 +547,44 @@ struct BudgetStoreBankSyncTests {
         #expect(opening.count == 1)
         // The reported balance, with nothing to subtract from it.
         #expect(opening[0]["amount"] == 10000)
-        // Dated from the download, not from the budget's start day: an old
-        // opening would book this balance as income in a past month.
-        #expect(opening[0]["date"] == Self.expectedDay(5))
+        // Today's balance, dated today: not from the budget's start day or the
+        // download's oldest row, either of which books it in a past month.
+        #expect(opening[0]["date"] == DayDate.today().yyyymmdd)
+    }
+
+    /// An empty download, common for an investment feed, still dates the
+    /// opening today rather than falling back to the budget's first day.
+    @Test func investmentAccountFirstSyncWithAnEmptyDownloadDatesItsBalanceToday() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try disableTransactionImports(at: url)
+        let store = try await makeStore(database: database, responseBody: accountSet(transactions: ""))
+
+        _ = try await store.syncBankAccounts()
+
+        let opening = try rows(path: url, where: "starting_balance_flag = 1")
+        #expect(opening.count == 1)
+        #expect(opening[0]["amount"] == 10000)
+        #expect(opening[0]["date"] == DayDate.today().yyyymmdd)
+    }
+
+    /// Rows held before the checkbox went on can never import, so the next
+    /// sync clears them instead of leaving an approval that does nothing.
+    @Test func investmentAccountDropsTransactionsHeldForApproval() async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: """
+        {"id": "sf-held", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Held"}
+        """)
+        defer { cleanUp() }
+        _ = try await store.syncBankAccounts(stageNew: true)
+        #expect(store.stagedBankTransactions.count == 1)
+
+        try disableTransactionImports(at: url)
+        _ = try await store.syncBankAccounts(stageNew: true)
+
+        #expect(store.stagedBankTransactions.isEmpty)
+        #expect(try importedRows(url).isEmpty)
     }
 
     @Test func bankSyncHookDoesNotLeakFromAnEarlyReturn() async throws {

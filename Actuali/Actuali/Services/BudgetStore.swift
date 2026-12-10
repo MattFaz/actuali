@@ -6738,14 +6738,17 @@ final class BudgetStore: ObservableObject {
         // The web UI's "Investment Account" checkbox writes this synced
         // preference: the balance syncs, the bank's transactions don't.
         // Upstream reads it in `processBankSyncDownload` and passes
-        // `reconcileTransactions` an empty list. Doing the same here leaves a
-        // first import with only its opening balance, and leaves an account
-        // that already has history untouched (GH #734).
+        // `reconcileTransactions` an empty list, so an account that already
+        // has history comes out untouched. Upstream's initial sync ignores the
+        // preference; here a first import lands only its opening balance, as
+        // the setting asks (GH #734).
         let importTransactions = try await (database.fetchPreference(
             id: "sync-import-transactions-\(target.id)"
         ) ?? "true") == "true"
         if !importTransactions {
             candidates = []
+            // Nothing can import these now, so approving them would do nothing.
+            stagedBankTransactions.removeAll { $0.accountId == target.id }
         }
         // Upstream `normalizeBankSyncTransactions` reads this synced
         // per-account preference (default true) and drops anything the bank
@@ -6762,13 +6765,12 @@ final class BudgetStore: ObservableObject {
         guard !candidates.isEmpty || !download.rejectedIds.isEmpty || existingOldestDay == nil else {
             return (0, 0, [], 0, 0, [])
         }
-        // The download's own oldest day still dates the opening when none of
-        // it is imported: `startingDay` can reach back to the budget's first
-        // day, and an opening dated there books its balance as income in a
-        // past month.
+        // With imports off the opening holds today's reported balance, so it
+        // is dated today, as upstream dates an opening with nothing to import
+        // (`currentDay()`). `startingDay` can be the budget's first day, and an
+        // opening dated there books the balance as income in a past month.
         let earliest = candidates.map(\.date).min()
-            ?? download.candidates.map(\.date).min()
-            ?? startingDay
+            ?? (importTransactions ? startingDay : DayDate.today().yyyymmdd)
         let latest = candidates.map(\.date).max() ?? startingDay
 
         // Resolve payees by name without creating any: the payee pass compares
