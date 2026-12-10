@@ -590,8 +590,11 @@ struct ReceiptReviewView: View {
         }
     }
 
-    /// One item, with the category it will be saved under. Tapping it opens
-    /// the searchable category picker.
+    /// The category an item will be saved under, with the item beneath it
+    /// saying what the category is for. The category leads because it is
+    /// what gets written and what a tap changes; with the item on top, the
+    /// item read as the category. Tapping opens the searchable category
+    /// picker.
     private func lineRow(_ line: ReceiptCategoryLine, amountCents: Int, reference: LineReference) -> some View {
         Button {
             pickedCategoryId = line.categoryId
@@ -599,19 +602,18 @@ struct ReceiptReviewView: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: line.itemNames.isEmpty
-                        ? String(localized: "Category")
-                        : line.itemNames.joined(separator: ", "))
                     if let name = categoryName(line.categoryId) {
                         Text(verbatim: name)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
                     } else {
                         // Made to stand out: the model wasn't sure, so this
                         // is where the user's attention is needed.
                         Label(String(localized: "Pick a category"), systemImage: "exclamationmark.circle.fill")
-                            .font(.footnote)
                             .foregroundStyle(.orange)
+                    }
+                    if !line.itemNames.isEmpty {
+                        Text(verbatim: line.itemNames.joined(separator: ", "))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
