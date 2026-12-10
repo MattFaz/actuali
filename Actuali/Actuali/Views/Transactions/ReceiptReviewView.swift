@@ -329,7 +329,8 @@ struct ReceiptReviewView: View {
                     ForEach(draft.wrappedValue.lines.indices, id: \.self) { line in
                         lineRow(
                             draft.wrappedValue.lines[line], amountCents: amounts[line],
-                            reference: LineReference(draftId: draft.wrappedValue.id, line: line)
+                            reference: LineReference(draftId: draft.wrappedValue.id, line: line),
+                            showsItems: draft.wrappedValue.lines.count > 1
                         )
                     }
                 }
@@ -594,8 +595,11 @@ struct ReceiptReviewView: View {
     /// saying what the category is for. The category leads because it is
     /// what gets written and what a tap changes; with the item on top, the
     /// item read as the category. Tapping opens the searchable category
-    /// picker.
-    private func lineRow(_ line: ReceiptCategoryLine, amountCents: Int, reference: LineReference) -> some View {
+    /// picker. The item is there to tell an order's lines apart, so an
+    /// order with one line goes without it.
+    private func lineRow(
+        _ line: ReceiptCategoryLine, amountCents: Int, reference: LineReference, showsItems: Bool
+    ) -> some View {
         Button {
             pickedCategoryId = line.categoryId
             categorising = reference
@@ -610,7 +614,7 @@ struct ReceiptReviewView: View {
                         Label(String(localized: "Pick a category"), systemImage: "exclamationmark.circle.fill")
                             .foregroundStyle(.orange)
                     }
-                    if !line.itemNames.isEmpty {
+                    if showsItems, !line.itemNames.isEmpty {
                         Text(verbatim: line.itemNames.joined(separator: ", "))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
