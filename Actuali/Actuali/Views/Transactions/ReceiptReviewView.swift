@@ -330,7 +330,11 @@ struct ReceiptReviewView: View {
                         lineRow(
                             draft.wrappedValue.lines[line], amountCents: amounts[line],
                             reference: LineReference(draftId: draft.wrappedValue.id, line: line),
+                            // One line for one item needs no caption. One
+                            // line that names the whole order's items is
+                            // the only place they are shown.
                             showsItems: draft.wrappedValue.lines.count > 1
+                                || draft.wrappedValue.lines[line].itemNames.count > 1
                         )
                     }
                 }
@@ -595,8 +599,8 @@ struct ReceiptReviewView: View {
     /// saying what the category is for. The category leads because it is
     /// what gets written and what a tap changes; with the item on top, the
     /// item read as the category. Tapping opens the searchable category
-    /// picker. The item is there to tell an order's lines apart, so an
-    /// order with one line goes without it.
+    /// picker. The items are there to tell an order's lines apart, so a
+    /// lone line for a lone item goes without.
     private func lineRow(
         _ line: ReceiptCategoryLine, amountCents: Int, reference: LineReference, showsItems: Bool
     ) -> some View {
