@@ -460,19 +460,28 @@ enum ReceiptImport {
         return form
     }
 
+    /// The items go into the notes, so the transaction says what was bought:
+    /// each split line's on that line, a single category's on the
+    /// transaction itself, unless it already has a note of its own.
     private static func assign(_ lines: [ReceiptCategoryLine], to form: inout BudgetStore.TransactionForm) {
         if lines.count > 1 {
             form.categoryId = nil
             form.splits = lines.map {
                 BudgetStore.SplitLineForm(
                     categoryId: $0.categoryId,
-                    amount: SplitEntryMath.amountString(fromCents: $0.amountCents)
+                    amount: SplitEntryMath.amountString(fromCents: $0.amountCents),
+                    notes: $0.itemNames.joined(separator: ", ")
                 )
             }
-        } else if let categoryId = lines.first?.categoryId {
-            form.categoryId = categoryId
-            // The user confirmed it in review, so rules must not replace it.
-            form.categoryIsExplicit = true
+        } else if let line = lines.first {
+            if let categoryId = line.categoryId {
+                form.categoryId = categoryId
+                // The user confirmed it in review, so rules must not replace it.
+                form.categoryIsExplicit = true
+            }
+            if form.notes.isEmpty {
+                form.notes = line.itemNames.joined(separator: ", ")
+            }
         }
     }
 
