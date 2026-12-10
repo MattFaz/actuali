@@ -54,6 +54,8 @@ struct ReceiptReviewView: View {
     /// The item whose category is being picked, and the picker's selection.
     @State private var categorising: LineReference?
     @State private var pickedCategoryId: String?
+    /// The order whose new transaction's account is being picked.
+    @State private var pickingAccountFor: ReceiptDraft.ID?
     /// Counts the choices made. A counter, not a Bool: `.sensoryFeedback`
     /// needs a value that changes on every one.
     @State private var choiceCount = 0
@@ -75,6 +77,21 @@ struct ReceiptReviewView: View {
             review
                 .navigationTitle(reviewTitle)
                 .navigationBarTitleDisplayMode(.inline)
+                // The searchable list Quick Add uses: a menu of every
+                // account is a long scroll in a budget with many.
+                .navigationDestination(item: $pickingAccountFor) { draftId in
+                    AccountPickerView(
+                        selectedAccountId: Binding {
+                            drafts.first { $0.id == draftId }?.newAccountId ?? accountId
+                        } set: { picked in
+                            if let index = drafts.firstIndex(where: { $0.id == draftId }) {
+                                drafts[index].newAccountId = picked
+                                choiceCount += 1
+                            }
+                        },
+                        accounts: budgetStore.accounts.filter { !$0.closed }
+                    )
+                }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(String(localized: "Cancel")) { dismiss() }
@@ -256,11 +273,25 @@ struct ReceiptReviewView: View {
             // merchant's name often wants tidying.
             if draft.wrappedValue.target == .new {
                 Section(String(localized: "New Transaction")) {
-                    Picker(String(localized: "Account"), selection: newAccountId(for: draft)) {
-                        ForEach(budgetStore.accounts.filter { !$0.closed }) { account in
-                            Text(verbatim: account.name).tag(account.id)
+                    Button {
+                        pickingAccountFor = draft.wrappedValue.id
+                    } label: {
+                        HStack {
+                            Text(String(localized: "Account"))
+                            Spacer()
+                            Text(verbatim: budgetStore.accounts.first {
+                                $0.id == draft.wrappedValue.newAccountId ?? accountId
+                            }?.name ?? "")
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
                         }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("receiptImport.account")
                     // The model can misread a total, and nothing else here
                     // would let it be put right.
@@ -532,14 +563,6 @@ struct ReceiptReviewView: View {
         drafts.replaceSubrange(first...(first + 1), with: [merged])
         page = first
         choiceCount += 1
-    }
-
-    private func newAccountId(for draft: Binding<ReceiptDraft>) -> Binding<String> {
-        Binding {
-            draft.wrappedValue.newAccountId ?? accountId
-        } set: {
-            draft.wrappedValue.newAccountId = $0
-        }
     }
 
     private func newTotal(for draft: Binding<ReceiptDraft>) -> Binding<Double> {
