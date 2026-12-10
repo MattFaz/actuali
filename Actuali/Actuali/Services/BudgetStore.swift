@@ -5736,9 +5736,9 @@ final class BudgetStore: ObservableObject {
     /// `bankSyncSummary` when something went wrong. The button-shaped entry
     /// point — `syncBankAccounts` is the one that throws.
     func runBankSync(accountIds: [String] = []) async {
-        // A tap that lands while a sync is already running does nothing — the
-        // running sync posts its own summary, which would otherwise be
-        // clobbered by this call's empty one.
+        // A tap that lands while a sync is already running does nothing: this
+        // call's empty result would read as nothing new, or clobber the
+        // running sync's own summary.
         guard !isBankSyncing else { return }
         do {
             let result = try await syncBankAccounts(accountIds: accountIds)
@@ -6203,22 +6203,24 @@ final class BudgetStore: ObservableObject {
         !account.closed && (account.source == .simpleFin || account.source == .enableBanking)
     }
 
-    /// Upstream's automatic bank sync, run where someone is using the app:
-    /// foregrounding and pull-to-refresh, as upstream runs only while Actual
-    /// is open. Never from background refresh: the server would still forward
-    /// this device's address, telling an Enable Banking bank the person is
-    /// present when they aren't, and iOS's short window can end mid-download.
+    /// Upstream's automatic bank sync, run after a budget sync with someone
+    /// using the app: opening it, pull-to-refresh, or Sync Now in settings,
+    /// as upstream runs only while Actual is open. Never from background
+    /// refresh: the server would still forward this device's address,
+    /// telling an Enable Banking bank the person is present when they
+    /// aren't, and iOS's short window can end mid-download.
     /// Quiet, with no toast, alert or notification, as upstream posts none
     /// for imports: an account whose download fails shows it on its sync
     /// status, and imports are marked new like any bank sync's.
-    func autoSyncBanksIfDue() async {
-        guard let budgetId = currentBudgetId else { return }
+    /// - Parameter budgetId: the budget that just synced.
+    func autoSyncBanksIfDue(in budgetId: String) async {
         let intervalMinutes = await bankSyncIntervalMinutes()
         // Device-local and per budget, like upstream's local pref.
         let lastRunKey = "bankSyncLastAutomaticRun_\(budgetId)"
         let now = Date()
         // A bank sync already running would make this download a no-op, and
         // the stamp below would then hold the next attempt off a whole interval.
+        // Another budget opened since the sync hasn't synced itself.
         guard !isBankSyncing, currentBudgetId == budgetId, Self.isAutomaticBankSyncDue(
             now: now,
             intervalMinutes: intervalMinutes,
@@ -6241,11 +6243,13 @@ final class BudgetStore: ObservableObject {
     /// - Parameter budgetSynced: whether this budget's sync just before
     ///   succeeded. Upstream downloads only after one, so imports reconcile
     ///   against what other devices already imported. Offline doesn't count
-    ///   as an attempt, so the sync runs as soon as the server is back.
+    ///   as an attempt, so the sync runs at the first refresh once the
+    ///   server is back.
     private func startAutomaticBankSyncIfDue(budgetSynced: Bool) {
-        guard budgetSynced, !isAppInBackground else { return }
+        guard budgetSynced, !isAppInBackground, let budgetId = currentBudgetId else { return }
+        // The budget that synced, since another can open before this starts.
         automaticBankSync = Task {
-            await autoSyncBanksIfDue()
+            await autoSyncBanksIfDue(in: budgetId)
         }
     }
 

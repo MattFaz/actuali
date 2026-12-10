@@ -161,8 +161,8 @@ struct BankSyncSetupView: View {
                 customIntervalUnit = nil
                 choseCustomInterval = choice == Self.customIntervalTag
                 if choseCustomInterval {
-                    // Written straight away, so the fields show the interval
-                    // in effect, as upstream does.
+                    // Written on picking it, before any step, so the fields
+                    // show the interval in effect, as upstream does.
                     let parts = Self.intervalParts(minutes: bankSyncInterval ?? 0)
                     saveInterval(Self.intervalMinutes(value: parts.value, unit: parts.unit))
                 } else {

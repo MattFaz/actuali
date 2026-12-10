@@ -1691,9 +1691,9 @@ struct BudgetStoreBankSyncTests {
         let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
         try await storeInterval("720", in: database)
 
-        await store.autoSyncBanksIfDue()
+        await store.autoSyncBanksIfDue(in: "bank-sync-tests")
         let requests = bridgeLog.paths.count
-        await store.autoSyncBanksIfDue()
+        await store.autoSyncBanksIfDue(in: "bank-sync-tests")
 
         #expect(requests > 0)
         #expect(try rows(path: url, where: "financial_id = 'sf-1'").count == 1)
@@ -1855,13 +1855,41 @@ struct BudgetStoreBankSyncTests {
         #expect(bridgeLog.paths.isEmpty)
     }
 
+    /// The download belongs to the budget that synced. One opened after the
+    /// refresh, before the download starts, gets neither the download nor
+    /// the attempt.
+    @Test func aBudgetOpenedBeforeTheDownloadStartsLeavesTheBanksAlone() async throws {
+        let (database, url) = try await makeDatabase()
+        let otherBudgetId = "other-bank-sync-tests"
+        defer {
+            cleanup(url)
+            UserDefaults.standard.removeObject(forKey: "lastScheduleRun-bank-sync-tests")
+        }
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
+        try await store.configureForTesting(database: database, syncClient: budgetSyncingClient(database: database))
+        try await storeInterval("720", in: database)
+        store.applicationStateForTesting = .active
+        let budgetId = store.currentBudgetId
+        defer { store.currentBudgetId = budgetId }
+
+        // Returns with the download's task made but not yet run.
+        await store.syncOnForeground()
+        #expect(store.automaticBankSync != nil)
+        store.currentBudgetId = otherBudgetId
+        await store.automaticBankSync?.value
+
+        #expect(bridgeLog.paths.isEmpty)
+        #expect(try walletDefaults(for: url).object(forKey: "bankSyncLastAutomaticRun_\(otherBudgetId)") as? Date == nil)
+    }
+
     @Test func automaticSyncIsOffUntilAnIntervalIsChosen() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
         let bridgeLog = RequestLog()
         let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
 
-        await store.autoSyncBanksIfDue()
+        await store.autoSyncBanksIfDue(in: "bank-sync-tests")
         #expect(bridgeLog.paths.isEmpty)
     }
 
@@ -1881,7 +1909,7 @@ struct BudgetStoreBankSyncTests {
         await store.automaticBankSync?.value
         #expect(bridgeLog.paths.isEmpty)
 
-        await store.autoSyncBanksIfDue()
+        await store.autoSyncBanksIfDue(in: "bank-sync-tests")
         #expect(try rows(path: url, where: "financial_id = 'sf-1'").count == 1)
     }
 
@@ -1900,7 +1928,7 @@ struct BudgetStoreBankSyncTests {
         let running = Task { try await store.syncBankAccounts() }
         await held.wait()
         try #require(store.isBankSyncing)
-        await store.autoSyncBanksIfDue()
+        await store.autoSyncBanksIfDue(in: "bank-sync-tests")
         release.signal()
         _ = try await running.value
 
