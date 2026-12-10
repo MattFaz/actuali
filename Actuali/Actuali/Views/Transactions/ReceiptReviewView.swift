@@ -311,7 +311,11 @@ struct ReceiptReviewView: View {
                         .accessibilityIdentifier("receiptImport.amount")
                     }
                     LabeledContent(String(localized: "Payee")) {
-                        TextField(String(localized: "Payee"), text: draft.order.payee)
+                        TextField(String(localized: "Payee"), text: Binding {
+                            draft.wrappedValue.order.payee
+                        } set: {
+                            draft.wrappedValue.setPayee($0)
+                        })
                             .multilineTextAlignment(.trailing)
                             .accessibilityIdentifier("receiptImport.payee")
                     }
