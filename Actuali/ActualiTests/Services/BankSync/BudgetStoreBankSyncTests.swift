@@ -14,6 +14,36 @@ private final class RequestLog: Sendable {
     }
 }
 
+/// A Wallet that holds a sync at its availability check, which a run awaits
+/// before its first download.
+private struct HeldWalletStore: AppleWalletReading {
+    let base: StubWalletStore
+    let reached = Gate()
+    let release = Gate()
+
+    func availability() async -> AppleWalletAvailability {
+        reached.open()
+        await release.wait()
+        return await base.availability()
+    }
+
+    func requestAccess() async throws -> Bool {
+        try await base.requestAccess()
+    }
+
+    func accounts() async throws -> [AppleWalletAccount] {
+        try await base.accounts()
+    }
+
+    func transactions(accountId: String, sinceDay: Int) async throws -> [AppleWalletTransaction] {
+        try await base.transactions(accountId: accountId, sinceDay: sinceDay)
+    }
+
+    func setBackgroundDelivery(enabled: Bool) -> Bool {
+        base.setBackgroundDelivery(enabled: enabled)
+    }
+}
+
 /// Serves one canned SimpleFIN account set to every request.
 private func bridgeSession(body: String, log: RequestLog? = nil) -> URLSession {
     StubTransport.session { request in
@@ -1553,7 +1583,7 @@ struct BudgetStoreBankSyncTests {
         // The other budget has a match note of its own waiting.
         UserDefaults.standard.set(["tx-other": "acct-other"], forKey: "unreviewedTransactions.\(otherBudgetId)")
         UserDefaults.standard.set(["tx-other"], forKey: "matchedTransactions.\(otherBudgetId)")
-        store.currentBudgetId = budgetId
+        store.openBudgetIdForTesting(budgetId)
         defer {
             store.currentBudgetId = previousBudgetId
             for id in [budgetId, otherBudgetId] {
@@ -2049,7 +2079,7 @@ struct BudgetStoreBankSyncTests {
         let store = try await makeStore(database: database, responseBody: accountSet(transactions: transactions))
         let previousBudgetId = store.currentBudgetId
         let budgetId = "staging-\(UUID().uuidString)"
-        store.currentBudgetId = budgetId
+        store.openBudgetIdForTesting(budgetId)
         return (store, {
             MainActor.assumeIsolated { store.currentBudgetId = previousBudgetId }
             UserDefaults.standard.removeObject(forKey: "stagedBankTransactions.\(budgetId)")
@@ -2283,7 +2313,7 @@ struct BudgetStoreBankSyncTests {
         let previousBudgetId = store.currentBudgetId
         let budgetId = "marks-\(UUID().uuidString)"
         let otherBudgetId = "marks-\(UUID().uuidString)"
-        store.currentBudgetId = budgetId
+        store.openBudgetIdForTesting(budgetId)
         defer {
             store.currentBudgetId = previousBudgetId
             UserDefaults.standard.removeObject(forKey: "unreviewedTransactions.\(budgetId)")
@@ -2300,6 +2330,205 @@ struct BudgetStoreBankSyncTests {
         #expect(store.unreviewedTransactions.isEmpty)
         store.currentBudgetId = budgetId
         #expect(store.unreviewedTransactions == marked)
+    }
+
+    // MARK: - Budget switches
+
+    /// A switch ends a running bank sync before anything changes. The
+    /// download is cancelled rather than waited out, and the run leaves
+    /// nothing behind: no rows, no status, nothing waiting in either budget,
+    /// and Sync Now says nothing.
+    @Test(.timeLimit(.minutes(5)), arguments: [false, true])
+    func aSwitchCancelsARunningDownload(syncNow: Bool) async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        let download = """
+        {"id": "sf-switch", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Switch"}
+        """
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: download)
+        defer { cleanUp() }
+        let budgetId = try #require(store.currentBudgetId)
+        let target = try addSwitchTarget(to: store)
+        defer { target.cleanUp() }
+        let held = Gate()
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let body = accountSet(transactions: download)
+        store.setSimpleFINClientForTesting(SimpleFINClient(session: StubTransport.session { _ in
+            held.open()
+            release.wait()
+            return StubTransport.Response(body: Data(body.utf8))
+        }))
+
+        let running = Task {
+            if syncNow {
+                await store.runBankSync()
+            } else {
+                _ = try await store.syncBankAccounts(stageNew: true)
+            }
+        }
+        await held.wait()
+        // Returns with the download still held: cancelled, not waited out.
+        #expect(await store.switchToShortcutRecoveryBudget(target.budgetId))
+        #expect(!store.isBankSyncing)
+        release.signal()
+        let outcome = await running.result
+        // Where the rows used to land: the queue of the budget opened next.
+        #expect(store.stagedBankTransactions.isEmpty)
+        await store.closeBudgetConnectionsForTesting()
+
+        if syncNow {
+            #expect(throws: Never.self) { try outcome.get() }
+            #expect(store.bankSyncNotice == nil)
+            #expect(store.bankSyncSummary == nil)
+        } else {
+            #expect(throws: CancellationError.self) { try outcome.get() }
+        }
+        #expect(try importedRows(url).isEmpty)
+        #expect(UserDefaults.standard.data(forKey: "stagedBankTransactions.\(budgetId)") == nil)
+        #expect(try row(
+            path: url, sql: "SELECT bank_sync_status FROM accounts WHERE id = ?", arguments: [Self.accountId]
+        )?["bank_sync_status"] as String? == nil)
+    }
+
+    /// A switch that lands before the bank download starts stops the run
+    /// there: the bank is never asked, so there is no download to wait out.
+    @Test(.timeLimit(.minutes(5)))
+    func aSwitchBeforeTheDownloadStopsTheRunThere() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try seedWalletAccount(at: url)
+        let wallet = HeldWalletStore(base: appleCardStub())
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(
+            database: database,
+            responseBody: accountSet(transactions: """
+            {"id": "sf-1", "posted": \(Self.daysAgo(5)), "amount": "-33.45", "payee": "Blue Bottle"}
+            """),
+            walletStore: wallet,
+            bridgeLog: bridgeLog
+        )
+        let target = try addSwitchTarget(to: store)
+        defer { target.cleanUp() }
+
+        let running = Task { try await store.syncBankAccounts() }
+        await wallet.reached.wait()
+        let targetId = target.budgetId
+        let switching = Task { await store.switchToShortcutRecoveryBudget(targetId) }
+        // The switch has to be waiting on the run before the run goes on.
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+        wallet.release.open()
+        let outcome = await running.result
+        let switched = await switching.value
+        await store.closeBudgetConnectionsForTesting()
+
+        #expect(switched)
+        #expect(throws: CancellationError.self) { try outcome.get() }
+        #expect(bridgeLog.paths.isEmpty)
+        #expect(try rows(path: url, where: "financial_id IS NOT NULL").isEmpty)
+    }
+
+    /// A switch that lands while an import writes waits for it: the rows,
+    /// their status and their new marks all land in the budget the run
+    /// started in, and the budget opened next gets none of them, nor Sync
+    /// Now's toast about them.
+    @Test(.timeLimit(.minutes(5)), arguments: [false, true])
+    func aSwitchWaitsForTheImportUnderWay(syncNow: Bool) async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        try await markAlreadySynced(database)
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: """
+        {"id": "sf-switch", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Switch"}
+        """)
+        defer { cleanUp() }
+        let budgetId = try #require(store.currentBudgetId)
+        defer { UserDefaults.standard.removeObject(forKey: "unreviewedTransactions.\(budgetId)") }
+        let target = try addSwitchTarget(to: store)
+        defer { target.cleanUp() }
+        store.markAllReviewed()
+        let targetId = target.budgetId
+        var switching: Task<Bool, Never>?
+        store.bankSyncBeforeMaterializationHook = {
+            switching = Task { await store.switchToShortcutRecoveryBudget(targetId) }
+        }
+
+        if syncNow {
+            await store.runBankSync()
+        } else {
+            #expect(try await store.syncBankAccounts().added == 1)
+        }
+        let switched = await switching?.value
+        #expect(switched == true)
+        await store.closeBudgetConnectionsForTesting()
+
+        if syncNow {
+            #expect(store.bankSyncNotice == nil)
+            #expect(store.bankSyncSummary == nil)
+        }
+        #expect(try importedRows(url).count == 1)
+        #expect(try row(
+            path: url, sql: "SELECT bank_sync_status FROM accounts WHERE id = ?", arguments: [Self.accountId]
+        )?["bank_sync_status"] as String? == "ok")
+        let marks = UserDefaults.standard.dictionary(forKey: "unreviewedTransactions.\(budgetId)") as? [String: String]
+        #expect(marks?.count == 1)
+        // Opening the target saves its own marks, which are empty.
+        let targetMarks = UserDefaults.standard.dictionary(forKey: "unreviewedTransactions.\(target.budgetId)") as? [String: String]
+        #expect(targetMarks?.isEmpty ?? true)
+    }
+
+    /// Nothing starts while a switch is under way, since a run would read the
+    /// budget being replaced. A sync stops as a cancelled one does, Sync Now
+    /// says nothing, and Approve does nothing: no rows land in the budget
+    /// being left.
+    @Test func noBankSyncStartsDuringASwitch() async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: """
+        {"id": "sf-held", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Held"}
+        """)
+        defer { cleanUp() }
+        _ = try await store.syncBankAccounts(stageNew: true)
+        let staged = try #require(store.stagedBankTransactions.first)
+        let target = try addSwitchTarget(to: store)
+        defer { target.cleanUp() }
+        var refusal: (any Error)?
+        store.budgetLoadStartedForTesting = {
+            do {
+                _ = try await store.syncBankAccounts()
+            } catch {
+                refusal = error
+            }
+            await store.runBankSync()
+            try? await store.approveStagedBankTransactions([staged])
+        }
+
+        #expect(await store.switchToShortcutRecoveryBudget(target.budgetId))
+        await store.closeBudgetConnectionsForTesting()
+
+        #expect(refusal is CancellationError)
+        // Sync Now has nothing to say over the budget being opened.
+        #expect(store.bankSyncNotice == nil)
+        #expect(store.bankSyncSummary == nil)
+        #expect(try importedRows(url).isEmpty)
+    }
+
+    /// Once a switch has closed the budget, as the picker does before it
+    /// downloads the next one, Approve still does nothing rather than show
+    /// an error over Review.
+    @Test func approveDoesNothingOnceASwitchHasClosedTheBudget() async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: """
+        {"id": "sf-held", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Held"}
+        """)
+        defer { cleanUp() }
+        _ = try await store.syncBankAccounts(stageNew: true)
+        let staged = try #require(store.stagedBankTransactions.first)
+        await store.closeBudgetConnectionsForTesting()
+
+        await #expect(throws: Never.self) { try await store.approveStagedBankTransactions([staged]) }
     }
 
     @Test func anAccountsFirstDownloadIsNotMarkedNew() async throws {

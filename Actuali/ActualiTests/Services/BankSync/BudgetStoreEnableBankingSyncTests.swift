@@ -304,6 +304,42 @@ struct BudgetStoreEnableBankingSyncTests {
         #expect(log.bodies(for: "/simplefin/transactions").count == 1)
     }
 
+    /// A switch cancels this download as it does SimpleFIN's. The provider
+    /// reports a failed request per account rather than throwing, and the
+    /// run must not stamp that on the account as the bank's answer.
+    @Test(.timeLimit(.minutes(5)))
+    func aSwitchCancelsAnEnableBankingDownload() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let held = Gate()
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let store = try await makeServerStore(database: database, bodies: [
+            "/enablebanking/transactions": Self.okBody(),
+        ]) { path in
+            if path == "/enablebanking/transactions" {
+                held.open()
+                release.wait()
+            }
+        }
+        let target = try addSwitchTarget(to: store)
+        defer { target.cleanUp() }
+
+        let running = Task { try await store.syncBankAccounts() }
+        await held.wait()
+        // Returns with the download still held: cancelled, not waited out.
+        #expect(await store.switchToShortcutRecoveryBudget(target.budgetId))
+        #expect(!store.isBankSyncing)
+        release.signal()
+        let outcome = await running.result
+        await store.closeBudgetConnectionsForTesting()
+
+        #expect(throws: CancellationError.self) { try outcome.get() }
+        #expect(try rows(path: url, where: "financial_id IS NOT NULL").isEmpty)
+        let account = try #require(try accountRow(path: url, id: Self.ebAccountId))
+        #expect(account["bank_sync_status"] as String? == nil)
+    }
+
     @Test func aServerWithoutTheRouteReportsThatItDoesntOfferEnableBanking() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
