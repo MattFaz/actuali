@@ -32,8 +32,9 @@ struct ReceiptDraft: Identifiable {
     /// tip isn't on the receipt, or isn't on the charge yet.
     let closeMatches: [Transaction]
     var target: ReceiptTarget
-    /// The account a new transaction goes to, when not the one the import
-    /// was opened from.
+    /// The account a new transaction goes to. Nil until one is picked:
+    /// none is assumed, as the account Quick Add happened to be open on has
+    /// nothing to do with what the photos show.
     var newAccountId: String?
     /// For a matched transaction of another amount, whether it keeps its own
     /// amount instead of taking the receipt's total. Nil until the user
@@ -64,6 +65,12 @@ struct ReceiptDraft: Identifiable {
         guard totalCents > 0, totalCents <= ReceiptPrompt.maxCents else { return }
         order.totalCents = totalCents
         lines = ReceiptImport.scaled(lines, to: totalCents)
+    }
+
+    /// Whether the order is to be added as a new transaction but hasn't
+    /// been given an account for it.
+    var needsAccount: Bool {
+        target == .new && newAccountId == nil
     }
 
     /// The transaction the order is set to update, if any.
@@ -384,6 +391,15 @@ enum ReceiptImport {
     ) -> Bool {
         lines.count > 1 || lines.first?.categoryId != nil
             || abs(transaction.amount) != appliedAmount(order, on: transaction, keepingCharged: keepingCharged)
+    }
+
+    /// Gives a draft the account its new transaction goes to. Drafts not yet
+    /// given one take it too: photos read together are mostly paid from one
+    /// account, and each can still be given its own.
+    static func setAccount(_ accountId: String, for draftId: ReceiptDraft.ID, in drafts: inout [ReceiptDraft]) {
+        for index in drafts.indices where drafts[index].id == draftId || drafts[index].newAccountId == nil {
+            drafts[index].newAccountId = accountId
+        }
     }
 
     /// The transactions more than one draft is set to update. Each draft is

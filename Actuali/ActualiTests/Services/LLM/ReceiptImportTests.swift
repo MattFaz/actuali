@@ -425,6 +425,34 @@ struct ReceiptImportTests {
         #expect(ReceiptDraft(order: bill, transactions: [nearby]).target == .new)
     }
 
+    // MARK: a new transaction's account
+
+    /// No account is assumed for a new transaction. One picked for an order
+    /// is given to the others still without, and each can then be changed
+    /// on its own.
+    @Test func aNewTransactionNeedsAnAccountAndSharesTheOnePicked() {
+        var drafts = [order(total: 100), order(total: 200), order(total: 300)].map {
+            ReceiptDraft(order: $0, transactions: [])
+        }
+        #expect(drafts.allSatisfy(\.needsAccount))
+
+        ReceiptImport.setAccount("visa", for: drafts[1].id, in: &drafts)
+        #expect(drafts.map(\.newAccountId) == ["visa", "visa", "visa"])
+        #expect(!drafts.contains(where: \.needsAccount))
+
+        ReceiptImport.setAccount("amex", for: drafts[0].id, in: &drafts)
+        #expect(drafts.map(\.newAccountId) == ["amex", "visa", "visa"])
+    }
+
+    /// Only an order being added needs an account.
+    @Test func anOrderThatIsMatchedOrSkippedNeedsNoAccount() {
+        var skipped = ReceiptDraft(order: order(total: 4218), transactions: [])
+        skipped.target = .skip
+
+        #expect(!skipped.needsAccount)
+        #expect(!ReceiptDraft(order: order(total: 4218), transactions: [transaction("tx")]).needsAccount)
+    }
+
     // MARK: stitched orders
 
     /// Two photos of one long order: items both show are kept once, as the

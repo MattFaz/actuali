@@ -9,8 +9,6 @@ struct ReceiptImportView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
 
-    /// The account new transactions are added to unless another is picked in review.
-    let accountId: String
     /// Everything was saved. The host closes the importer with its own sheet.
     let onSaved: () -> Void
 
@@ -59,7 +57,7 @@ struct ReceiptImportView: View {
         // panel's sheet would not grow to the large detent when asked to
         // (seen on iOS 27, simulator and device).
         .sheet(isPresented: $showingReview) {
-            ReceiptReviewView(drafts: $drafts, photos: photos, accountId: accountId) {
+            ReceiptReviewView(drafts: $drafts, photos: photos) {
                 photos = []
                 showingReview = false
             } onSaved: {
