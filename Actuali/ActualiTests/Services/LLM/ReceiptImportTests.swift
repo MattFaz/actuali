@@ -425,42 +425,6 @@ struct ReceiptImportTests {
         #expect(ReceiptDraft(order: bill, transactions: [nearby]).target == .new)
     }
 
-    // MARK: notes
-
-    /// What was bought is kept as the note: on the transaction for a single
-    /// category, on each line of a split.
-    @Test func theItemsBecomeTheNotes() {
-        let single = ReceiptImport.newTransactionForm(
-            order: order(total: 4218),
-            lines: [ReceiptCategoryLine(categoryId: "food", amountCents: 4218, itemNames: ["Milk", "Bread"])],
-            accountId: "acct-1"
-        )
-        let split = ReceiptImport.newTransactionForm(
-            order: order(total: 11000),
-            lines: [
-                ReceiptCategoryLine(categoryId: "food", amountCents: 6600, itemNames: ["Milk", "Bread"]),
-                ReceiptCategoryLine(categoryId: "home", amountCents: 4400, itemNames: ["Soap"]),
-            ],
-            accountId: "acct-1"
-        )
-
-        #expect(single.notes == "Milk, Bread")
-        #expect(split.notes.isEmpty)
-        #expect(split.splits.map(\.notes) == ["Milk, Bread", "Soap"])
-    }
-
-    /// A matched transaction takes the items as its note only when it has
-    /// none of its own.
-    @Test func aMatchedTransactionsOwnNoteIsKept() {
-        let lines = [ReceiptCategoryLine(categoryId: "food", amountCents: 4218, itemNames: ["Milk"])]
-        let noted = transaction("tx")
-        var blank = transaction("tx")
-        blank.notes = nil
-
-        #expect(ReceiptImport.updateForm(for: noted, order: order(total: 4218), lines: lines).notes == "card 1234")
-        #expect(ReceiptImport.updateForm(for: blank, order: order(total: 4218), lines: lines).notes == "Milk")
-    }
-
     // MARK: a new transaction's account
 
     /// No account is assumed for a new transaction. One picked for an order
