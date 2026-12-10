@@ -436,6 +436,44 @@ struct ReceiptImportTests {
         #expect(ReceiptImport.closeMatches(for: unread, among: [withTip]).map(\.id) == ["with tip"])
     }
 
+    /// Correcting the payee in review matches the order again: what is
+    /// offered follows the new name, and where the order goes stays put.
+    @Test func correctingThePayeeMatchesAgain() {
+        let shell = transaction("shell", amount: -8000, date: 20_261_205, payee: "Shell")
+        let amazon = transaction("amazon", amount: -8549, date: 20_261_205, payee: "Amazon.com")
+        let sameShell = transaction("same shell", amount: -7124, date: 20_261_206, payee: "Shell")
+        let sameAmazon = transaction("same amazon", amount: -7124, date: 20_261_209, payee: "Amazon.com")
+        var draft = ReceiptDraft(
+            order: ReceiptOrder(payee: "", date: 20_261_205, totalCents: 7124, items: []),
+            transactions: [shell, amazon, sameShell, sameAmazon]
+        )
+        #expect(draft.closeMatches.map(\.id) == ["shell", "amazon"])
+        #expect(draft.candidates.map(\.id) == ["same shell", "same amazon"])
+        draft.target = .new
+
+        draft.setPayee("Amazon")
+
+        #expect(draft.order.payee == "Amazon")
+        #expect(draft.closeMatches.map(\.id) == ["amazon"])
+        #expect(draft.candidates.map(\.id) == ["same amazon", "same shell"])
+        #expect(draft.target == .new)
+    }
+
+    /// A match the corrected payee no longer offers isn't left selected.
+    @Test func aMatchTheCorrectedPayeeRulesOutIsLetGo() {
+        let shell = transaction("shell", amount: -8000, date: 20_261_205, payee: "Shell")
+        var draft = ReceiptDraft(
+            order: ReceiptOrder(payee: "", date: 20_261_205, totalCents: 7124, items: []),
+            transactions: [shell]
+        )
+        #expect(draft.target == .existing(transactionId: "shell"))
+
+        draft.setPayee("Amazon")
+
+        #expect(draft.closeMatches.isEmpty)
+        #expect(draft.target == .new)
+    }
+
     // MARK: a new transaction's account
 
     /// No account is assumed for a new transaction. One picked for an order

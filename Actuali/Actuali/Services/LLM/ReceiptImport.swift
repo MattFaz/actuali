@@ -27,10 +27,13 @@ struct ReceiptDraft: Identifiable {
     /// One line per item; saving merges those that share a category.
     var lines: [ReceiptCategoryLine]
     /// Transactions of the order's amount that it could be, best first.
-    let candidates: [Transaction]
+    private(set) var candidates: [Transaction]
     /// Transactions around the order's date whose amount is only close: the
     /// tip isn't on the receipt, or isn't on the charge yet.
-    let closeMatches: [Transaction]
+    private(set) var closeMatches: [Transaction]
+    /// What the budget had to match against, kept so a corrected payee can
+    /// be matched again.
+    private let transactions: [Transaction]
     var target: ReceiptTarget
     /// The account a new transaction goes to. Nil until one is picked:
     /// none is assumed, as the account Quick Add happened to be open on has
@@ -52,11 +55,30 @@ struct ReceiptDraft: Identifiable {
         // offered once.
         var seen: Set<String> = []
         let transactions = transactions.filter { seen.insert($0.id).inserted }
+        self.transactions = transactions
         candidates = ReceiptImport.candidates(for: order, among: transactions)
         closeMatches = ReceiptImport.closeMatches(for: order, among: transactions)
         let match = ReceiptImport.bestMatch(for: order, among: candidates.filter { !claimed.contains($0.id) })
             ?? ReceiptImport.bestCloseMatch(for: order, among: closeMatches.filter { !claimed.contains($0.id) })
         target = match.map { .existing(transactionId: $0.id) } ?? .new
+    }
+
+    /// Corrects a payee the model misread, and matches the order again, as
+    /// the payee decides which transactions are offered and in what order.
+    /// Where the order goes is left as chosen: the payee is corrected while
+    /// adding a new transaction, and preselecting a match would take the
+    /// field away mid-word. Only a match no longer offered is let go.
+    ///
+    /// ponytail: a corrected date or total doesn't match again. Those
+    /// decide which transactions are fetched, so it would mean asking the
+    /// budget afresh rather than sorting what is already here.
+    mutating func setPayee(_ payee: String) {
+        order.payee = payee
+        candidates = ReceiptImport.candidates(for: order, among: transactions)
+        closeMatches = ReceiptImport.closeMatches(for: order, among: transactions)
+        if case .existing = target, matchedTransaction == nil {
+            target = .new
+        }
     }
 
     /// Corrects a total the model misread, keeping the lines in proportion.
