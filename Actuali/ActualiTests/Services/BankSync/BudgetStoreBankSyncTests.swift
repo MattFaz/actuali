@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import Synchronization
 import Testing
+import UIKit
 @testable import Actuali
 
 /// The URLs one stubbed session was asked for.
@@ -1583,6 +1584,459 @@ struct BudgetStoreBankSyncTests {
         #expect(result.updated == 1)
         #expect(store.matchedTransactionIds.isEmpty)
         #expect(store.unreviewedTransactions.isEmpty)
+    }
+
+    // MARK: - Automatic sync
+
+    private func oneDownload() -> String {
+        accountSet(transactions: """
+        {"id": "sf-1", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Corner Store"}
+        """)
+    }
+
+    /// Straight into the table, as another client's sync would land it.
+    /// `setBankSyncIntervalMinutes` would also log a CRDT message dated
+    /// today, making today the day the budget began, and so the default
+    /// import start: the download would then predate it and be skipped.
+    private func storeInterval(_ value: String, in database: BudgetDatabase) async throws {
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO preferences (id, value) VALUES ('bank-sync-interval', ?)",
+                arguments: [value]
+            )
+        }
+    }
+
+    /// The interval is upstream's synced preference, so the web app and every
+    /// device read the same value.
+    @Test func automaticSyncIntervalIsUpstreamsSyncedPreference() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: oneDownload())
+
+        #expect(await store.bankSyncIntervalMinutes() == 0)
+        try await store.setBankSyncIntervalMinutes(90)
+
+        #expect(await store.bankSyncIntervalMinutes() == 90)
+        let stored = try row(path: url, sql: "SELECT value FROM preferences WHERE id = 'bank-sync-interval'")
+        #expect(stored?["value"] as String? == "90")
+    }
+
+    /// Every write is a change synced to all devices. Steps held on the
+    /// stepper wait to be replaced, so a run of them, and a quick choice made
+    /// after, write once: the value it ends on.
+    /// The hold outlasts the time limit, so the test never waits on a clock:
+    /// a held step that isn't replaced fails it by timing out.
+    @Test(.timeLimit(.minutes(5)))
+    func heldIntervalWritesAreReplacedByNewerOnes() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: oneDownload())
+
+        let steps = [15, 30, 45].map { minutes in
+            Task { try await store.setBankSyncIntervalMinutes(minutes, after: .seconds(600)) }
+        }
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+        try await store.setBankSyncIntervalMinutes(720)
+        for step in steps {
+            try await step.value
+        }
+
+        #expect(await store.bankSyncIntervalMinutes() == 720)
+        #expect(try intervalWrites(url) == 1)
+    }
+
+    /// A write still held when another budget opens belongs to the budget it
+    /// was made in, so it's dropped rather than written into the new one.
+    @Test func aHeldIntervalIsDroppedWhenAnotherBudgetOpens() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: oneDownload())
+        let budgetId = store.currentBudgetId
+        defer { store.currentBudgetId = budgetId }
+
+        // Queued on the main actor, the write's task runs after the switch.
+        let held = Task { try await store.setBankSyncIntervalMinutes(720) }
+        await Task.yield()
+        store.currentBudgetId = "other-bank-sync-tests"
+        try await held.value
+
+        #expect(try intervalWrites(url) == 0)
+    }
+
+    private func intervalWrites(_ url: URL) throws -> Int? {
+        try row(path: url, sql: """
+        SELECT COUNT(*) AS count FROM messages_crdt WHERE dataset = 'preferences' AND row = 'bank-sync-interval'
+        """)?["count"]
+    }
+
+    /// Another client wrote it, so nonsense must read as off, not crash.
+    @Test func anUnusableAutomaticSyncIntervalReadsAsOff() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: oneDownload())
+
+        for value in ["not a number", "-60", "99999999999999"] {
+            try await storeInterval(value, in: database)
+            #expect(await store.bankSyncIntervalMinutes() == 0)
+        }
+    }
+
+    @Test func automaticSyncDownloadsOnceDueAndNotAgainWithinTheInterval() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
+        try await storeInterval("720", in: database)
+
+        await store.autoSyncBanksIfDue(in: "bank-sync-tests")
+        let requests = bridgeLog.paths.count
+        await store.autoSyncBanksIfDue(in: "bank-sync-tests")
+
+        #expect(requests > 0)
+        #expect(try rows(path: url, where: "financial_id = 'sf-1'").count == 1)
+        #expect(bridgeLog.paths.count == requests)
+    }
+
+    /// A sync client whose server accepts every budget sync, so the refresh
+    /// paths reach the automatic bank sync as they do in the app.
+    /// - Parameter hold: holds the budget sync until `release` is signalled;
+    ///   `held` opens once its first request arrives.
+    private func budgetSyncingClient(
+        database: BudgetDatabase, hold: (held: Gate, release: DispatchSemaphore)? = nil
+    ) async throws -> SyncClient {
+        let session = StubTransport.session { _ in
+            if let hold {
+                hold.held.open()
+                hold.release.wait()
+                // Passed on, so the sync's later requests go straight through.
+                hold.release.signal()
+            }
+            var response = SyncResponse()
+            response.merkle = #"{"hash":0}"#
+            return try StubTransport.Response(
+                contentType: "application/actual-sync", body: response.serializedData()
+            )
+        }
+        let serverClient = ActualServerClient(session: session)
+        try await serverClient.configure(serverURL: "https://budget.example.com")
+        await serverClient.setToken("test-token")
+        let client = SyncClient(serverClient: serverClient, nodeId: "89e0e8e90b203f9e")
+        try await client.configure(database: database, fileId: "test-file", groupId: "test-group")
+        return client
+    }
+
+    /// Holds every download at the bridge until `release` is signalled;
+    /// `held` opens once one arrives.
+    private func holdDownloads(of store: BudgetStore) -> (held: Gate, release: DispatchSemaphore) {
+        let held = Gate()
+        let release = DispatchSemaphore(value: 0)
+        let body = oneDownload()
+        store.setSimpleFINClientForTesting(SimpleFINClient(session: StubTransport.session { _ in
+            held.open()
+            release.wait()
+            return StubTransport.Response(body: Data(body.utf8))
+        }))
+        return (held, release)
+    }
+
+    /// Pull-to-refresh and coming to the foreground both start a due sync
+    /// once their budget sync has succeeded, but don't wait for it: a bank
+    /// download can take a minute. A refresh that waited would hang here on
+    /// the held download.
+    @Test(.timeLimit(.minutes(5)), arguments: [false, true])
+    func refreshesStartADueSyncWithoutWaitingForIt(foreground: Bool) async throws {
+        let (database, url) = try await makeDatabase()
+        defer {
+            cleanup(url)
+            // The foreground path posts due schedules after a successful
+            // sync, which stamps their once-a-day gate.
+            UserDefaults.standard.removeObject(forKey: "lastScheduleRun-bank-sync-tests")
+        }
+        let store = try await makeStore(database: database, responseBody: oneDownload())
+        try await store.configureForTesting(database: database, syncClient: budgetSyncingClient(database: database))
+        try await storeInterval("720", in: database)
+        store.applicationStateForTesting = .active
+        let (held, release) = holdDownloads(of: store)
+        defer { release.signal() }
+
+        if foreground {
+            await store.syncOnForeground()
+        } else {
+            await store.sync()
+        }
+        await held.wait()
+        release.signal()
+        await store.automaticBankSync?.value
+
+        #expect(try rows(path: url, where: "financial_id = 'sf-1'").count == 1)
+    }
+
+    /// iOS also launches the app for background refresh and Shortcuts, and
+    /// those launches end in the same refresh as opening it. Nobody is using
+    /// the phone then, so the download waits for the next time someone is.
+    /// iOS can also freeze such a refresh and resume it once someone opens
+    /// the app; its budget sync is out of date by then, so it doesn't count.
+    /// Nor does a refresh someone leaves before it ends.
+    /// - Parameter background: the app state while the budget syncs, then
+    ///   at the end of the refresh.
+    @Test(arguments: [false, true], [(true, true), (true, false), (false, true), (false, false)])
+    func aRefreshStartsTheBankSyncOnlyWithTheAppInUse(
+        foreground: Bool, background: (duringSync: Bool, atEnd: Bool)
+    ) async throws {
+        let (database, url) = try await makeDatabase()
+        defer {
+            cleanup(url)
+            UserDefaults.standard.removeObject(forKey: "lastScheduleRun-bank-sync-tests")
+        }
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
+        try await store.configureForTesting(database: database, syncClient: budgetSyncingClient(database: database))
+        try await storeInterval("720", in: database)
+        store.applicationStateForTesting = background.duringSync ? .background : .active
+        // Reached in the refresh's data reload, after its budget sync.
+        store.bankSyncAccountsFetchedForTesting = {
+            store.applicationStateForTesting = background.atEnd ? .background : .active
+        }
+
+        if foreground {
+            await store.syncOnForeground()
+        } else {
+            await store.sync()
+        }
+        await store.automaticBankSync?.value
+
+        let inUse = !background.duringSync && !background.atEnd
+        #expect(bridgeLog.paths.isEmpty != inUse)
+        #expect(
+            try (walletDefaults(for: url).object(forKey: "bankSyncLastAutomaticRun_bank-sync-tests") != nil) == inUse
+        )
+    }
+
+    /// A budget opened while the last one synced hasn't synced itself, so
+    /// that refresh mustn't start the new budget's bank download.
+    @Test(.timeLimit(.minutes(5)), arguments: [false, true])
+    func aRefreshThatEndsInAnotherBudgetLeavesTheBanksAlone(foreground: Bool) async throws {
+        let (database, url) = try await makeDatabase()
+        let otherBudgetId = "other-bank-sync-tests"
+        defer {
+            cleanup(url)
+            for budgetId in ["bank-sync-tests", otherBudgetId] {
+                UserDefaults.standard.removeObject(forKey: "lastScheduleRun-\(budgetId)")
+            }
+        }
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
+        let hold = (held: Gate(), release: DispatchSemaphore(value: 0))
+        defer { hold.release.signal() }
+        try await store.configureForTesting(
+            database: database, syncClient: budgetSyncingClient(database: database, hold: hold)
+        )
+        try await storeInterval("720", in: database)
+        store.applicationStateForTesting = .active
+        let budgetId = store.currentBudgetId
+        defer { store.currentBudgetId = budgetId }
+
+        let refresh = Task {
+            if foreground {
+                await store.syncOnForeground()
+            } else {
+                await store.sync()
+            }
+        }
+        await hold.held.wait()
+        store.currentBudgetId = otherBudgetId
+        hold.release.signal()
+        await refresh.value
+        await store.automaticBankSync?.value
+
+        #expect(bridgeLog.paths.isEmpty)
+    }
+
+    /// The download belongs to the budget that synced. One opened after the
+    /// refresh, before the download starts, gets neither the download nor
+    /// the attempt.
+    @Test func aBudgetOpenedBeforeTheDownloadStartsLeavesTheBanksAlone() async throws {
+        let (database, url) = try await makeDatabase()
+        let otherBudgetId = "other-bank-sync-tests"
+        defer {
+            cleanup(url)
+            UserDefaults.standard.removeObject(forKey: "lastScheduleRun-bank-sync-tests")
+        }
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
+        try await store.configureForTesting(database: database, syncClient: budgetSyncingClient(database: database))
+        try await storeInterval("720", in: database)
+        store.applicationStateForTesting = .active
+        let budgetId = store.currentBudgetId
+        defer { store.currentBudgetId = budgetId }
+
+        // Returns with the download's task made but not yet run.
+        await store.syncOnForeground()
+        #expect(store.automaticBankSync != nil)
+        store.currentBudgetId = otherBudgetId
+        await store.automaticBankSync?.value
+
+        #expect(bridgeLog.paths.isEmpty)
+        #expect(try walletDefaults(for: url).object(forKey: "bankSyncLastAutomaticRun_\(otherBudgetId)") as? Date == nil)
+    }
+
+    @Test func automaticSyncIsOffUntilAnIntervalIsChosen() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
+
+        await store.autoSyncBanksIfDue(in: "bank-sync-tests")
+        #expect(bridgeLog.paths.isEmpty)
+    }
+
+    /// Imports must reconcile against what other devices already imported,
+    /// so nothing downloads until the budget has synced, and being offline
+    /// doesn't use up the interval.
+    @Test func automaticSyncWaitsForTheBudgetToSync() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
+        try await storeInterval("720", in: database)
+        store.applicationStateForTesting = .active
+
+        // The test sync client has no server, so this refresh's budget sync fails.
+        await store.sync()
+        await store.automaticBankSync?.value
+        #expect(bridgeLog.paths.isEmpty)
+
+        await store.autoSyncBanksIfDue(in: "bank-sync-tests")
+        #expect(try rows(path: url, where: "financial_id = 'sf-1'").count == 1)
+    }
+
+    /// A refresh landing while another bank sync runs can't download, so it
+    /// mustn't count as this device's attempt and hold the next one off a
+    /// whole interval.
+    @Test(.timeLimit(.minutes(5)))
+    func automaticSyncWaitsOutARunningBankSync() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: oneDownload())
+        try await storeInterval("720", in: database)
+        let (held, release) = holdDownloads(of: store)
+        defer { release.signal() }
+
+        let running = Task { try await store.syncBankAccounts() }
+        await held.wait()
+        try #require(store.isBankSyncing)
+        await store.autoSyncBanksIfDue(in: "bank-sync-tests")
+        release.signal()
+        _ = try await running.value
+
+        #expect(try walletDefaults(for: url).object(forKey: "bankSyncLastAutomaticRun_bank-sync-tests") == nil)
+    }
+
+    /// A running sync settles the Review queue itself and can replace the
+    /// row, so an approval landing on top of it is ignored and the row stays
+    /// waiting. Review greys bank rows out meanwhile.
+    @Test(.timeLimit(.minutes(5)))
+    func approvingDuringABankSyncLeavesTheRowWaiting() async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        let row = """
+        {"id": "sf-held", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Held"}
+        """
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: row)
+        defer { cleanUp() }
+        try await store.syncBankAccounts(stageNew: true)
+        let staged = try #require(store.stagedBankTransactions.first)
+        let (held, release) = holdDownloads(of: store)
+        defer { release.signal() }
+
+        let running = Task { try await store.syncBankAccounts(stageNew: true) }
+        await held.wait()
+        try await store.approveStagedBankTransactions([staged])
+
+        #expect(store.stagedBankTransactions.map(\.id) == [staged.id])
+        #expect(try importedRows(url).isEmpty)
+        release.signal()
+        _ = try await running.value
+    }
+
+    // MARK: Due check (upstream's `isAutomaticSyncDue` cases)
+
+    private static let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func minutesAgo(_ minutes: Double) -> Date {
+        Self.now.addingTimeInterval(-minutes * 60)
+    }
+
+    private func feed(
+        _ id: String = "acct", source: String = "simpleFin", lastSync: Date? = nil, closed: Bool = false
+    ) -> BankSyncAccount {
+        BankSyncAccount(
+            id: id, name: id, externalAccountId: "ext-\(id)", syncSource: source,
+            offBudget: false, closed: closed, lastSync: lastSync
+        )
+    }
+
+    private func isDue(_ accounts: [BankSyncAccount], interval: Int = 60, lastRun: Date? = nil) -> Bool {
+        BudgetStore.isAutomaticBankSyncDue(
+            now: Self.now, intervalMinutes: interval, lastAutomaticRun: lastRun, accounts: accounts
+        )
+    }
+
+    @Test func notDueWhenAutomaticSyncingIsOff() {
+        #expect(!isDue([feed()], interval: 0))
+    }
+
+    @Test func notDueWithoutAnAccountItCanRefresh() {
+        #expect(!isDue([]))
+        #expect(!isDue([feed(closed: true)]))
+        #expect(!isDue([feed(source: "financeKit")]))
+        #expect(!isDue([feed(source: "goCardless")]))
+    }
+
+    @Test func dueForEitherRefreshableProviderThatNeverSynced() {
+        #expect(isDue([feed()]))
+        #expect(isDue([feed(source: "enableBanking")]))
+    }
+
+    @Test func notDueWhenASyncHappenedWithinTheInterval() {
+        #expect(!isDue([feed(lastSync: minutesAgo(30))]))
+        #expect(!isDue([feed("a", lastSync: minutesAgo(1)), feed("b", lastSync: minutesAgo(30))]))
+    }
+
+    @Test func dueOnceTheLastSyncIsAsOldAsTheInterval() {
+        #expect(isDue([feed(lastSync: minutesAgo(60))]))
+    }
+
+    /// Another client can store an interval under the floor; syncing that
+    /// often would only spend the bank's refresh allowance.
+    @Test func anIntervalUnderTheFloorCountsAsTheFloor() {
+        #expect(!isDue([feed(lastSync: minutesAgo(10))], interval: 5))
+        #expect(isDue([feed(lastSync: minutesAgo(15))], interval: 5))
+    }
+
+    /// The oldest sync is the reference, so one fresh account can't hold back
+    /// another that is overdue or has never synced.
+    @Test func dueWhenAnyAccountIsOverdue() {
+        #expect(isDue([feed("recent", lastSync: minutesAgo(1)), feed("stale", lastSync: minutesAgo(120))]))
+        #expect(isDue([feed("recent", lastSync: minutesAgo(1)), feed("never")]))
+    }
+
+    /// Neither can ever be synced here, so an old `last_sync` on one must not
+    /// keep the sync due.
+    @Test func closedAndUnrefreshableAccountsDontForceASync() {
+        let recent = feed("recent", lastSync: minutesAgo(1))
+        #expect(!isDue([recent, feed("closed", lastSync: minutesAgo(300), closed: true)]))
+        #expect(!isDue([recent, feed("other", source: "goCardless", lastSync: minutesAgo(300))]))
+    }
+
+    /// A failed sync leaves `last_sync` alone, so only this device's last
+    /// attempt keeps a failing bank from being retried on every refresh.
+    @Test func notRetriedWithinTheIntervalAfterAnAttempt() {
+        #expect(!isDue([feed()], lastRun: minutesAgo(10)))
+        #expect(isDue([feed()], lastRun: minutesAgo(60)))
     }
 
     // MARK: - Approve before importing

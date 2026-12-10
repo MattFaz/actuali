@@ -2,9 +2,9 @@ import SwiftUI
 
 private let simpleFINBridgeURL = URL(string: "https://bridge.simplefin.org/")!
 
-/// Bank Sync hub: pick a provider, and set how far back linked accounts
-/// import. The date lives here rather than inside either provider screen so
-/// it stays reachable whether or not a provider is connected or available.
+/// Bank Sync hub: pick a provider, and set how often and how far back linked
+/// accounts import. Both live here rather than inside a provider screen so
+/// they stay reachable whether or not a provider is connected or available.
 struct BankSyncSetupView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
 
@@ -14,6 +14,14 @@ struct BankSyncSetupView: View {
     /// initial assignment from being written back (or from kicking a sync).
     @State private var savedImportStartDay: Int?
     @State private var isBackfilling = false
+    /// The synced `bank-sync-interval` in minutes; nil until loaded, so the
+    /// picker writes nothing before then.
+    @State private var bankSyncInterval: Int?
+    /// Set when Custom is picked, so a custom value that equals a preset
+    /// doesn't fold the fields away (upstream's `choseCustom`).
+    @State private var choseCustomInterval = false
+    /// The custom fields' unit once stepped or picked; nil derives it.
+    @State private var customIntervalUnit: IntervalUnit?
 
     var body: some View {
         List {
@@ -45,11 +53,13 @@ struct BankSyncSetupView: View {
             } footer: {
                 Text(String(localized: "New transactions from a bank sync wait in Review until you approve them. Matches to transactions you already have still apply right away."))
             }
+            automaticSyncSection
             importStartSection
         }
         .navigationTitle("Bank Sync")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            bankSyncInterval = await budgetStore.bankSyncIntervalMinutes()
             // Starts out .unsupported, so ask before deciding whether Wallet
             // can be offered here at all.
             await budgetStore.refreshAppleWalletAvailability()
@@ -85,6 +95,150 @@ struct BankSyncSetupView: View {
     /// only exists where FinanceKit can actually serve it.
     nonisolated static func showsWalletRow(for availability: AppleWalletAvailability) -> Bool {
         availability != .unsupported
+    }
+
+    // MARK: - Automatic syncing
+
+    /// Upstream's `AutomaticSyncSettings`: the same presets, plus a custom
+    /// value and unit.
+    private var automaticSyncSection: some View {
+        Section {
+            Picker(String(localized: "Frequency"), selection: intervalChoice) {
+                Text(String(localized: "Never")).tag(0)
+                Text(String(localized: "Every 12 hours")).tag(720)
+                Text(String(localized: "Every day")).tag(1440)
+                Text(String(localized: "Every week")).tag(10080)
+                Text(String(localized: "Custom interval")).tag(Self.customIntervalTag)
+            }
+            .disabled(bankSyncInterval == nil)
+            .accessibilityIdentifier("bankSync.interval")
+            if let minutes = bankSyncInterval, showsCustomInterval {
+                let parts = Self.intervalParts(minutes: minutes, unit: customIntervalUnit)
+                let lower = Self.intervalMinutes(value: parts.value - 1, unit: parts.unit)
+                let duration = Duration.seconds(minutes * 60).formatted(
+                    .units(allowed: [parts.unit.durationUnit], width: .wide)
+                )
+                Stepper(
+                    onIncrement: { saveCustomInterval(value: parts.value + 1, unit: parts.unit) },
+                    // nil greys out the minus at the floor rather than leaving
+                    // a button that does nothing.
+                    onDecrement: lower < minutes ? { saveCustomInterval(value: parts.value - 1, unit: parts.unit) } : nil
+                ) {
+                    Text(duration)
+                }
+                // VoiceOver would otherwise read only the duration, with
+                // nothing saying what it adjusts.
+                .accessibilityLabel(String(localized: "Custom interval"))
+                .accessibilityValue(duration)
+                .accessibilityIdentifier("bankSync.interval.value")
+                Picker(String(localized: "Unit"), selection: Binding(
+                    get: { parts.unit },
+                    set: { saveCustomInterval(value: parts.value, unit: $0) }
+                )) {
+                    ForEach(IntervalUnit.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .accessibilityIdentifier("bankSync.interval.unit")
+            }
+        } header: {
+            Text(String(localized: "Automatic Syncing"))
+        } footer: {
+            Text(String(localized: "Linked SimpleFIN and Enable Banking accounts sync when you open Actuali or pull to refresh, once one hasn't synced within this interval. Syncs from Actual and your other devices count too. The setting is shared with Actual."))
+        }
+    }
+
+    private static let presetIntervals = [0, 720, 1440, 10080]
+    private static let customIntervalTag = -1
+
+    private var showsCustomInterval: Bool {
+        guard let bankSyncInterval else { return false }
+        return choseCustomInterval || !Self.presetIntervals.contains(bankSyncInterval)
+    }
+
+    private var intervalChoice: Binding<Int> {
+        Binding(
+            get: { showsCustomInterval ? Self.customIntervalTag : bankSyncInterval ?? 0 },
+            set: { choice in
+                customIntervalUnit = nil
+                choseCustomInterval = choice == Self.customIntervalTag
+                if choseCustomInterval {
+                    // Written on picking it, before any step, so the fields
+                    // show the interval in effect, as upstream does.
+                    let parts = Self.intervalParts(minutes: bankSyncInterval ?? 0)
+                    saveInterval(Self.intervalMinutes(value: parts.value, unit: parts.unit))
+                } else {
+                    saveInterval(choice)
+                }
+            }
+        )
+    }
+
+    private func saveInterval(_ minutes: Int) {
+        guard bankSyncInterval != nil, minutes != bankSyncInterval else { return }
+        bankSyncInterval = minutes
+        Task {
+            do {
+                // Held stepper buttons repeat; only the value they stop on is written.
+                try await budgetStore.setBankSyncIntervalMinutes(minutes, after: .milliseconds(600))
+            } catch {
+                errorMessage = error.localizedDescription
+                bankSyncInterval = await budgetStore.bankSyncIntervalMinutes()
+            }
+        }
+    }
+
+    /// Fields in use stay open, even on a preset value such as 12 hours, and
+    /// keep counting in their unit.
+    private func saveCustomInterval(value: Int, unit: IntervalUnit) {
+        choseCustomInterval = true
+        customIntervalUnit = unit
+        saveInterval(Self.intervalMinutes(value: value, unit: unit))
+    }
+
+    /// Upstream's `BankSyncIntervalUnit`; the raw value is minutes per unit.
+    /// No months or years: they have no fixed length in minutes.
+    enum IntervalUnit: Int, CaseIterable {
+        case minute = 1
+        case hour = 60
+        case day = 1440
+        case week = 10080
+
+        var label: String {
+            switch self {
+            case .minute: String(localized: "Minutes")
+            case .hour: String(localized: "Hours")
+            case .day: String(localized: "Days")
+            case .week: String(localized: "Weeks")
+            }
+        }
+
+        var durationUnit: Duration.UnitsFormatStyle.Unit {
+            switch self {
+            case .minute: .minutes
+            case .hour: .hours
+            case .day: .days
+            case .week: .weeks
+            }
+        }
+    }
+
+    /// Upstream's `minutesToParts`: the largest unit that divides evenly, so
+    /// 120 reads as 2 hours. Anything that isn't an interval starts at 1 hour.
+    /// A `unit` already in use wins while it divides: upstream's field is
+    /// typed, but a stepper re-deriving the unit would turn 59 minutes + 1
+    /// into 1 hour, and the next step into 2 hours.
+    nonisolated static func intervalParts(
+        minutes: Int, unit held: IntervalUnit? = nil
+    ) -> (value: Int, unit: IntervalUnit) {
+        guard minutes > 0 else { return (1, .hour) }
+        let unit = held.flatMap { minutes % $0.rawValue == 0 ? $0 : nil }
+            ?? IntervalUnit.allCases.last { minutes % $0.rawValue == 0 } ?? .minute
+        return (minutes / unit.rawValue, unit)
+    }
+
+    /// Upstream's `partsToMinutes`: at least one of the unit, and never below
+    /// the shortest interval upstream allows.
+    nonisolated static func intervalMinutes(value: Int, unit: IntervalUnit) -> Int {
+        max(max(value, 1) * unit.rawValue, BudgetStore.minimumBankSyncIntervalMinutes)
     }
 
     // MARK: - Import start
