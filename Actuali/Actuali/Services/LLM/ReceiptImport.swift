@@ -310,13 +310,16 @@ enum ReceiptImport {
     /// bank's shortening of one ("AMZN" for Amazon). The bank's own text for
     /// the payee counts too, as the payee may have been renamed since.
     ///
-    /// ponytail: word by word, so a name of one or two characters isn't
-    /// recognised, nor a bank's name that shares nothing with the receipt's
-    /// (a parent company), and a generic word two merchants share
+    /// ponytail: word by word, so a name of only one- or two-character
+    /// words can't be compared and matches anything, nor is a bank's name that shares nothing with the receipt's
+    /// (a parent company) recognised, and a generic word two merchants share
     /// ("Market") is. The upgrade is asking the model to pick among the
     /// transactions, which means sending them: a new kind of `AIData`.
     static func payeeMatches(_ order: ReceiptOrder, _ transaction: Transaction) -> Bool {
         let wanted = payeeWords(order.payee)
+        // Nothing in the order's payee to compare (unread, or all short
+        // words like "H-E-B"), so the payee rules nothing out.
+        guard !wanted.isEmpty else { return true }
         return [transaction.payeeName, transaction.importedPayee].contains { name in
             payeeWords(name ?? "").contains { word in
                 wanted.contains { $0.hasPrefix(word) || word.hasPrefix($0) || shortens(word, $0) || shortens($0, word) }

@@ -380,7 +380,9 @@ struct ReceiptImportTests {
         ("Amazon", "AMZN Mktp", true),
         ("Costco Wholesale", "CSTCO WHSE", true),
         ("Starbucks", "Shell", false),
-        ("", "Amazon", false),
+        // Nothing to compare rules nothing out.
+        ("", "Amazon", true),
+        ("H-E-B", "HEB #412", true),
     ] as [(String, String, Bool)])
     func aPayeeMatchesWhenTheNamesShareAWord(_ read: String, _ booked: String, _ expected: Bool) {
         let order = ReceiptOrder(payee: read, date: nil, totalCents: 100, items: [])
@@ -423,6 +425,15 @@ struct ReceiptImportTests {
         #expect(ReceiptImport.closeMatches(for: bill, among: [nearby, withTip]).map(\.id) == ["with tip"])
         #expect(ReceiptDraft(order: bill, transactions: [nearby]).closeMatches.isEmpty)
         #expect(ReceiptDraft(order: bill, transactions: [nearby]).target == .new)
+    }
+
+    /// An order whose payee wasn't read can't be held to it: a charge near
+    /// its date and amount is still offered.
+    @Test func anOrderWithNoPayeeReadStillFindsCloseMatches() {
+        let unread = ReceiptOrder(payee: "", date: 20_261_205, totalCents: 7124, items: [])
+        let withTip = transaction("with tip", amount: -8549, date: 20_261_205, payee: "Shell")
+
+        #expect(ReceiptImport.closeMatches(for: unread, among: [withTip]).map(\.id) == ["with tip"])
     }
 
     // MARK: a new transaction's account
