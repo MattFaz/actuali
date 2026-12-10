@@ -6183,7 +6183,10 @@ final class BudgetStore: ObservableObject {
         lastAutomaticRun: Date?,
         accounts: [BankSyncAccount]
     ) -> Bool {
-        let interval = TimeInterval(intervalMinutes) * 60
+        // Another client can store a shorter interval, which upstream would
+        // follow. Here it counts as the floor, so it can't burn the bank's
+        // refresh allowance, while settings still show the shared value.
+        let interval = TimeInterval(intervalMinutes > 0 ? max(intervalMinutes, minimumBankSyncIntervalMinutes) : 0) * 60
         guard interval > 0,
               let oldestSync = accounts.filter(syncsAutomatically).map({ $0.lastSync ?? .distantPast }).min()
         else { return false }
@@ -6207,11 +6210,9 @@ final class BudgetStore: ObservableObject {
     /// present when they aren't, and iOS's short window can end mid-download.
     /// Quiet, with no toast, alert or notification, as upstream posts none
     /// for imports: an account whose download fails shows it on its sync
-    /// status, and
-    /// imports are marked new like any bank sync's.
-    @discardableResult
-    func autoSyncBanksIfDue() async -> [Transaction] {
-        guard let budgetId = currentBudgetId else { return [] }
+    /// status, and imports are marked new like any bank sync's.
+    func autoSyncBanksIfDue() async {
+        guard let budgetId = currentBudgetId else { return }
         let intervalMinutes = await bankSyncIntervalMinutes()
         // Device-local and per budget, like upstream's local pref.
         let lastRunKey = "bankSyncLastAutomaticRun_\(budgetId)"
@@ -6223,12 +6224,12 @@ final class BudgetStore: ObservableObject {
             intervalMinutes: intervalMinutes,
             lastAutomaticRun: appleWalletLinkDefaults.object(forKey: lastRunKey) as? Date,
             accounts: bankSyncAccounts
-        ) else { return [] }
+        ) else { return }
         // Recorded before the download, with no suspension since the check,
         // so a refresh racing this one finds the sync no longer due.
         appleWalletLinkDefaults.set(now, forKey: lastRunKey)
         let accountIds = bankSyncAccounts.filter(Self.syncsAutomatically).map(\.id)
-        return await (try? syncBankAccounts(accountIds: accountIds))?.importedTransactions ?? []
+        _ = try? await syncBankAccounts(accountIds: accountIds)
     }
 
     /// The download the last refresh started, for tests to wait on.

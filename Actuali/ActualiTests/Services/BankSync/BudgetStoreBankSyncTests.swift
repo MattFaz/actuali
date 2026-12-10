@@ -1691,14 +1691,12 @@ struct BudgetStoreBankSyncTests {
         let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
         try await storeInterval("720", in: database)
 
-        let first = await store.autoSyncBanksIfDue()
+        await store.autoSyncBanksIfDue()
         let requests = bridgeLog.paths.count
-        let second = await store.autoSyncBanksIfDue()
+        await store.autoSyncBanksIfDue()
 
-        #expect(!first.isEmpty)
         #expect(requests > 0)
         #expect(try rows(path: url, where: "financial_id = 'sf-1'").count == 1)
-        #expect(second.isEmpty)
         #expect(bridgeLog.paths.count == requests)
     }
 
@@ -1863,7 +1861,7 @@ struct BudgetStoreBankSyncTests {
         let bridgeLog = RequestLog()
         let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
 
-        #expect(await store.autoSyncBanksIfDue().isEmpty)
+        await store.autoSyncBanksIfDue()
         #expect(bridgeLog.paths.isEmpty)
     }
 
@@ -1883,8 +1881,8 @@ struct BudgetStoreBankSyncTests {
         await store.automaticBankSync?.value
         #expect(bridgeLog.paths.isEmpty)
 
-        let onceSynced = await store.autoSyncBanksIfDue()
-        #expect(!onceSynced.isEmpty)
+        await store.autoSyncBanksIfDue()
+        #expect(try rows(path: url, where: "financial_id = 'sf-1'").count == 1)
     }
 
     /// A refresh landing while another bank sync runs can't download, so it
@@ -1902,11 +1900,10 @@ struct BudgetStoreBankSyncTests {
         let running = Task { try await store.syncBankAccounts() }
         await held.wait()
         try #require(store.isBankSyncing)
-        let automatic = await store.autoSyncBanksIfDue()
+        await store.autoSyncBanksIfDue()
         release.signal()
         _ = try await running.value
 
-        #expect(automatic.isEmpty)
         #expect(try walletDefaults(for: url).object(forKey: "bankSyncLastAutomaticRun_bank-sync-tests") == nil)
     }
 
@@ -1983,6 +1980,13 @@ struct BudgetStoreBankSyncTests {
 
     @Test func dueOnceTheLastSyncIsAsOldAsTheInterval() {
         #expect(isDue([feed(lastSync: minutesAgo(60))]))
+    }
+
+    /// Another client can store an interval under the floor; syncing that
+    /// often would only spend the bank's refresh allowance.
+    @Test func anIntervalUnderTheFloorCountsAsTheFloor() {
+        #expect(!isDue([feed(lastSync: minutesAgo(10))], interval: 5))
+        #expect(isDue([feed(lastSync: minutesAgo(15))], interval: 5))
     }
 
     /// The oldest sync is the reference, so one fresh account can't hold back
