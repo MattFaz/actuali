@@ -302,7 +302,9 @@ struct EnableBankingSyncView: View {
 
     /// Runs a bank sync for either Enable Banking screen and says how to report
     /// it: a clean outcome as a footer line, anything else as an alert. A sync
-    /// that is already running is waited for, not skipped.
+    /// that is already running is waited for, not skipped. One a budget
+    /// change stops says nothing: it isn't a failure, and the screen belongs
+    /// to the budget being left.
     static func runSync(
         of accountIds: [String],
         in store: BudgetStore
@@ -313,6 +315,8 @@ struct EnableBankingSyncView: View {
                 return (line, nil)
             }
             return (nil, result.summary)
+        } catch is CancellationError {
+            return (nil, nil)
         } catch {
             return (nil, error.localizedDescription)
         }

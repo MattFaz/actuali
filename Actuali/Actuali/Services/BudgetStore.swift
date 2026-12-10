@@ -527,19 +527,67 @@ final class BudgetStore: ObservableObject {
     private var bankSyncLoadGeneration = 0
     /// Whether this device has claimed a SimpleFIN access key.
     @Published private(set) var isSimpleFINConfigured = SimpleFINCredentials.isConfigured
-    /// True for the length of a bank sync, so the UI can show progress and
-    /// keep a second sync from starting on top of the first.
-    /// The accounts a running bank sync is downloading; empty when none is.
-    @Published private(set) var bankSyncingAccountIds: Set<String> = []
+    /// The accounts a running bank sync is working on; empty when none is.
+    /// The UI shows their progress, a second sync won't start on top of the
+    /// first, and a budget change waits for this to empty.
+    @Published private(set) var bankSyncingAccountIds: Set<String> = [] {
+        didSet {
+            guard bankSyncingAccountIds.isEmpty else { return }
+            let waiters = bankSyncEndWaiters
+            bankSyncEndWaiters = []
+            for waiter in waiters {
+                waiter.resume()
+            }
+        }
+    }
+
     var isBankSyncing: Bool {
         !bankSyncingAccountIds.isEmpty
     }
 
+    /// Whether the open budget has finished loading, which a bank sync needs:
+    /// a run reads the open budget throughout, and must only ever see the one
+    /// it started in. Every budget change first releases the old budget,
+    /// which clears `loadedBudgetId`, so this stays false until the next one
+    /// has loaded, or after a load that failed. Not `isBudgetLoaded`, which
+    /// turns true once the budget shows, before its sync client is set up.
+    /// Both ids are nil only while no budget is open, and there a run stops
+    /// at the missing database.
+    private var isOpenBudgetLoaded: Bool {
+        loadedBudgetId == currentBudgetId
+    }
+
+    private var bankSyncEndWaiters: [CheckedContinuation<Void, Never>] = []
+    private var cancelBankSyncDownload: (() -> Void)?
+
+    /// Releasing a budget, once it has cleared `loadedBudgetId`, ends the
+    /// running bank sync before the budget closes or changes. A bank's
+    /// download is cancelled, since it can take a minute; Wallet's is local,
+    /// and an import is quick, so both land in the budget they started in.
+    /// Not cancellable itself: the change must not go ahead of the run.
+    private func endRunningBankSync() async {
+        guard isBankSyncing else { return }
+        cancelBankSyncDownload?()
+        await withCheckedContinuation { bankSyncEndWaiters.append($0) }
+    }
+
+    /// One of a run's downloads, which a budget change cancels. Whatever
+    /// comes back once a change is under way is dropped: that budget's next
+    /// sync brings it.
+    private func bankSyncDownload<Value: Sendable>(
+        _ download: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value {
+        guard isOpenBudgetLoaded else { throw CancellationError() }
+        let task = Task { try await download() }
+        cancelBankSyncDownload = { task.cancel() }
+        defer { cancelBankSyncDownload = nil }
+        let result = await task.result
+        guard isOpenBudgetLoaded else { throw CancellationError() }
+        return try result.get()
+    }
+
     #if DEBUG
     var bankSyncBeforeMaterializationHook: (() -> Void)?
-    /// Test-only: runs after an import's reads, just before it decides what
-    /// goes into the Review queue.
-    var bankSyncBeforeStagingForTesting: (() -> Void)?
     #endif
 
     /// The current calendar month's budget, tracked separately from
@@ -2593,6 +2641,9 @@ final class BudgetStore: ObservableObject {
     func switchToShortcutRecoveryBudget(_ budgetId: String) async -> Bool {
         guard !isEndingServerSession,
               nameForShortcutRecoveryBudget(budgetId) != nil else { return false }
+        // Released before the id moves, as other switches do: a bank sync
+        // running here must end before anything reads the new id.
+        await releaseBudgetConnections()
         currentBudgetId = budgetId
         await loadLocalBudget(budgetId)
         return currentBudgetId == budgetId && loadedBudgetId == budgetId && isBudgetLoaded
@@ -2718,7 +2769,16 @@ final class BudgetStore: ObservableObject {
     func configureAppleWalletLinksForTesting(defaults: UserDefaults, budgetId: String) {
         appleWalletLinkDefaults = defaults
         _currentBudgetId = Published(initialValue: budgetId)
+        // As a finished load leaves it, which a bank sync checks for.
+        loadedBudgetId = budgetId
         refreshCurrentLocalBudget()
+    }
+
+    /// Test-only: give the open database a budget id of its own, as a
+    /// finished switch would leave it.
+    func openBudgetIdForTesting(_ budgetId: String) {
+        currentBudgetId = budgetId
+        loadedBudgetId = budgetId
     }
 
     /// Test-only: swap in a file manager rooted at a temp directory so
@@ -3373,7 +3433,8 @@ final class BudgetStore: ObservableObject {
         isEndingServerSession = false
     }
 
-    /// Close intent writers and cancel sync before releasing or replacing database files.
+    /// End a running bank sync, close intent writers and cancel sync before
+    /// releasing or replacing database files.
     private func releaseBudgetConnections(alsoClosing budgetId: String? = nil) async {
         let budgetIds = Set(
             [loadedBudgetId, databaseBudgetId, currentBudgetId, budgetId].compactMap(\.self)
@@ -3382,6 +3443,8 @@ final class BudgetStore: ObservableObject {
         let catchUpTask = budgetCatchUpTask
         budgetCatchUpTask = nil
         loadedBudgetId = nil
+        // Before the budget's connections close: a bank sync writes through them.
+        await endRunningBankSync()
 
         catchUpTask?.cancel()
         // A headless write can be awaiting its network push. Cancel that push
@@ -5743,17 +5806,11 @@ final class BudgetStore: ObservableObject {
         // running sync posts its own summary, which would otherwise be
         // clobbered by this call's empty one.
         guard !isBankSyncing else { return }
-        // A result is about the budget it ran in. With another one open since,
-        // or the picker closing this one to download another, it says nothing:
-        // a run stopped by that would read as "No linked accounts to sync."
-        let budgetId = currentBudgetId
-        let database = self.database
-        func ranInTheOpenBudget() -> Bool {
-            currentBudgetId == budgetId && self.database === database
-        }
         do {
             let result = try await syncBankAccounts(accountIds: accountIds)
-            guard ranInTheOpenBudget() else { return }
+            // A budget change waited for this run: its outcome belongs to
+            // the budget being left, not over the next one.
+            guard isOpenBudgetLoaded else { return }
             if result.problems.isEmpty {
                 showBankSyncNotice(BankSyncNotice(
                     // One line: the toast is a capsule.
@@ -5765,8 +5822,10 @@ final class BudgetStore: ObservableObject {
             } else {
                 bankSyncSummary = result.summary
             }
+        } catch where !isOpenBudgetLoaded {
+            // A budget change stopped it, or waited for it to fail. The budget
+            // being left records its own status; its next sync brings the rows.
         } catch {
-            guard ranInTheOpenBudget() else { return }
             bankSyncSummary = error.localizedDescription
         }
     }
@@ -6251,7 +6310,7 @@ final class BudgetStore: ObservableObject {
     /// `syncBankAccounts`, once no other sync is running. Starting on top of
     /// one returns an empty result, and dropping the request would leave an
     /// account linked meanwhile without its history until someone finds Sync
-    /// Now.
+    /// Now. A budget change still stops it, as it does any run.
     func syncBankAccountsWhenIdle(accountIds: [String]) async throws -> BankSyncResult {
         // Checked again after every wait: several callers can be waiting on
         // one sync, and only the first to resume finds the store idle.
@@ -6278,8 +6337,11 @@ final class BudgetStore: ObservableObject {
             defer { bankSyncHook = nil }
             return bankSyncHook
         }
+        // Mid-switch, this stops the way a cancelled run does, so callers
+        // treat both alike. Checked first: a switch may have closed the
+        // database already.
+        guard isOpenBudgetLoaded else { throw CancellationError() }
         guard let database, let syncClient else { throw BudgetStoreError.syncNotConfigured }
-        let budgetId = currentBudgetId
         // A second run on top of the first would re-download the same window
         // and race the first one's writes.
         guard !isBankSyncing else { return BankSyncResult() }
@@ -6402,10 +6464,15 @@ final class BudgetStore: ObservableObject {
         var simpleFinFailureIsDeviceLocal = false
         if !simpleFinTargets.isEmpty {
             do {
-                let provider = try await makeBankSyncProvider()
-                let set = try await provider.download(downloadTargets(simpleFinTargets))
+                let targets = downloadTargets(simpleFinTargets)
+                // Choosing the provider asks the server too.
+                let set = try await bankSyncDownload {
+                    try await self.makeBankSyncProvider().download(targets)
+                }
                 downloaded.byAccount.merge(set.byAccount) { first, _ in first }
                 simpleFinProblems += set.problems
+            } catch let error as CancellationError {
+                throw error
             } catch {
                 simpleFinFailureIsDeviceLocal =
                     (error as? BudgetStoreError) == .bankSyncNotConfigured
@@ -6430,8 +6497,10 @@ final class BudgetStore: ObservableObject {
             }
         }
         if !enableBankingTargets.isEmpty {
-            let set = await EnableBankingProvider(client: serverClient)
-                .download(downloadTargets(enableBankingTargets))
+            let targets = downloadTargets(enableBankingTargets)
+            let set = try await bankSyncDownload { [serverClient] in
+                await EnableBankingProvider(client: serverClient).download(targets)
+            }
             downloaded.byAccount.merge(set.byAccount) { first, _ in first }
         }
         if !walletTargets.isEmpty {
@@ -6490,7 +6559,6 @@ final class BudgetStore: ObservableObject {
                     outcome = try await importBankSync(
                         download,
                         into: target,
-                        of: budgetId,
                         existingOldestDay: oldestDates[target.id],
                         startingDay: targetStartDays[target.id]!,
                         prepared: prepared,
@@ -6502,7 +6570,6 @@ final class BudgetStore: ObservableObject {
                     outcome = try await importBankSync(
                         download,
                         into: target,
-                        of: budgetId,
                         existingOldestDay: oldestDates[target.id],
                         startingDay: targetStartDays[target.id]!,
                         prepared: retryPrepared,
@@ -6541,10 +6608,6 @@ final class BudgetStore: ObservableObject {
                         source: target.syncSource
                     )
                 ))
-            } catch is BankSyncBudgetChanged {
-                // Another budget opened. The rows not imported yet come back
-                // with this budget's next sync, so nothing is marked failed.
-                break
             } catch {
                 result.problems.append("\(target.name): \(error.localizedDescription)")
                 if target.source != .financeKit {
@@ -6586,35 +6649,18 @@ final class BudgetStore: ObservableObject {
         matchedIds: Set<String>
     )
 
-    /// A budget opened during a bank sync isn't the one its rows belong to.
-    private struct BankSyncBudgetChanged: Error {}
-
     /// Fold one account's download into the budget: match what we already
     /// have, insert what we don't.
-    /// - Parameter budgetId: the budget the run started in. With another one
-    ///   open since, the import throws `BankSyncBudgetChanged` rather than
-    ///   touch it. The id, not the database: a switch sets it before the new
-    ///   database opens, and the Review queue follows it.
-    ///
-    /// Checked as the import starts, which covers the download, and again
-    /// before the Review queue and Wallet's voided deletes, which follow the
-    /// open budget.
-    ///
-    /// ponytail: the new-import marks after the last account aren't checked;
-    /// stray ones are pruned on the next Review visit. Nor is Approve's next
-    /// account, should the other budget's accounts load within its import.
-    /// A check after each import in both loops would close those.
     private func importBankSync(
         _ download: BankSyncDownload,
         into target: BankSyncAccount,
-        of budgetId: String?,
         existingOldestDay: Int?,
         startingDay: Int,
         prepared: SyncClient.PreparedRules,
         staging: BankSyncStaging,
         bankSyncHook: (() -> Void)?
     ) async throws -> BankSyncImportOutcome {
-        guard currentBudgetId == budgetId, let database, let syncClient else { throw BankSyncBudgetChanged() }
+        guard let database, let syncClient else { throw BudgetStoreError.syncNotConfigured }
 
         // The provider already dropped anything older than this account's own
         // start day — one request covers every account, so it reaches back as
@@ -6687,12 +6733,6 @@ final class BudgetStore: ObservableObject {
             existing: window,
             reimportDeleted: reimportDeleted
         )
-        #if DEBUG
-        bankSyncBeforeStagingForTesting?()
-        #endif
-        // Again before the Review queue, the open budget's: the reads above
-        // can span a switch. Nothing is written yet.
-        guard currentBudgetId == budgetId else { throw BankSyncBudgetChanged() }
         let staged = settleStagedBankTransactions(
             plan: &plan, download: download, candidates: candidates,
             target: target, startingDay: startingDay,
@@ -6842,9 +6882,7 @@ final class BudgetStore: ObservableObject {
                 voided.append(transaction)
             }
         }
-        // Through the open budget's sync client. The import above has landed,
-        // so a switch since only skips this; the next sync voids the holds.
-        if !voided.isEmpty, currentBudgetId == budgetId {
+        if !voided.isEmpty {
             await performDeleteTransactions(voided)
         }
 
@@ -6921,10 +6959,12 @@ final class BudgetStore: ObservableObject {
     /// matching and rules as a sync: one entered by hand in the meantime is
     /// matched, not duplicated.
     func approveStagedBankTransactions(_ items: [StagedBankTransaction]) async throws {
+        // The same guards a sync takes, and for the same reasons; first, as
+        // there, since a switch may have closed the database already.
+        // Mid-switch the rows stay queued in their budget, without the alert
+        // a thrown error would show over Review.
+        guard !isBankSyncing, isOpenBudgetLoaded else { return }
         guard let database, let syncClient else { throw BudgetStoreError.syncNotConfigured }
-        let budgetId = currentBudgetId
-        // The same guard a sync takes, and for the same reason.
-        guard !isBankSyncing else { return }
         let byAccount = Dictionary(grouping: items, by: \.accountId)
         bankSyncingAccountIds = Set(byAccount.keys)
         defer { bankSyncingAccountIds = [] }
@@ -6943,19 +6983,15 @@ final class BudgetStore: ObservableObject {
                 let startingDay = staged.map(\.date).min() ?? DayDate.today().yyyymmdd
                 do {
                     _ = try await importBankSync(
-                        download, into: target, of: budgetId, existingOldestDay: oldest, startingDay: startingDay,
+                        download, into: target, existingOldestDay: oldest, startingDay: startingDay,
                         prepared: syncClient.prepareRules(), staging: .approving, bankSyncHook: nil
                     )
                 } catch let error as BankSyncDatabaseError where error == .bankSyncRulesChanged {
                     _ = try await importBankSync(
-                        download, into: target, of: budgetId, existingOldestDay: oldest, startingDay: startingDay,
+                        download, into: target, existingOldestDay: oldest, startingDay: startingDay,
                         prepared: syncClient.prepareRules(), staging: .approving, bankSyncHook: nil
                     )
                 }
-            } catch is BankSyncBudgetChanged {
-                // Another budget opened before the queue was touched, so these
-                // still wait in this budget's.
-                break
             } catch {
                 // The import writes in one transaction, so a failure left these
                 // out of the budget. The queue dropped them before the write.

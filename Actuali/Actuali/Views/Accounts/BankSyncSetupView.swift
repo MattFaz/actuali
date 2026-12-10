@@ -134,6 +134,8 @@ struct BankSyncSetupView: View {
             if !result.problems.isEmpty {
                 errorMessage = result.problems.joined(separator: "\n\n")
             }
+        } catch is CancellationError {
+            // A budget change stopped it, which isn't a failure.
         } catch {
             errorMessage = error.localizedDescription
         }
