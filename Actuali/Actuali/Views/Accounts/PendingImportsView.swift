@@ -101,7 +101,11 @@ struct PendingImportsView: View {
                                 .padding(.vertical, 6)
                             }
                             .buttonStyle(.borderedProminent)
-                            .disabled(isProcessing)
+                            .disabled(Self.blocksApproval(
+                                isProcessing: isProcessing,
+                                isBankSyncing: budgetStore.isBankSyncing,
+                                hasBankRows: !budgetStore.stagedBankTransactions.isEmpty
+                            ))
                             .padding(.horizontal)
                             .padding(.vertical, 8)
                             .background(.bar)
@@ -193,7 +197,9 @@ struct PendingImportsView: View {
                         rejectIdentifier: "review.reject.\(item.importedId)",
                         approveIdentifier: "review.approve.\(item.importedId)",
                         rejectConfirmation: "Future bank syncs won't import this transaction.",
-                        isDisabled: isProcessing,
+                        isDisabled: Self.blocksApproval(
+                            isProcessing: isProcessing, isBankSyncing: budgetStore.isBankSyncing, hasBankRows: true
+                        ),
                         onApprove: { approveStaged([item]) },
                         onReject: { budgetStore.rejectStagedBankTransactions([item]) }
                     ) {
@@ -469,6 +475,13 @@ struct PendingImportsView: View {
                 groups: groups
             ).flatMap(\.accounts)
         }.map(\.id)
+    }
+
+    /// A running bank sync settles the queue itself and can replace or drop
+    /// the very rows on screen, and the store ignores an approval on top of
+    /// it. So bank rows wait for it to end; shared messages don't.
+    nonisolated static func blocksApproval(isProcessing: Bool, isBankSyncing: Bool, hasBankRows: Bool) -> Bool {
+        isProcessing || (isBankSyncing && hasBankRows)
     }
 
     nonisolated static func bulkApprovalDisposition(
