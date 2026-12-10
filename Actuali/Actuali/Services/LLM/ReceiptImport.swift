@@ -40,6 +40,9 @@ struct ReceiptDraft: Identifiable {
     /// amount instead of taking the receipt's total. Nil until the user
     /// chooses, which means `ReceiptImport.keepsChargedAmount`.
     var keepsChargedAmount: Bool?
+    /// Whether a matched transaction's own note gives way to the items.
+    /// It is kept unless the user says so.
+    var replacesNote = false
 
     /// - Parameters:
     ///   - transactions: the budget's transactions to match against.
@@ -440,7 +443,8 @@ enum ReceiptImport {
         for transaction: Transaction,
         order: ReceiptOrder,
         lines: [ReceiptCategoryLine],
-        keepingCharged: Bool? = nil
+        keepingCharged: Bool? = nil,
+        replacingNote: Bool = false
     ) -> BudgetStore.TransactionForm {
         let amountCents = appliedAmount(order, on: transaction, keepingCharged: keepingCharged)
         var form = BudgetStore.TransactionForm(
@@ -456,14 +460,28 @@ enum ReceiptImport {
             cleared: transaction.cleared
         )
         form.recordLocation = false
-        assign(scaled(lines, to: amountCents), to: &form)
+        assign(scaled(lines, to: amountCents), to: &form, replacingNote: replacingNote)
         return form
+    }
+
+    /// The note the items would make of a transaction: the names of what
+    /// was bought, when the order comes to a single category. Nil for a
+    /// split, whose lines carry their own, and for an order with no items.
+    static func itemsNote(_ lines: [ReceiptCategoryLine]) -> String? {
+        let lines = merged(lines)
+        guard lines.count == 1, !lines[0].itemNames.isEmpty else { return nil }
+        return lines[0].itemNames.joined(separator: ", ")
     }
 
     /// The items go into the notes, so the transaction says what was bought:
     /// each split line's on that line, a single category's on the
-    /// transaction itself, unless it already has a note of its own.
-    private static func assign(_ lines: [ReceiptCategoryLine], to form: inout BudgetStore.TransactionForm) {
+    /// transaction itself. A note it already has is kept unless
+    /// `replacingNote`.
+    private static func assign(
+        _ lines: [ReceiptCategoryLine],
+        to form: inout BudgetStore.TransactionForm,
+        replacingNote: Bool = false
+    ) {
         if lines.count > 1 {
             form.categoryId = nil
             form.splits = lines.map {
@@ -479,8 +497,8 @@ enum ReceiptImport {
                 // The user confirmed it in review, so rules must not replace it.
                 form.categoryIsExplicit = true
             }
-            if form.notes.isEmpty {
-                form.notes = line.itemNames.joined(separator: ", ")
+            if let note = itemsNote(lines), form.notes.isEmpty || replacingNote {
+                form.notes = note
             }
         }
     }

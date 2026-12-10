@@ -461,6 +461,31 @@ struct ReceiptImportTests {
         #expect(ReceiptImport.updateForm(for: blank, order: order(total: 4218), lines: lines).notes == "Milk")
     }
 
+    /// The user can have the items replace the note. With no items to put
+    /// in its place, the note stays whatever was asked.
+    @Test func aMatchedTransactionsNoteGivesWayWhenAsked() {
+        let milk = [ReceiptCategoryLine(categoryId: "food", amountCents: 4218, itemNames: ["Milk"])]
+        let nothing = [ReceiptCategoryLine(categoryId: "food", amountCents: 4218, itemNames: [])]
+        let bill = order(total: 4218)
+
+        #expect(ReceiptImport.updateForm(for: transaction("tx"), order: bill, lines: milk, replacingNote: true).notes
+            == "Milk")
+        #expect(ReceiptImport.updateForm(for: transaction("tx"), order: bill, lines: nothing, replacingNote: true).notes
+            == "card 1234")
+    }
+
+    /// Lines the user gave one category make one note; a split has none of
+    /// its own, as each of its lines carries its items.
+    @Test func theItemsNoteIsForAnOrderOfOneCategory() {
+        let milk = ReceiptCategoryLine(categoryId: "food", amountCents: 300, itemNames: ["Milk"])
+        let bread = ReceiptCategoryLine(categoryId: "food", amountCents: 200, itemNames: ["Bread"])
+        let soap = ReceiptCategoryLine(categoryId: "home", amountCents: 400, itemNames: ["Soap"])
+
+        #expect(ReceiptImport.itemsNote([milk, bread]) == "Milk, Bread")
+        #expect(ReceiptImport.itemsNote([milk, soap]) == nil)
+        #expect(ReceiptImport.itemsNote([ReceiptCategoryLine(categoryId: "food", amountCents: 1, itemNames: [])]) == nil)
+    }
+
     // MARK: a new transaction's account
 
     /// No account is assumed for a new transaction. One picked for an order

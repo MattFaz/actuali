@@ -323,6 +323,10 @@ struct ReceiptReviewView: View {
                abs(transaction.amount) != draft.wrappedValue.order.totalCents {
                 amountSection(draft, transaction: transaction)
             }
+            if let existing = draft.wrappedValue.matchedTransaction?.notes, !existing.isEmpty,
+               let note = ReceiptImport.itemsNote(draft.wrappedValue.lines), note != existing {
+                noteSection(draft, existing: existing, note: note)
+            }
             if draft.wrappedValue.target != .skip {
                 let amounts = lineAmounts(of: draft.wrappedValue)
                 Section(String(localized: "Categories")) {
@@ -419,6 +423,7 @@ struct ReceiptReviewView: View {
         return choiceRow(selected: draft.wrappedValue.target == target) {
             draft.wrappedValue.target = target
             draft.wrappedValue.keepsChargedAmount = nil
+            draft.wrappedValue.replacesNote = false
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
@@ -471,6 +476,25 @@ struct ReceiptReviewView: View {
                 Text(String(localized: "Change to \(budgetStore.formatCurrency(draft.wrappedValue.order.totalCents)), the receipt's total"))
             }
             .accessibilityIdentifier("receiptImport.useReceiptTotal")
+        }
+    }
+
+    /// Which note a matched transaction ends up with when it has one of its
+    /// own: that one, unless the user would rather have what was bought.
+    private func noteSection(_ draft: Binding<ReceiptDraft>, existing: String, note: String) -> some View {
+        Section(String(localized: "Notes")) {
+            choiceRow(selected: !draft.wrappedValue.replacesNote) {
+                draft.wrappedValue.replacesNote = false
+            } label: {
+                Text(String(localized: "Keep “\(existing)”"))
+            }
+            .accessibilityIdentifier("receiptImport.keepNote")
+            choiceRow(selected: draft.wrappedValue.replacesNote) {
+                draft.wrappedValue.replacesNote = true
+            } label: {
+                Text(String(localized: "Replace with “\(note)”"))
+            }
+            .accessibilityIdentifier("receiptImport.replaceNote")
         }
     }
 
@@ -684,7 +708,7 @@ struct ReceiptReviewView: View {
                     try await budgetStore.saveTransaction(
                         ReceiptImport.updateForm(
                             for: transaction, order: draft.order, lines: lines,
-                            keepingCharged: draft.keepsChargedAmount
+                            keepingCharged: draft.keepsChargedAmount, replacingNote: draft.replacesNote
                         ),
                         editing: transaction
                     )
