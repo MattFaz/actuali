@@ -50,8 +50,7 @@ struct SignatureWidgetModelTests {
             bill("water", -6400, day: 29), bill("january", -9900, day: 3, month: 1, year: 2027),
         ]
         snapshot.payday = WidgetPayday(day: 19, month: 12, year: 2026, accountId: "everyday")
-        snapshot.snapshotID = "v1"
-        snapshot.amountFormat = WidgetAmountFormat(currencyCode: "USD", narrowSymbol: true, numberFormat: "comma-dot", hideDecimalPlaces: false)
+        snapshot.amountFormat = WidgetAmountFormat(currencyCode: "USD", numberFormat: "comma-dot", hideDecimalPlaces: false)
         return snapshot
     }
 
@@ -89,17 +88,32 @@ struct SignatureWidgetModelTests {
     }
 
     @Test func snapshotWrittenBeforeTheSignatureFieldsShowsTheSyncState() {
-        var old = snapshot()
-        old.snapshotID = nil
-        #expect(figures(old) == nil)
         var unformatted = snapshot()
         unformatted.amountFormat = nil
         #expect(figures(unformatted) == nil)
     }
 
-    @Test func freshSnapshotRendersFiguresFromItsVersion() throws {
+    /// Earlier builds wrote snapshotID and amountFormat.narrowSymbol; a
+    /// snapshot still carrying them must decode and render.
+    @Test func snapshotWithRetiredFieldsStillDecodes() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("SignatureTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let store = WidgetSnapshotStore(containerURL: dir)
+        try store.write(snapshot())
+        var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: store.fileURL)) as? [String: Any])
+        var format = try #require(object["amountFormat"] as? [String: Any])
+        format["narrowSymbol"] = true
+        object["amountFormat"] = format
+        object["snapshotID"] = "v1"
+        try JSONSerialization.data(withJSONObject: object).write(to: store.fileURL)
+
+        let decoded = try #require(store.read())
+        #expect(decoded == snapshot())
+        #expect(figures(decoded) != nil)
+    }
+
+    @Test func freshSnapshotRendersItsFigures() throws {
         let fresh = try #require(figures(snapshot()))
-        #expect(fresh.snapshotID == "v1")
         #expect(fresh.netWorth == 4_922_020)
         #expect(fresh.dayOfMonth == 7)
         #expect(fresh.daysInMonth == 31)
@@ -222,11 +236,22 @@ struct SignatureWidgetModelTests {
         #expect(figures(closedAccount)?.payday == nil)
     }
 
+    /// A snapshot can be up to 72 hours old, so its payday may have passed;
+    /// it then drives neither Safe to Spend nor the Before/After grouping.
+    @Test func aPaydayThatHasPassedCountsAsNone() throws {
+        let stale = snapshot(generatedAt: date(2026, 12, 18))
+        let afterPayday = try #require(figures(stale, now: date(2026, 12, 20)))
+        #expect(afterPayday.payday == nil)
+        #expect(afterPayday.safeToSpend == nil)
+        #expect(afterPayday.afterBills.isEmpty)
+        #expect(try #require(figures(stale, now: date(2026, 12, 19))).payday != nil)
+    }
+
     // MARK: - Hidden balances (4.6)
 
     @Test func hiddenBalancesMaskEveryAmountIncludingDerivedOnes() {
         let money = SignatureMoney(
-            format: WidgetAmountFormat(currencyCode: "USD", narrowSymbol: true, numberFormat: "comma-dot", hideDecimalPlaces: false),
+            format: WidgetAmountFormat(currencyCode: "USD", numberFormat: "comma-dot", hideDecimalPlaces: false),
             hidden: true, locale: Locale(identifier: "en_US")
         )
         #expect(money.amount(128_420) == SignatureMoney.mask)
@@ -243,7 +268,7 @@ struct SignatureWidgetModelTests {
         #expect(SignatureMoney.roundedToWholeUnits(-150) == -200)
         #expect(SignatureMoney.roundedToWholeUnits(-149) == -100)
         let money = SignatureMoney(
-            format: WidgetAmountFormat(currencyCode: "USD", narrowSymbol: true, numberFormat: "comma-dot", hideDecimalPlaces: false),
+            format: WidgetAmountFormat(currencyCode: "USD", numberFormat: "comma-dot", hideDecimalPlaces: false),
             hidden: false, locale: Locale(identifier: "en_US")
         )
         #expect(money.wholeUnits(128_450) == "$1,285")
@@ -253,9 +278,9 @@ struct SignatureWidgetModelTests {
 
     // MARK: - Currency symbol
 
-    private func money(_ code: String, narrowSymbol: Bool = false, numberFormat: String = "comma-dot", locale: String) -> SignatureMoney {
+    private func money(_ code: String, numberFormat: String = "comma-dot", locale: String) -> SignatureMoney {
         SignatureMoney(
-            format: WidgetAmountFormat(currencyCode: code, narrowSymbol: narrowSymbol, numberFormat: numberFormat, hideDecimalPlaces: false),
+            format: WidgetAmountFormat(currencyCode: code, numberFormat: numberFormat, hideDecimalPlaces: false),
             hidden: false, locale: Locale(identifier: locale)
         )
     }
@@ -269,16 +294,14 @@ struct SignatureWidgetModelTests {
         ("EUR", "de_DE", "49,032\u{A0}€", "49,031.50\u{A0}€", "+612.40\u{A0}€"),
     ])
     func amountsShowTheCurrencySymbol(code: String, locale: String, whole: String, full: String, signed: String) {
-        for narrowSymbol in [false, true] {
-            let money = money(code, narrowSymbol: narrowSymbol, locale: locale)
-            #expect(money.wholeUnits(4_903_150) == whole)
-            #expect(money.amount(4_903_150) == full)
-            #expect(money.signed(61240) == signed)
-        }
+        let money = money(code, locale: locale)
+        #expect(money.wholeUnits(4_903_150) == whole)
+        #expect(money.amount(4_903_150) == full)
+        #expect(money.signed(61240) == signed)
     }
 
     @Test func codeDisplayPreferenceStillShowsTheSymbol() {
-        let money = money("USD", narrowSymbol: false, locale: "en_AU")
+        let money = money("USD", locale: "en_AU")
         for text in [money.wholeUnits(2300), money.amount(1_050_000), money.signed(277_148), money.wholeUnits(-164_285)] {
             #expect(text.contains("$"))
             #expect(!text.contains("USD") && !text.contains("US$"))
@@ -367,14 +390,12 @@ struct SignatureWidgetModelTests {
             from: [], month: "2026-12", balancesHidden: false, generatedAt: date(2026, 12, 7),
             format: { "$\($0)" }, accounts: [checking, closed], schedules: schedules, scheduleStatuses: statuses,
             transactions: transactions,
-            amountFormat: WidgetAmountFormat(currencyCode: "USD", narrowSymbol: false, numberFormat: "comma-dot", hideDecimalPlaces: false),
-            snapshotID: "id"
+            amountFormat: WidgetAmountFormat(currencyCode: "USD", numberFormat: "comma-dot", hideDecimalPlaces: false)
         )
     }
 
-    @Test func snapshotCarriesItsVersionFormatAndBillAccounts() {
+    @Test func snapshotCarriesItsFormatAndBillAccounts() {
         let snapshot = made(schedules: [schedule("rent", amount: -1000, day: 10)])
-        #expect(snapshot.snapshotID == "id")
         #expect(snapshot.amountFormat?.currencyCode == "USD")
         #expect(snapshot.upcomingBills?.first?.accountId == "a1")
     }

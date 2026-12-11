@@ -30,15 +30,12 @@ extension BudgetStore {
             hiddenProgressCategoryIds: hiddenBudgetProgressCategoryIDs,
             categoryStatusColors: customCategoryStatusColors,
             amountFormat: WidgetAmountFormat(
-                currencyCode: currencyCode, narrowSymbol: useNarrowCurrencySymbol,
-                numberFormat: numberFormat.rawValue, hideDecimalPlaces: hideDecimalPlaces
-            ),
-            snapshotID: UUID().uuidString
+                currencyCode: currencyCode, numberFormat: numberFormat.rawValue, hideDecimalPlaces: hideDecimalPlaces
+            )
         )
         // Keep the footer's refresh time current without reloading unchanged balances.
         var comparable = snapshot
         comparable.generatedAt = previous?.generatedAt ?? .distantPast
-        comparable.snapshotID = previous?.snapshotID
         let contentChanged = comparable != previous
         do {
             try store.write(snapshot)
@@ -95,8 +92,7 @@ extension WidgetSnapshot {
         hiddenProgressCategoryIds: Set<String> = [],
         categoryStatusColors: [String: CategoryStatusDotColorComponents] = [:],
         locale: Locale = .autoupdatingCurrent,
-        amountFormat: WidgetAmountFormat? = nil,
-        snapshotID: String? = nil
+        amountFormat: WidgetAmountFormat? = nil
     ) -> WidgetSnapshot {
         let comparison = monthToDateSpending.flatMap { $0.lastMonth.isEmpty ? nil : $0 }
         let sortedCategories = budgets
@@ -181,7 +177,6 @@ extension WidgetSnapshot {
         snapshot.upcomingBills = billItems
         let today = Calendar.current.dateComponents([.year, .month, .day], from: generatedAt)
         let todayKey = (today.year ?? 0) * 10000 + (today.month ?? 0) * 100 + (today.day ?? 0)
-        snapshot.snapshotID = snapshotID
         snapshot.amountFormat = amountFormat
         snapshot.payday = Self.nextPayday(
             schedules: schedules, statuses: scheduleStatuses, activeAccountIds: activeAccountIds, onOrAfter: todayKey
