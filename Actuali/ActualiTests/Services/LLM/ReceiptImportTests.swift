@@ -483,11 +483,11 @@ struct ReceiptImportTests {
         var drafts = [order(total: 100), order(total: 200), order(total: 300)].map {
             ReceiptDraft(order: $0, transactions: [])
         }
-        #expect(drafts.allSatisfy(\.needsAccount))
+        #expect(drafts.map(\.needsAccount) == [true, true, true])
 
         ReceiptImport.setAccount("visa", for: drafts[1].id, in: &drafts)
         #expect(drafts.map(\.newAccountId) == ["visa", "visa", "visa"])
-        #expect(!drafts.contains(where: \.needsAccount))
+        #expect(drafts.map(\.needsAccount) == [false, false, false])
 
         ReceiptImport.setAccount("amex", for: drafts[0].id, in: &drafts)
         #expect(drafts.map(\.newAccountId) == ["amex", "visa", "visa"])

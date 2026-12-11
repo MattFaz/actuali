@@ -316,8 +316,8 @@ struct ReceiptReviewView: View {
                         } set: {
                             draft.wrappedValue.setPayee($0)
                         })
-                            .multilineTextAlignment(.trailing)
-                            .accessibilityIdentifier("receiptImport.payee")
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier("receiptImport.payee")
                     }
                     DatePicker(String(localized: "Date"), selection: newDate(for: draft), displayedComponents: .date)
                         .accessibilityIdentifier("receiptImport.date")
