@@ -1,25 +1,13 @@
 import SwiftUI
 import WidgetKit
 
-// Preview-only states for the Signature widgets, one preview per variant and
-// family. Each timeline steps through the same states, so a timeline index
-// names one state everywhere:
+// Preview-only states for the Signature widgets, one preview per family.
+// Each timeline steps through the same states, so a timeline index names one
+// state everywhere:
 // 0 Overview, 1 Budget, 2 Bills, 3 Overview without a payday, 4 Bills
 // without a payday, 5 Overview hidden, 6 Budget hidden, 7 Bills hidden,
 // 8 Overview with no bills, 9 Bills with no bills, 10 Budget with no
 // categories, 11 Budget with a negative To Budget, 12 the sync state.
-
-private extension WidgetSnapshot {
-    /// balancesHidden is a let, so flip it through the encoded form.
-    var hidingBalances: WidgetSnapshot {
-        guard let data = try? JSONEncoder().encode(self),
-              var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return self }
-        object["balancesHidden"] = true
-        guard let flipped = try? JSONSerialization.data(withJSONObject: object),
-              let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: flipped) else { return self }
-        return snapshot
-    }
-}
 
 private enum SignaturePreviewStates {
     static var all: [SignatureEntry] {
@@ -29,250 +17,49 @@ private enum SignaturePreviewStates {
             .sample(tab: .bills),
             .sample(tab: .overview) { $0.payday = nil },
             .sample(tab: .bills) { $0.payday = nil },
-            .sample(tab: .overview) { $0 = $0.hidingBalances },
-            .sample(tab: .budget) { $0 = $0.hidingBalances },
-            .sample(tab: .bills) { $0 = $0.hidingBalances },
+            .sample(tab: .overview) { $0.balancesHidden = true },
+            .sample(tab: .budget) { $0.balancesHidden = true },
+            .sample(tab: .bills) { $0.balancesHidden = true },
             .sample(tab: .overview) { $0.upcomingBills = [] },
             .sample(tab: .bills) { $0.upcomingBills = [] },
-            .sample(tab: .budget) { $0 = WidgetSnapshot(month: $0.month, generatedAt: $0.generatedAt, balancesHidden: false, categories: []).copyingFigures(from: $0) },
+            .sample(tab: .budget) { $0.categories = [] },
             .sample(tab: .budget) { $0.toBudget = -4550 },
             SignatureEntry(date: SignatureSample.now, tab: .overview, figures: nil),
         ]
     }
 }
 
-private extension WidgetSnapshot {
-    /// Everything but the categories, for the no-categories state.
-    func copyingFigures(from other: WidgetSnapshot) -> WidgetSnapshot {
-        var copy = self
-        copy.accounts = other.accounts
-        copy.netWorth = other.netWorth
-        copy.netWorthChangeThisMonth = other.netWorthChangeThisMonth
-        copy.toBudget = other.toBudget
-        copy.totalBudgeted = other.totalBudgeted
-        copy.totalSpent = other.totalSpent
-        copy.upcomingBills = other.upcomingBills
-        copy.payday = other.payday
-        copy.snapshotID = other.snapshotID
-        copy.amountFormat = other.amountFormat
-        return copy
-    }
-}
-
+// Dark only; the audit sheets below cover Light and Old Money.
 #Preview("Dark Small", as: .systemSmall) {
     SignatureDarkWidget()
 } timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
+    for entry in SignaturePreviewStates.all {
+        entry
+    }
 }
 
 #Preview("Dark Medium", as: .systemMedium) {
     SignatureDarkWidget()
 } timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
+    for entry in SignaturePreviewStates.all {
+        entry
+    }
 }
 
 #Preview("Dark Large", as: .systemLarge) {
     SignatureDarkWidget()
 } timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
+    for entry in SignaturePreviewStates.all {
+        entry
+    }
 }
 
 #Preview("Dark Extra Large", as: .systemExtraLarge) {
     SignatureDarkWidget()
 } timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
-}
-
-#Preview("Light Small", as: .systemSmall) {
-    SignatureLightWidget()
-} timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
-}
-
-#Preview("Light Medium", as: .systemMedium) {
-    SignatureLightWidget()
-} timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
-}
-
-#Preview("Light Large", as: .systemLarge) {
-    SignatureLightWidget()
-} timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
-}
-
-#Preview("Light Extra Large", as: .systemExtraLarge) {
-    SignatureLightWidget()
-} timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
-}
-
-#Preview("Old Money Small", as: .systemSmall) {
-    SignatureOldMoneyWidget()
-} timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
-}
-
-#Preview("Old Money Medium", as: .systemMedium) {
-    SignatureOldMoneyWidget()
-} timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
-}
-
-#Preview("Old Money Large", as: .systemLarge) {
-    SignatureOldMoneyWidget()
-} timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
-}
-
-#Preview("Old Money Extra Large", as: .systemExtraLarge) {
-    SignatureOldMoneyWidget()
-} timeline: {
-    SignaturePreviewStates.all[0]
-    SignaturePreviewStates.all[1]
-    SignaturePreviewStates.all[2]
-    SignaturePreviewStates.all[3]
-    SignaturePreviewStates.all[4]
-    SignaturePreviewStates.all[5]
-    SignaturePreviewStates.all[6]
-    SignaturePreviewStates.all[7]
-    SignaturePreviewStates.all[8]
-    SignaturePreviewStates.all[9]
-    SignaturePreviewStates.all[10]
-    SignaturePreviewStates.all[11]
-    SignaturePreviewStates.all[12]
+    for entry in SignaturePreviewStates.all {
+        entry
+    }
 }
 
 // MARK: - Audit sheets

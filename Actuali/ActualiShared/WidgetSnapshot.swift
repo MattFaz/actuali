@@ -117,7 +117,6 @@ struct WidgetBillItem: Codable, Equatable, Identifiable {
 /// widget can format cents the way the app would.
 struct WidgetAmountFormat: Codable, Equatable {
     let currencyCode: String
-    let narrowSymbol: Bool
     /// ActualNumberFormat raw value.
     let numberFormat: String
     let hideDecimalPlaces: Bool
@@ -148,8 +147,8 @@ struct WidgetSnapshot: Codable, Equatable {
     /// Mirrors the app's hide-balances privacy setting. The formatted amounts
     /// arrive already masked; the widget additionally mutes overspent
     /// coloring so the sign doesn't leak through the mask.
-    let balancesHidden: Bool
-    let categories: [WidgetCategoryBalance]
+    var balancesHidden: Bool
+    var categories: [WidgetCategoryBalance]
 
     // MARK: - Accounts
 
@@ -251,9 +250,6 @@ struct WidgetSnapshot: Codable, Equatable {
     // rounds once at display (their standard's 4.5); the other widgets keep
     // reading the formatted strings above and ignore these fields.
 
-    /// A fresh identifier per write, so every figure in one Signature entry
-    /// can be traced to one snapshot version. nil before it existed.
-    var snapshotID: String?
     /// The budget's currency settings, mirrored from the app's standard
     /// UserDefaults like balancesHidden.
     var amountFormat: WidgetAmountFormat?

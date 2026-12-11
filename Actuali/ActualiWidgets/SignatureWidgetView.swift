@@ -800,13 +800,11 @@ struct SignatureParts {
     }
 
     static func categoryCount(_ count: Int, locale: Locale) -> String {
-        count == 1 ? String(localized: "1 category")
-            : String(format: String(localized: "%lld categories", locale: locale), count)
+        String(localized: "\(count) categories", locale: locale)
     }
 
     static func billCount(_ count: Int, locale: Locale) -> String {
-        count == 1 ? String(localized: "1 bill remaining")
-            : String(format: String(localized: "%lld bills remaining", locale: locale), count)
+        String(localized: "\(count) bills remaining", locale: locale)
     }
 
     // MARK: Tiles
@@ -1304,9 +1302,7 @@ enum SignatureSample {
             bill("water", "Water", -6400, 29),
         ]
         snapshot.payday = WidgetPayday(day: 19, month: 12, year: 2026, accountId: "everyday")
-        snapshot.snapshotID = "sample"
-        // Symbol Only off, the app's default, which Signature overrides.
-        snapshot.amountFormat = WidgetAmountFormat(currencyCode: "USD", narrowSymbol: false, numberFormat: "comma-dot", hideDecimalPlaces: false)
+        snapshot.amountFormat = WidgetAmountFormat(currencyCode: "USD", numberFormat: "comma-dot", hideDecimalPlaces: false)
         return snapshot
     }
 }

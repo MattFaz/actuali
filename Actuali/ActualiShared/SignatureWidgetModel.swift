@@ -51,8 +51,6 @@ enum SignatureBillUrgency: Equatable {
 /// Every figure one Signature entry shows, from one snapshot version. All
 /// amounts are integer cents; SignatureMoney rounds once, at display.
 struct SignatureFigures: Equatable {
-    /// The snapshot version every figure here came from.
-    let snapshotID: String
     let format: WidgetAmountFormat
     let balancesHidden: Bool
     /// YYYYMMDD for the entry's day.
@@ -75,8 +73,9 @@ struct SignatureFigures: Equatable {
     /// This month's outstanding bills (outflows due by month end, overdue
     /// ones included), soonest first.
     let bills: [WidgetBillItem]
-    /// Set only when the next payday falls this month and its account is in
-    /// the snapshot; otherwise the no-payday fallbacks (10.1) apply.
+    /// Set only when the next payday falls between today and month end and
+    /// its account is in the snapshot (a snapshot can outlive its payday);
+    /// otherwise the no-payday fallbacks (10.1) apply.
     let payday: WidgetPayday?
     let paydayAccount: WidgetAccountBalance?
     /// Every open account, to name a bill's source account.
@@ -99,7 +98,7 @@ struct SignatureFigures: Equatable {
         now: Date,
         calendar: Calendar = .current
     ) {
-        guard let snapshot, let snapshotID = snapshot.snapshotID, let format = snapshot.amountFormat,
+        guard let snapshot, let format = snapshot.amountFormat,
               now.timeIntervalSince(snapshot.generatedAt) <= Self.maxAge,
               let monthStart = calendar.dateInterval(of: .month, for: now)?.start,
               snapshot.generatedAt >= monthStart,
@@ -110,7 +109,6 @@ struct SignatureFigures: Equatable {
         let year = parts.year ?? 0, month = parts.month ?? 0, day = parts.day ?? 0
         let monthEnd = year * 10000 + month * 100 + daysInMonth
 
-        self.snapshotID = snapshotID
         self.format = format
         balancesHidden = snapshot.balancesHidden
         today = year * 10000 + month * 100 + day
@@ -130,7 +128,7 @@ struct SignatureFigures: Equatable {
         // than that undercounts This Month; carry a month total if it shows up.
         bills = (snapshot.upcomingBills ?? []).filter { $0.amount < 0 && Self.dateKey(of: $0) <= monthEnd }
         let paydayAccount = snapshot.payday.flatMap { payday in allAccounts.first { $0.id == payday.accountId } }
-        if let payday = snapshot.payday, payday.dateKey <= monthEnd, let paydayAccount {
+        if let payday = snapshot.payday, payday.dateKey >= today, payday.dateKey <= monthEnd, let paydayAccount {
             self.payday = payday
             self.paydayAccount = paydayAccount
         } else {
