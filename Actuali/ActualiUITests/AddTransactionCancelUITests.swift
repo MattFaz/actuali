@@ -61,6 +61,41 @@ final class AddTransactionCancelUITests: XCTestCase {
         assertAmountCleared(in: app)
     }
 
+    /// An edit has the same close button as an add, and it discards the edit
+    /// in one tap like the Cancel row does.
+    @MainActor
+    func testCloseDiscardsAnEdit() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "0"]
+        app.launch()
+
+        let account = app.staticTexts["Chase Checking"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 10))
+        account.tap()
+        let transaction = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'transactionRow.' AND label CONTAINS 'Trader Joe'"
+        )).firstMatch
+        // Settled first: a tap that lands mid-push is held long enough to
+        // start selecting instead of opening the row.
+        XCTAssertTrue(transaction.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        transaction.tap()
+        XCTAssertTrue(app.navigationBars["Edit Transaction"].waitForExistence(timeout: 5))
+
+        let sign = app.buttons["addTransaction.sign"]
+        XCTAssertTrue(sign.waitForExistence(timeout: 5))
+        XCTAssertEqual(sign.value as? String, "Outflow")
+        sign.tap()
+        XCTAssertEqual(sign.value as? String, "Inflow")
+
+        app.buttons["addTransaction.close"].tap()
+        XCTAssertTrue(app.navigationBars["Edit Transaction"].waitForNonExistence(timeout: 10),
+                      "edit sheet stayed open after closing")
+
+        transaction.tap()
+        XCTAssertTrue(sign.waitForExistence(timeout: 10))
+        XCTAssertEqual(sign.value as? String, "Outflow", "closing saved the flipped sign")
+    }
+
     /// Add used to be a tab, so a Start Page of "addTransaction" may still be
     /// stored from then.
     @MainActor
