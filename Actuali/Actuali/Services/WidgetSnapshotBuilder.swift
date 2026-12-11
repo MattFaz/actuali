@@ -28,7 +28,10 @@ extension BudgetStore {
             goalsEnabled: goalTemplatesEnabled,
             progressBarsInverted: showInverseBudgetProgressBars,
             hiddenProgressCategoryIds: hiddenBudgetProgressCategoryIDs,
-            categoryStatusColors: customCategoryStatusColors
+            categoryStatusColors: customCategoryStatusColors,
+            amountFormat: WidgetAmountFormat(
+                currencyCode: currencyCode, numberFormat: numberFormat.rawValue, hideDecimalPlaces: hideDecimalPlaces
+            )
         )
         // Keep the footer's refresh time current without reloading unchanged balances.
         var comparable = snapshot
@@ -88,7 +91,8 @@ extension WidgetSnapshot {
         progressBarsInverted: Bool = false,
         hiddenProgressCategoryIds: Set<String> = [],
         categoryStatusColors: [String: CategoryStatusDotColorComponents] = [:],
-        locale: Locale = .autoupdatingCurrent
+        locale: Locale = .autoupdatingCurrent,
+        amountFormat: WidgetAmountFormat? = nil
     ) -> WidgetSnapshot {
         let comparison = monthToDateSpending.flatMap { $0.lastMonth.isEmpty ? nil : $0 }
         let sortedCategories = budgets
@@ -172,11 +176,19 @@ extension WidgetSnapshot {
         snapshot.formattedTotalIncome = budgetMonth.map { format($0.totalIncome) }
         snapshot.upcomingBills = billItems
         let today = Calendar.current.dateComponents([.year, .month, .day], from: generatedAt)
+        let todayKey = (today.year ?? 0) * 10000 + (today.month ?? 0) * 100 + (today.day ?? 0)
+        snapshot.amountFormat = amountFormat
+        snapshot.payday = Self.nextPayday(
+            schedules: schedules, statuses: scheduleStatuses, activeAccountIds: activeAccountIds, onOrAfter: todayKey
+        )
+        snapshot.netWorthChangeThisMonth = Self.netWorthChange(
+            transactions, accountIds: activeAccountIds, month: month
+        )
         snapshot.addTransactions(
             transactions,
             accounts: accounts,
             hiddenCategoryIds: Set(budgetMonth.map { $0.hiddenCategoryBudgets.map(\.categoryId) + $0.hiddenIncomeCategories.map(\.categoryId) } ?? []),
-            through: (today.year ?? 0) * 10000 + (today.month ?? 0) * 100 + (today.day ?? 0),
+            through: todayKey,
             format: format
         )
         if let comparison {
@@ -313,14 +325,7 @@ extension WidgetSnapshot {
         format: (Int) -> String
     ) -> [WidgetBillItem] {
         schedules
-            .filter { schedule in
-                guard !schedule.completed,
-                      statuses[schedule.id] != .paid,
-                      let accountId = schedule.accountId,
-                      activeAccountIds.contains(accountId)
-                else { return false }
-                return true
-            }
+            .filter { isListed($0, statuses: statuses, activeAccountIds: activeAccountIds) }
             .compactMap { schedule in schedule.nextDate.map { (schedule, $0) } }
             .sorted { $0.1 < $1.1 }
             .prefix(WidgetRowLimits.fitted)
@@ -341,8 +346,52 @@ extension WidgetSnapshot {
                     dueDay: date.day,
                     dueMonth: date.month,
                     dueYear: date.year,
-                    status: status
+                    status: status,
+                    accountId: schedule.accountId
                 )
             }
+    }
+
+    /// The schedules buildUpcomingBills lists: live, unpaid, on an open account.
+    private static func isListed(
+        _ schedule: ScheduleSummary, statuses: [String: ScheduleStatus], activeAccountIds: Set<String>
+    ) -> Bool {
+        !schedule.completed && statuses[schedule.id] != .paid
+            && schedule.accountId.map(activeAccountIds.contains) == true
+    }
+
+    /// The earliest income schedule (a positive amount) due on or after
+    /// `onOrAfter` (YYYYMMDD), from the same schedules the bill list uses.
+    /// A missed paycheck dated earlier is not a payday still to come.
+    private static func nextPayday(
+        schedules: [ScheduleSummary],
+        statuses: [String: ScheduleStatus],
+        activeAccountIds: Set<String>,
+        onOrAfter: Int
+    ) -> WidgetPayday? {
+        schedules
+            .filter { $0.postAmount > 0 && isListed($0, statuses: statuses, activeAccountIds: activeAccountIds) }
+            .compactMap { schedule -> WidgetPayday? in
+                guard let date = schedule.nextDate, let accountId = schedule.accountId else { return nil }
+                return WidgetPayday(day: date.day, month: date.month, year: date.year, accountId: accountId)
+            }
+            .filter { $0.dateKey >= onOrAfter }
+            .min { $0.dateKey < $1.dateKey }
+    }
+
+    /// Net worth's change since the 1st of `month`: every open-account
+    /// transaction dated in or after it, post-dated ones included because the
+    /// balances include them. `transactions` is BudgetStore's newest-first
+    /// page, split parents standing in for their children, so the sum is
+    /// exact only when the page reaches back past the 1st or holds the whole
+    /// history; otherwise nil rather than a partial figure.
+    static func netWorthChange(_ transactions: [Transaction], accountIds: Set<String>, month: String) -> Int? {
+        guard let monthKey = Int(month.replacingOccurrences(of: "-", with: "")) else { return nil }
+        let complete = transactions.count < BudgetDatabase.transactionPageSize
+            || transactions.contains { $0.date / 100 < monthKey }
+        guard complete else { return nil }
+        return transactions
+            .filter { $0.date / 100 >= monthKey && accountIds.contains($0.accountId) }
+            .reduce(0) { $0 + $1.amount }
     }
 }

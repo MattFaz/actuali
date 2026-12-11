@@ -11,7 +11,7 @@ struct OverviewWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(
             kind: "OverviewWidget",
-            intent: SelectCategoriesIntent.self,
+            intent: OverviewConfigurationIntent.self,
             provider: OverviewProvider()
         ) { entry in
             OverviewWidgetView(entry: entry)
@@ -76,17 +76,17 @@ struct OverviewProvider: AppIntentTimelineProvider {
         .sample
     }
 
-    func snapshot(for configuration: SelectCategoriesIntent, in context: Context) async -> OverviewEntry {
+    func snapshot(for configuration: OverviewConfigurationIntent, in context: Context) async -> OverviewEntry {
         context.isPreview ? .sample : entry(for: configuration)
     }
 
-    func timeline(for configuration: SelectCategoriesIntent, in context: Context) async -> Timeline<OverviewEntry> {
+    func timeline(for configuration: OverviewConfigurationIntent, in context: Context) async -> Timeline<OverviewEntry> {
         let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
         return Timeline(entries: [entry(for: configuration)], policy: .after(nextMidnight))
     }
 
     /// Fixed section sizes (WidgetRowLimits.overview): one family, so no per-family limits.
-    private func entry(for configuration: SelectCategoriesIntent) -> OverviewEntry {
+    private func entry(for configuration: OverviewConfigurationIntent) -> OverviewEntry {
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {
             return .empty
@@ -102,7 +102,9 @@ struct OverviewProvider: AppIntentTimelineProvider {
             formattedTotalBudgeted: snapshot.formattedTotalBudgeted,
             spentFraction: snapshot.spentFraction,
             isOverbudget: snapshot.isOverbudget,
-            accounts: snapshot.accounts(matching: [], limit: WidgetRowLimits.overview.accounts),
+            accounts: snapshot.accounts(
+                matching: (configuration.accounts ?? []).map(\.id), limit: WidgetRowLimits.overview.accounts
+            ),
             categories: snapshot.categories(
                 matching: (configuration.categories ?? []).map(\.id), limit: WidgetRowLimits.overview.categories
             ),

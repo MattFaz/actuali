@@ -2720,6 +2720,26 @@ struct WidgetSnapshotTests {
         #expect(snapshot.categories(matching: ["c4", "gone"], limit: overviewCategoryLimit).map(\.id) == ["c4"])
     }
 
+    /// The Accounts choice follows the Categories rules: chosen order, capped
+    /// at the section size, a deleted account skipped. A chosen off-budget
+    /// account shows, as in Account Balances; only the default skips them.
+    @Test func overviewShowsChosenAccountsInChosenOrderCappedAtThree() {
+        let snapshot = overviewSnapshot()
+
+        #expect(snapshot.accounts(matching: ["a4", "a1", "a0", "a2"], limit: overviewAccountLimit).map(\.id) == ["a4", "a1", "a0"])
+        #expect(snapshot.accounts(matching: ["a3", "a0"], limit: overviewAccountLimit).map(\.id) == ["a3", "a0"])
+        #expect(snapshot.accounts(matching: ["gone", "a2"], limit: overviewAccountLimit).map(\.id) == ["a2"])
+        #expect(snapshot.accounts(matching: ["gone"], limit: overviewAccountLimit).isEmpty)
+    }
+
+    @Test func overviewChosenAccountsStayMaskedWhenHidden() {
+        let snapshot = overviewSnapshot(balancesHidden: true)
+
+        let shown = snapshot.accounts(matching: ["a4", "a1"], limit: overviewAccountLimit)
+        #expect(shown.map(\.id) == ["a4", "a1"])
+        #expect(shown.allSatisfy { $0.formattedBalance == "••••" })
+    }
+
     /// Each section's own empty line covers this: a budget with no accounts,
     /// transactions or bills still shows its headline and categories.
     @Test func overviewSectionsWithoutDataAreEmpty() {
