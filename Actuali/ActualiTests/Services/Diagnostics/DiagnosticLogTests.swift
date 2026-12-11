@@ -507,6 +507,20 @@ struct DiagnosticLogTests {
         #expect(report.filename.hasSuffix(".txt"))
     }
 
+    /// The widgets' bars follow Inverse Progress Bars, so the report shows
+    /// it as set, not inactive, with the Budget tab's bars off.
+    @MainActor
+    @Test func inverseProgressBarsIsReportedWithBudgetBarsOff() {
+        let report = DiagnosticReportBuilder.make(
+            snapshot: .empty,
+            settings: .empty,
+            environment: .empty,
+            generatedAt: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+
+        #expect(report.text.split(separator: "\n").contains("Inverse progress bars: no"))
+    }
+
     @MainActor
     @Test func diagnosticReportRendersEverySettingsField() {
         let settings = DiagnosticSettingsSnapshot(

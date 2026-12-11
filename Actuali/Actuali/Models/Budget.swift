@@ -223,6 +223,13 @@ struct CategoryBudget: Identifiable, Hashable {
         budgeted != 0 || spent != 0
     }
 
+    /// Whether this row has a bar, given the categories whose bar the user
+    /// hid. The Budget tab draws it with Budget Progress Bars on, the widgets
+    /// with their own switch on and balances shown.
+    func showsProgressBar(hiding hiddenIds: Set<String>) -> Bool {
+        showsProgressBar && !hiddenIds.contains(categoryId)
+    }
+
     /// A compact, mode-neutral description of where this category stands.
     /// Views translate it into envelope or tracking language as needed.
     var progressState: CategoryProgressState {
@@ -240,14 +247,6 @@ struct CategoryBudget: Identifiable, Hashable {
         }
         return .funded
     }
-}
-
-enum CategoryProgressState: String, CaseIterable, Hashable {
-    case unassigned
-    case funded
-    case spending
-    case spent
-    case overspent
 }
 
 struct QuickAssignSuggestion: Identifiable, Equatable {

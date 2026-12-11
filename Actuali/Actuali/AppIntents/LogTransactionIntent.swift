@@ -58,7 +58,7 @@ struct LogTransactionIntent: AppIntent {
     }
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Log \(\.$amount) at \(\.$payee) for \(\.$budget) in \(\.$account)") {
+        Summary("Log a transaction in \(\.$budget) for \(\.$amount) using \(\.$account) at \(\.$payee)") {
             \.$cardHint
             \.$notes
             \.$category

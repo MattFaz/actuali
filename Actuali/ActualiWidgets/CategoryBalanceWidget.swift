@@ -22,17 +22,32 @@ struct CategoryBalanceEntry: TimelineEntry {
     let balancesHidden: Bool
     let categories: [WidgetCategoryBalance]
     let hasSnapshot: Bool
+    /// nil with Budget Progress Bars switched off in the widget's settings.
+    var barStyle: WidgetProgressBarStyle?
 
     static let sample = CategoryBalanceEntry(
         date: .now,
         balancesHidden: false,
         categories: [
-            WidgetCategoryBalance(id: "dining", name: "🍽️ Dining Out", available: 12350, formattedAvailable: "$123.50"),
-            WidgetCategoryBalance(id: "groceries", name: "🛒 Groceries", available: 8020, formattedAvailable: "$80.20"),
-            WidgetCategoryBalance(id: "fun", name: "🎉 Fun Money", available: -1550, formattedAvailable: "-$15.50"),
-            WidgetCategoryBalance(id: "transport", name: "🚌 Transport", available: 4000, formattedAvailable: "$40.00"),
+            WidgetCategoryBalance(
+                id: "dining", name: "🍽️ Dining Out", available: 12350, formattedAvailable: "$123.50",
+                progress: WidgetCategoryProgress(fill: 0.51, state: .spending)
+            ),
+            WidgetCategoryBalance(
+                id: "groceries", name: "🛒 Groceries", available: 8020, formattedAvailable: "$80.20",
+                progress: WidgetCategoryProgress(fill: 0.84, state: .spending)
+            ),
+            WidgetCategoryBalance(
+                id: "fun", name: "🎉 Fun Money", available: -1550, formattedAvailable: "-$15.50",
+                progress: WidgetCategoryProgress(fill: 1, state: .overspent)
+            ),
+            WidgetCategoryBalance(
+                id: "transport", name: "🚌 Transport", available: 4000, formattedAvailable: "$40.00",
+                progress: WidgetCategoryProgress(fill: 0.33, state: .spending)
+            ),
         ],
-        hasSnapshot: true
+        hasSnapshot: true,
+        barStyle: WidgetProgressBarStyle()
     )
 }
 
@@ -64,7 +79,8 @@ struct CategoryBalanceProvider: AppIntentTimelineProvider {
             date: snapshot.generatedAt,
             balancesHidden: snapshot.balancesHidden,
             categories: snapshot.categories(matching: chosenIds, limit: limit),
-            hasSnapshot: true
+            hasSnapshot: true,
+            barStyle: configuration.showsProgressBars ? snapshot.progressBarStyle : nil
         )
     }
 }
@@ -113,6 +129,10 @@ struct CategoryBalanceWidgetView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
+            if let progress = category.progress, let barStyle = entry.barStyle {
+                WidgetCategoryBar(progress: progress, style: barStyle)
+                    .padding(.vertical, 3)
+            }
             Text(String(localized: "available"))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
@@ -124,8 +144,8 @@ struct CategoryBalanceWidgetView: View {
     }
 
     /// Medium, large, and extra-large portrait share one single-column list;
-    /// Medium lists its provider's four, and the larger families as many of
-    /// the chosen categories as fit.
+    /// Medium lists its provider's four (fewer fit with bars), and the
+    /// larger families as many of the chosen categories as fit.
     private var listLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
             WidgetHeader(title: String(localized: "Category Balances"), icon: "chart.pie")
@@ -160,6 +180,7 @@ struct CategoryBalanceWidgetView: View {
                 .layoutPriority(1)
                 .foregroundStyle(category.availableColor(hidden: entry.balancesHidden))
         }
+        .categoryBar(category.progress, style: entry.barStyle)
     }
 
     /// Medium rows stay untagged.
