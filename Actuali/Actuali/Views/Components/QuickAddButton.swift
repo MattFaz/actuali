@@ -7,18 +7,41 @@ extension View {
     /// pushed on top don't inherit it.
     ///
     /// Without an `action` it opens the form for the default account. A screen
-    /// that stands for one account passes its own, to add to that account.
+    /// that stands for one account passes its own, to add to that account; it
+    /// gets the button's zoom source ID for `addTransactionZoom(from:in:)`.
     /// `isVisible` hides the button the same way the setting does, without
     /// rebuilding the page underneath.
-    func quickAddButton(isVisible: Bool = true, action: (() -> Void)? = nil) -> some View {
+    func quickAddButton(isVisible: Bool = true, action: ((UUID) -> Void)? = nil) -> some View {
         modifier(QuickAddButtonModifier(isVisible: isVisible, action: action))
     }
+
+    /// Zooms an add sheet out of the "+" that opened it, and back into it on
+    /// dismiss. Without a source (a Home Screen quick action, a widget link,
+    /// Command-N) the sheet keeps the system's own presentation.
+    @ViewBuilder
+    func addTransactionZoom(from sourceID: UUID?, in namespace: Namespace.ID) -> some View {
+        if let sourceID {
+            navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+            self
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// The namespace a Quick Add button marks itself in as a zoom source. Set
+    /// by whoever presents the sheet the button opens.
+    @Entry var quickAddNamespace: Namespace.ID?
 }
 
 private struct QuickAddButtonModifier: ViewModifier {
     @EnvironmentObject private var budgetStore: BudgetStore
+    @Environment(\.quickAddNamespace) private var namespace
+    /// Each button is its own zoom source: TabView keeps every tab's button
+    /// alive, and a pushed page's button sits over its parent's.
+    @State private var sourceID = UUID()
     let isVisible: Bool
-    let action: (() -> Void)?
+    let action: ((UUID) -> Void)?
 
     /// Hidden by the caller or by choice, or nothing to add to: without an
     /// open account the form has no account to open on.
@@ -35,13 +58,30 @@ private struct QuickAddButtonModifier: ViewModifier {
             .safeAreaPadding(.bottom, isShown ? QuickAddButton.clearance : 0)
             .overlay(alignment: .bottomTrailing) {
                 if isShown {
-                    QuickAddButton(action: action ?? { NotificationRouter.shared.pendingAddTransaction = true })
+                    QuickAddButton { (action ?? Self.openSharedSheet)(sourceID) }
+                        .zoomSource(id: sourceID, in: namespace)
                         .padding(QuickAddButton.margin)
                         // A search keyboard covers the button rather than
                         // pushing it up over the results.
                         .ignoresSafeArea(.keyboard)
                 }
             }
+    }
+
+    private static func openSharedSheet(from sourceID: UUID) {
+        NotificationRouter.shared.addTransactionSourceID = sourceID
+        NotificationRouter.shared.pendingAddTransaction = true
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func zoomSource(id: UUID, in namespace: Namespace.ID?) -> some View {
+        if let namespace {
+            matchedTransitionSource(id: id, in: namespace)
+        } else {
+            self
+        }
     }
 }
 

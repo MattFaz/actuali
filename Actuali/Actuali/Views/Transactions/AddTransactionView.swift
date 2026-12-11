@@ -21,8 +21,8 @@ struct AddTransactionView: View {
     /// Width of the sign glyph beside the amount, scaled with the glyph's own
     /// text style so it never clips at accessibility sizes. The same width is
     /// reserved on the opposite side so the amount itself stays centered.
+    /// One diameter for the header's glass circles: sign, close and photo.
     @ScaledMetric(relativeTo: .title2) private var amountSignWidth: CGFloat = 40
-    @ScaledMetric(relativeTo: .footnote) private var closeSize: CGFloat = 30
     /// Floor for the content-sized amount field: keeps an empty field wide
     /// enough to stay tappable and keep its placeholder visible at every
     /// text size.
@@ -552,11 +552,13 @@ struct AddTransactionView: View {
                         Button {
                             toggleDirection()
                         } label: {
-                            Text(amountSignSymbol)
-                                .font(.title2.weight(.bold))
+                            // A symbol, not a "+"/"-" character: the text's
+                            // line box sat the hyphen low in the circle.
+                            Image(systemName: isInflow ? "plus" : "minus")
+                                .font(.body.weight(.semibold))
                                 .foregroundStyle(amountSignColor)
                                 .frame(width: amountSignWidth, height: amountSignWidth)
-                                .background(amountSignColor.opacity(0.14), in: Circle())
+                                .modifier(HeaderGlassCircle())
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
@@ -588,23 +590,22 @@ struct AddTransactionView: View {
                     // replaced did: a confirmation popover beside the amount
                     // read as clutter.
                     .overlay(alignment: .topTrailing) {
-                        if !isEditing {
-                            Button(action: cancelEntry) {
-                                Image(systemName: "xmark")
-                                    .font(.footnote.weight(.bold))
-                                    .foregroundStyle(.red)
-                                    .frame(width: closeSize, height: closeSize)
-                                    .background(Color.red.opacity(0.14), in: Circle())
-                                    // A one-tap discard needs the full 44pt
-                                    // target, not just the drawn circle.
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Close")
-                            .accessibilityIdentifier("addTransaction.close")
-                            .keyboardShortcut(.cancelAction)
+                        Button(action: cancelEntry) {
+                            Image(systemName: "xmark")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .frame(width: amountSignWidth, height: amountSignWidth)
+                                .modifier(HeaderGlassCircle())
+                                // A one-tap discard needs the full 44pt
+                                // target, not just the drawn circle.
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Close")
+                        .accessibilityIdentifier("addTransaction.close")
+                        // An edit's Cancel row already owns Esc.
+                        .keyboardShortcut(isEditing ? nil : .cancelAction)
                     }
                     // Mirrors the close button on the other side of the amount.
                     .overlay(alignment: .topLeading) {
@@ -626,8 +627,8 @@ struct AddTransactionView: View {
                                     }
                                     .offset(x: -2, y: 2)
                                     .foregroundStyle(Color.accentColor)
-                                    .frame(width: closeSize, height: closeSize)
-                                    .background(Color.accentColor.opacity(0.14), in: Circle())
+                                    .frame(width: amountSignWidth, height: amountSignWidth)
+                                    .modifier(HeaderGlassCircle())
                                     .frame(minWidth: 44, minHeight: 44)
                                     .contentShape(Rectangle())
                             }
@@ -828,9 +829,8 @@ struct AddTransactionView: View {
                 }
 
                 // Cancel ends the form rather than sitting in the navigation
-                // bar. Adding has the close button beside the amount instead,
-                // reachable with the keypad up, so a second way out would
-                // only duplicate it.
+                // bar. Adding has only the close button beside the amount,
+                // reachable with the keypad up.
                 if isEditing {
                     Section {
                         Button(role: .destructive, action: cancelEntry) {
@@ -1145,10 +1145,6 @@ struct AddTransactionView: View {
         return String(localized: "Transfer from \(source) to \(destination)", locale: locale)
     }
 
-    private var amountSignSymbol: String {
-        isInflow ? "+" : "-"
-    }
-
     private var amountSignColor: Color {
         switch txType {
         case .expense: .red
@@ -1378,6 +1374,18 @@ enum SplitEntryMath {
     /// AmountInputField keeps in its binding.
     static func amountString(fromCents cents: Int) -> String {
         "\(cents / 100).\(String(format: "%02d", cents % 100))"
+    }
+}
+
+/// The form's header circles: neutral Liquid Glass on iOS 26, so a glyph's
+/// own colour carries the meaning, and a material before that.
+private struct HeaderGlassCircle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            content.background(.regularMaterial, in: Circle())
+        }
     }
 }
 

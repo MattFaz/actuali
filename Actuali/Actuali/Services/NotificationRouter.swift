@@ -49,6 +49,10 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
     /// `MainTabView` presents the sheet, and dismissing it clears the flag.
     @Published var pendingAddTransaction = false
 
+    /// The Quick Add button that set `pendingAddTransaction`, for the sheet
+    /// to zoom out of. Nil for the ways in that have no button.
+    var addTransactionSourceID: UUID?
+
     /// From a tapped new-transaction notification.
     @Published var destination: NotificationDestination?
 
