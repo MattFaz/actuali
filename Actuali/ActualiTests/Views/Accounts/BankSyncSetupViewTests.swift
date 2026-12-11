@@ -26,6 +26,78 @@ struct BankSyncSetupViewTests {
         #expect(BankSyncSetupView.showsWalletRow(for: .authorized))
     }
 
+    // MARK: - Automatic sync interval (upstream's `bankSyncInterval.test.ts`)
+
+    private func parts(_ minutes: Int, held: BankSyncSetupView.IntervalUnit? = nil) -> String {
+        let parts = BankSyncSetupView.intervalParts(minutes: minutes, unit: held)
+        return "\(parts.value) \(parts.unit)"
+    }
+
+    @Test func intervalPartsUseTheLargestUnitThatDividesEvenly() {
+        #expect(parts(30) == "30 minute")
+        #expect(parts(60) == "1 hour")
+        #expect(parts(360) == "6 hour")
+        #expect(parts(1440) == "1 day")
+        #expect(parts(4320) == "3 day")
+        #expect(parts(10080) == "1 week")
+        #expect(parts(20160) == "2 week")
+        // A larger unit that doesn't divide steps down, as far as minutes.
+        #expect(parts(10140) == "169 hour")
+        #expect(parts(1500) == "25 hour")
+        #expect(parts(90) == "90 minute")
+        #expect(parts(1450) == "1450 minute")
+    }
+
+    @Test func intervalPartsStartAtOneHourForAnythingThatIsntAnInterval() {
+        #expect(parts(0) == "1 hour")
+        #expect(parts(-5) == "1 hour")
+    }
+
+    /// The stepper holds its unit, so 60 minutes stays 60 minutes rather than
+    /// turning into 1 hour under someone's finger.
+    @Test func intervalPartsKeepAHeldUnitThatDivides() {
+        #expect(parts(60, held: .minute) == "60 minute")
+        #expect(parts(1440, held: .hour) == "24 hour")
+        #expect(parts(10080, held: .day) == "7 day")
+        #expect(parts(90, held: .hour) == "90 minute")
+        #expect(parts(0, held: .day) == "1 hour")
+    }
+
+    @Test func steppingUpInMinutesPassesTheHourOneMinuteAtATime() {
+        var minutes = 58
+        var seen: [Int] = []
+        for _ in 0..<3 {
+            let parts = BankSyncSetupView.intervalParts(minutes: minutes, unit: .minute)
+            minutes = BankSyncSetupView.intervalMinutes(value: parts.value + 1, unit: parts.unit)
+            seen.append(minutes)
+        }
+        #expect(seen == [59, 60, 61])
+    }
+
+    @Test func intervalMinutesConvertEachUnit() {
+        #expect(BankSyncSetupView.intervalMinutes(value: 30, unit: .minute) == 30)
+        #expect(BankSyncSetupView.intervalMinutes(value: 6, unit: .hour) == 360)
+        #expect(BankSyncSetupView.intervalMinutes(value: 2, unit: .day) == 2880)
+        #expect(BankSyncSetupView.intervalMinutes(value: 3, unit: .week) == 30240)
+        // Less than one of the unit counts as one.
+        #expect(BankSyncSetupView.intervalMinutes(value: 0, unit: .day) == 1440)
+    }
+
+    /// Banks rate-limit refreshes, so upstream never stores less than 15 minutes.
+    @Test func intervalMinutesNeverGoBelowTheFloor() {
+        #expect(BankSyncSetupView.intervalMinutes(value: 1, unit: .minute) == 15)
+        #expect(BankSyncSetupView.intervalMinutes(value: 14, unit: .minute) == 15)
+        #expect(BankSyncSetupView.intervalMinutes(value: -3, unit: .minute) == 15)
+        #expect(BankSyncSetupView.intervalMinutes(value: 15, unit: .minute) == 15)
+    }
+
+    @Test func intervalPartsRoundTrip() {
+        for minutes in [15, 30, 60, 90, 360, 1440, 1450, 4320, 10080, 20160] {
+            let parts = BankSyncSetupView.intervalParts(minutes: minutes)
+            #expect(BankSyncSetupView.intervalMinutes(value: parts.value, unit: parts.unit) == minutes)
+        }
+    }
+
     // MARK: - BankAccountLinkView.linkableAccounts
 
     private func account(_ id: String, closed: Bool = false) -> Account {

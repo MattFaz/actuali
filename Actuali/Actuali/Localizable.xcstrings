@@ -8060,6 +8060,342 @@
         }
       }
     },
+    "Automatic Syncing" : {
+      "comment" : "Bank Sync settings: section header for the automatic bank sync interval",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatische Synchronisierung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic Syncing"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronización automática"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation automatique"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizzazione automatica"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch synchroniseren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronização automática"
+          }
+        }
+      }
+    },
+    "Every 12 hours" : {
+      "comment" : "Automatic bank sync interval option",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle 12 Stunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every 12 hours"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada 12 horas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les 12 heures"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni 12 ore"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elke 12 uur"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A cada 12 horas"
+          }
+        }
+      }
+    },
+    "Every week" : {
+      "comment" : "Automatic bank sync interval option",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Woche"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every week"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada semana"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes les semaines"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni settimana"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elke week"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas as semanas"
+          }
+        }
+      }
+    },
+    "Custom interval" : {
+      "comment" : "Automatic bank sync interval option that reveals a value and unit",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigenes Intervall"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom interval"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intervalo personalizado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intervalle personnalisé"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intervallo personalizzato"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aangepast interval"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intervalo personalizado"
+          }
+        }
+      }
+    },
+    "Minutes" : {
+      "comment" : "Unit for a custom automatic bank sync interval",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minuten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minutes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minutos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minutes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minuti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minuten"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minutos"
+          }
+        }
+      }
+    },
+    "Hours" : {
+      "comment" : "Unit for a custom automatic bank sync interval",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hours"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heures"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ore"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horas"
+          }
+        }
+      }
+    },
+    "Linked SimpleFIN and Enable Banking accounts sync when you open Actuali or pull to refresh, once one hasn't synced within this interval. Syncs from Actual and your other devices count too. The setting is shared with Actual." : {
+      "comment" : "Footer under the automatic bank sync interval",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verknüpfte SimpleFIN- und Enable-Banking-Konten werden synchronisiert, wenn Sie Actuali öffnen oder zum Aktualisieren nach unten ziehen, sobald eines davon innerhalb dieses Intervalls nicht synchronisiert wurde. Synchronisierungen aus Actual und von Ihren anderen Geräten zählen ebenfalls. Die Einstellung wird mit Actual geteilt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linked SimpleFIN and Enable Banking accounts sync when you open Actuali or pull to refresh, once one hasn't synced within this interval. Syncs from Actual and your other devices count too. The setting is shared with Actual."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las cuentas vinculadas de SimpleFIN y Enable Banking se sincronizan al abrir Actuali o al deslizar hacia abajo para actualizar, cuando alguna no se ha sincronizado dentro de este intervalo. Las sincronizaciones desde Actual y sus otros dispositivos también cuentan. Este ajuste se comparte con Actual."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les comptes SimpleFIN et Enable Banking liés se synchronisent lorsque vous ouvrez Actuali ou tirez pour actualiser, dès que l’un d’eux n’a pas été synchronisé pendant cet intervalle. Les synchronisations depuis Actual et vos autres appareils comptent aussi. Ce réglage est partagé avec Actual."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I conti SimpleFIN ed Enable Banking collegati si sincronizzano quando apri Actuali o trascini per aggiornare, appena uno di essi non è stato sincronizzato entro questo intervallo. Contano anche le sincronizzazioni da Actual e dai tuoi altri dispositivi. L’impostazione è condivisa con Actual."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gekoppelde SimpleFIN- en Enable Banking-rekeningen worden gesynchroniseerd wanneer je Actuali opent of omlaag trekt om te vernieuwen, zodra een ervan niet binnen dit interval is gesynchroniseerd. Synchronisaties vanuit Actual en je andere apparaten tellen ook mee. Deze instelling wordt gedeeld met Actual."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As contas vinculadas do SimpleFIN e do Enable Banking são sincronizadas quando você abre o Actuali ou puxa para atualizar, assim que alguma não tiver sido sincronizada dentro deste intervalo. Sincronizações feitas no Actual e nos seus outros dispositivos também contam. A configuração é compartilhada com o Actual."
+          }
+        }
+      }
+    },
     "Reject" : {
       "comment" : "Button that turns down a bank transaction waiting for approval",
       "extractionState" : "stale",
