@@ -21,8 +21,16 @@ struct AddTransactionView: View {
     /// Width of the sign glyph beside the amount, scaled with the glyph's own
     /// text style so it never clips at accessibility sizes. The same width is
     /// reserved on the opposite side so the amount itself stays centered.
-    @ScaledMetric(relativeTo: .title2) private var amountSignWidth: CGFloat = 40
-    @ScaledMetric(relativeTo: .footnote) private var closeSize: CGFloat = 30
+    /// One diameter for the header's glass circles: sign, close and photo.
+    /// 44pt, the size of the system's glass close button.
+    @ScaledMetric(relativeTo: .title2) private var amountSignWidth: CGFloat = 44
+    /// The sign glyph keeps the 17pt-in-40pt proportion it had before the
+    /// circles grew to 44pt.
+    @ScaledMetric(relativeTo: .title2) private var amountSignGlyphSize: CGFloat = 18.7
+    /// Sized so the drawn X is about 19pt across, 0.44 of the circle, as in
+    /// the system close button (Messages); the symbol's ink is about 0.8 of
+    /// its point size.
+    @ScaledMetric(relativeTo: .title2) private var closeGlyphSize: CGFloat = 23.5
     /// Floor for the content-sized amount field: keeps an empty field wide
     /// enough to stay tappable and keep its placeholder visible at every
     /// text size.
@@ -552,11 +560,13 @@ struct AddTransactionView: View {
                         Button {
                             toggleDirection()
                         } label: {
-                            Text(amountSignSymbol)
-                                .font(.title2.weight(.bold))
+                            // A symbol, not a "+"/"-" character: the text's
+                            // line box sat the hyphen low in the circle.
+                            Image(systemName: isInflow ? "plus" : "minus")
+                                .font(.system(size: amountSignGlyphSize, weight: .semibold))
                                 .foregroundStyle(amountSignColor)
                                 .frame(width: amountSignWidth, height: amountSignWidth)
-                                .background(amountSignColor.opacity(0.14), in: Circle())
+                                .modifier(HeaderGlassCircle())
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
@@ -582,29 +592,39 @@ struct AddTransactionView: View {
                             .accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, alignment: .center)
+                    // The sheet's title, for VoiceOver only: drawn, it would
+                    // push the header row below where add has it.
+                    .background(alignment: .topLeading) {
+                        if isEditing {
+                            Color.clear
+                                .accessibilityElement()
+                                .accessibilityLabel("Edit Transaction")
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("addTransaction.title")
+                        }
+                    }
                     // The add flow opens with the keypad up and has no Cancel
                     // row, so this is the one-tap way out of an accidental
                     // open. It discards straight away, as the Cancel row it
                     // replaced did: a confirmation popover beside the amount
                     // read as clutter.
                     .overlay(alignment: .topTrailing) {
-                        if !isEditing {
-                            Button(action: cancelEntry) {
-                                Image(systemName: "xmark")
-                                    .font(.footnote.weight(.bold))
-                                    .foregroundStyle(.red)
-                                    .frame(width: closeSize, height: closeSize)
-                                    .background(Color.red.opacity(0.14), in: Circle())
-                                    // A one-tap discard needs the full 44pt
-                                    // target, not just the drawn circle.
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Close")
-                            .accessibilityIdentifier("addTransaction.close")
-                            .keyboardShortcut(.cancelAction)
+                        Button(action: cancelEntry) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: closeGlyphSize, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .frame(width: amountSignWidth, height: amountSignWidth)
+                                .modifier(HeaderGlassCircle())
+                                // A one-tap discard needs the full 44pt
+                                // target, not just the drawn circle.
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Close")
+                        .accessibilityIdentifier("addTransaction.close")
+                        // An edit's Cancel row already owns Esc.
+                        .keyboardShortcut(isEditing ? nil : .cancelAction)
                     }
                     // Mirrors the close button on the other side of the amount.
                     .overlay(alignment: .topLeading) {
@@ -626,8 +646,8 @@ struct AddTransactionView: View {
                                     }
                                     .offset(x: -2, y: 2)
                                     .foregroundStyle(Color.accentColor)
-                                    .frame(width: closeSize, height: closeSize)
-                                    .background(Color.accentColor.opacity(0.14), in: Circle())
+                                    .frame(width: amountSignWidth, height: amountSignWidth)
+                                    .modifier(HeaderGlassCircle())
                                     .frame(minWidth: 44, minHeight: 44)
                                     .contentShape(Rectangle())
                             }
@@ -739,6 +759,7 @@ struct AddTransactionView: View {
                     DatePicker(selection: $date, displayedComponents: .date) {
                         Label("Date", systemImage: "calendar")
                     }
+                    .modifier(DateRowInsets())
                     Toggle(isOn: $cleared) {
                         Label("Cleared", systemImage: "checkmark.circle")
                     }
@@ -828,9 +849,8 @@ struct AddTransactionView: View {
                 }
 
                 // Cancel ends the form rather than sitting in the navigation
-                // bar. Adding has the close button beside the amount instead,
-                // reachable with the keypad up, so a second way out would
-                // only duplicate it.
+                // bar. Adding has only the close button beside the amount,
+                // reachable with the keypad up.
                 if isEditing {
                     Section {
                         Button(role: .destructive, action: cancelEntry) {
@@ -904,12 +924,8 @@ struct AddTransactionView: View {
                 keyboardShown = false
             }
             // The form's default ~35pt top inset is dead space without a
-            // header; 8pt keeps the first section off the status bar. Edits
-            // have a title up there and keep the stock inset.
-            .contentMargins(.top, isEditing ? nil : 8, for: .scrollContent)
-            // Only edits carry a title. Every add flow opens on the amount
-            // alone: the sheet's close button sits beside it, so a title bar
-            // would only push the form down.
+            // header; 8pt keeps the first section off the status bar.
+            .contentMargins(.top, 8, for: .scrollContent)
             .navigationDestination(isPresented: $showCategoryPicker) {
                 CategoryPickerView(
                     selectedCategoryId: $selectedCategoryId,
@@ -925,8 +941,12 @@ struct AddTransactionView: View {
                     accounts: orderedOpenAccounts
                 )
             }
-            .navigationTitle(isEditing ? "Edit Transaction" : "")
-            .navigationBarTitleDisplayMode(isEditing ? .automatic : .inline)
+            // Add and edit both open on the amount alone, with the close
+            // button beside it: any title, even a hidden one, keeps a bar
+            // that pushes the form down. An edit names itself to VoiceOver
+            // through the header row instead.
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .listSectionSpacing(.compact)
             .scrollDismissesKeyboard(.interactively)
             // The split's "left to assign" line comes and goes as amounts
@@ -1143,10 +1163,6 @@ struct AddTransactionView: View {
     nonisolated static func transferDirectionDescription(from source: String?, to destination: String?, locale: Locale) -> String {
         guard let source, let destination else { return String(localized: "Transfer", locale: locale) }
         return String(localized: "Transfer from \(source) to \(destination)", locale: locale)
-    }
-
-    private var amountSignSymbol: String {
-        isInflow ? "+" : "-"
     }
 
     private var amountSignColor: Color {
@@ -1378,6 +1394,33 @@ enum SplitEntryMath {
     /// AmountInputField keeps in its binding.
     static func amountString(fromCents cents: Int) -> String {
         "\(cents / 100).\(String(format: "%02d", cents % 100))"
+    }
+}
+
+/// The form's header circles: neutral Liquid Glass on iOS 26, so a glyph's
+/// own colour carries the meaning, and a material before that.
+private struct HeaderGlassCircle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            content.background(.regularMaterial, in: Circle())
+        }
+    }
+}
+
+/// The compact date picker's pill is taller than a label, so the default
+/// vertical insets made its row ~13pt taller than its neighbours. Without
+/// them the row's minimum height sets it, the same as every other row.
+/// ponytail: iOS 26+ only, since the per-edge `listRowInsets` is; iOS 18
+/// keeps the taller row rather than hard-coding the Form's side insets.
+private struct DateRowInsets: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.listRowInsets(.vertical, 0)
+        } else {
+            content
+        }
     }
 }
 

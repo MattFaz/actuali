@@ -38,7 +38,7 @@ final class ReconciliationUITests: XCTestCase {
         let flipped = NSPredicate(format: "count == \(before - 1)")
         expectation(for: flipped, evaluatedWith: uncleared)
         waitForExpectations(timeout: 10)
-        XCTAssertFalse(app.navigationBars["Edit Transaction"].exists,
+        XCTAssertFalse(app.staticTexts["addTransaction.title"].exists,
                        "tapping the dot must not open the edit sheet")
     }
 

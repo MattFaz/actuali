@@ -32,7 +32,13 @@ struct AccountDetailView: View {
     @State private var searchText = ""
     @State private var isTransactionSearchActive = false
     @FocusState private var isTransactionSearchFocused: Bool
-    @State private var showingAddTransaction = false
+    /// This page's two "+" buttons, toolbar and floating, both open the add
+    /// sheet here; it zooms out of whichever was tapped. The sheet is driven
+    /// by the source itself: an `isPresented` sheet built its content before
+    /// a source set alongside the flag had reached it.
+    @Namespace private var addTransactionNamespace
+    @State private var toolbarAddSourceID = UUID()
+    @State private var addTransactionSource: AddTransactionSource?
     @State private var showingReconcile = false
     @State private var showingWalletImport = false
     @State private var editingTransaction: Transaction?
@@ -987,11 +993,12 @@ struct AccountDetailView: View {
                 }
             } else {
                 Button {
-                    showingAddTransaction = true
+                    addTransactionSource = AddTransactionSource(id: toolbarAddSourceID)
                 } label: {
                     Image(systemName: "plus")
                 }
                 .accessibilityLabel("Add Transaction")
+                .matchedTransitionSource(id: toolbarAddSourceID, in: addTransactionNamespace)
             }
         }
         if !isSelecting {
@@ -1092,9 +1099,10 @@ struct AccountDetailView: View {
         }
         // Adds to this account. Selecting hides the tab bar and puts the bulk
         // action bar at the bottom, where the button would sit on it.
-        .quickAddButton(isVisible: !isSelecting && !account.closed) {
-            showingAddTransaction = true
+        .quickAddButton(isVisible: !isSelecting && !account.closed) { sourceID in
+            addTransactionSource = AddTransactionSource(id: sourceID)
         }
+        .environment(\.quickAddNamespace, addTransactionNamespace)
         .navigationTitle(account.name)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: accountIconPhotoLoadID) {
@@ -1203,12 +1211,13 @@ struct AccountDetailView: View {
             WalletImportView(preselectedAccountId: account.id)
                 .environmentObject(budgetStore)
         }
-        .sheet(isPresented: $showingAddTransaction) {
+        .sheet(item: $addTransactionSource) { source in
             AddTransactionView(
                 accountId: account.id,
                 onSaved: handleManualTransactionSaved
             )
             .environmentObject(budgetStore)
+            .addTransactionZoom(from: source.id, in: addTransactionNamespace)
         }
         .sheet(item: $editingTransaction) { transaction in
             AddTransactionView(editing: transaction)
@@ -1263,6 +1272,11 @@ struct AccountDetailView: View {
         }
         .task { await budgetStore.loadSchedules() }
     }
+}
+
+/// Which "+" opened the account's add sheet.
+private struct AddTransactionSource: Identifiable {
+    let id: UUID
 }
 
 #Preview {

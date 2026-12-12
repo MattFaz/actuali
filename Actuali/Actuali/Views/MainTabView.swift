@@ -5,6 +5,7 @@ struct MainTabView: View {
     @StateObject private var notificationRouter = NotificationRouter.shared
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.isWideLayout) private var isWideLayout
+    @Namespace private var quickAddNamespace
 
     private static func initialTab() -> Int {
         #if DEBUG
@@ -68,9 +69,13 @@ struct MainTabView: View {
         // One sheet for every way in: the Quick Add button, the Home Screen
         // quick action and the widget link. It lives here rather than on a
         // page so it opens from any tab, and with the button switched off.
-        .sheet(isPresented: $notificationRouter.pendingAddTransaction) {
+        .sheet(isPresented: $notificationRouter.pendingAddTransaction, onDismiss: {
+            notificationRouter.addTransactionSourceID = nil
+        }) {
             AddTransactionSheet()
+                .addTransactionZoom(from: notificationRouter.addTransactionSourceID, in: quickAddNamespace)
         }
+        .environment(\.quickAddNamespace, quickAddNamespace)
         // Here rather than on the Quick Add button, which isn't on More and
         // can be switched off. Invisible, like the form's Command-Return.
         .background {
