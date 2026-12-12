@@ -16,17 +16,18 @@ struct AddTransactionInteractionTests {
 
         init(
             store: BudgetStore,
+            editing: Actuali.Transaction? = nil,
             saveOverride: ((BudgetStore.TransactionForm) async throws -> PendingImportApprover.SaveResult)? = nil
         ) throws {
             let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
             previousWindow = scene.windows.first { $0.isKeyWindow }
             controller = UIHostingController(rootView: AnyView(
-                AddTransactionView(
+                (editing.map { AddTransactionView(editing: $0) } ?? AddTransactionView(
                     accountId: "acct-1",
                     payee: "Cafe",
                     amountCents: 1000,
                     saveOverride: saveOverride
-                )
+                ))
                 .environmentObject(store)
             ))
             window = UIWindow(windowScene: scene)
@@ -106,6 +107,16 @@ struct AddTransactionInteractionTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(predicate())
+    }
+
+    @Test func editingHidesTheReceiptFromNotes() async throws {
+        let (store, database, path) = try await Self.fixture()
+        defer { cleanup(path) }
+        var transaction = try #require(await database.fetchTransaction(id: "history"))
+        transaction.notes = "Gift\n" + PurchaseDetailsTests.taggedBlock
+        let form = try HostedForm(store: store, editing: transaction)
+        defer { form.close() }
+        try await Self.waitUntil { (try? form.notesField().text) == "Gift" }
     }
 
     @Test func rapidNotesEditsOnlyLookUpTheLatestInput() async throws {

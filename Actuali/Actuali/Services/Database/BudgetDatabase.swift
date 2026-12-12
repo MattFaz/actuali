@@ -6271,13 +6271,18 @@ final class BudgetDatabase: Sendable {
             var updated: [(transactionId: String, newNotes: String)] = []
             for row in rows {
                 guard let txId: String = row["id"], let notes: String = row["notes"] else { continue }
-                let range = NSRange(notes.startIndex..., in: notes)
                 let escapedTemplate = NSRegularExpression.escapedTemplate(for: "#\(newName)") + "$1"
-                let replaced = regex.stringByReplacingMatches(
-                    in: notes,
-                    range: range,
-                    withTemplate: escapedTemplate
-                )
+                // Only the user's text: a purchase-details block is the enricher's.
+                var parts = PurchaseNote(notes)
+                for keyPath in [\PurchaseNote.before, \.after] {
+                    guard let text = parts[keyPath: keyPath] else { continue }
+                    parts[keyPath: keyPath] = regex.stringByReplacingMatches(
+                        in: text,
+                        range: NSRange(text.startIndex..., in: text),
+                        withTemplate: escapedTemplate
+                    )
+                }
+                let replaced = parts.notes
                 if replaced != notes {
                     try db.execute(
                         sql: "UPDATE transactions SET notes = ? WHERE id = ?",
