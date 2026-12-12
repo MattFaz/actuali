@@ -584,6 +584,17 @@ struct AddTransactionView: View {
                             .accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, alignment: .center)
+                    // The sheet's title, for VoiceOver only: drawn, it would
+                    // push the header row below where add has it.
+                    .background(alignment: .topLeading) {
+                        if isEditing {
+                            Color.clear
+                                .accessibilityElement()
+                                .accessibilityLabel("Edit Transaction")
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("addTransaction.title")
+                        }
+                    }
                     // The add flow opens with the keypad up and has no Cancel
                     // row, so this is the one-tap way out of an accidental
                     // open. It discards straight away, as the Cancel row it
@@ -904,12 +915,8 @@ struct AddTransactionView: View {
                 keyboardShown = false
             }
             // The form's default ~35pt top inset is dead space without a
-            // header; 8pt keeps the first section off the status bar. Edits
-            // have a title up there and keep the stock inset.
-            .contentMargins(.top, isEditing ? nil : 8, for: .scrollContent)
-            // Only edits carry a title. Every add flow opens on the amount
-            // alone: the sheet's close button sits beside it, so a title bar
-            // would only push the form down.
+            // header; 8pt keeps the first section off the status bar.
+            .contentMargins(.top, 8, for: .scrollContent)
             .navigationDestination(isPresented: $showCategoryPicker) {
                 CategoryPickerView(
                     selectedCategoryId: $selectedCategoryId,
@@ -925,8 +932,12 @@ struct AddTransactionView: View {
                     accounts: orderedOpenAccounts
                 )
             }
-            .navigationTitle(isEditing ? "Edit Transaction" : "")
-            .navigationBarTitleDisplayMode(isEditing ? .automatic : .inline)
+            // Add and edit both open on the amount alone, with the close
+            // button beside it: any title, even a hidden one, keeps a bar
+            // that pushes the form down. An edit names itself to VoiceOver
+            // through the header row instead.
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .listSectionSpacing(.compact)
             .scrollDismissesKeyboard(.interactively)
             // The split's "left to assign" line comes and goes as amounts

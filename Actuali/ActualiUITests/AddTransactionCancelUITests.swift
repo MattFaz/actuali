@@ -79,7 +79,7 @@ final class AddTransactionCancelUITests: XCTestCase {
         // start selecting instead of opening the row.
         XCTAssertTrue(transaction.wait(for: \.isHittable, toEqual: true, timeout: 10))
         transaction.tap()
-        XCTAssertTrue(app.navigationBars["Edit Transaction"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["addTransaction.title"].waitForExistence(timeout: 5))
 
         let sign = app.buttons["addTransaction.sign"]
         XCTAssertTrue(sign.waitForExistence(timeout: 5))
@@ -88,7 +88,7 @@ final class AddTransactionCancelUITests: XCTestCase {
         XCTAssertEqual(sign.value as? String, "Inflow")
 
         app.buttons["addTransaction.close"].tap()
-        XCTAssertTrue(app.navigationBars["Edit Transaction"].waitForNonExistence(timeout: 10),
+        XCTAssertTrue(app.staticTexts["addTransaction.title"].waitForNonExistence(timeout: 10),
                       "edit sheet stayed open after closing")
 
         transaction.tap()
