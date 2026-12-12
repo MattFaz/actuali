@@ -22,7 +22,15 @@ struct AddTransactionView: View {
     /// text style so it never clips at accessibility sizes. The same width is
     /// reserved on the opposite side so the amount itself stays centered.
     /// One diameter for the header's glass circles: sign, close and photo.
-    @ScaledMetric(relativeTo: .title2) private var amountSignWidth: CGFloat = 40
+    /// 44pt, the size of the system's glass close button.
+    @ScaledMetric(relativeTo: .title2) private var amountSignWidth: CGFloat = 44
+    /// The sign glyph keeps the 17pt-in-40pt proportion it had before the
+    /// circles grew to 44pt.
+    @ScaledMetric(relativeTo: .title2) private var amountSignGlyphSize: CGFloat = 18.7
+    /// Sized so the drawn X is about 19pt across, 0.44 of the circle, as in
+    /// the system close button (Messages); the symbol's ink is about 0.8 of
+    /// its point size.
+    @ScaledMetric(relativeTo: .title2) private var closeGlyphSize: CGFloat = 23.5
     /// Floor for the content-sized amount field: keeps an empty field wide
     /// enough to stay tappable and keep its placeholder visible at every
     /// text size.
@@ -555,7 +563,7 @@ struct AddTransactionView: View {
                             // A symbol, not a "+"/"-" character: the text's
                             // line box sat the hyphen low in the circle.
                             Image(systemName: isInflow ? "plus" : "minus")
-                                .font(.body.weight(.semibold))
+                                .font(.system(size: amountSignGlyphSize, weight: .semibold))
                                 .foregroundStyle(amountSignColor)
                                 .frame(width: amountSignWidth, height: amountSignWidth)
                                 .modifier(HeaderGlassCircle())
@@ -603,7 +611,7 @@ struct AddTransactionView: View {
                     .overlay(alignment: .topTrailing) {
                         Button(action: cancelEntry) {
                             Image(systemName: "xmark")
-                                .font(.body.weight(.semibold))
+                                .font(.system(size: closeGlyphSize, weight: .semibold))
                                 .foregroundStyle(.primary)
                                 .frame(width: amountSignWidth, height: amountSignWidth)
                                 .modifier(HeaderGlassCircle())
