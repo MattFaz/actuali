@@ -13,6 +13,42 @@ import subprocess
 import sys
 
 
+WALLET_FRAMEWORKS = ("FinanceKit", "FinanceKitUI")
+
+
+def required_imports(output: str) -> tuple[list[str], int]:
+    required = []
+    checked = 0
+    for line in output.splitlines():
+        if "(undefined)" not in line:
+            continue
+        if not any(f"(from {name})" in line for name in WALLET_FRAMEWORKS):
+            continue
+        checked += 1
+        if "weak external" not in line:
+            required.append(line.strip())
+    return required, checked
+
+
+def required_loads(output: str) -> list[str]:
+    """A strong framework load can abort launch even with all symbols weak."""
+    required = []
+    command = None
+    for line in output.splitlines():
+        words = line.split()
+        if len(words) < 2:
+            continue
+        if words[0] == "cmd":
+            command = words[1]
+        elif words[0] == "name" and command in (
+            "LC_LOAD_DYLIB", "LC_REEXPORT_DYLIB", "LC_LOAD_UPWARD_DYLIB"
+        ):
+            name = Path(words[1]).name
+            if name in WALLET_FRAMEWORKS:
+                required.append(f"{command} for {name}")
+    return required
+
+
 def check(app: Path) -> int:
     required = []
     checked = 0
@@ -24,17 +60,13 @@ def check(app: Path) -> int:
             output = subprocess.check_output(
                 ["xcrun", "nm", "-m", str(binary)], text=True
             )
-            for line in output.splitlines():
-                if "(undefined)" not in line:
-                    continue
-                if not any(
-                    f"(from {framework})" in line
-                    for framework in ("FinanceKit", "FinanceKitUI")
-                ):
-                    continue
-                checked += 1
-                if "weak external" not in line:
-                    required.append(f"{binary.relative_to(app)}: {line.strip()}")
+            imports, count = required_imports(output)
+            checked += count
+            commands = subprocess.check_output(
+                ["xcrun", "otool", "-l", str(binary)], text=True
+            )
+            for issue in imports + required_loads(commands):
+                required.append(f"{binary.relative_to(app)}: {issue}")
 
     if required:
         print("FAIL: required Wallet imports can abort iOS-on-Mac startup:")

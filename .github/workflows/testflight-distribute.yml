@@ -9,6 +9,8 @@ on:
       - "dev/scripts/distribute-testflight.rb"
       - "dev/scripts/test_distribute_testflight.rb"
       - "dev/scripts/asc_jwt.rb"
+      - "dev/scripts/check-wallet-linkage.py"
+      - "dev/scripts/test_check_wallet_linkage.py"
   schedule:
     - cron: "0 23 * * *"
       timezone: Australia/Melbourne
@@ -30,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: ruby dev/scripts/test_distribute_testflight.rb
+      - run: python3 dev/scripts/test_check_wallet_linkage.py
 
   distribute:
     if: github.repository == 'MattFaz/actuali' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
