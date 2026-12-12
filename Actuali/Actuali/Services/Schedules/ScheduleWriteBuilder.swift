@@ -284,6 +284,8 @@ enum FutureTransactionSchedule {
             ) ? form.categoryId : nil
         }
 
+        // A one-off receipt doesn't belong on every occurrence of a schedule.
+        let notes = PurchaseNote(form.notes).userText
         return ScheduleFormFields(
             name: nil,
             payeeId: payeeId,
@@ -294,7 +296,7 @@ enum FutureTransactionSchedule {
             postsTransaction: true,
             dateOp: "is",
             categoryId: categoryId,
-            notes: form.notes.isEmpty ? nil : form.notes
+            notes: notes.isEmpty ? nil : notes
         )
     }
 }

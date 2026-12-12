@@ -235,6 +235,13 @@ struct PayeeMappingRecord: Codable, FetchableRecord, TableRecord {
 /// Safe to share across actors: the only stored property is an immutable
 /// GRDB `DatabaseQueue`, which serializes all access and is itself Sendable.
 final class BudgetDatabase: Sendable {
+    /// A notes column up to a purchase-details block: its JSON is the enricher's, not the user's text.
+    /// ponytail: text after the block isn't searched.
+    private nonisolated static func visibleNotesSQL(_ column: String) -> String {
+        let at = "instr(\(column), char(10) || '--- purchase-details:v')"
+        return "(CASE WHEN \(at) > 0 THEN substr(\(column), 1, \(at) - 1) ELSE \(column) END)"
+    }
+
     func messageTimestamps(dataset: String, row: String) throws -> [String] {
         try dbQueue.read { db in
             try String.fetchAll(db, sql: """
@@ -1266,7 +1273,7 @@ final class BudgetDatabase: Sendable {
                     var clauses = [
                         "\(payeeNameSQL) LIKE ? ESCAPE '\\'",
                         "c.name LIKE ? ESCAPE '\\'",
-                        "t.notes LIKE ? ESCAPE '\\'",
+                        "\(Self.visibleNotesSQL("t.notes")) LIKE ? ESCAPE '\\'",
                     ]
 
                     arguments.append(contentsOf: [pattern, pattern, pattern])
@@ -1285,7 +1292,7 @@ final class BudgetDatabase: Sendable {
                               AND (child.tombstone = 0 OR child.tombstone IS NULL)
                               AND (
                                   COALESCE(child_account.name, cpay.name) LIKE ? ESCAPE '\\'
-                                  OR child.notes LIKE ? ESCAPE '\\'
+                                  OR \(Self.visibleNotesSQL("child.notes")) LIKE ? ESCAPE '\\'
                               )
                         )
                     """)
@@ -6271,13 +6278,18 @@ final class BudgetDatabase: Sendable {
             var updated: [(transactionId: String, newNotes: String)] = []
             for row in rows {
                 guard let txId: String = row["id"], let notes: String = row["notes"] else { continue }
-                let range = NSRange(notes.startIndex..., in: notes)
                 let escapedTemplate = NSRegularExpression.escapedTemplate(for: "#\(newName)") + "$1"
-                let replaced = regex.stringByReplacingMatches(
-                    in: notes,
-                    range: range,
-                    withTemplate: escapedTemplate
-                )
+                // Only the user's text: a purchase-details block is the enricher's.
+                var parts = PurchaseNote(notes)
+                for keyPath in [\PurchaseNote.before, \.after] {
+                    guard let text = parts[keyPath: keyPath] else { continue }
+                    parts[keyPath: keyPath] = regex.stringByReplacingMatches(
+                        in: text,
+                        range: NSRange(text.startIndex..., in: text),
+                        withTemplate: escapedTemplate
+                    )
+                }
+                let replaced = parts.notes
                 if replaced != notes {
                     try db.execute(
                         sql: "UPDATE transactions SET notes = ? WHERE id = ?",

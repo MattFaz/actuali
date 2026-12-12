@@ -112,6 +112,19 @@ struct BudgetDatabaseTagTests {
         }
     }
 
+    @Test func renameLeavesPurchaseDetailsBlockAlone() async throws {
+        let block = PurchaseDetailsTests.taggedBlock
+        let (database, path) = try await makeDatabase(seedSQL: """
+        INSERT INTO tags (id, tag) VALUES ('t1', 'trip');
+        INSERT INTO transactions (id, acct, amount, notes, date) VALUES
+        ('tx-1', 'acct-1', -1000, 'Gift #trip\n\(block)\nBelow #trip', 20260101);
+        """)
+        defer { cleanup(path) }
+
+        let modified = try database.renameTag(id: "t1", oldName: "trip", newName: "travel")
+        #expect(modified.map(\.newNotes) == ["Gift #travel\n\(block)\nBelow #travel"])
+    }
+
     @Test func discoversTagsFromTransactionNotes() async throws {
         let (database, path) = try await makeDatabase(seedSQL: """
         INSERT INTO tags (id, tag) VALUES ('t1', 'existing'), ('t-null', NULL);

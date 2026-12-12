@@ -209,7 +209,8 @@ enum ConditionsFilter {
     // MARK: - String conditions (notes / imported_payee)
 
     private static func matchString(_ tx: Transaction, _ c: WidgetRuleCondition) -> Bool {
-        let txValue = c.field == "notes" ? tx.notes : tx.importedPayee
+        // Notes conditions read the user's text, not a purchase-details block.
+        let txValue = c.field == "notes" ? tx.notes.map { PurchaseNote($0).userText } : tx.importedPayee
 
         switch c.op {
         case "is":

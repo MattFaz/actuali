@@ -9,6 +9,7 @@ struct AddTransactionView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private let editing: Transaction?
+    @State private var purchase: PurchaseNote
     /// Called after a successful save (not on cancel). The optional id is the
     /// exact row written by the save path, or nil when nothing was created.
     private let onSaved: ((String?) throws -> Void)?
@@ -89,6 +90,8 @@ struct AddTransactionView: View {
         onImportFromPhotos: (() -> Void)? = nil
     ) {
         self.editing = nil
+        let purchase = PurchaseNote(notes)
+        _purchase = State(initialValue: purchase)
         self.onImportFromPhotos = onImportFromPhotos
         self.onSaved = onSaved
         self.saveOverride = saveOverride
@@ -99,7 +102,7 @@ struct AddTransactionView: View {
         _payeeName = State(initialValue: payee)
         _transferToAccountId = State(initialValue: nil)
         _selectedCategoryId = State(initialValue: categoryId)
-        _notes = State(initialValue: notes)
+        _notes = State(initialValue: purchase.userText)
         _date = State(initialValue: date)
         _cleared = State(initialValue: cleared)
         // A prefilled category is the automation's explicit choice — don't
@@ -127,7 +130,9 @@ struct AddTransactionView: View {
         _transferToAccountId = State(initialValue: editing.transferId != nil ? editing.transferAcct : nil)
         _payeeName = State(initialValue: editing.payeeName ?? "")
         _selectedCategoryId = State(initialValue: editing.categoryId)
-        _notes = State(initialValue: editing.notes ?? "")
+        let purchase = PurchaseNote(editing.notes ?? "")
+        _purchase = State(initialValue: purchase)
+        _notes = State(initialValue: purchase.userText)
         _date = State(initialValue: Transaction.date(fromYYYYMMDD: editing.date))
         _cleared = State(initialValue: editing.cleared)
     }
@@ -760,6 +765,15 @@ struct AddTransactionView: View {
                     }
                 }
 
+                if let details = purchase.details {
+                    PurchaseDetailsSection(details: details, transactionAmount: formAmountCents)
+                } else if let summary = purchase.summary {
+                    Section {
+                        Text(verbatim: summary)
+                            .accessibilityIdentifier("purchaseDetails.summary")
+                    }
+                }
+
                 Section {
                     // Above the field, not below: the keyboard's Done accessory
                     // floats over whatever sits directly under the focused
@@ -776,16 +790,18 @@ struct AddTransactionView: View {
                         TextField("Notes", text: $notes, axis: .vertical)
                             .lineLimit(1...6)
                             .accessibilityIdentifier("addTransaction.notes")
-                        if !notes.isEmpty {
+                        // With the text already empty, the same button detaches a receipt
+                        // an automation attached by mistake; nothing else can.
+                        if !notes.isEmpty || purchase.summary != nil {
                             Button {
-                                notes = ""
+                                (notes, purchase) = Self.clearingNotes(notes, purchase: purchase)
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .foregroundStyle(.secondary)
                                     .padding(.top, 2)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Clear text")
+                            .accessibilityLabel(notes.isEmpty ? "Remove" : "Clear text")
                             .accessibilityIdentifier("addTransaction.notesClear")
                         }
                     }
@@ -1290,6 +1306,17 @@ struct AddTransactionView: View {
         }
     }
 
+    /// The notes clear button: text first, then the receipt once the text is empty.
+    nonisolated static func clearingNotes(_ notes: String, purchase: PurchaseNote) -> (String, PurchaseNote) {
+        notes.isEmpty ? ("", PurchaseNote("")) : ("", purchase)
+    }
+
+    /// The form's amount, signed like a stored transaction.
+    private var formAmountCents: Int {
+        let cents = Double(amount).flatMap(Transaction.cents(fromDollars:)) ?? 0
+        return isInflow ? cents : -cents
+    }
+
     private func currentForm() -> BudgetStore.TransactionForm {
         BudgetStore.TransactionForm(
             accountId: formAccounts.accountId,
@@ -1298,7 +1325,7 @@ struct AddTransactionView: View {
             payeeName: payeeName,
             transferToAccountId: formAccounts.transferToAccountId,
             categoryId: selectedCategoryId,
-            notes: notes,
+            notes: purchase.replacingUserText(notes),
             date: date,
             cleared: cleared,
             splits: isTransfer ? [] : (unsplitRequested ? [] : splitLines),
@@ -1313,6 +1340,7 @@ struct AddTransactionView: View {
     }
 
     private func resetForm() {
+        purchase = PurchaseNote("")
         amount = ""
         isInflow = false
         payeeName = ""

@@ -51,7 +51,7 @@ struct BudgetStoreDuplicationTests {
             payeeName: "Coffee Shop",
             categoryId: "cat-1",
             categoryName: "Dining",
-            notes: "Morning latte",
+            notes: "Morning latte\n" + PurchaseDetailsTests.taggedBlock,
             cleared: true,
             reconciled: true,
             transferId: nil,

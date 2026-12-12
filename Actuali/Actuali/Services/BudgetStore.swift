@@ -79,15 +79,18 @@ enum TransactionBulkEdit {
     }
 
     /// `notes` with `#tag` appended, or nil when the note already carries
-    /// the tag (compared case-insensitively, like Actual's tag filter).
+    /// the tag (compared case-insensitively, like Actual's tag filter). A
+    /// purchase-details block stays intact, with the tag on the text above it.
     nonisolated static func notes(adding tag: String, to notes: String?) -> String? {
         let name = Tag.normalizeTagName(tag)
         guard Tag.isValidTagName(name) else { return nil }
-        let existing = (notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if TagFilter.notesContainTag(existing, tag: "#" + name, caseSensitive: false) {
+        var parts = PurchaseNote(notes ?? "")
+        if TagFilter.notesContainTag(parts.userText, tag: "#" + name, caseSensitive: false) {
             return nil
         }
-        return existing.isEmpty ? "#" + name : existing + " #" + name
+        let existing = (parts.before ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        parts.before = existing.isEmpty ? "#" + name : existing + " #" + name
+        return parts.notes
     }
 }
 
@@ -7268,6 +7271,7 @@ final class BudgetStore: ObservableObject {
         notes: String?,
         cleared: Bool,
         categoryId: String? = nil,
+        openedLegIsSource: Bool = true,
         sourceId: String? = nil,
         financialId: String? = nil
     ) async throws {
@@ -7289,6 +7293,8 @@ final class BudgetStore: ObservableObject {
                 ? categoryId : nil
         }
 
+        // A one-off receipt belongs to the row the user entered, as in updateTransfer.
+        let partnerNotes = PurchaseNote(notes ?? "").copyingText(to: nil)
         var source = Transaction(
             id: sourceId,
             accountId: fromAccountId,
@@ -7298,7 +7304,7 @@ final class BudgetStore: ObservableObject {
             payeeName: toTransferPayee.name,
             categoryId: categorizable(fromAccountId, partner: toAccountId),
             categoryName: nil,
-            notes: notes,
+            notes: openedLegIsSource ? notes : partnerNotes,
             cleared: cleared,
             reconciled: false,
             transferId: targetId,
@@ -7319,7 +7325,7 @@ final class BudgetStore: ObservableObject {
             payeeName: fromTransferPayee.name,
             categoryId: categorizable(toAccountId, partner: fromAccountId),
             categoryName: nil,
-            notes: notes,
+            notes: openedLegIsSource ? partnerNotes : notes,
             cleared: cleared,
             reconciled: false,
             transferId: sourceId,
@@ -7437,6 +7443,7 @@ final class BudgetStore: ObservableObject {
         let (sourceLeg, targetLeg) = openedLegIsSource
             ? (original, partner) : (partner, original)
 
+        let partnerNotes = PurchaseNote(notes ?? "").copyingText(to: partner.notes)
         var source = sourceLeg
         source.accountId = fromAccountId
         source.amount = -amountCents
@@ -7444,7 +7451,7 @@ final class BudgetStore: ObservableObject {
         source.categoryId = resolvedCategory(for: sourceLeg, accountId: fromAccountId,
                                              otherAccountId: toAccountId)
         source.date = date
-        source.notes = notes
+        source.notes = openedLegIsSource ? notes : partnerNotes
         source.cleared = cleared
 
         var target = targetLeg
@@ -7454,7 +7461,7 @@ final class BudgetStore: ObservableObject {
         target.categoryId = resolvedCategory(for: targetLeg, accountId: toAccountId,
                                              otherAccountId: fromAccountId)
         target.date = date
-        target.notes = notes
+        target.notes = openedLegIsSource ? partnerNotes : notes
         target.cleared = cleared
 
         // One write for both legs: another device must never sync half a
@@ -7697,7 +7704,8 @@ final class BudgetStore: ObservableObject {
             payeeName: source.payeeName,
             categoryId: source.categoryId,
             categoryName: source.categoryName,
-            notes: source.notes,
+            // A one-off receipt stays on the row the order was recorded on.
+            notes: PurchaseNote(source.notes ?? "").copyingText(to: nil),
             cleared: false,
             reconciled: false,
             transferId: nil,
@@ -8437,6 +8445,7 @@ final class BudgetStore: ObservableObject {
                 notes: notes,
                 cleared: form.cleared,
                 categoryId: form.categoryId,
+                openedLegIsSource: form.transferOpenedLegIsSource,
                 sourceId: newId,
                 financialId: financialId
             )
@@ -9000,7 +9009,7 @@ final class BudgetStore: ObservableObject {
             payeeName: nil,
             categoryId: nil,
             categoryName: nil,
-            notes: notes,
+            notes: PurchaseNote(notes ?? "").copyingText(to: nil),
             // Upstream's addTransfer inserts the partner uncleared: it's a row
             // the bank never reported, whatever the imported side says.
             cleared: false,

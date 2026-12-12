@@ -145,6 +145,11 @@ struct ConditionsFilterTests {
         )
         let cond = WidgetRuleCondition.makeMock(op: "contains", field: "notes", stringValue: "bluebird")
         #expect(ConditionsFilter.matches(transaction: tx, conditions: [cond], op: "and"))
+
+        var receipt = tx
+        receipt.notes = "Coffee\n" + PurchaseDetailsTests.taggedBlock
+        let hidden = WidgetRuleCondition.makeMock(op: "contains", field: "notes", stringValue: "orders")
+        #expect(!ConditionsFilter.matches(transaction: receipt, conditions: [hidden], op: "and"))
     }
 
     // MARK: - Upstream parity added for issue #15

@@ -174,6 +174,10 @@ enum RulesEngine {
         // Upstream coerces a missing string field to "" before comparing; id
         // fields keep their nil so `isNot` still matches an empty payee.
         var fieldValue = bag.string(for: condition.field)
+        // Conditions read the user's text, as the notes actions write it.
+        if condition.field == "notes" {
+            fieldValue = fieldValue.map { PurchaseNote($0).userText }
+        }
         if type == .string {
             fieldValue = fieldValue ?? ""
         }
@@ -240,15 +244,14 @@ enum RulesEngine {
             }
             bag.set(field, to: action.value)
 
-        case "prepend-notes":
+        case "prepend-notes", "append-notes":
             guard let value = action.value.stringValue else { return }
-            let existing = bag.string(for: "notes") ?? ""
-            bag.set("notes", to: .string(existing.isEmpty ? value : value + existing))
-
-        case "append-notes":
-            guard let value = action.value.stringValue else { return }
-            let existing = bag.string(for: "notes") ?? ""
-            bag.set("notes", to: .string(existing.isEmpty ? value : existing + value))
+            // A rule edits the user's text; a purchase-details block keeps its markers.
+            let parts = PurchaseNote(bag.string(for: "notes") ?? "")
+            let existing = parts.userText
+            let edited = existing.isEmpty ? value
+                : (action.op == "prepend-notes" ? value + existing : existing + value)
+            bag.set("notes", to: .string(parts.replacingUserText(edited)))
 
         case "link-schedule":
             guard let value = action.value.stringValue else { return }

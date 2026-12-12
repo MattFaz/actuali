@@ -150,6 +150,26 @@ struct BudgetDatabaseTransactionPagingSearchTests {
         #expect(byCategory.map(\.id) == ["t-fun"])
     }
 
+    @Test func searchSkipsPurchaseJSONButFindsSummary() async throws {
+        let (db, url) = try await makeTestDatabase(TestSchema.core)
+        defer { cleanup(url) }
+        try await seedLookups(db)
+        let notes = "Gift\n" + PurchaseDetailsTests.block(##"{"v":1,"orders":[{"items":[{"title":"Item"}]}]}"##).replacingOccurrences(of: "#trip", with: "kettle")
+        try await db.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+                INSERT INTO transactions (id, acct, description, amount, notes, date, isParent, isChild, parent_id, sort_order) VALUES
+                    ('t-order', 'acct-1', 'payee-market', -1000, ?,    20260601, 0, 0, NULL,     2),
+                    ('parent',  'acct-1', NULL,           -1000, NULL, 20260601, 1, 0, NULL,     1),
+                    ('c-1',     'acct-1', 'payee-cafe',   -1000, ?,    20260601, 0, 1, 'parent', 0)
+            """, arguments: [notes, notes])
+        }
+
+        // A split child's note is searched the same way as a row's own.
+        #expect(try await db.fetchTransactions(search: "orders").isEmpty)
+        #expect(try await Set(db.fetchTransactions(search: "kettle").map(\.id)) == ["t-order", "parent"])
+        #expect(try await Set(db.fetchTransactions(search: "Gift").map(\.id)) == ["t-order", "parent"])
+    }
+
     @Test func searchEscapesLikeWildcards() async throws {
         let (db, url) = try await makeTestDatabase(TestSchema.core)
         defer { cleanup(url) }
