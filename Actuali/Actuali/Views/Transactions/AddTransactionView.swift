@@ -759,6 +759,7 @@ struct AddTransactionView: View {
                     DatePicker(selection: $date, displayedComponents: .date) {
                         Label("Date", systemImage: "calendar")
                     }
+                    .modifier(DateRowInsets())
                     Toggle(isOn: $cleared) {
                         Label("Cleared", systemImage: "checkmark.circle")
                     }
@@ -1404,6 +1405,21 @@ private struct HeaderGlassCircle: ViewModifier {
             content.glassEffect(.regular.interactive(), in: Circle())
         } else {
             content.background(.regularMaterial, in: Circle())
+        }
+    }
+}
+
+/// The compact date picker's pill is taller than a label, so the default
+/// vertical insets made its row ~13pt taller than its neighbours. Without
+/// them the row's minimum height sets it, the same as every other row.
+/// ponytail: iOS 26+ only, since the per-edge `listRowInsets` is; iOS 18
+/// keeps the taller row rather than hard-coding the Form's side insets.
+private struct DateRowInsets: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.listRowInsets(.vertical, 0)
+        } else {
+            content
         }
     }
 }
