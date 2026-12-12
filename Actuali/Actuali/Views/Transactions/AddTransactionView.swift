@@ -592,6 +592,13 @@ struct AddTransactionView: View {
                         )
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(minWidth: amountMinWidth)
+                        // The Form leaves more space under this row than above
+                        // it, so the digits read high. Nudge only the amount
+                        // down by half the difference; the matching negative
+                        // bottom padding keeps the row's height, so the
+                        // circles and the rows below stay put.
+                        .padding(.top, 5.0 / 3)
+                        .padding(.bottom, -5.0 / 3)
                         Color.clear
                             .frame(width: amountSignWidth, height: 1)
                             .accessibilityHidden(true)
