@@ -13,11 +13,12 @@ struct ReceiptImportTests {
 
     private func transaction(
         _ id: String, amount: Int = -4218, date: Int = 20_261_207, categoryId: String? = nil,
-        reconciled: Bool = false, isParent: Bool = false, parentId: String? = nil, transferId: String? = nil
+        reconciled: Bool = false, isParent: Bool = false, parentId: String? = nil, transferId: String? = nil,
+        payee: String = "AMZN Mktp"
     ) -> Transaction {
         Transaction(
             id: id, accountId: "acct-1", date: date, amount: amount,
-            payeeId: "payee-1", payeeName: "AMZN Mktp", categoryId: categoryId, categoryName: nil,
+            payeeId: "payee-1", payeeName: payee, categoryId: categoryId, categoryName: nil,
             notes: "card 1234", cleared: true, reconciled: reconciled, transferId: transferId,
             isParent: isParent, parentId: parentId, tombstone: false, sortOrder: 100
         )
@@ -365,6 +366,140 @@ struct ReceiptImportTests {
     @Test func closeMatchesAreLookedForAFewDaysEitherSide() {
         #expect(ReceiptImport.closeMatchDates(for: order(total: 100, date: 20_261_130)) == 20_261_127...20_261_203)
         #expect(ReceiptImport.closeMatchDates(for: order(total: 100, date: nil)) == nil)
+    }
+
+    // MARK: the payee
+
+    @Test(arguments: [
+        ("Amazon", "Amazon.com", true),
+        ("McDonald's", "MCDONALDS #123", true),
+        ("The Home Depot", "HOME DEPOT 4721", true),
+        ("Café Nero", "CAFE NERO", true),
+        ("The Keg", "The Bay", false),
+        ("Store 123", "Shop 123", false),
+        ("Amazon", "AMZN Mktp", true),
+        ("Costco Wholesale", "CSTCO WHSE", true),
+        ("Starbucks", "Shell", false),
+        // Nothing to compare rules nothing out.
+        ("", "Amazon", true),
+        ("H-E-B", "HEB #412", true),
+    ] as [(String, String, Bool)])
+    func aPayeeMatchesWhenTheNamesShareAWord(_ read: String, _ booked: String, _ expected: Bool) {
+        let order = ReceiptOrder(payee: read, date: nil, totalCents: 100, items: [])
+
+        #expect(ReceiptImport.payeeMatches(order, transaction("tx", payee: booked)) == expected)
+    }
+
+    /// A payee renamed in the budget is still known by the bank's text.
+    @Test func aPayeeMatchesOnWhatTheBankCalledIt() {
+        var renamed = transaction("tx", payee: "Groceries run")
+        renamed.importedPayee = "WHOLEFDS MKT 10234 WHOLE FOODS"
+        let order = ReceiptOrder(payee: "Whole Foods Market", date: nil, totalCents: 100, items: [])
+
+        #expect(ReceiptImport.payeeMatches(order, renamed))
+    }
+
+    /// Of several charges of the order's amount, the one from its payee is
+    /// listed first and preselected, though another is nearer and still
+    /// needs a category.
+    @Test func amongEqualAmountsTheOrdersPayeeComesFirst() {
+        let elsewhere = transaction("elsewhere", date: 20_261_205, payee: "Shell")
+        let amazon = transaction("amazon", date: 20_261_209, categoryId: "shopping", payee: "Amazon.com")
+
+        let draft = ReceiptDraft(order: order(total: 4218), transactions: [elsewhere, amazon])
+
+        #expect(draft.candidates.map(\.id) == ["amazon", "elsewhere"])
+        #expect(draft.target == .existing(transactionId: "amazon"))
+        // Undated, the payee is what makes it the only one.
+        #expect(ReceiptDraft(order: order(total: 4218, date: nil), transactions: [elsewhere, amazon]).target
+            == .existing(transactionId: "amazon"))
+    }
+
+    /// A charge of another amount is only offered when it is from the
+    /// order's payee: one that merely falls near the order isn't.
+    @Test func aCloseMatchHasToBeFromTheOrdersPayee() {
+        let bill = order(total: 7124)
+        let nearby = transaction("nearby", amount: -8000, date: 20_261_205, payee: "Shell")
+        let withTip = transaction("with tip", amount: -8549, date: 20_261_206, payee: "Amazon.com")
+
+        #expect(ReceiptImport.closeMatches(for: bill, among: [nearby, withTip]).map(\.id) == ["with tip"])
+        #expect(ReceiptDraft(order: bill, transactions: [nearby]).closeMatches.isEmpty)
+        #expect(ReceiptDraft(order: bill, transactions: [nearby]).target == .new)
+    }
+
+    /// An order whose payee wasn't read can't be held to it: a charge near
+    /// its date and amount is still offered.
+    @Test func anOrderWithNoPayeeReadStillFindsCloseMatches() {
+        let unread = ReceiptOrder(payee: "", date: 20_261_205, totalCents: 7124, items: [])
+        let withTip = transaction("with tip", amount: -8549, date: 20_261_205, payee: "Shell")
+
+        #expect(ReceiptImport.closeMatches(for: unread, among: [withTip]).map(\.id) == ["with tip"])
+    }
+
+    /// Correcting the payee in review matches the order again: what is
+    /// offered follows the new name, and where the order goes stays put.
+    @Test func correctingThePayeeMatchesAgain() {
+        let shell = transaction("shell", amount: -8000, date: 20_261_205, payee: "Shell")
+        let amazon = transaction("amazon", amount: -8549, date: 20_261_205, payee: "Amazon.com")
+        let sameShell = transaction("same shell", amount: -7124, date: 20_261_206, payee: "Shell")
+        let sameAmazon = transaction("same amazon", amount: -7124, date: 20_261_209, payee: "Amazon.com")
+        var draft = ReceiptDraft(
+            order: ReceiptOrder(payee: "", date: 20_261_205, totalCents: 7124, items: []),
+            transactions: [shell, amazon, sameShell, sameAmazon]
+        )
+        #expect(draft.closeMatches.map(\.id) == ["shell", "amazon"])
+        #expect(draft.candidates.map(\.id) == ["same shell", "same amazon"])
+        draft.target = .new
+
+        draft.setPayee("Amazon")
+
+        #expect(draft.order.payee == "Amazon")
+        #expect(draft.closeMatches.map(\.id) == ["amazon"])
+        #expect(draft.candidates.map(\.id) == ["same amazon", "same shell"])
+        #expect(draft.target == .new)
+    }
+
+    /// A match the corrected payee no longer offers isn't left selected.
+    @Test func aMatchTheCorrectedPayeeRulesOutIsLetGo() {
+        let shell = transaction("shell", amount: -8000, date: 20_261_205, payee: "Shell")
+        var draft = ReceiptDraft(
+            order: ReceiptOrder(payee: "", date: 20_261_205, totalCents: 7124, items: []),
+            transactions: [shell]
+        )
+        #expect(draft.target == .existing(transactionId: "shell"))
+
+        draft.setPayee("Amazon")
+
+        #expect(draft.closeMatches.isEmpty)
+        #expect(draft.target == .new)
+    }
+
+    // MARK: a new transaction's account
+
+    /// No account is assumed for a new transaction. One picked for an order
+    /// is given to the others still without, and each can then be changed
+    /// on its own.
+    @Test func aNewTransactionNeedsAnAccountAndSharesTheOnePicked() {
+        var drafts = [order(total: 100), order(total: 200), order(total: 300)].map {
+            ReceiptDraft(order: $0, transactions: [])
+        }
+        #expect(drafts.map(\.needsAccount) == [true, true, true])
+
+        ReceiptImport.setAccount("visa", for: drafts[1].id, in: &drafts)
+        #expect(drafts.map(\.newAccountId) == ["visa", "visa", "visa"])
+        #expect(drafts.map(\.needsAccount) == [false, false, false])
+
+        ReceiptImport.setAccount("amex", for: drafts[0].id, in: &drafts)
+        #expect(drafts.map(\.newAccountId) == ["amex", "visa", "visa"])
+    }
+
+    /// Only an order being added needs an account.
+    @Test func anOrderThatIsMatchedOrSkippedNeedsNoAccount() {
+        var skipped = ReceiptDraft(order: order(total: 4218), transactions: [])
+        skipped.target = .skip
+
+        #expect(!skipped.needsAccount)
+        #expect(!ReceiptDraft(order: order(total: 4218), transactions: [transaction("tx")]).needsAccount)
     }
 
     // MARK: stitched orders

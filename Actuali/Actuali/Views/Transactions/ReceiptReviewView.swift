@@ -40,8 +40,6 @@ struct ReceiptReviewView: View {
     @Binding var drafts: [ReceiptDraft]
     /// The photos that were read, in the order sent.
     let photos: [ReceiptPhoto]
-    /// The account new transactions are added to unless another is picked.
-    let accountId: String
     /// Nothing was found: drop the photos and go back to choosing some.
     let onStartOver: () -> Void
     /// Everything was saved: close the importer.
@@ -54,6 +52,8 @@ struct ReceiptReviewView: View {
     /// The item whose category is being picked, and the picker's selection.
     @State private var categorising: LineReference?
     @State private var pickedCategoryId: String?
+    /// The order whose new transaction's account is being picked.
+    @State private var pickingAccountFor: ReceiptDraft.ID?
     /// Counts the choices made. A counter, not a Bool: `.sensoryFeedback`
     /// needs a value that changes on every one.
     @State private var choiceCount = 0
@@ -75,6 +75,19 @@ struct ReceiptReviewView: View {
             review
                 .navigationTitle(reviewTitle)
                 .navigationBarTitleDisplayMode(.inline)
+                // The searchable list Quick Add uses: a menu of every
+                // account is a long scroll in a budget with many.
+                .navigationDestination(item: $pickingAccountFor) { draftId in
+                    AccountPickerView(
+                        selectedAccountId: Binding {
+                            drafts.first { $0.id == draftId }?.newAccountId ?? ""
+                        } set: { picked in
+                            ReceiptImport.setAccount(picked, for: draftId, in: &drafts)
+                            choiceCount += 1
+                        },
+                        accounts: budgetStore.accounts.filter { !$0.closed }
+                    )
+                }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(String(localized: "Cancel")) { dismiss() }
@@ -200,6 +213,10 @@ struct ReceiptReviewView: View {
             .foregroundStyle(.orange)
     }
 
+    private func accountName(_ accountId: String?) -> String? {
+        accountId.flatMap { id in budgetStore.accounts.first { $0.id == id }?.name }
+    }
+
     private func categoryName(_ categoryId: String?) -> String? {
         categoryId.flatMap { id in budgetStore.categoryGroups.flatMap(\.categories).first { $0.id == id }?.name }
     }
@@ -256,11 +273,30 @@ struct ReceiptReviewView: View {
             // merchant's name often wants tidying.
             if draft.wrappedValue.target == .new {
                 Section(String(localized: "New Transaction")) {
-                    Picker(String(localized: "Account"), selection: newAccountId(for: draft)) {
-                        ForEach(budgetStore.accounts.filter { !$0.closed }) { account in
-                            Text(verbatim: account.name).tag(account.id)
+                    Button {
+                        pickingAccountFor = draft.wrappedValue.id
+                    } label: {
+                        HStack {
+                            Text(String(localized: "Account"))
+                            Spacer()
+                            if let name = accountName(draft.wrappedValue.newAccountId) {
+                                Text(verbatim: name)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            } else {
+                                // No account is assumed, so this has to be
+                                // picked before the order can be saved.
+                                Label(String(localized: "Pick an account"), systemImage: "exclamationmark.circle.fill")
+                                    .foregroundStyle(.orange)
+                            }
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
                         }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("receiptImport.account")
                     // The model can misread a total, and nothing else here
                     // would let it be put right.
@@ -275,9 +311,13 @@ struct ReceiptReviewView: View {
                         .accessibilityIdentifier("receiptImport.amount")
                     }
                     LabeledContent(String(localized: "Payee")) {
-                        TextField(String(localized: "Payee"), text: draft.order.payee)
-                            .multilineTextAlignment(.trailing)
-                            .accessibilityIdentifier("receiptImport.payee")
+                        TextField(String(localized: "Payee"), text: Binding {
+                            draft.wrappedValue.order.payee
+                        } set: {
+                            draft.wrappedValue.setPayee($0)
+                        })
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier("receiptImport.payee")
                     }
                     DatePicker(String(localized: "Date"), selection: newDate(for: draft), displayedComponents: .date)
                         .accessibilityIdentifier("receiptImport.date")
@@ -293,7 +333,12 @@ struct ReceiptReviewView: View {
                     ForEach(draft.wrappedValue.lines.indices, id: \.self) { line in
                         lineRow(
                             draft.wrappedValue.lines[line], amountCents: amounts[line],
-                            reference: LineReference(draftId: draft.wrappedValue.id, line: line)
+                            reference: LineReference(draftId: draft.wrappedValue.id, line: line),
+                            // One line for one item needs no caption. One
+                            // line that names the whole order's items is
+                            // the only place they are shown.
+                            showsItems: draft.wrappedValue.lines.count > 1
+                                || draft.wrappedValue.lines[line].itemNames.count > 1
                         )
                     }
                 }
@@ -444,7 +489,9 @@ struct ReceiptReviewView: View {
         case .skip:
             return String(localized: "This order won't be added.")
         case .new:
-            let account = budgetStore.accounts.first { $0.id == draft.newAccountId ?? accountId }?.name ?? ""
+            guard let account = accountName(draft.newAccountId) else {
+                return String(localized: "Pick an account to add a new transaction.")
+            }
             return String(localized: "Adds a new transaction of \(budgetStore.formatCurrency(draft.order.totalCents)) to \(account).")
         case .existing:
             guard let transaction = draft.matchedTransaction else { return "" }
@@ -534,14 +581,6 @@ struct ReceiptReviewView: View {
         choiceCount += 1
     }
 
-    private func newAccountId(for draft: Binding<ReceiptDraft>) -> Binding<String> {
-        Binding {
-            draft.wrappedValue.newAccountId ?? accountId
-        } set: {
-            draft.wrappedValue.newAccountId = $0
-        }
-    }
-
     private func newTotal(for draft: Binding<ReceiptDraft>) -> Binding<Double> {
         Binding {
             Double(draft.wrappedValue.order.totalCents) / 100
@@ -560,28 +599,33 @@ struct ReceiptReviewView: View {
         }
     }
 
-    /// One item, with the category it will be saved under. Tapping it opens
-    /// the searchable category picker.
-    private func lineRow(_ line: ReceiptCategoryLine, amountCents: Int, reference: LineReference) -> some View {
+    /// The category an item will be saved under, with the item beneath it
+    /// saying what the category is for. The category leads because it is
+    /// what gets written and what a tap changes; with the item on top, the
+    /// item read as the category. Tapping opens the searchable category
+    /// picker. The items are there to tell an order's lines apart, so a
+    /// lone line for a lone item goes without.
+    private func lineRow(
+        _ line: ReceiptCategoryLine, amountCents: Int, reference: LineReference, showsItems: Bool
+    ) -> some View {
         Button {
             pickedCategoryId = line.categoryId
             categorising = reference
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: line.itemNames.isEmpty
-                        ? String(localized: "Category")
-                        : line.itemNames.joined(separator: ", "))
                     if let name = categoryName(line.categoryId) {
                         Text(verbatim: name)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
                     } else {
                         // Made to stand out: the model wasn't sure, so this
                         // is where the user's attention is needed.
                         Label(String(localized: "Pick a category"), systemImage: "exclamationmark.circle.fill")
-                            .font(.footnote)
                             .foregroundStyle(.orange)
+                    }
+                    if showsItems, !line.itemNames.isEmpty {
+                        Text(verbatim: line.itemNames.joined(separator: ", "))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
@@ -605,6 +649,11 @@ struct ReceiptReviewView: View {
             errorMessage = String(localized: "Two orders are set to update the same transaction. Merge them, or pick another transaction for one.")
             return
         }
+        // Before anything is written, so the orders aren't half saved.
+        guard !drafts.contains(where: \.needsAccount) else {
+            errorMessage = String(localized: "Pick an account to add a new transaction.")
+            return
+        }
         isSaving = true
         defer { isSaving = false }
         var updated = 0
@@ -616,10 +665,10 @@ struct ReceiptReviewView: View {
                 case .skip:
                     break
                 case .new:
+                    // Checked above: every new transaction has an account.
+                    guard let accountId = draft.newAccountId else { continue }
                     try await budgetStore.saveTransaction(
-                        ReceiptImport.newTransactionForm(
-                            order: draft.order, lines: lines, accountId: draft.newAccountId ?? accountId
-                        )
+                        ReceiptImport.newTransactionForm(order: draft.order, lines: lines, accountId: accountId)
                     )
                     added += 1
                 case .existing(let transactionId):
