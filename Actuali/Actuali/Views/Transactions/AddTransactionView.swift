@@ -9,6 +9,7 @@ struct AddTransactionView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private let editing: Transaction?
+    private let purchase: PurchaseNote
     /// Called after a successful save (not on cancel). The optional id is the
     /// exact row written by the save path, or nil when nothing was created.
     private let onSaved: ((String?) throws -> Void)?
@@ -89,6 +90,7 @@ struct AddTransactionView: View {
         onImportFromPhotos: (() -> Void)? = nil
     ) {
         self.editing = nil
+        self.purchase = PurchaseNote("")
         self.onImportFromPhotos = onImportFromPhotos
         self.onSaved = onSaved
         self.saveOverride = saveOverride
@@ -127,7 +129,9 @@ struct AddTransactionView: View {
         _transferToAccountId = State(initialValue: editing.transferId != nil ? editing.transferAcct : nil)
         _payeeName = State(initialValue: editing.payeeName ?? "")
         _selectedCategoryId = State(initialValue: editing.categoryId)
-        _notes = State(initialValue: editing.notes ?? "")
+        let purchase = PurchaseNote(editing.notes ?? "")
+        self.purchase = purchase
+        _notes = State(initialValue: purchase.userText)
         _date = State(initialValue: Transaction.date(fromYYYYMMDD: editing.date))
         _cleared = State(initialValue: editing.cleared)
     }
@@ -760,6 +764,12 @@ struct AddTransactionView: View {
                     }
                 }
 
+                if let details = purchase.details, let editing {
+                    PurchaseDetailsSection(details: details, transactionAmount: editing.amount)
+                } else if let summary = purchase.summary {
+                    Section { Text(verbatim: summary) }
+                }
+
                 Section {
                     // Above the field, not below: the keyboard's Done accessory
                     // floats over whatever sits directly under the focused
@@ -1298,7 +1308,7 @@ struct AddTransactionView: View {
             payeeName: payeeName,
             transferToAccountId: formAccounts.transferToAccountId,
             categoryId: selectedCategoryId,
-            notes: notes,
+            notes: purchase.replacingUserText(notes),
             date: date,
             cleared: cleared,
             splits: isTransfer ? [] : (unsplitRequested ? [] : splitLines),

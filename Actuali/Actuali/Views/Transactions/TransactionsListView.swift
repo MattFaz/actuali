@@ -673,7 +673,14 @@ struct TransactionRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.payeeLabel(payeeName: transaction.payeeName, locale: locale))
                         .font(.body)
-                    metadataLine(transaction.notes)
+                    let note = PurchaseNote(transaction.notes ?? "")
+                    metadataLine(note.userText)
+                    if let summary = note.summary {
+                        Text(verbatim: summary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
                 // Take all the width the amount column leaves. A trailing Spacer
                 // would claim half of it, wrapping notes well before the amount.

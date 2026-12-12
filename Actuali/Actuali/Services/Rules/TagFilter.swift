@@ -28,8 +28,10 @@ enum TagFilter {
     /// this parses free-form notes where only tokens with a `#` prefix are tags.
     /// Excludes `##hidden` prefixes per upstream Actual Budget convention.
     /// E.g. "Team lunch #reimbursable #food" → ["#reimbursable", "#food"]
+    /// A purchase-details block's item titles (`#10 envelopes`) aren't tags.
     static func extractHashtags(from notes: String) -> [String] {
         guard notes.contains("#") else { return [] }
+        let notes = PurchaseNote(notes).userText
         let range = NSRange(notes.startIndex..., in: notes)
         let matches = hashtagRegex.matches(in: notes, range: range)
         var seen = Set<String>()
@@ -91,7 +93,9 @@ enum TagFilter {
     /// Matches upstream's tag pattern `(?<!#)tag([\s#]|$)`: the tag must not
     /// be preceded by an extra `#` (so `##hidden` tags never match) and must
     /// end at whitespace, another tag, or the end of the notes.
+    /// Ignores a purchase-details block, as `extractHashtags` does.
     static func notesContainTag(_ notes: String, tag: String, caseSensitive: Bool) -> Bool {
+        let notes = PurchaseNote(notes).userText
         let needle = caseSensitive ? tag : tag.lowercased()
         let haystack = caseSensitive ? notes : notes.lowercased()
         let escaped = NSRegularExpression.escapedPattern(for: needle)
