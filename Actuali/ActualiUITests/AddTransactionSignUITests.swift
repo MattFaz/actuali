@@ -61,7 +61,7 @@ final class AddTransactionSignUITests: XCTestCase {
         )).firstMatch
         XCTAssertTrue(transaction.waitForExistence(timeout: 10))
         transaction.tap()
-        XCTAssertTrue(app.navigationBars["Edit Transaction"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["addTransaction.title"].waitForExistence(timeout: 5))
 
         let sign = app.buttons["addTransaction.sign"]
         XCTAssertTrue(sign.waitForExistence(timeout: 5))
