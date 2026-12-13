@@ -57,6 +57,15 @@ struct ServerConnectionErrorTests {
         #expect(!ActualServerError.isClientCertificateFailure(ActualServerError.unauthorized.localizedDescription))
     }
 
+    /// A failed sync shows the error's own description in Connection & Data,
+    /// which offers the setting there.
+    @Test func recognizesClientCertificateMessagesFromSync() {
+        for code in [URLError.Code.clientCertificateRequired, .clientCertificateRejected] {
+            let message = ActualServerError.networkError(URLError(code)).localizedDescription
+            #expect(ActualServerError.isClientCertificateFailure(message))
+        }
+    }
+
     /// Some screens wrap the message ("Failed to refresh data: %@"); the alert
     /// must still offer the setting there.
     @Test func recognizesClientCertificateMessagesInsideAWrapper() async {

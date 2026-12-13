@@ -449,7 +449,12 @@ actor ActualServerClient {
         // connections but keeps that cache, so a removed or replaced
         // certificate kept working until the app was restarted. A new session
         // starts with an empty cache; in-flight requests finish on the old one.
-        session.finishTasksAndInvalidate()
+        // ponytail: the old session is dropped, not invalidated. data(for:)
+        // leaves the actor before URLSession creates its task, so invalidating
+        // here could land in between and raise "Task created in a session that
+        // has been invalidated". Ceiling: one idle URLSession kept per
+        // certificate change; if that ever matters, create the task on the
+        // actor (dataTask plus a continuation) and invalidate then.
         session = URLSession(configuration: session.configuration)
         await diagnosticLog.recordClientCertificateConfigured(
             clientCredential != nil,
@@ -605,7 +610,12 @@ actor ActualServerClient {
                     logger.error(
                         "Fallback address also failed: \(fallbackError.code.rawValue, privacy: .public)"
                     )
-                    throw ActualServerError.networkError(urlError)
+                    // A primary that is only reachable at home fails away from
+                    // it; a certificate the fallback's proxy refused is then
+                    // the error the user can act on.
+                    let refusedCertificate = [URLError.Code.clientCertificateRequired, .clientCertificateRejected]
+                        .contains(fallbackError.code)
+                    throw ActualServerError.networkError(refusedCertificate ? fallbackError : urlError)
                 } catch let fallbackError as URLError where fallbackError.code == .cancelled {
                     throw fallbackError
                 } catch is CancellationError {

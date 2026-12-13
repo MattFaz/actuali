@@ -3038,6 +3038,7 @@ final class BudgetStore: ObservableObject {
             _hiddenBudgetProgressCategoryIDs = Published(
                 initialValue: Self.loadHiddenBudgetProgressCategoryIDs(from: UserDefaults.standard)
             )
+            _clientCertificate = Published(initialValue: Self.loadPersistedClientCertificate())
         }
     }
     #endif

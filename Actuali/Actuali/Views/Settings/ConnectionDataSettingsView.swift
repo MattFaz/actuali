@@ -711,6 +711,14 @@ private struct SyncSettingsSection: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
+                // The Connection row is hidden while connected, and a sync
+                // that finds an expired certificate reports only here.
+                if ActualServerError.isClientCertificateFailure(message) {
+                    NavigationLink(String(localized: "Client certificate")) {
+                        ClientCertificateSettingsView(certificate: $budgetStore.clientCertificate)
+                    }
+                    .accessibilityIdentifier("sync.clientCertificate")
+                }
             }
 
             if budgetStore.syncDetachedByRestore {

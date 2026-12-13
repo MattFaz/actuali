@@ -247,6 +247,29 @@ struct ActualServerClientFallbackTests {
         }
     }
 
+    /// A home-network primary is unreachable away from home; the fallback's
+    /// certificate refusal is what the user must see, so the alert and the
+    /// sync status can offer the certificate setting.
+    @Test(arguments: [URLError.Code.clientCertificateRequired, .clientCertificateRejected])
+    func surfacesFallbackCertificateRefusalOverAnUnreachablePrimary(code: URLError.Code) async throws {
+        let (client, servers) = try await makeClient()
+        servers.failures = [
+            "primary.example.com": URLError(.cannotConnectToHost),
+            "fallback.example.com": URLError(code),
+        ]
+
+        do {
+            _ = try await client.login(password: "password")
+            Issue.record("Expected the request to fail")
+        } catch let error as ActualServerError {
+            guard case .networkError(let underlying) = error else {
+                Issue.record("Expected a networkError, got \(error)")
+                return
+            }
+            #expect((underlying as? URLError)?.code == code)
+        }
+    }
+
     @Test func foregroundProbeAcceptsPrimariesWithoutAnInfoRoute() async throws {
         let (client, servers) = try await makeClient()
         _ = try await client.login(password: "password")
