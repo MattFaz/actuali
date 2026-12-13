@@ -27,13 +27,15 @@ struct ClientCertificate: Codable, Equatable, Sendable {
         expiresAt = SecCertificateCopyNotValidAfterDate(identity.certificate) as Date?
     }
 
-    /// The identity and its intermediates, as URLSession presents them.
+    /// The identity and its intermediates, as URLSession presents them. Not
+    /// persisted: the delegate answers every challenge itself, and a copy in
+    /// the shared credential storage could outlive a removed certificate.
     func credential() throws(ClientCertificateError) -> URLCredential {
         let identity = try Self.importIdentity(pkcs12, password: password)
         return URLCredential(
             identity: identity.identity,
             certificates: identity.intermediates,
-            persistence: .forSession
+            persistence: .none
         )
     }
 

@@ -24,16 +24,9 @@ struct ContentView: View {
     /// doesn't move when a sidebar expands. Feeds `\.isWideLayout`.
     @State private var metrics = WindowMetrics()
 
-    /// Opened from the error alert when the server refused the connection over
-    /// its client certificate, so the fix is one tap from the message.
+    /// Opened from the error alert when the server asks for a client
+    /// certificate and none is set, so the import is one tap from the message.
     @State private var showingClientCertificate = false
-
-    /// A refused certificate needs a different one; a missing one, a first import.
-    private var clientCertificateActionTitle: String {
-        budgetStore.clientCertificate == nil
-            ? String(localized: "Import Certificate")
-            : String(localized: "Change Certificate")
-    }
 
     private nonisolated static func host(ofDeepLink url: URL) -> String {
         url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -99,8 +92,10 @@ struct ContentView: View {
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: budgetStore.shakeFeedbackTrigger)
             .alert("Something Went Wrong", isPresented: errorAlertBinding) {
-                if let error = budgetStore.error, ActualServerError.isClientCertificateFailure(error) {
-                    Button(clientCertificateActionTitle) { showingClientCertificate = true }
+                if budgetStore.clientCertificate == nil,
+                   let error = budgetStore.error,
+                   ActualServerError.isClientCertificateFailure(error) {
+                    Button(String(localized: "Import Certificate")) { showingClientCertificate = true }
                         .accessibilityIdentifier("errorAlert.clientCertificate")
                 }
                 Button("OK") {}

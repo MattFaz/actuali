@@ -407,6 +407,12 @@ actor ActualServerClient {
             !customHeaders.isEmpty,
             sessionID: sessionID
         )
+        // Re-recorded here like the headers: signing out clears the log, and
+        // setClientCertificate skips an unchanged certificate.
+        await diagnosticLog.recordClientCertificateConfigured(
+            clientCredential != nil,
+            sessionID: sessionID
+        )
     }
 
     func setToken(_ token: String?) async {

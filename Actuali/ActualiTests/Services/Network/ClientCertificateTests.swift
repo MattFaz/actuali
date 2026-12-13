@@ -35,6 +35,8 @@ struct ClientCertificateTests {
         let credential = try ClientCertificateFixture.certificate().credential()
 
         #expect(credential.identity != nil)
+        // Never cached in the shared storage, where it could outlive removal.
+        #expect(credential.persistence == URLCredential.Persistence.none)
         // The chain holds only the CA: URLCredential adds the identity's own
         // certificate, and sending it twice upsets some TLS stacks.
         #expect(credential.certificates.count == 1)

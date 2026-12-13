@@ -70,6 +70,20 @@ struct DiagnosticLogTests {
         #expect(await !log.snapshot().clientCertificateConfigured)
     }
 
+    /// Signing out clears the log, and the next connect keeps the same
+    /// certificate, so configuring must record it again.
+    @Test func clientCertificateIsRecordedAgainAfterTheLogIsCleared() async throws {
+        let log = DiagnosticLog()
+        let client = ActualServerClient(session: StubTransport.session { _ in .init(status: 200) }, diagnosticLog: log)
+        try await client.setClientCertificate(ClientCertificateFixture.certificate())
+        await log.clear()
+
+        try await client.setClientCertificate(ClientCertificateFixture.certificate())
+        try await client.configure(serverURL: "https://budget.example.com")
+
+        #expect(await log.snapshot().clientCertificateConfigured)
+    }
+
     @Test func transportFailuresRecordSafeErrorCode() async throws {
         let log = DiagnosticLog()
         let client = ActualServerClient(
