@@ -554,73 +554,14 @@ struct AddTransactionView: View {
         NavigationStack {
             Form {
                 Section {
-                    // The amount is the first thing entered in a fresh form,
-                    // so the add flow opens with the keyboard ready. Edits and
-                    // prefilled amounts already have one and start with the
-                    // keyboard down. The field is fixed to its text width, so
-                    // the sign hugs it; an equal spacer on the far side keeps
-                    // the amount itself on the row's center line.
-                    HStack(alignment: .center, spacing: 12) {
-                        // Tapping the sign flips it, like the keyboard's ± key.
-                        Button {
-                            toggleDirection()
-                        } label: {
-                            // A symbol, not a "+"/"-" character: the text's
-                            // line box sat the hyphen low in the circle.
-                            Image(systemName: isInflow ? "plus" : "minus")
-                                .font(.system(size: amountSignGlyphSize, weight: .semibold))
-                                .foregroundStyle(amountSignColor)
-                                .frame(width: amountSignWidth, height: amountSignWidth)
-                                .modifier(HeaderGlassCircle())
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canToggleDirection)
-                        .accessibilityLabel("Amount sign")
-                        .accessibilityValue(amountSignDescription)
-                        .accessibilityHint("Switches between expense and income, or reverses a transfer")
-                        .accessibilityIdentifier("addTransaction.sign")
-                        AmountInputField(
-                            text: $amount,
-                            conventionalAmountEntry: budgetStore.conventionalAmountEntry,
-                            alignment: .center,
-                            textStyle: .extraLargeTitle,
-                            weight: .bold,
-                            autofocus: !isEditing && amount.isEmpty,
-                            onToggleSign: toggleDirection,
-                            canToggleSign: canToggleDirection
-                        )
-                        .fixedSize(horizontal: true, vertical: false)
-                        .frame(minWidth: amountMinWidth)
-                        // The Form leaves more space under this row than above
-                        // it, so the digits read high. Nudge only the amount
-                        // down by half the difference; the matching negative
-                        // bottom padding keeps the row's height, so the
-                        // circles and the rows below stay put.
-                        .padding(.top, 5.0 / 3)
-                        .padding(.bottom, -5.0 / 3)
-                        Color.clear
-                            .frame(width: amountSignWidth, height: 1)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    // The sheet's title, for VoiceOver only: drawn, it would
-                    // push the header row below where add has it.
-                    .background(alignment: .topLeading) {
-                        if isEditing {
-                            Color.clear
-                                .accessibilityElement()
-                                .accessibilityLabel("Edit Transaction")
-                                .accessibilityAddTraits(.isHeader)
-                                .accessibilityIdentifier("addTransaction.title")
-                        }
-                    }
-                    // The add flow opens with the keypad up and has no Cancel
-                    // row, so this is the one-tap way out of an accidental
-                    // open. It discards straight away, as the Cancel row it
-                    // replaced did: a confirmation popover beside the amount
-                    // read as clutter.
-                    .overlay(alignment: .topTrailing) {
+                    // Two rows: the close button on its own at the top, then the
+                    // sign and amount below it with room to breathe.
+                    VStack(spacing: 20) {
+                        // The add flow opens with the keypad up and has no Cancel
+                        // row, so this is the one-tap way out of an accidental
+                        // open. It discards straight away, as the Cancel row it
+                        // replaced did: a confirmation popover beside the amount
+                        // read as clutter.
                         Button(action: cancelEntry) {
                             Image(systemName: "xmark")
                                 .font(.system(size: closeGlyphSize, weight: .semibold))
@@ -637,8 +578,63 @@ struct AddTransactionView: View {
                         .accessibilityIdentifier("addTransaction.close")
                         // An edit's Cancel row already owns Esc.
                         .keyboardShortcut(isEditing ? nil : .cancelAction)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        // The amount is the first thing entered in a fresh form,
+                        // so the add flow opens with the keyboard ready. Edits and
+                        // prefilled amounts already have one and start with the
+                        // keyboard down. The field is fixed to its text width, so
+                        // the sign hugs it; an equal spacer on the far side keeps
+                        // the amount itself on the row's center line.
+                        HStack(alignment: .center, spacing: 12) {
+                            // Tapping the sign flips it, like the keyboard's ± key.
+                            Button {
+                                toggleDirection()
+                            } label: {
+                                // A symbol, not a "+"/"-" character: the text's
+                                // line box sat the hyphen low in the circle.
+                                Image(systemName: isInflow ? "plus" : "minus")
+                                    .font(.system(size: amountSignGlyphSize, weight: .semibold))
+                                    .foregroundStyle(amountSignColor)
+                                    .frame(width: amountSignWidth, height: amountSignWidth)
+                                    .modifier(HeaderGlassCircle())
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canToggleDirection)
+                            .accessibilityLabel("Amount sign")
+                            .accessibilityValue(amountSignDescription)
+                            .accessibilityHint("Switches between expense and income, or reverses a transfer")
+                            .accessibilityIdentifier("addTransaction.sign")
+                            AmountInputField(
+                                text: $amount,
+                                conventionalAmountEntry: budgetStore.conventionalAmountEntry,
+                                alignment: .center,
+                                textStyle: .extraLargeTitle,
+                                weight: .bold,
+                                autofocus: !isEditing && amount.isEmpty,
+                                onToggleSign: toggleDirection,
+                                canToggleSign: canToggleDirection
+                            )
+                            .fixedSize(horizontal: true, vertical: false)
+                            .frame(minWidth: amountMinWidth)
+                            Color.clear
+                                .frame(width: amountSignWidth, height: 1)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .center)
                     }
-                    // Mirrors the close button on the other side of the amount.
+                    // The sheet's title, for VoiceOver only: drawn, it would
+                    // push the header row below where add has it.
+                    .background(alignment: .topLeading) {
+                        if isEditing {
+                            Color.clear
+                                .accessibilityElement()
+                                .accessibilityLabel("Edit Transaction")
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("addTransaction.title")
+                        }
+                    }
+                    // Mirrors the close button on the other side of the top row.
                     .overlay(alignment: .topLeading) {
                         if let onImportFromPhotos {
                             Button {
