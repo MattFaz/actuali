@@ -57,6 +57,19 @@ struct DiagnosticLogTests {
         #expect(!report.contains("secret-budget-data"))
     }
 
+    /// The report says whether a client certificate is in use, never anything
+    /// about it, and replacing it with nil turns that back off.
+    @Test func recordsWhetherClientCertificateIsConfigured() async throws {
+        let log = DiagnosticLog()
+        let client = ActualServerClient(session: StubTransport.session { _ in .init(status: 200) }, diagnosticLog: log)
+
+        try await client.setClientCertificate(ClientCertificateFixture.certificate())
+        #expect(await log.snapshot().clientCertificateConfigured)
+
+        await client.setClientCertificate(nil)
+        #expect(await !log.snapshot().clientCertificateConfigured)
+    }
+
     @Test func transportFailuresRecordSafeErrorCode() async throws {
         let log = DiagnosticLog()
         let client = ActualServerClient(
@@ -462,6 +475,7 @@ struct DiagnosticLogTests {
             fallbackConfigured: true
         )
         await log.recordCustomHeadersConfigured(true)
+        await log.recordClientCertificateConfigured(true)
         await log.recordCredentialAvailability(true)
         await log.recordNetworkRequest(
             method: "GET",

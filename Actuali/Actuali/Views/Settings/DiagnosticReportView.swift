@@ -368,6 +368,7 @@ enum DiagnosticReportBuilder {
             "Fallback configured: \(yesNo(snapshot.fallbackConfigured))",
             "Current server route: \(snapshot.serverRoute)",
             "Custom headers configured: \(yesNo(snapshot.customHeadersConfigured))",
+            "Client certificate configured: \(yesNo(snapshot.clientCertificateConfigured))",
             "Connection status: \(snapshot.connectionStatus.rawValue)",
             "Credential present: \(yesNo(snapshot.credentialPresent))",
             "Last HTTP status: \(snapshot.lastNetworkStatusCode.map(String.init) ?? "none")",

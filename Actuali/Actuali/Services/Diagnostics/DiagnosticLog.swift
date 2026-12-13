@@ -21,6 +21,7 @@ struct DiagnosticLogSnapshot: Sendable, Equatable {
     let connectionStatus: DiagnosticLog.ConnectionStatus
     let credentialPresent: Bool
     let customHeadersConfigured: Bool
+    let clientCertificateConfigured: Bool
     let lastNetworkStatusCode: Int?
     let lastNetworkError: DiagnosticLog.NetworkError?
     let lastSyncAttemptAt: Date?
@@ -39,6 +40,7 @@ struct DiagnosticLogSnapshot: Sendable, Equatable {
         connectionStatus: .unknown,
         credentialPresent: false,
         customHeadersConfigured: false,
+        clientCertificateConfigured: false,
         lastNetworkStatusCode: nil,
         lastNetworkError: nil,
         lastSyncAttemptAt: nil,
@@ -146,6 +148,7 @@ actor DiagnosticLog {
     private var connectionStatus: ConnectionStatus = .unknown
     private var credentialPresent = false
     private var customHeadersConfigured = false
+    private var clientCertificateConfigured = false
     private var lastNetworkStatusCode: Int?
     private var lastNetworkError: NetworkError?
     private var lastSyncAttemptAt: Date?
@@ -174,6 +177,7 @@ actor DiagnosticLog {
         connectionStatus = .unknown
         credentialPresent = false
         customHeadersConfigured = false
+        clientCertificateConfigured = false
         lastNetworkStatusCode = nil
         lastNetworkError = nil
         lastSyncAttemptAt = nil
@@ -195,6 +199,7 @@ actor DiagnosticLog {
             connectionStatus: connectionStatus,
             credentialPresent: credentialPresent,
             customHeadersConfigured: customHeadersConfigured,
+            clientCertificateConfigured: clientCertificateConfigured,
             lastNetworkStatusCode: lastNetworkStatusCode,
             lastNetworkError: lastNetworkError,
             lastSyncAttemptAt: lastSyncAttemptAt,
@@ -235,6 +240,11 @@ actor DiagnosticLog {
     func recordCustomHeadersConfigured(_ configured: Bool, sessionID: SessionID? = nil) {
         guard sessionID == nil || sessionID == self.sessionID else { return }
         customHeadersConfigured = configured
+    }
+
+    func recordClientCertificateConfigured(_ configured: Bool, sessionID: SessionID? = nil) {
+        guard sessionID == nil || sessionID == self.sessionID else { return }
+        clientCertificateConfigured = configured
     }
 
     func recordNetworkRequest(

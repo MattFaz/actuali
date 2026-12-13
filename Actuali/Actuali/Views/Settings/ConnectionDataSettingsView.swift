@@ -288,6 +288,21 @@ private struct ServerConnectionSettingsSection: View {
                         }
                     }
                 }
+
+                NavigationLink {
+                    ClientCertificateSettingsView(certificate: $budgetStore.clientCertificate)
+                } label: {
+                    HStack {
+                        Text(String(localized: "Client certificate"))
+                        Spacer()
+                        if let certificate = budgetStore.clientCertificate {
+                            Text(certificate.name)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("connection.clientCertificate")
             }
         } header: {
             serverConnectionHeader
