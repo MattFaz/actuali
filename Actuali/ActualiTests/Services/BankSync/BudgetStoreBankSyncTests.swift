@@ -14,36 +14,6 @@ private final class RequestLog: Sendable {
     }
 }
 
-/// A Wallet that holds a sync at its availability check, which a run awaits
-/// before its first download.
-private struct HeldWalletStore: AppleWalletReading {
-    let base: StubWalletStore
-    let reached = Gate()
-    let release = Gate()
-
-    func availability() async -> AppleWalletAvailability {
-        reached.open()
-        await release.wait()
-        return await base.availability()
-    }
-
-    func requestAccess() async throws -> Bool {
-        try await base.requestAccess()
-    }
-
-    func accounts() async throws -> [AppleWalletAccount] {
-        try await base.accounts()
-    }
-
-    func transactions(accountId: String, sinceDay: Int) async throws -> [AppleWalletTransaction] {
-        try await base.transactions(accountId: accountId, sinceDay: sinceDay)
-    }
-
-    func setBackgroundDelivery(enabled: Bool) -> Bool {
-        base.setBackgroundDelivery(enabled: enabled)
-    }
-}
-
 /// Serves one canned SimpleFIN account set to every request.
 private func bridgeSession(body: String, log: RequestLog? = nil) -> URLSession {
     StubTransport.session { request in
@@ -1978,7 +1948,7 @@ struct BudgetStoreBankSyncTests {
             }
         }
         await hold.held.wait()
-        store.currentBudgetId = otherBudgetId
+        store.openBudgetIdForTesting(otherBudgetId)
         hold.release.signal()
         await refresh.value
         await store.automaticBankSync?.value
@@ -2007,11 +1977,58 @@ struct BudgetStoreBankSyncTests {
         // Returns with the download's task made but not yet run.
         await store.syncOnForeground()
         #expect(store.automaticBankSync != nil)
-        store.currentBudgetId = otherBudgetId
+        store.openBudgetIdForTesting(otherBudgetId)
         await store.automaticBankSync?.value
 
         #expect(bridgeLog.paths.isEmpty)
         #expect(try walletDefaults(for: url).object(forKey: "bankSyncLastAutomaticRun_\(otherBudgetId)") as? Date == nil)
+    }
+
+    @Test func aRefusedAutomaticSyncDoesNotUseUpTheInterval() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let bridgeLog = RequestLog()
+        let store = try await makeStore(database: database, responseBody: oneDownload(), bridgeLog: bridgeLog)
+        try await storeInterval("720", in: database)
+        let budgetId = "switch-\(UUID().uuidString)"
+        let original = store.currentBudgetId
+        defer { store.currentBudgetId = original }
+        store.currentBudgetId = budgetId
+
+        await store.autoSyncBanksIfDue(in: budgetId)
+        #expect(bridgeLog.paths.isEmpty)
+        #expect(try walletDefaults(for: url).object(forKey: "bankSyncLastAutomaticRun_\(budgetId)") == nil)
+
+        store.openBudgetIdForTesting(budgetId)
+        await store.autoSyncBanksIfDue(in: budgetId)
+        #expect(!bridgeLog.paths.isEmpty)
+    }
+
+    @Test func aFailedClockLoadReportsAnErrorForSyncAndApproval() async throws {
+        let (store, manager, root) = makeFileBackedStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = UUID().uuidString
+        let original = store.currentBudgetId
+        defer { store.currentBudgetId = original }
+        try seedBudget(id: id, in: manager, sql: TestSchema.upstream + """
+        DROP TABLE messages_clock;
+        CREATE TABLE messages_clock (bad TEXT);
+        """)
+        store.currentBudgetId = id
+        await store.loadLocalBudget(id)
+        #expect(store.isBudgetLoaded)
+        #expect(store.error != nil)
+        store.error = nil
+
+        await store.runBankSync()
+        #expect(store.bankSyncSummary == BudgetStoreError.syncNotConfigured.localizedDescription)
+        let item = StagedBankTransaction(accountId: Self.accountId, candidate: BankSyncCandidate(
+            importedId: "held", date: 20_250_101, amount: -100, payeeName: "Held", notes: nil, cleared: true
+        ))
+        await #expect(throws: BudgetStoreError.syncNotConfigured) {
+            try await store.approveStagedBankTransactions([item])
+        }
+        await store.closeBudgetConnectionsForTesting()
     }
 
     @Test func automaticSyncIsOffUntilAnIntervalIsChosen() async throws {
@@ -2499,7 +2516,13 @@ struct BudgetStoreBankSyncTests {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
         try seedWalletAccount(at: url)
-        let wallet = HeldWalletStore(base: appleCardStub())
+        let reached = Gate()
+        let release = Gate()
+        var wallet = appleCardStub()
+        wallet.beforeAvailability = {
+            reached.open()
+            await release.wait()
+        }
         let bridgeLog = RequestLog()
         let store = try await makeStore(
             database: database,
@@ -2513,16 +2536,11 @@ struct BudgetStoreBankSyncTests {
         defer { target.cleanUp() }
 
         let running = Task { try await store.syncBankAccounts() }
-        await wallet.reached.wait()
-        let targetId = target.budgetId
-        let switching = Task { await store.switchToShortcutRecoveryBudget(targetId) }
-        // The switch has to be waiting on the run before the run goes on.
-        for _ in 0..<10 {
-            await Task.yield()
-        }
-        wallet.release.open()
+        await reached.wait()
+        // The switch runs on this actor until it suspends waiting for the sync.
+        Task { @MainActor in release.open() }
+        let switched = await store.switchToShortcutRecoveryBudget(target.budgetId)
         let outcome = await running.result
-        let switched = await switching.value
         await store.closeBudgetConnectionsForTesting()
 
         #expect(switched)

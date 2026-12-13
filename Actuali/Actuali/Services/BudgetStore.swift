@@ -559,6 +559,10 @@ final class BudgetStore: ObservableObject {
         loadedBudgetId == currentBudgetId
     }
 
+    /// A visible budget whose sync client failed to configure must report
+    /// the failure on manual actions, while a switch stays quiet.
+    private var bankSyncSetupFailed = false
+
     private var bankSyncEndWaiters: [CheckedContinuation<Void, Never>] = []
     private var cancelBankSyncDownload: (() -> Void)?
 
@@ -3487,6 +3491,7 @@ final class BudgetStore: ObservableObject {
         let catchUpTask = budgetCatchUpTask
         budgetCatchUpTask = nil
         loadedBudgetId = nil
+        bankSyncSetupFailed = false
         // Before the budget's connections close: a bank sync writes through them.
         await endRunningBankSync()
 
@@ -4290,6 +4295,7 @@ final class BudgetStore: ObservableObject {
             // failure belongs to a stale load — don't clobber the winner's
             // error or clear its spinner.
             guard db == nil || database === db else { return }
+            bankSyncSetupFailed = published
             if !published {
                 // Keep the opened connection, as before this change, so callers
                 // that only need the file (ParseAndQueue, actios-tq4w retries)
@@ -5866,7 +5872,7 @@ final class BudgetStore: ObservableObject {
             } else {
                 bankSyncSummary = result.summary
             }
-        } catch where !isOpenBudgetLoaded {
+        } catch where !isOpenBudgetLoaded && !bankSyncSetupFailed {
             // A budget change stopped it, or waited for it to fail. The budget
             // being left records its own status; its next sync brings the rows.
         } catch {
@@ -6337,7 +6343,7 @@ final class BudgetStore: ObservableObject {
         // A bank sync already running would make this download a no-op, and
         // the stamp below would then hold the next attempt off a whole interval.
         // Another budget opened since the sync hasn't synced itself.
-        guard !isBankSyncing, currentBudgetId == budgetId, Self.isAutomaticBankSyncDue(
+        guard !isBankSyncing, isOpenBudgetLoaded, currentBudgetId == budgetId, Self.isAutomaticBankSyncDue(
             now: now,
             intervalMinutes: intervalMinutes,
             lastAutomaticRun: appleWalletLinkDefaults.object(forKey: lastRunKey) as? Date,
@@ -6526,6 +6532,7 @@ final class BudgetStore: ObservableObject {
             defer { bankSyncHook = nil }
             return bankSyncHook
         }
+        guard !bankSyncSetupFailed else { throw BudgetStoreError.syncNotConfigured }
         // Mid-switch, this stops the way a cancelled run does, so callers
         // treat both alike. Checked first: a switch may have closed the
         // database already.
@@ -7172,6 +7179,7 @@ final class BudgetStore: ObservableObject {
         // there, since a switch may have closed the database already.
         // Mid-switch the rows stay queued in their budget, without the alert
         // a thrown error would show over Review.
+        guard !bankSyncSetupFailed else { throw BudgetStoreError.syncNotConfigured }
         guard !isBankSyncing, isOpenBudgetLoaded else { return }
         guard let database, let syncClient else { throw BudgetStoreError.syncNotConfigured }
         let byAccount = Dictionary(grouping: items, by: \.accountId)
