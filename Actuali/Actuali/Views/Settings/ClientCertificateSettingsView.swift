@@ -43,7 +43,9 @@ struct ClientCertificateSettingsView: View {
                 let url = try result.get()
                 let accessing = url.startAccessingSecurityScopedResource()
                 defer {
-                    if accessing { url.stopAccessingSecurityScopedResource() }
+                    if accessing {
+                        url.stopAccessingSecurityScopedResource()
+                    }
                 }
                 pendingFile = try Data(contentsOf: url)
             } catch {
@@ -54,7 +56,11 @@ struct ClientCertificateSettingsView: View {
             String(localized: "Certificate Password"),
             isPresented: Binding(
                 get: { pendingFile != nil },
-                set: { if !$0 { pendingFile = nil } }
+                set: {
+                    if !$0 {
+                        pendingFile = nil
+                    }
+                }
             )
         ) {
             SecureField(String(localized: "Password"), text: $password)
@@ -68,7 +74,11 @@ struct ClientCertificateSettingsView: View {
             String(localized: "Couldn't Import Certificate"),
             isPresented: Binding(
                 get: { importError != nil },
-                set: { if !$0 { importError = nil } }
+                set: {
+                    if !$0 {
+                        importError = nil
+                    }
+                }
             )
         ) {
             Button(String(localized: "OK")) {}
