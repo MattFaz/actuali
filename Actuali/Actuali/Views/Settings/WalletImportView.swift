@@ -9,12 +9,44 @@ import SwiftUI
 /// (Tier 2) needs Apple's managed FinanceKit entitlement and lives in bank
 /// sync — see `BankSyncSetupView` and `FinanceKitWalletStore`.
 struct WalletImportView: View {
+    static let isSupported = FinanceKitWalletStore.isSupported
+
+    @Environment(\.dismiss) private var dismiss
+    var preselectedAccountId: String?
+
+    /// Both sheets build this view's metadata even on Mac. Keep FinanceKit
+    /// out of its stored properties and the generic type of its body.
+    var body: some View {
+        if Self.isSupported {
+            supportedContent()
+        } else {
+            NavigationStack {
+                Form {
+                    Section {
+                        Text(String(localized: "Wallet transactions aren't available on this device. Apple Card, Apple Cash and Savings are required, and are currently US-only."))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .navigationTitle(String(localized: "Import from Wallet"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Cancel")) { dismiss() }
+                    }
+                }
+            }
+        }
+    }
+
+    @inline(never)
+    private func supportedContent() -> AnyView {
+        AnyView(WalletImportForm(preselectedAccountId: preselectedAccountId))
+    }
+}
+
+private struct WalletImportForm: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
-
-    /// Whether this device can offer Wallet transactions at all (Apple Card /
-    /// Apple Cash are US-only; unsupported devices hide the entry points).
-    static let isSupported = FinanceStore.isDataAvailable(.financialData)
 
     @State private var selectedAccountId: String?
     @State private var walletSelection: [FinanceKit.Transaction] = []
@@ -45,25 +77,18 @@ struct WalletImportView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if Self.isSupported {
-                    accountSection
-                    selectionSection
-                    if !candidates.isEmpty {
-                        candidatesSection
-                    }
-                    if let result {
-                        resultSection(result)
-                    }
-                    if let errorMessage {
-                        Section {
-                            Text(errorMessage)
-                                .foregroundStyle(.red)
-                        }
-                    }
-                } else {
+                accountSection
+                selectionSection
+                if !candidates.isEmpty {
+                    candidatesSection
+                }
+                if let result {
+                    resultSection(result)
+                }
+                if let errorMessage {
                     Section {
-                        Text(String(localized: "Wallet transactions aren't available on this device. Apple Card, Apple Cash and Savings are required, and are currently US-only."))
-                            .foregroundStyle(.secondary)
+                        Text(errorMessage)
+                            .foregroundStyle(.red)
                     }
                 }
             }
