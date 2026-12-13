@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Actuali
 
-/// "Hide Income Group" is a device-local Budget View preference: off by
+/// "Hide Income Group" is a device-local Display options preference: off by
 /// default, and written to UserDefaults when toggled.
 @MainActor
 struct BudgetStoreHideIncomeGroupTests {
