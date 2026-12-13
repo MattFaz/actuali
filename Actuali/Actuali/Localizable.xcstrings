@@ -1613,50 +1613,50 @@
         }
       }
     },
-    "Couldn't Import Certificate" : {
-      "comment" : "Client certificate settings: title of the alert shown when a certificate file can't be imported",
+    "Couldn't save the client certificate changes to the Keychain." : {
+      "comment" : "Shown when saving or removing the client certificate fails",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zertifikat konnte nicht importiert werden"
+            "value" : "Die Änderungen am Clientzertifikat konnten nicht im Schlüsselbund gesichert werden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't Import Certificate"
+            "value" : "Couldn't save the client certificate changes to the Keychain."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo importar el certificado"
+            "value" : "No se pudieron guardar los cambios del certificado de cliente en el llavero."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impossible d’importer le certificat"
+            "value" : "Impossible d’enregistrer les modifications du certificat client dans le trousseau."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impossibile importare il certificato"
+            "value" : "Impossibile salvare le modifiche al certificato client nel portachiavi."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kan certificaat niet importeren"
+            "value" : "De wijzigingen in het clientcertificaat konden niet worden opgeslagen in de sleutelhanger."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não foi possível importar o certificado"
+            "value" : "Não foi possível salvar as alterações do certificado de cliente nas Chaves."
           }
         }
       }

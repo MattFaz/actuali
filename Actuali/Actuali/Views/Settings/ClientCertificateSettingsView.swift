@@ -6,19 +6,19 @@ import UniformTypeIdentifiers
 /// password asks again for the same file rather than sending the user back
 /// to the document picker.
 struct ClientCertificateSettingsView: View {
-    @Binding var certificate: ClientCertificate?
+    @ObservedObject var budgetStore: BudgetStore
     @State private var showingImporter = false
     @State private var chosenFile: Data?
     @State private var askingForPassword = false
     @State private var passwordWasWrong = false
     @State private var password = ""
-    @State private var importError: String?
+    @State private var certificateError: String?
     @State private var showingRemoveConfirm = false
 
     var body: some View {
         Form {
             Section {
-                if let certificate {
+                if let certificate = budgetStore.clientCertificate {
                     LabeledContent(String(localized: "Name"), value: certificate.name)
                     if let expiresAt = certificate.expiresAt {
                         LabeledContent(
@@ -54,7 +54,7 @@ struct ClientCertificateSettingsView: View {
                 passwordWasWrong = false
                 askingForPassword = true
             } catch {
-                importError = error.localizedDescription
+                certificateError = error.localizedDescription
             }
         }
         .alert(String(localized: "Certificate Password"), isPresented: $askingForPassword) {
@@ -69,19 +69,19 @@ struct ClientCertificateSettingsView: View {
             Text(passwordPrompt)
         }
         .alert(
-            String(localized: "Couldn't Import Certificate"),
+            String(localized: "Error"),
             isPresented: Binding(
-                get: { importError != nil },
+                get: { certificateError != nil },
                 set: {
                     if !$0 {
-                        importError = nil
+                        certificateError = nil
                     }
                 }
             )
         ) {
             Button(String(localized: "OK")) {}
         } message: {
-            Text(importError ?? "")
+            Text(certificateError ?? "")
         }
         .confirmationDialog(
             String(localized: "Remove client certificate?"),
@@ -89,7 +89,7 @@ struct ClientCertificateSettingsView: View {
             titleVisibility: .visible
         ) {
             Button(String(localized: "Remove Certificate"), role: .destructive) {
-                certificate = nil
+                save(nil)
             }
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
@@ -104,11 +104,19 @@ struct ClientCertificateSettingsView: View {
             : String(localized: "Enter the password the certificate file was exported with.")
     }
 
+    private func save(_ certificate: ClientCertificate?) {
+        do {
+            try budgetStore.setClientCertificate(certificate)
+        } catch {
+            certificateError = String(localized: "Couldn't save the client certificate changes to the Keychain.")
+        }
+    }
+
     private func importChosenFile() {
         guard let chosenFile else { return }
         defer { password = "" }
         do {
-            certificate = try ClientCertificate(pkcs12: chosenFile, password: password)
+            try save(ClientCertificate(pkcs12: chosenFile, password: password))
             self.chosenFile = nil
         } catch .wrongPassword {
             passwordWasWrong = true
@@ -117,7 +125,7 @@ struct ClientCertificateSettingsView: View {
             Task { askingForPassword = true }
         } catch {
             self.chosenFile = nil
-            importError = error.localizedDescription
+            certificateError = error.localizedDescription
         }
     }
 }

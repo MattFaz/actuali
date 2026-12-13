@@ -82,12 +82,15 @@ struct ClientCertificateTests {
     /// How `delegate` answers a challenge of `authenticationMethod`.
     private func respond(
         _ delegate: ClientCertificateDelegate,
-        to authenticationMethod: String
+        to authenticationMethod: String,
+        host: String = "budget.example.com",
+        port: Int = 443,
+        requestURL: String = "https://budget.example.com"
     ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
         let challenge = URLAuthenticationChallenge(
             protectionSpace: URLProtectionSpace(
-                host: "budget.example.com",
-                port: 443,
+                host: host,
+                port: port,
                 protocol: NSURLProtectionSpaceHTTPS,
                 realm: nil,
                 authenticationMethod: authenticationMethod
@@ -100,7 +103,7 @@ struct ClientCertificateTests {
         )
         return await delegate.urlSession(
             .shared,
-            task: URLSession.shared.dataTask(with: URL(string: "https://budget.example.com")!),
+            task: URLSession.shared.dataTask(with: URL(string: requestURL)!),
             didReceive: challenge
         )
     }
@@ -118,6 +121,25 @@ struct ClientCertificateTests {
 
         #expect(disposition == (hasCertificate ? .useCredential : .performDefaultHandling))
         #expect(answered === credential)
+    }
+
+    @Test(arguments: [
+        ("https://budget.example.com", "login.example.com", 443, false),
+        ("https://budget.example.com", "budget.example.com", 8443, false),
+        ("http://budget.example.com", "budget.example.com", 443, false),
+        ("https://BUDGET.example.com:8443", "budget.example.com", 8443, true),
+    ])
+    func limitsIdentityToOriginalOrigin(requestURL: String, host: String, port: Int, allowed: Bool) async throws {
+        let credential = try ClientCertificateFixture.certificate().credential()
+        let delegate = ClientCertificateDelegate(credential: credential)
+        let (disposition, answer) = await respond(
+            delegate, to: NSURLAuthenticationMethodClientCertificate,
+            host: host, port: port, requestURL: requestURL
+        )
+
+        #expect(disposition == (allowed ? .useCredential : .performDefaultHandling))
+        #expect(answer === (allowed ? credential : nil))
+        #expect(delegate.explaining(URLError(.networkConnectionLost)).code == (allowed ? .clientCertificateRejected : .networkConnectionLost))
     }
 
     /// Adding a certificate must never change how the server itself is verified.

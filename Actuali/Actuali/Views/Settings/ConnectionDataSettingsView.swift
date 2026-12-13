@@ -288,22 +288,22 @@ private struct ServerConnectionSettingsSection: View {
                         }
                     }
                 }
+            }
 
-                NavigationLink {
-                    ClientCertificateSettingsView(certificate: $budgetStore.clientCertificate)
-                } label: {
-                    HStack {
-                        Text(String(localized: "Client certificate"))
-                        Spacer()
-                        if let certificate = budgetStore.clientCertificate {
-                            Text(certificate.name)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
+            NavigationLink {
+                ClientCertificateSettingsView(budgetStore: budgetStore)
+            } label: {
+                HStack {
+                    Text(String(localized: "Client certificate"))
+                    Spacer()
+                    if let certificate = budgetStore.clientCertificate {
+                        Text(certificate.name)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
-                .accessibilityIdentifier("connection.clientCertificate")
             }
+            .accessibilityIdentifier("connection.clientCertificate")
         } header: {
             serverConnectionHeader
         } footer: {
@@ -711,14 +711,6 @@ private struct SyncSettingsSection: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
-                // The Connection row is hidden while connected, and a sync
-                // that finds an expired certificate reports only here.
-                if ActualServerError.isClientCertificateFailure(message) {
-                    NavigationLink(String(localized: "Client certificate")) {
-                        ClientCertificateSettingsView(certificate: $budgetStore.clientCertificate)
-                    }
-                    .accessibilityIdentifier("sync.clientCertificate")
-                }
             }
 
             if budgetStore.syncDetachedByRestore {

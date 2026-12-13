@@ -24,10 +24,6 @@ struct ContentView: View {
     /// doesn't move when a sidebar expands. Feeds `\.isWideLayout`.
     @State private var metrics = WindowMetrics()
 
-    /// Opened from the error alert when the server asks for or refuses the
-    /// client certificate. While connected the setting's row is hidden, like
-    /// Custom HTTP headers, so this is how an expired certificate gets
-    /// replaced without Disconnect & Remove Data.
     @State private var showingClientCertificate = false
 
     private nonisolated static func host(ofDeepLink url: URL) -> String {
@@ -104,7 +100,7 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showingClientCertificate) {
                 NavigationStack {
-                    ClientCertificateSettingsView(certificate: $budgetStore.clientCertificate)
+                    ClientCertificateSettingsView(budgetStore: budgetStore)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button(String(localized: "Done")) { showingClientCertificate = false }

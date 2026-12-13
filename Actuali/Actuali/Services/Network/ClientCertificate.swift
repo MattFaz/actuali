@@ -112,7 +112,14 @@ final class ClientCertificateDelegate: NSObject, URLSessionTaskDelegate, Sendabl
         task: URLSessionTask,
         didReceive challenge: URLAuthenticationChallenge
     ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodClientCertificate else {
+        // A redirect can challenge the same task from a different origin.
+        // Only the server we addressed may receive the client identity.
+        let space = challenge.protectionSpace
+        guard space.authenticationMethod == NSURLAuthenticationMethodClientCertificate,
+              let origin = task.originalRequest?.url,
+              origin.scheme?.lowercased() == "https",
+              origin.host?.lowercased() == space.host.lowercased(),
+              (origin.port ?? 443) == space.port else {
             return (.performDefaultHandling, nil)
         }
         askedForCertificate.withLock { $0 = true }

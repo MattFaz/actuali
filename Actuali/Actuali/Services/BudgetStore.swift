@@ -313,17 +313,7 @@ final class BudgetStore: ObservableObject {
         }
     }
 
-    /// The client certificate presented for mutual TLS, when the server or a
-    /// proxy in front of it asks for one. Persisted in the Keychain because it
-    /// holds a private key. Assigning re-persists and pushes it to the network
-    /// client, so a replaced certificate applies to the very next request.
-    @Published var clientCertificate: ClientCertificate? {
-        didSet {
-            persistClientCertificate()
-            let certificate = clientCertificate
-            Task { await serverClient.setClientCertificate(certificate) }
-        }
-    }
+    @Published private(set) var clientCertificate: ClientCertificate?
 
     @Published var isConnected = false
 
@@ -2837,11 +2827,7 @@ final class BudgetStore: ObservableObject {
         // customHeaders intentionally assigns through the property: its
         // didSet also pushes the headers onto the live network client.
         customHeaders = Self.loadPersistedCustomHeaders()
-        // Through the backing storage: re-persisting what was just read is
-        // wasted work, and a read that fails before first unlock would delete
-        // the stored certificate. applyConnectionOptionsToClientNow() hands it
-        // to the client before any request.
-        _clientCertificate = Published(initialValue: Self.loadPersistedClientCertificate())
+        clientCertificate = Self.loadPersistedClientCertificate()
         _currentBudgetId = Published(
             initialValue: defaults.string(forKey: "currentBudgetId")
         )
@@ -3038,7 +3024,7 @@ final class BudgetStore: ObservableObject {
             _hiddenBudgetProgressCategoryIDs = Published(
                 initialValue: Self.loadHiddenBudgetProgressCategoryIDs(from: UserDefaults.standard)
             )
-            _clientCertificate = Published(initialValue: Self.loadPersistedClientCertificate())
+            clientCertificate = Self.loadPersistedClientCertificate()
         }
     }
     #endif
@@ -3107,14 +3093,24 @@ final class BudgetStore: ObservableObject {
         return try? JSONDecoder().decode(ClientCertificate.self, from: Data(json.utf8))
     }
 
-    private func persistClientCertificate() {
-        guard let clientCertificate,
-              let data = try? JSONEncoder().encode(clientCertificate),
-              let json = String(data: data, encoding: .utf8) else {
-            try? Keychain.remove(for: Self.clientCertificateKey)
-            return
+    /// Publish only after the Keychain succeeds. Otherwise a failed removal
+    /// would appear to work until the old identity returns at next launch.
+    func setClientCertificate(
+        _ certificate: ClientCertificate?,
+        persist: @MainActor (ClientCertificate?) throws -> Void = BudgetStore.persistClientCertificate
+    ) throws {
+        try persist(certificate)
+        clientCertificate = certificate
+        Task { await serverClient.setClientCertificate(certificate) }
+    }
+
+    private static func persistClientCertificate(_ certificate: ClientCertificate?) throws {
+        if let certificate {
+            let data = try JSONEncoder().encode(certificate)
+            try Keychain.set(String(decoding: data, as: UTF8.self), for: clientCertificateKey)
+        } else {
+            try Keychain.remove(for: clientCertificateKey)
         }
-        try? Keychain.set(json, for: Self.clientCertificateKey)
     }
 
     // MARK: - Server Connection
