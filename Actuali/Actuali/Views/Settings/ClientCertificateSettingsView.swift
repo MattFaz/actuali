@@ -2,12 +2,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Imports, shows and removes the client certificate presented for mutual TLS.
-/// A chosen file is only stored once its password imports it, so a typo never
-/// replaces a working certificate.
+/// A chosen file is only stored once its password imports it, and a wrong
+/// password asks again for the same file rather than sending the user back
+/// to the document picker.
 struct ClientCertificateSettingsView: View {
     @Binding var certificate: ClientCertificate?
     @State private var showingImporter = false
-    @State private var pendingFile: Data?
+    @State private var chosenFile: Data?
+    @State private var askingForPassword = false
+    @State private var passwordWasWrong = false
     @State private var password = ""
     @State private var importError: String?
     @State private var showingRemoveConfirm = false
@@ -47,28 +50,23 @@ struct ClientCertificateSettingsView: View {
                         url.stopAccessingSecurityScopedResource()
                     }
                 }
-                pendingFile = try Data(contentsOf: url)
+                chosenFile = try Data(contentsOf: url)
+                passwordWasWrong = false
+                askingForPassword = true
             } catch {
                 importError = error.localizedDescription
             }
         }
-        .alert(
-            String(localized: "Certificate Password"),
-            isPresented: Binding(
-                get: { pendingFile != nil },
-                set: {
-                    if !$0 {
-                        pendingFile = nil
-                    }
-                }
-            )
-        ) {
+        .alert(String(localized: "Certificate Password"), isPresented: $askingForPassword) {
             SecureField(String(localized: "Password"), text: $password)
                 .accessibilityIdentifier("clientCertificate.password")
-            Button(String(localized: "Import")) { importPendingFile() }
-            Button(String(localized: "Cancel"), role: .cancel) { password = "" }
+            Button(String(localized: "Import")) { importChosenFile() }
+            Button(String(localized: "Cancel"), role: .cancel) {
+                chosenFile = nil
+                password = ""
+            }
         } message: {
-            Text(String(localized: "Enter the password the certificate file was exported with."))
+            Text(passwordPrompt)
         }
         .alert(
             String(localized: "Couldn't Import Certificate"),
@@ -99,12 +97,26 @@ struct ClientCertificateSettingsView: View {
         }
     }
 
-    private func importPendingFile() {
-        guard let pendingFile else { return }
+    /// After a wrong password the same prompt comes back, saying why.
+    private var passwordPrompt: String {
+        passwordWasWrong
+            ? ClientCertificateError.wrongPassword.localizedDescription
+            : String(localized: "Enter the password the certificate file was exported with.")
+    }
+
+    private func importChosenFile() {
+        guard let chosenFile else { return }
         defer { password = "" }
         do {
-            certificate = try ClientCertificate(pkcs12: pendingFile, password: password)
+            certificate = try ClientCertificate(pkcs12: chosenFile, password: password)
+            self.chosenFile = nil
+        } catch .wrongPassword {
+            passwordWasWrong = true
+            // Ask again once this alert has finished closing; setting it
+            // inside its own button action is undone by the dismissal.
+            Task { askingForPassword = true }
         } catch {
+            self.chosenFile = nil
             importError = error.localizedDescription
         }
     }

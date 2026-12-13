@@ -57,6 +57,15 @@ struct ServerConnectionErrorTests {
         #expect(!ActualServerError.isClientCertificateFailure(ActualServerError.unauthorized.localizedDescription))
     }
 
+    /// Some screens wrap the message ("Failed to refresh data: %@"); the alert
+    /// must still offer the setting there.
+    @Test func recognizesClientCertificateMessagesInsideAWrapper() async {
+        let message = await loginFailureMessage(.clientCertificateRejected)
+        let wrapped = String(format: String(localized: "Failed to refresh data: %@"), message)
+
+        #expect(ActualServerError.isClientCertificateFailure(wrapped))
+    }
+
     /// nginx's own wording for its two client-certificate failures, which it
     /// sends as an HTTP 400 page after completing the handshake.
     @Test(arguments: [

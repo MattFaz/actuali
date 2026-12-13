@@ -24,8 +24,10 @@ struct ContentView: View {
     /// doesn't move when a sidebar expands. Feeds `\.isWideLayout`.
     @State private var metrics = WindowMetrics()
 
-    /// Opened from the error alert when the server asks for a client
-    /// certificate and none is set, so the import is one tap from the message.
+    /// Opened from the error alert when the server asks for or refuses the
+    /// client certificate. While connected the setting's row is hidden, like
+    /// Custom HTTP headers, so this is how an expired certificate gets
+    /// replaced without Disconnect & Remove Data.
     @State private var showingClientCertificate = false
 
     private nonisolated static func host(ofDeepLink url: URL) -> String {
@@ -92,10 +94,8 @@ struct ContentView: View {
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: budgetStore.shakeFeedbackTrigger)
             .alert("Something Went Wrong", isPresented: errorAlertBinding) {
-                if budgetStore.clientCertificate == nil,
-                   let error = budgetStore.error,
-                   ActualServerError.isClientCertificateFailure(error) {
-                    Button(String(localized: "Import Certificate")) { showingClientCertificate = true }
+                if let error = budgetStore.error, ActualServerError.isClientCertificateFailure(error) {
+                    Button(String(localized: "Client Certificate Settings")) { showingClientCertificate = true }
                         .accessibilityIdentifier("errorAlert.clientCertificate")
                 }
                 Button("OK") {}

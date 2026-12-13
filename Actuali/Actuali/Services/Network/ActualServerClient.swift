@@ -51,11 +51,13 @@ enum ActualServerError: LocalizedError {
     /// Where the troubleshooting steps for each of these live.
     private static let helpLink = "actuali.mfazz.com/support"
 
-    /// Whether `message` is one of the client-certificate failures, so the
-    /// error alert, which only receives the text, can offer the setting.
+    /// Whether `message` reports one of the client-certificate failures, so the
+    /// error alert, which only receives the text, can offer the setting. A
+    /// substring test, because some callers wrap the message ("Failed to
+    /// refresh data: %@").
     static func isClientCertificateFailure(_ message: String) -> Bool {
         [URLError.Code.clientCertificateRequired, .clientCertificateRejected]
-            .contains { connectionFailureMessage(for: URLError($0)) == message }
+            .contains { message.contains(connectionFailureMessage(for: URLError($0))) }
     }
 
     /// Turns a transport failure into something a non-technical user can act
