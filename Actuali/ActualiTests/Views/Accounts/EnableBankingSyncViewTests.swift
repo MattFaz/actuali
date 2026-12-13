@@ -33,4 +33,24 @@ struct EnableBankingSyncViewTests {
         let result = BudgetStore.BankSyncResult(added: 1, problems: ["Bridge said: retry later"])
         #expect(EnableBankingSyncView.cleanSummary(of: result) == nil)
     }
+
+    /// A sync a budget change stops isn't a failure, and the screen belongs
+    /// to the budget being left: no footer, no alert.
+    @MainActor
+    @Test func aSyncABudgetChangeStopsSaysNothing() async throws {
+        let (database, url) = try await makeTestDatabase(TestSchema.core)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = try await makeTestStore(database: database)
+        let suite = "EnableBankingSyncViewTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.configureAppleWalletLinksForTesting(defaults: defaults, budgetId: "leaving")
+        // As a switch leaves it until the next budget has loaded.
+        await store.closeBudgetConnectionsForTesting()
+
+        let outcome = await EnableBankingSyncView.runSync(of: [], in: store)
+
+        #expect(outcome.summary == nil)
+        #expect(outcome.alert == nil)
+    }
 }

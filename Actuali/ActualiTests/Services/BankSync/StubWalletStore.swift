@@ -14,6 +14,7 @@ struct StubWalletStore: AppleWalletReading {
         let requests = Mutex<[Bool]>([])
     }
 
+    var beforeAvailability: (@Sendable () async -> Void)?
     var availabilityValue: AppleWalletAvailability = .authorized
     var accountsValue: [AppleWalletAccount] = []
     var transactionsByAccount: [String: [AppleWalletTransaction]] = [:]
@@ -24,7 +25,8 @@ struct StubWalletStore: AppleWalletReading {
     let deliveryLog = DeliveryLog()
 
     func availability() async -> AppleWalletAvailability {
-        availabilityValue
+        await beforeAvailability?()
+        return availabilityValue
     }
 
     func requestAccess() async throws -> Bool {
