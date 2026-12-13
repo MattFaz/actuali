@@ -89,10 +89,12 @@ struct ReceiptDraft: Identifiable {
         lines = ReceiptImport.scaled(lines, to: totalCents)
     }
 
-    /// Whether the order is to be added as a new transaction but hasn't
-    /// been given an account for it.
-    var needsAccount: Bool {
-        target == .new && newAccountId == nil
+    func newAccount(in accounts: [Account]) -> Account? {
+        accounts.first { $0.id == newAccountId && ReceiptImport.canAddReceipt(to: $0) }
+    }
+
+    func needsAccount(in accounts: [Account]) -> Bool {
+        target == .new && newAccount(in: accounts) == nil
     }
 
     /// The transaction the order is set to update, if any.
@@ -418,6 +420,11 @@ enum ReceiptImport {
             || abs(transaction.amount) != appliedAmount(order, on: transaction, keepingCharged: keepingCharged)
     }
 
+    /// Off-budget saves discard the categories and splits chosen in review.
+    static func canAddReceipt(to account: Account) -> Bool {
+        !account.closed && !account.offBudget
+    }
+
     /// Gives a draft the account its new transaction goes to. Drafts not yet
     /// given one take it too: photos read together are mostly paid from one
     /// account, and each can still be given its own.
@@ -455,7 +462,11 @@ enum ReceiptImport {
                 claimed.insert(transactionId)
             }
         }
-        return await ReceiptDraft(order: order, transactions: transactions(order), claimed: claimed)
+        var merged = await ReceiptDraft(order: order, transactions: transactions(order), claimed: claimed)
+        if drafts[index - 1].newAccountId == drafts[index].newAccountId {
+            merged.newAccountId = drafts[index].newAccountId
+        }
+        return merged
     }
 
     /// The form that applies an order to an existing transaction: `lines`

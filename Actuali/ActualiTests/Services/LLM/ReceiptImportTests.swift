@@ -476,6 +476,8 @@ struct ReceiptImportTests {
 
     // MARK: a new transaction's account
 
+    private let visa = Account(id: "visa", name: "Visa", type: .checking, offBudget: false, closed: false, sortOrder: 0, balance: 0)
+
     /// No account is assumed for a new transaction. One picked for an order
     /// is given to the others still without, and each can then be changed
     /// on its own.
@@ -483,14 +485,37 @@ struct ReceiptImportTests {
         var drafts = [order(total: 100), order(total: 200), order(total: 300)].map {
             ReceiptDraft(order: $0, transactions: [])
         }
-        #expect(drafts.map(\.needsAccount) == [true, true, true])
+        #expect(drafts.map { $0.needsAccount(in: [visa]) } == [true, true, true])
 
         ReceiptImport.setAccount("visa", for: drafts[1].id, in: &drafts)
         #expect(drafts.map(\.newAccountId) == ["visa", "visa", "visa"])
-        #expect(drafts.map(\.needsAccount) == [false, false, false])
+        #expect(drafts.map { $0.needsAccount(in: [visa]) } == [false, false, false])
 
         ReceiptImport.setAccount("amex", for: drafts[0].id, in: &drafts)
         #expect(drafts.map(\.newAccountId) == ["amex", "visa", "visa"])
+    }
+
+    @Test func aSharedAccountMustStillBeOpenAndOnBudget() {
+        var draft = ReceiptDraft(order: order(total: 100), transactions: [])
+        draft.newAccountId = visa.id
+        var account = visa
+        #expect(draft.needsAccount(in: []))
+        account.closed = true
+        #expect(draft.needsAccount(in: [account]))
+        account.closed = false
+        account.offBudget = true
+        #expect(draft.needsAccount(in: [account]))
+    }
+
+    @Test func mergingKeepsOnlyAnAgreedAccount() async {
+        var drafts = [100, 200].map { ReceiptDraft(order: order(total: $0), transactions: []) }
+        ReceiptImport.setAccount(visa.id, for: drafts[0].id, in: &drafts)
+        let agreed = await ReceiptImport.mergedDraft(at: 1, in: drafts) { _ in [] }
+        #expect(agreed.newAccountId == visa.id)
+
+        drafts[1].newAccountId = "amex"
+        let conflicting = await ReceiptImport.mergedDraft(at: 1, in: drafts) { _ in [] }
+        #expect(conflicting.newAccountId == nil)
     }
 
     /// Only an order being added needs an account.
@@ -498,8 +523,8 @@ struct ReceiptImportTests {
         var skipped = ReceiptDraft(order: order(total: 4218), transactions: [])
         skipped.target = .skip
 
-        #expect(!skipped.needsAccount)
-        #expect(!ReceiptDraft(order: order(total: 4218), transactions: [transaction("tx")]).needsAccount)
+        #expect(!skipped.needsAccount(in: []))
+        #expect(!ReceiptDraft(order: order(total: 4218), transactions: [transaction("tx")]).needsAccount(in: []))
     }
 
     // MARK: stitched orders

@@ -3007,48 +3007,48 @@
         }
       }
     },
-    "Pick an account to add a new transaction." : {
+    "Pick an open on-budget account to add a new transaction." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle ein Konto, um eine neue Transaktion hinzuzufügen."
+            "value" : "Wähle ein offenes Konto im Budget, um eine neue Transaktion hinzuzufügen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick an account to add a new transaction."
+            "value" : "Pick an open on-budget account to add a new transaction."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elige una cuenta para añadir una nueva transacción."
+            "value" : "Elige una cuenta abierta incluida en el presupuesto para añadir una nueva transacción."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choisissez un compte pour ajouter une nouvelle transaction."
+            "value" : "Choisissez un compte ouvert inclus dans le budget pour ajouter une nouvelle transaction."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scegli un conto per aggiungere una nuova transazione."
+            "value" : "Scegli un conto aperto incluso nel budget per aggiungere una nuova transazione."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kies een rekening om een nieuwe transactie toe te voegen."
+            "value" : "Kies een open rekening binnen het budget om een nieuwe transactie toe te voegen."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escolha uma conta para adicionar uma nova transação."
+            "value" : "Escolha uma conta aberta incluída no orçamento para adicionar uma nova transação."
           }
         }
       }
