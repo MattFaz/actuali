@@ -8,19 +8,23 @@ import Testing
 struct ServerConnectionErrorTests {
     private static let helpLink = "actuali.mfazz.com/support"
 
-    /// Drives a real `login` through a transport that fails with `code`, and
-    /// returns the error the app would see.
-    private func loginFailure(_ code: URLError.Code) async -> (any Error)? {
-        let client = ActualServerClient(session: StubTransport.session { _ in throw URLError(code) })
+    /// Drives a real `login` through a transport that answers with `handler`,
+    /// and returns the error the app would see.
+    private func loginFailure(_ handler: @escaping StubTransport.Handler) async -> (any Error)? {
+        let client = ActualServerClient(session: StubTransport.session(handler))
 
         do {
             try await client.configure(serverURL: "https://budget.example.com")
             _ = try await client.login(password: "hunter2")
-            Issue.record("Expected login to throw for \(code)")
+            Issue.record("Expected login to throw")
             return nil
         } catch {
             return error
         }
+    }
+
+    private func loginFailure(_ code: URLError.Code) async -> (any Error)? {
+        await loginFailure { _ in throw URLError(code) }
     }
 
     /// The message the app would show for a login that fails with `code`.
@@ -32,6 +36,71 @@ struct ServerConnectionErrorTests {
         let message = await loginFailureMessage(.secureConnectionFailed)
         #expect(message.localizedCaseInsensitiveContains("certificate"))
         #expect(message.contains(Self.helpLink))
+    }
+
+    @Test(arguments: [
+        (URLError.Code.clientCertificateRequired, "asks for a client certificate"),
+        (.clientCertificateRejected, "didn't accept your client certificate"),
+    ])
+    func clientCertificateFailurePointsToTheSetting(code: URLError.Code, expected: String) async {
+        let message = await loginFailureMessage(code)
+        #expect(message.localizedCaseInsensitiveContains(expected))
+        #expect(message.contains(Self.helpLink))
+    }
+
+    /// The error alert only gets the message, and offers the certificate
+    /// setting for exactly these two.
+    @Test func recognizesClientCertificateMessages() async {
+        #expect(await ActualServerError.isClientCertificateFailure(loginFailureMessage(.clientCertificateRequired)))
+        #expect(await ActualServerError.isClientCertificateFailure(loginFailureMessage(.clientCertificateRejected)))
+        #expect(await !ActualServerError.isClientCertificateFailure(loginFailureMessage(.secureConnectionFailed)))
+        #expect(!ActualServerError.isClientCertificateFailure(ActualServerError.unauthorized.localizedDescription))
+    }
+
+    /// A failed sync shows the error's own description in Connection & Data,
+    /// which offers the setting there.
+    @Test func recognizesClientCertificateMessagesFromSync() {
+        for code in [URLError.Code.clientCertificateRequired, .clientCertificateRejected] {
+            let message = ActualServerError.networkError(URLError(code)).localizedDescription
+            #expect(ActualServerError.isClientCertificateFailure(message))
+        }
+    }
+
+    /// Some screens wrap the message ("Failed to refresh data: %@"); the alert
+    /// must still offer the setting there.
+    @Test func recognizesClientCertificateMessagesInsideAWrapper() async {
+        let message = await loginFailureMessage(.clientCertificateRejected)
+        let wrapped = String(format: String(localized: "Failed to refresh data: %@"), message)
+
+        #expect(ActualServerError.isClientCertificateFailure(wrapped))
+    }
+
+    /// nginx's own wording for its two client-certificate failures, which it
+    /// sends as an HTTP 400 page after completing the handshake.
+    @Test(arguments: [
+        ("No required SSL certificate was sent", "asks for a client certificate"),
+        ("The SSL certificate error", "didn't accept your client certificate"),
+    ])
+    func nginxCertificatePageIsNotReportedAsWrongPassword(title: String, expected: String) async {
+        let page = "<html>\r\n<head><title>400 \(title)</title></head>\r\n<body>\r\n<center><h1>400 Bad Request</h1></center>\r\n<center>\(title)</center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
+        let message = await loginFailure { _ in
+            .init(status: 400, contentType: "text/html", body: Data(page.utf8))
+        }?.localizedDescription ?? ""
+
+        #expect(message.localizedCaseInsensitiveContains(expected))
+        #expect(message.contains(Self.helpLink))
+    }
+
+    /// Actual itself answers a wrong password with 400 too; that must still say so.
+    @Test func actualsOwnBadRequestIsStillAWrongPassword() async {
+        let error = await loginFailure { _ in
+            .init(status: 400, contentType: "application/json", body: Data(#"{"status":"error","reason":"invalid-password"}"#.utf8))
+        }
+
+        guard case .unauthorized = error as? ActualServerError else {
+            Issue.record("Expected .unauthorized, got \(String(describing: error))")
+            return
+        }
     }
 
     @Test func expiredCertificateSaysItExpired() async {

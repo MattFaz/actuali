@@ -152,6 +152,15 @@ import Layout from "../layouts/Layout.astro";
           Cloudflare Access or Authelia, add its credentials under
           <strong>Custom HTTP headers</strong> in Actuali's More tab.
         </li>
+        <li>
+          <strong>"Your server asks for a client certificate"</strong> — your
+          server, or a proxy in front of it, uses mutual TLS. Import your
+          certificate under <strong>Client certificate</strong> in Connection
+          &amp; Data, as a <code>.p12</code> or <code>.pfx</code> file that
+          includes its private key. If iOS can't read a file made with OpenSSL 3
+          or later, export it again with <code>openssl pkcs12 -export -legacy</code>.
+          Sign in with OpenID opens Safari, which doesn't use this certificate.
+        </li>
       </ul>
       <p class="text-neutral-700">
         Still stuck? Email

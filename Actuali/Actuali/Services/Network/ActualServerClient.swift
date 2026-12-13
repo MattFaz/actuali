@@ -51,6 +51,15 @@ enum ActualServerError: LocalizedError {
     /// Where the troubleshooting steps for each of these live.
     private static let helpLink = "actuali.mfazz.com/support"
 
+    /// Whether `message` reports one of the client-certificate failures, so the
+    /// error alert, which only receives the text, can offer the setting. A
+    /// substring test, because some callers wrap the message ("Failed to
+    /// refresh data: %@").
+    static func isClientCertificateFailure(_ message: String) -> Bool {
+        [URLError.Code.clientCertificateRequired, .clientCertificateRejected]
+            .contains { message.contains(connectionFailureMessage(for: URLError($0))) }
+    }
+
     /// Turns a transport failure into something a non-technical user can act
     /// on. Left to itself, CFNetwork surfaces strings like "TLS Error caused
     /// the secure connection to fail" or a bare `NSURLErrorDomain error -1200`,
@@ -73,6 +82,10 @@ enum ActualServerError: LocalizedError {
             return String(format: String(localized: "Couldn't reach your server. If it's only available on your home network, connect to that network and try again. See %@ for help."), helpLink)
         case .notConnectedToInternet:
             return String(localized: "Your device isn't connected to the internet. If your server is on your local network, check that Local Network access is enabled for Actuali in Settings → Privacy & Security → Local Network.")
+        case .clientCertificateRequired:
+            return String(format: String(localized: "Your server asks for a client certificate. Add one under \u{201C}Client certificate\u{201D} in Connection & Data, then try again. See %@ for help."), helpLink)
+        case .clientCertificateRejected:
+            return String(format: String(localized: "Your server didn't accept your client certificate. Check that it hasn't expired and was issued for this server, or import a new one under \u{201C}Client certificate\u{201D} in Connection & Data. See %@ for help."), helpLink)
         case .timedOut:
             return String(format: String(localized: "Your server took too long to respond. It may be offline, or blocked on this network. See %@ for help."), helpLink)
         default:
@@ -322,7 +335,9 @@ enum ServerVersion {
 }
 
 actor ActualServerClient {
-    private let session: URLSession
+    /// Replaced, not reset, when the client certificate changes: see
+    /// `setClientCertificate`.
+    private var session: URLSession
     private var serverURL: URL?
     private var fallbackServerURL: URL?
     /// The primary as the user configured it, unaffected by failover swaps,
@@ -336,6 +351,12 @@ actor ActualServerClient {
     /// before the client's own headers so app headers like `X-ACTUAL-TOKEN`
     /// always take precedence.
     private var customHeaders: [(name: String, value: String)] = []
+
+    /// The user's client certificate for mutual TLS, and the credential each
+    /// request's `ClientCertificateDelegate` presents when the server or a
+    /// proxy asks for one. nil sends no certificate.
+    private var clientCertificate: ClientCertificate?
+    private var clientCredential: URLCredential?
     private let diagnosticLog: DiagnosticLog
 
     /// Timeout for the `retryPrimaryIfRecovered` probe. Short so a foreground
@@ -388,6 +409,12 @@ actor ActualServerClient {
             !customHeaders.isEmpty,
             sessionID: sessionID
         )
+        // Re-recorded here like the headers: signing out clears the log, and
+        // setClientCertificate skips an unchanged certificate.
+        await diagnosticLog.recordClientCertificateConfigured(
+            clientCredential != nil,
+            sessionID: sessionID
+        )
     }
 
     func setToken(_ token: String?) async {
@@ -405,6 +432,33 @@ actor ActualServerClient {
         await diagnosticLog.recordCustomHeadersConfigured(
             !headers.isEmpty,
             sessionID: sessionID
+        )
+    }
+
+    /// Called before every connect, so a certificate that hasn't changed is a
+    /// no-op rather than a fresh import and a dropped connection pool.
+    func setClientCertificate(_ certificate: ClientCertificate?) async {
+        guard certificate != clientCertificate else { return }
+        clientCertificate = certificate
+        // Validated at import, so a nil credential here means the Keychain
+        // copy no longer imports; sending none surfaces that as a
+        // certificate-required error rather than failing silently.
+        clientCredential = try? certificate?.credential()
+        // A TLS session made with the old certificate would otherwise be
+        // resumed, and the proxy would go on accepting it: `reset()` closes
+        // connections but keeps that cache, so a removed or replaced
+        // certificate kept working until the app was restarted. A new session
+        // starts with an empty cache; in-flight requests finish on the old one.
+        // ponytail: the old session is dropped, not invalidated. data(for:)
+        // leaves the actor before URLSession creates its task, so invalidating
+        // here could land in between and raise "Task created in a session that
+        // has been invalidated". Ceiling: one idle URLSession kept per
+        // certificate change; if that ever matters, create the task on the
+        // actor (dataTask plus a continuation) and invalidate then.
+        session = URLSession(configuration: session.configuration)
+        await diagnosticLog.recordClientCertificateConfigured(
+            clientCredential != nil,
+            sessionID: diagnosticLog.currentSessionID()
         )
     }
 
@@ -471,7 +525,7 @@ actor ActualServerClient {
         let startedAt = Date()
 
         do {
-            let result = try await session.data(for: request)
+            let result = try await data(for: request)
             let error: DiagnosticLog.NetworkError? = if let response = result.1 as? HTTPURLResponse,
                                                         looksLikeAuthProxy(response, data: result.0) {
                 .authProxy
@@ -515,7 +569,7 @@ actor ActualServerClient {
                 fallbackRequest.url = fallbackURL
                 let fallbackStartedAt = Date()
                 do {
-                    let result = try await session.data(for: fallbackRequest)
+                    let result = try await data(for: fallbackRequest)
                     let error: DiagnosticLog.NetworkError? = if let response = result.1 as? HTTPURLResponse,
                                                                 looksLikeAuthProxy(response, data: result.0) {
                         .authProxy
@@ -556,7 +610,12 @@ actor ActualServerClient {
                     logger.error(
                         "Fallback address also failed: \(fallbackError.code.rawValue, privacy: .public)"
                     )
-                    throw ActualServerError.networkError(urlError)
+                    // A primary that is only reachable at home fails away from
+                    // it; a certificate the fallback's proxy refused is then
+                    // the error the user can act on.
+                    let refusedCertificate = [URLError.Code.clientCertificateRequired, .clientCertificateRejected]
+                        .contains(fallbackError.code)
+                    throw ActualServerError.networkError(refusedCertificate ? fallbackError : urlError)
                 } catch let fallbackError as URLError where fallbackError.code == .cancelled {
                     throw fallbackError
                 } catch is CancellationError {
@@ -594,6 +653,38 @@ actor ActualServerClient {
         }
     }
 
+    /// Every request to the server goes through here, so a client certificate
+    /// is presented, and its rejection reported, the same way on the primary,
+    /// the fallback and the recovery probe.
+    private func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let delegate = ClientCertificateDelegate(credential: clientCredential)
+        do {
+            let result = try await session.data(for: request, delegate: delegate)
+            try Self.rejectClientCertificateErrorPage(result)
+            return result
+        } catch let error as URLError {
+            throw delegate.explaining(error)
+        }
+    }
+
+    /// nginx, the most common proxy for mutual TLS, completes the handshake
+    /// without a valid client certificate and answers with an HTTP 400 page
+    /// instead. Actual's own login also answers 400 for a wrong password, so
+    /// left alone this reads as "Unauthorized". Thrown as the URLError a
+    /// handshake rejection would be, so it reports and fails over like one.
+    private static func rejectClientCertificateErrorPage(_ result: (Data, URLResponse)) throws(URLError) {
+        guard let response = result.1 as? HTTPURLResponse, response.statusCode == 400,
+              response.value(forHTTPHeaderField: "Content-Type")?.lowercased().contains("text/html") == true
+        else { return }
+        let body = String(decoding: result.0, as: UTF8.self)
+        if body.contains("No required SSL certificate was sent") {
+            throw URLError(.clientCertificateRequired)
+        }
+        if body.contains("The SSL certificate error") {
+            throw URLError(.clientCertificateRejected)
+        }
+    }
+
     /// After a failover, check whether the configured primary is reachable
     /// again and swap back if so. Safe to fire-and-forget on foreground: the
     /// short probe timeout never blocks callers' own requests, and a no-op
@@ -612,7 +703,7 @@ actor ActualServerClient {
         let probeSessionID = await diagnosticLog.currentSessionID()
         let startedAt = Date()
         do {
-            let (_, response) = try await session.data(for: request)
+            let (_, response) = try await data(for: request)
             await recordNetworkResult(
                 for: request,
                 path: path,

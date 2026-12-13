@@ -32,6 +32,12 @@ final class ServerConnectionEditingUITests: XCTestCase {
         XCTAssertTrue(savedFallback.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Connected"].exists)
         XCTAssertTrue(app.buttons["Disconnect"].exists)
+
+        // Certificate rotation must be available before the first failed sync.
+        let certificate = app.buttons["connection.clientCertificate"]
+        XCTAssertTrue(certificate.waitForExistence(timeout: 5))
+        certificate.tap()
+        XCTAssertTrue(app.navigationBars["Client certificate"].waitForExistence(timeout: 5))
     }
 
     /// Picking an encrypted budget from the post-connect prompt used to drop

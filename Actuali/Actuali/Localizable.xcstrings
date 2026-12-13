@@ -777,6 +777,54 @@
         }
       }
     },
+    "A server that requires it will refuse to connect until you import a certificate again." : {
+      "comment" : "Client certificate settings: confirmation message before deleting the certificate",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Server, der es verlangt, verweigert die Verbindung, bis Sie wieder ein Zertifikat importieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A server that requires it will refuse to connect until you import a certificate again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un servidor que lo exija rechazará la conexión hasta que vuelvas a importar un certificado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un serveur qui l’exige refusera la connexion jusqu’à ce que vous importiez de nouveau un certificat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un server che lo richiede rifiuterà la connessione finché non importi di nuovo un certificato."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een server die het vereist, weigert de verbinding totdat je opnieuw een certificaat importeert."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um servidor que o exija recusará a conexão até você importar um certificado novamente."
+          }
+        }
+      }
+    },
     "Add an API key in More → AI Assistant first." : {
       "localizations" : {
         "de" : {
@@ -1191,6 +1239,54 @@
         }
       }
     },
+    "Certificate Password" : {
+      "comment" : "Client certificate settings: title of the alert asking for the PKCS #12 file's password",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zertifikatspasswort"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificate Password"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraseña del certificado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mot de passe du certificat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password del certificato"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificaatwachtwoord"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senha do certificado"
+          }
+        }
+      }
+    },
     "Change to %@, the receipt's total" : {
       "localizations" : {
         "de" : {
@@ -1329,6 +1425,102 @@
         }
       }
     },
+    "Client certificate" : {
+      "comment" : "Connection & Data: row that opens the client certificate (mutual TLS) settings",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client-Zertifikat"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client certificate"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificado de cliente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificat client"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificato client"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clientcertificaat"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificado de cliente"
+          }
+        }
+      }
+    },
+    "Client Certificate Settings" : {
+      "comment" : "Error alert: button that opens the client certificate settings when the server asked for or refused a client certificate",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen für Client-Zertifikat"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client Certificate Settings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes del certificado de cliente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paramètres du certificat client"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impostazioni certificato client"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instellingen voor clientcertificaat"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurações do certificado de cliente"
+          }
+        }
+      }
+    },
     "Connected. The key works." : {
       "localizations" : {
         "de" : {
@@ -1417,6 +1609,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Os custos mostrados aqui são estimativas. Seu provedor cobra diretamente de você, então confira o painel dele para ver quanto você realmente gasta."
+          }
+        }
+      }
+    },
+    "Couldn't save the client certificate changes to the Keychain." : {
+      "comment" : "Shown when saving or removing the client certificate fails",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Änderungen am Clientzertifikat konnten nicht im Schlüsselbund gesichert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save the client certificate changes to the Keychain."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron guardar los cambios del certificado de cliente en el llavero."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’enregistrer les modifications du certificat client dans le trousseau."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile salvare le modifiche al certificato client nel portachiavi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De wijzigingen in het clientcertificaat konden niet worden opgeslagen in de sleutelhanger."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível salvar as alterações do certificado de cliente nas Chaves."
           }
         }
       }
@@ -1697,6 +1937,54 @@
         }
       }
     },
+    "Enter the password the certificate file was exported with." : {
+      "comment" : "Client certificate settings: message of the password alert",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geben Sie das Passwort ein, mit dem die Zertifikatsdatei exportiert wurde."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the password the certificate file was exported with."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduce la contraseña con la que se exportó el archivo del certificado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez le mot de passe utilisé lors de l’exportation du fichier de certificat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inserisci la password usata per esportare il file del certificato."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voer het wachtwoord in waarmee het certificaatbestand is geëxporteerd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digite a senha usada ao exportar o arquivo do certificado."
+          }
+        }
+      }
+    },
     "Estimated cost per photo" : {
       "localizations" : {
         "de" : {
@@ -1743,6 +2031,102 @@
         }
       }
     },
+    "Expired" : {
+      "comment" : "Client certificate settings: label for the expiry date of a certificate that has already expired",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgelaufen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expired"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caducado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expiré le"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scaduto il"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlopen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expirou em"
+          }
+        }
+      }
+    },
+    "Expires" : {
+      "comment" : "Client certificate settings: label for the certificate's expiry date",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft ab"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expires"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caduca"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expire le"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scade il"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verloopt"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expira em"
+          }
+        }
+      }
+    },
     "Features" : {
       "localizations" : {
         "de" : {
@@ -1785,6 +2169,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recursos"
+          }
+        }
+      }
+    },
+    "For servers behind a proxy that requires mutual TLS. Choose a .p12 or .pfx file that contains your certificate and its private key. Actuali presents it whenever your server asks for one." : {
+      "comment" : "Client certificate settings: footer explaining what the certificate is for",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Server hinter einem Proxy, der Mutual TLS verlangt. Wählen Sie eine .p12- oder .pfx-Datei mit Ihrem Zertifikat und dessen privatem Schlüssel. Actuali legt es vor, sobald Ihr Server danach fragt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For servers behind a proxy that requires mutual TLS. Choose a .p12 or .pfx file that contains your certificate and its private key. Actuali presents it whenever your server asks for one."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para servidores detrás de un proxy que exige TLS mutuo. Elige un archivo .p12 o .pfx que contenga tu certificado y su clave privada. Actuali lo presenta siempre que tu servidor lo pida."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour les serveurs derrière un proxy qui exige le TLS mutuel. Choisissez un fichier .p12 ou .pfx contenant votre certificat et sa clé privée. Actuali le présente chaque fois que votre serveur le demande."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per i server dietro un proxy che richiede TLS reciproco. Scegli un file .p12 o .pfx che contenga il certificato e la relativa chiave privata. Actuali lo presenta ogni volta che il server lo richiede."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voor servers achter een proxy die mutual TLS vereist. Kies een .p12- of .pfx-bestand met je certificaat en de bijbehorende privésleutel. Actuali biedt het aan zodra je server erom vraagt."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para servidores atrás de um proxy que exige TLS mútuo. Escolha um arquivo .p12 ou .pfx que contenha seu certificado e a chave privada. O Actuali o apresenta sempre que o servidor pedir."
+          }
+        }
+      }
+    },
+    "Import" : {
+      "comment" : "Client certificate settings: confirms the password and imports the certificate",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importeren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar"
+          }
+        }
+      }
+    },
+    "Import Certificate" : {
+      "comment" : "Client certificate settings: button that opens the file picker when no certificate is set",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zertifikat importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Certificate"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar certificado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer un certificat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa certificato"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificaat importeren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar certificado"
           }
         }
       }
@@ -2661,6 +3189,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reautorizar"
+          }
+        }
+      }
+    },
+    "Remove Certificate" : {
+      "comment" : "Client certificate settings: destructive button that deletes the stored certificate",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zertifikat entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Certificate"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar certificado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le certificat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi certificato"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificaat verwijderen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover certificado"
+          }
+        }
+      }
+    },
+    "Remove client certificate?" : {
+      "comment" : "Client certificate settings: confirmation title before deleting the certificate",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Client-Zertifikat entfernen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove client certificate?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar el certificado de cliente?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le certificat client ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere il certificato client?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clientcertificaat verwijderen?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover o certificado de cliente?"
           }
         }
       }
@@ -3865,6 +4489,54 @@
         }
       }
     },
+    "The password for this certificate file is incorrect." : {
+      "comment" : "Client certificate import error: wrong PKCS #12 password",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Passwort für diese Zertifikatsdatei ist falsch."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password for this certificate file is incorrect."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La contraseña de este archivo de certificado es incorrecta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le mot de passe de ce fichier de certificat est incorrect."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La password di questo file del certificato non è corretta."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het wachtwoord voor dit certificaatbestand is onjuist."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A senha deste arquivo de certificado está incorreta."
+          }
+        }
+      }
+    },
     "This budget already has a local copy. Open Actuali to manage it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4369,6 +5041,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Essas datas se aplicam aos períodos dos relatórios mensais neste dispositivo."
+          }
+        }
+      }
+    },
+    "This file doesn't contain a private key. Export the certificate together with its private key, then import it again." : {
+      "comment" : "Client certificate import error: the PKCS #12 file has a certificate but no private key",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei enthält keinen privaten Schlüssel. Exportieren Sie das Zertifikat zusammen mit seinem privaten Schlüssel und importieren Sie es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file doesn't contain a private key. Export the certificate together with its private key, then import it again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo no contiene una clave privada. Exporta el certificado junto con su clave privada y vuelve a importarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier ne contient pas de clé privée. Exportez le certificat avec sa clé privée, puis importez-le de nouveau."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo file non contiene una chiave privata. Esporta il certificato insieme alla sua chiave privata, poi importalo di nuovo."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit bestand bevat geen privésleutel. Exporteer het certificaat samen met de privésleutel en importeer het opnieuw."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este arquivo não contém uma chave privada. Exporte o certificado junto com a chave privada e importe-o novamente."
+          }
+        }
+      }
+    },
+    "This file isn't a certificate Actuali can read. Choose a .p12 or .pfx file. If you made it with OpenSSL 3 or later and it still won't import, export it again with the -legacy option." : {
+      "comment" : "Client certificate import error: the file isn't a readable PKCS #12 file. -legacy is an OpenSSL option and must not be translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei ist kein Zertifikat, das Actuali lesen kann. Wählen Sie eine .p12- oder .pfx-Datei. Wenn Sie sie mit OpenSSL 3 oder neuer erstellt haben und sie sich trotzdem nicht importieren lässt, exportieren Sie sie erneut mit der Option -legacy."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file isn't a certificate Actuali can read. Choose a .p12 or .pfx file. If you made it with OpenSSL 3 or later and it still won't import, export it again with the -legacy option."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo no es un certificado que Actuali pueda leer. Elige un archivo .p12 o .pfx. Si lo creaste con OpenSSL 3 o posterior y sigue sin importarse, vuelve a exportarlo con la opción -legacy."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier n’est pas un certificat lisible par Actuali. Choisissez un fichier .p12 ou .pfx. Si vous l’avez créé avec OpenSSL 3 ou une version ultérieure et qu’il ne s’importe toujours pas, exportez-le de nouveau avec l’option -legacy."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo file non è un certificato che Actuali può leggere. Scegli un file .p12 o .pfx. Se l’hai creato con OpenSSL 3 o versioni successive e non viene ancora importato, esportalo di nuovo con l’opzione -legacy."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit bestand is geen certificaat dat Actuali kan lezen. Kies een .p12- of .pfx-bestand. Heb je het met OpenSSL 3 of nieuwer gemaakt en lukt importeren nog steeds niet, exporteer het dan opnieuw met de optie -legacy."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este arquivo não é um certificado que o Actuali consiga ler. Escolha um arquivo .p12 ou .pfx. Se você o criou com o OpenSSL 3 ou posterior e ele ainda não for importado, exporte-o novamente com a opção -legacy."
           }
         }
       }
@@ -12109,6 +12877,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "de %@"
+          }
+        }
+      }
+    },
+    "Your server asks for a client certificate. Add one under “Client certificate” in Connection & Data, then try again. See %@ for help." : {
+      "comment" : "Connection error: the server requires a client certificate (mutual TLS) and none was sent. %@ is the support link.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Server verlangt ein Client-Zertifikat. Füge unter „Client-Zertifikat“ in „Verbindung und Daten“ eines hinzu und versuche es erneut. Hilfe findest du unter %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server asks for a client certificate. Add one under “Client certificate” in Connection & Data, then try again. See %@ for help."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu servidor pide un certificado de cliente. Añade uno en «Certificado de cliente» dentro de Conexión y datos y vuelve a intentarlo. Consulta %@ para obtener ayuda."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre serveur demande un certificat client. Ajoutez-en un sous « Certificat client » dans Connexion et données, puis réessayez. Consultez %@ pour obtenir de l’aide."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server richiede un certificato client. Aggiungine uno in \"Certificato client\" in Connessione e dati, poi riprova. Consulta %@ per assistenza."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je server vraagt om een clientcertificaat. Voeg er een toe onder \"Clientcertificaat\" in Verbinding en gegevens en probeer het opnieuw. Zie %@ voor hulp."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seu servidor pede um certificado de cliente. Adicione um em \"Certificado de cliente\" em Conexão e dados e tente novamente. Consulte %@ para obter ajuda."
+          }
+        }
+      }
+    },
+    "Your server didn't accept your client certificate. Check that it hasn't expired and was issued for this server, or import a new one under “Client certificate” in Connection & Data. See %@ for help." : {
+      "comment" : "Connection error: the server rejected the client certificate (mutual TLS). %@ is the support link.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Server hat dein Client-Zertifikat nicht akzeptiert. Prüfe, ob es abgelaufen ist und für diesen Server ausgestellt wurde, oder importiere unter „Client-Zertifikat“ in „Verbindung und Daten“ ein neues. Hilfe findest du unter %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server didn't accept your client certificate. Check that it hasn't expired and was issued for this server, or import a new one under “Client certificate” in Connection & Data. See %@ for help."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu servidor no aceptó tu certificado de cliente. Comprueba que no haya caducado y que se haya emitido para este servidor, o importa uno nuevo en «Certificado de cliente» dentro de Conexión y datos. Consulta %@ para obtener ayuda."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre serveur n’a pas accepté votre certificat client. Vérifiez qu’il n’a pas expiré et qu’il a été émis pour ce serveur, ou importez-en un nouveau sous « Certificat client » dans Connexion et données. Consultez %@ pour obtenir de l’aide."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server non ha accettato il certificato client. Verifica che non sia scaduto e che sia stato emesso per questo server, oppure importane uno nuovo in \"Certificato client\" in Connessione e dati. Consulta %@ per assistenza."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je server heeft je clientcertificaat niet geaccepteerd. Controleer of het niet verlopen is en voor deze server is uitgegeven, of importeer een nieuw certificaat onder \"Clientcertificaat\" in Verbinding en gegevens. Zie %@ voor hulp."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seu servidor não aceitou seu certificado de cliente. Verifique se ele não expirou e se foi emitido para este servidor, ou importe um novo em \"Certificado de cliente\" em Conexão e dados. Consulte %@ para obter ajuda."
           }
         }
       }

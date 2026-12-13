@@ -190,6 +190,41 @@ struct ActualServerClientFallbackTests {
         ])
     }
 
+    /// A primary behind nginx that refuses the client certificate answers the
+    /// probe with a 400 page; that isn't "recovered", or every foreground would
+    /// swap back only for the next request to fail over again.
+    @Test func foregroundProbeKeepsFallbackWhilePrimaryRefusesTheCertificate() async throws {
+        let primaryRefusesCertificate = Mutex(false)
+        let requestedHosts = Mutex<[String]>([])
+        let session = StubTransport.session { request in
+            let host = request.url?.host ?? ""
+            requestedHosts.withLock { $0.append(host) }
+            guard host == "primary.example.com" else {
+                return .init(contentType: "application/json", body: Data(#"{"status":"ok","data":{"token":"t"}}"#.utf8))
+            }
+            guard primaryRefusesCertificate.withLock({ $0 }) else { throw URLError(.cannotConnectToHost) }
+            return .init(
+                status: 400,
+                contentType: "text/html",
+                body: Data("<html><head><title>400 No required SSL certificate was sent</title></head></html>".utf8)
+            )
+        }
+        let client = ActualServerClient(session: session, probeTimeout: Self.probeTimeout)
+        try await client.configure(
+            serverURL: "https://primary.example.com", fallbackServerURL: "https://fallback.example.com"
+        )
+        _ = try await client.login(password: "password")
+        primaryRefusesCertificate.withLock { $0 = true }
+
+        await client.retryPrimaryIfRecovered()
+        _ = try await client.login(password: "password")
+
+        #expect(requestedHosts.withLock { $0 } == [
+            "primary.example.com", "fallback.example.com",
+            "primary.example.com", "fallback.example.com",
+        ])
+    }
+
     @Test func surfacesPrimaryErrorWhenBothAddressesFail() async throws {
         let (client, servers) = try await makeClient()
         servers.failures = [
@@ -209,6 +244,29 @@ struct ActualServerClientFallbackTests {
             // The primary's error is the actionable one; the fallback's
             // failure is only logged.
             #expect(urlError.code == .secureConnectionFailed)
+        }
+    }
+
+    /// A home-network primary is unreachable away from home; the fallback's
+    /// certificate refusal is what the user must see, so the alert and the
+    /// sync status can offer the certificate setting.
+    @Test(arguments: [URLError.Code.clientCertificateRequired, .clientCertificateRejected])
+    func surfacesFallbackCertificateRefusalOverAnUnreachablePrimary(code: URLError.Code) async throws {
+        let (client, servers) = try await makeClient()
+        servers.failures = [
+            "primary.example.com": URLError(.cannotConnectToHost),
+            "fallback.example.com": URLError(code),
+        ]
+
+        do {
+            _ = try await client.login(password: "password")
+            Issue.record("Expected the request to fail")
+        } catch let error as ActualServerError {
+            guard case .networkError(let underlying) = error else {
+                Issue.record("Expected a networkError, got \(error)")
+                return
+            }
+            #expect((underlying as? URLError)?.code == code)
         }
     }
 

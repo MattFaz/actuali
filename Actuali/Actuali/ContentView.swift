@@ -24,6 +24,8 @@ struct ContentView: View {
     /// doesn't move when a sidebar expands. Feeds `\.isWideLayout`.
     @State private var metrics = WindowMetrics()
 
+    @State private var showingClientCertificate = false
+
     private nonisolated static func host(ofDeepLink url: URL) -> String {
         url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
@@ -88,9 +90,23 @@ struct ContentView: View {
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: budgetStore.shakeFeedbackTrigger)
             .alert("Something Went Wrong", isPresented: errorAlertBinding) {
+                if let error = budgetStore.error, ActualServerError.isClientCertificateFailure(error) {
+                    Button(String(localized: "Client Certificate Settings")) { showingClientCertificate = true }
+                        .accessibilityIdentifier("errorAlert.clientCertificate")
+                }
                 Button("OK") {}
             } message: {
                 Text(budgetStore.error ?? "")
+            }
+            .sheet(isPresented: $showingClientCertificate) {
+                NavigationStack {
+                    ClientCertificateSettingsView(budgetStore: budgetStore)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(String(localized: "Done")) { showingClientCertificate = false }
+                            }
+                        }
+                }
             }
             .sheet(item: $notificationRouter.pendingPrefill) { prefill in
                 if !prefill.canOpen(in: budgetStore.currentBudgetId)

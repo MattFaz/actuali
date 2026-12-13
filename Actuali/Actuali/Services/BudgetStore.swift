@@ -313,6 +313,8 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    @Published private(set) var clientCertificate: ClientCertificate?
+
     @Published var isConnected = false
 
     /// Login methods advertised by the configured server (populated by
@@ -2825,6 +2827,7 @@ final class BudgetStore: ObservableObject {
         // customHeaders intentionally assigns through the property: its
         // didSet also pushes the headers onto the live network client.
         customHeaders = Self.loadPersistedCustomHeaders()
+        clientCertificate = Self.loadPersistedClientCertificate()
         _currentBudgetId = Published(
             initialValue: defaults.string(forKey: "currentBudgetId")
         )
@@ -2991,7 +2994,7 @@ final class BudgetStore: ObservableObject {
         // Normalize here too: the field persists raw text per keystroke, and
         // only connect() normalizes — a value saved between connect and login
         // would otherwise fail validation on every subsequent launch.
-        await applyCustomHeadersToClientNow()
+        await applyConnectionOptionsToClientNow()
         try? await serverClient.configure(
             serverURL: serverURL,
             fallbackServerURL: Self.normalizedServerURL(fallbackServerURL)
@@ -3021,6 +3024,7 @@ final class BudgetStore: ObservableObject {
             _hiddenBudgetProgressCategoryIDs = Published(
                 initialValue: Self.loadHiddenBudgetProgressCategoryIDs(from: UserDefaults.standard)
             )
+            clientCertificate = Self.loadPersistedClientCertificate()
         }
     }
     #endif
@@ -3071,9 +3075,42 @@ final class BudgetStore: ObservableObject {
     }
 
     /// Apply headers before configuring or probing a server, so the first request
-    /// cannot race an asynchronous property update.
-    private func applyCustomHeadersToClientNow() async {
+    /// cannot race an asynchronous property update. The client certificate goes
+    /// with them for the same reason: a proxy that requires one rejects the
+    /// first request without it.
+    private func applyConnectionOptionsToClientNow() async {
         await serverClient.setCustomHeaders(currentCustomHeadersForClient)
+        await serverClient.setClientCertificate(clientCertificate)
+    }
+
+    // MARK: - Client Certificate
+
+    private static let clientCertificateKey = "clientCertificate"
+
+    /// Best-effort like the headers: a corrupt entry never blocks startup.
+    private static func loadPersistedClientCertificate() -> ClientCertificate? {
+        guard let json = Keychain.get(for: clientCertificateKey) else { return nil }
+        return try? JSONDecoder().decode(ClientCertificate.self, from: Data(json.utf8))
+    }
+
+    /// Publish only after the Keychain succeeds. Otherwise a failed removal
+    /// would appear to work until the old identity returns at next launch.
+    func setClientCertificate(
+        _ certificate: ClientCertificate?,
+        persist: @MainActor (ClientCertificate?) throws -> Void = BudgetStore.persistClientCertificate
+    ) throws {
+        try persist(certificate)
+        clientCertificate = certificate
+        Task { await serverClient.setClientCertificate(certificate) }
+    }
+
+    private static func persistClientCertificate(_ certificate: ClientCertificate?) throws {
+        if let certificate {
+            let data = try JSONEncoder().encode(certificate)
+            try Keychain.set(String(decoding: data, as: UTF8.self), for: clientCertificateKey)
+        } else {
+            try Keychain.remove(for: clientCertificateKey)
+        }
     }
 
     // MARK: - Server Connection
@@ -3096,7 +3133,7 @@ final class BudgetStore: ObservableObject {
         error = nil
 
         do {
-            await applyCustomHeadersToClientNow()
+            await applyConnectionOptionsToClientNow()
             try await serverClient.configure(
                 serverURL: normalized,
                 fallbackServerURL: normalizedFallback
@@ -3139,7 +3176,7 @@ final class BudgetStore: ObservableObject {
         let previousServerURL = serverURL
         let previousFallbackServerURL = fallbackServerURL
         do {
-            await applyCustomHeadersToClientNow()
+            await applyConnectionOptionsToClientNow()
             if normalized != previousServerURL {
                 // Probe the primary without fallback so an unreachable edit
                 // cannot be accepted merely because its alternate responds.
@@ -3254,7 +3291,7 @@ final class BudgetStore: ObservableObject {
         let probedURL = serverURL
         let normalized = Self.normalizedServerURL(probedURL)
         guard !isConnected, Self.isValidServerURL(normalized) else { return }
-        await applyCustomHeadersToClientNow()
+        await applyConnectionOptionsToClientNow()
         // Same configuration connect() applies, so a probe that lands after
         // Connect can't drop the fallback from the live client.
         try? await serverClient.configure(
