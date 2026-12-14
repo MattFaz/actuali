@@ -38,11 +38,12 @@ enum MonthlyReviewAI {
         let text = PromptText {
             "Response language: \(locale.language.languageCode?.identifier ?? "en")"
             "Selected period net: \(trends.outcome.rawValue)"
+            if trends.monthToDate {
+                "The selected period is month-to-date. Say so in the recap."
+            }
             if trends.hasPriorActivity {
-                if trends.monthToDate {
-                    "This is month-to-date versus the same elapsed days last month. Say so in the recap."
-                }
-                "Compared with the previous calendar month: income \(trends.income.rawValue), expenses \(trends.expenses.rawValue), net cash flow \(trends.net.rawValue)."
+                let baseline = trends.monthToDate ? "the same elapsed days last month" : "the previous calendar month"
+                "Compared with \(baseline): income \(trends.income.rawValue), expenses \(trends.expenses.rawValue), net cash flow \(trends.net.rawValue)."
             }
             if trends.goals != .none {
                 trends.goals == .allFunded ? "All goals funded." : "Goal funding is incomplete."

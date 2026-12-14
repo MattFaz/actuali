@@ -336,6 +336,20 @@ struct OpenRouterClientTests {
 /// only way data reaches a feature, and it carries only what is allowed.
 @MainActor
 struct AIContextTests {
+    @Test func monthlyReviewHasOneComparisonPeriod() throws {
+        let rows = [20_260_101, 20_251_201].map { date in
+            Transaction(id: String(date), accountId: "demo", date: date, amount: 100, cleared: true, reconciled: false, isParent: false, tombstone: false)
+        }
+        for month in [1, 2] {
+            let review = MonthlyReview(month: "2026-01", today: .init(year: 2026, month: month, day: 3), transactions: rows, offBudgetAccountIds: [], categories: [])
+            let context = AIContext(access: .init(feature: .monthlyReview), provided: .init(monthlyTrends: .init(review)), budget: StubBudget([]))
+            let text = try MonthlyReviewAI.prompt(context, locale: .current).text
+            #expect(text.contains("previous calendar month") == (month == 2))
+            #expect(text.contains("same elapsed days") == (month == 1))
+            #expect(text.contains("month-to-date") == (month == 1))
+        }
+    }
+
     @Test(arguments: LLMProvider.allCases)
     func monthlyReviewSendsTrendsOnly(_ provider: LLMProvider) async throws {
         let budget = StubBudget([hidden] + categories)

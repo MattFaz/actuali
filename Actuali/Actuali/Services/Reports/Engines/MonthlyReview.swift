@@ -1,6 +1,29 @@
 import Foundation
 
 struct MonthlyReview {
+    static func isFuture(_ month: String, today: DayDate) -> Bool {
+        BudgetMonthMath.monthInt(month) > today.yyyymmdd / 100
+    }
+
+    @MainActor
+    final class RowCache {
+        private weak var database: AnyObject?
+        private var version: Int?
+        private var rows: [Transaction] = []
+
+        func transactions(for source: AnyObject, version: Int, load: () async throws -> [Transaction]) async throws -> [Transaction] {
+            if database === source, self.version == version {
+                return rows
+            }
+            let result = try await load()
+            try Task.checkCancellation()
+            database = source
+            self.version = version
+            rows = result
+            return result
+        }
+    }
+
     struct Comparison {
         let current: [Transaction]
         let previous: [Transaction]

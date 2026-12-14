@@ -17,18 +17,32 @@ struct MonthlyReviewTests {
         }
     }
 
-    @Test func monthChangesReuseOnlyTheSameBudgetVersion() {
+    @Test @MainActor func monthChangesReuseOnlyTheSameBudgetVersion() async throws {
+        let cache = MonthlyReview.RowCache()
         let first = NSObject()
         let second = NSObject()
-        func request(_ month: String, _ database: NSObject, _ version: Int) -> MonthlyReviewView.Request {
-            .init(month: month, source: .init(database: ObjectIdentifier(database), version: version), today: .today())
+        var reads = 0
+        func load(_ source: NSObject, _ version: Int) async throws -> [Transaction] {
+            try await cache.transactions(for: source, version: version) {
+                reads += 1
+                return [transaction(20_260_101, -reads)]
+            }
         }
-        let january = request("2026-01", first, 1)
-        let february = request("2026-02", first, 1)
-        #expect(january != february)
-        #expect(january.source == february.source)
-        #expect(january.source != request("2026-01", first, 2).source)
-        #expect(january.source != request("2026-01", second, 1).source)
+        let initial = try await load(first, 1)
+        let reused = try await load(first, 1)
+        #expect(reused == initial)
+        #expect(reads == 1)
+        let refreshed = try await load(first, 2)
+        #expect(refreshed.first?.amount == -2)
+        let switched = try await load(second, 2)
+        #expect(switched.first?.amount == -3)
+        #expect(reads == 3)
+    }
+
+    @Test func futureMonthsAreUnavailable() {
+        let today = DayDate(year: 2026, month: 12, day: 12)
+        #expect(!MonthlyReview.isFuture("2026-12", today: today))
+        #expect(MonthlyReview.isFuture("2027-01", today: today))
     }
 
     @Test func currentMonthUsesMatchingDaysForAmountsDriversAndAI() {

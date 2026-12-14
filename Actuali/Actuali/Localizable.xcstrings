@@ -10435,6 +10435,98 @@
         }
       }
     },
+    "Month-to-date compared with %@. Transfers and off-budget accounts are excluded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Monatsanfang bis heute im Vergleich zu %@. Umbuchungen und Konten außerhalb des Budgets sind ausgeschlossen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Month-to-date compared with %@. Transfers and off-budget accounts are excluded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde el inicio del mes hasta hoy en comparación con %@. Se excluyen las transferencias y las cuentas fuera del presupuesto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du début du mois à aujourd’hui par rapport à %@. Les virements et les comptes hors budget sont exclus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da inizio mese a oggi rispetto a %@. Sono esclusi i trasferimenti e i conti fuori budget."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vanaf het begin van de maand tot vandaag vergeleken met %@. Overboekingen en rekeningen buiten het budget zijn uitgesloten."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do início do mês até hoje em comparação com %@. Transferências e contas fora do orçamento são excluídas."
+          }
+        }
+      }
+    },
+    "Choose the current month or an earlier month." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle den aktuellen oder einen früheren Monat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the current month or an earlier month."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige el mes actual o uno anterior."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez le mois en cours ou un mois antérieur."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli il mese corrente o uno precedente."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies de huidige maand of een eerdere maand."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha o mês atual ou um mês anterior."
+          }
+        }
+      }
+    },
     "Monthly review" : {
       "localizations" : {
         "de" : {

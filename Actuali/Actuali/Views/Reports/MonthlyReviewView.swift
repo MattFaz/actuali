@@ -5,28 +5,28 @@ struct MonthlyReviewView: View {
     @Environment(\.locale) private var locale
     @State private var month: String
     @State private var review: MonthlyReview?
-    @State private var cachedRows: (source: Source, rows: [Transaction])?
+    @State private var rowCache = MonthlyReview.RowCache()
     @State private var loaded: Request?
     @State private var loadError: String?
 
     init(month: String) {
-        _month = State(initialValue: month)
+        _month = State(initialValue: min(month, BudgetMonthMath.currentMonth()))
     }
 
-    struct Source: Hashable {
+    private struct Request: Hashable {
+        let month: String
         let database: ObjectIdentifier?
         let version: Int
-    }
-
-    struct Request: Hashable {
-        let month: String
-        let source: Source
         let today: DayDate
+
+        var isFuture: Bool {
+            MonthlyReview.isFuture(month, today: today)
+        }
     }
 
     private var request: Request {
-        Request(month: month, source: Source(database: store.databaseForLogger.map(ObjectIdentifier.init),
-                                             version: store.dataVersion), today: .today())
+        Request(month: month, database: store.databaseForLogger.map(ObjectIdentifier.init),
+                version: store.dataVersion, today: .today())
     }
 
     private func periodTitle(previous: Bool) -> String {
@@ -48,6 +48,9 @@ struct MonthlyReviewView: View {
                 .accessibilityIdentifier("monthlyReview.month")
             if store.databaseForLogger == nil {
                 ContentUnavailableView("No budget open", systemImage: "chart.bar.xaxis")
+            } else if request.isFuture {
+                ContentUnavailableView("Choose the current month or an earlier month.", systemImage: "calendar")
+                    .accessibilityIdentifier("monthlyReview.future")
             } else if let review, loaded == request {
                 if !review.net.current.isEmpty {
                     MonthlyReviewSummary(review: review)
@@ -60,7 +63,11 @@ struct MonthlyReviewView: View {
                 } header: {
                     Text("Cash Flow")
                 } footer: {
-                    Text("Changes are relative to \(previousTitle). Figures use calendar months and exclude transfers and off-budget accounts.")
+                    if review.through != nil {
+                        Text("Month-to-date compared with \(previousTitle). Transfers and off-budget accounts are excluded.")
+                    } else {
+                        Text("Changes are relative to \(previousTitle). Figures use calendar months and exclude transfers and off-budget accounts.")
+                    }
                 }
 
                 if !review.drivers.isEmpty {
@@ -110,20 +117,12 @@ struct MonthlyReviewView: View {
             let key = request
             review = nil
             loadError = nil
-            if cachedRows?.source != key.source {
-                cachedRows = nil
-            }
-            guard let database = store.databaseForLogger else { return }
+            guard !key.isFuture, let database = store.databaseForLogger else { return }
             do {
                 let categories = try await database.fetchBudgetMonth(month: key.month).categoryBudgets
                 try Task.checkCancellation()
-                let rows: [Transaction]
-                if let cachedRows, cachedRows.source == key.source {
-                    rows = cachedRows.rows
-                } else {
-                    rows = try await database.fetchTransactionsForReports()
-                    guard key.source == request.source, !Task.isCancelled else { return }
-                    cachedRows = (key.source, rows)
+                let rows = try await rowCache.transactions(for: database, version: key.version) {
+                    try await database.fetchTransactionsForReports()
                 }
                 let excluded = store.offBudgetAccountIds
                 let result = try await ReportComputation.compute(transactions: rows) {
