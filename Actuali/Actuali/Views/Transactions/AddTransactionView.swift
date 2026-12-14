@@ -55,6 +55,9 @@ struct AddTransactionView: View {
     @State private var showCategoryPicker = false
     @State private var showingDescription = false
     @State private var transactionText = ""
+    @State private var entryProvider: LLMProvider?
+    @State private var entryAccess = AIDataAccess(feature: .transactionEntry)
+    @State private var matchingEntry = false
     @State private var showAccountPicker = false
     /// The floating save buttons step aside while a keyboard is up: the
     /// keypad's Done is the action then, and the buttons would sit over the
@@ -981,7 +984,23 @@ struct AddTransactionView: View {
                         .fontWeight(.semibold)
                 }
             }
-            .disabled(isLoading)
+            .disabled(isLoading || matchingEntry)
+            .overlay {
+                if matchingEntry {
+                    VStack {
+                        ProgressView()
+                        Button("Cancel") { matchingEntry = false }
+                            .accessibilityIdentifier("addTransaction.cancelMatching")
+                    }
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+            .task(id: matchingEntry) {
+                if matchingEntry, let entryProvider {
+                    await matchDescription(using: entryProvider)
+                }
+            }
             .task {
                 // Load a split parent's children as editable lines. Inherited
                 // payees load as empty so a parent payee edit follows through
@@ -1020,6 +1039,9 @@ struct AddTransactionView: View {
     private var describeButton: some View {
         Button {
             dismissKeyboard()
+            let settings = LLMSettings()
+            entryProvider = settings.isConfigured ? settings.provider : nil
+            entryAccess = settings.access(for: .transactionEntry, provider: entryProvider)
             showingDescription = true
         } label: {
             Image(systemName: "text.bubble")
@@ -1038,23 +1060,72 @@ struct AddTransactionView: View {
                 .accessibilityIdentifier("addTransaction.description")
             Button("Cancel", role: .cancel) {}
             Button(isSplitting ? String(localized: "Replace Split") : String(localized: "Review")) {
-                let draft = TransactionTextParser.draft(transactionText, in: budgetStore)
-                if let account = draft.accountId {
-                    selectedAccountId = account
-                }
-                amount = draft.amountCents.map(SplitEntryMath.amountString) ?? ""
-                payeeName = draft.payee
-                isInflow = draft.isIncome
-                date = draft.date
-                selectedCategoryId = draft.categoryId
-                userPickedCategory = draft.categoryId != nil
-                splitLines = draft.splitLines
+                applyDescription(TransactionTextParser.draft(transactionText, in: budgetStore))
             }
-            .disabled(transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || transactionText.count > 2000)
             .accessibilityIdentifier("addTransaction.reviewDescription")
+            if let entryProvider {
+                Button(entryProvider.isOnDevice ? String(localized: "Use Apple Intelligence") : String(localized: "Send to \(entryProvider.displayName)")) {
+                    matchingEntry = true
+                }
+                .disabled(transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || transactionText.count > 2000)
+                .accessibilityIdentifier("addTransaction.matchDescription")
+            }
         } message: {
-            Text("Replace draft fields using English, e.g. “30 at Market using Visa yesterday split 20 Food and 10 Home”.")
+            Text(verbatim: descriptionMessage)
         }
+    }
+
+    private var descriptionMessage: String {
+        var message = String(localized: "Replace draft fields using English, e.g. “30 at Market using Visa yesterday split 20 Food and 10 Home”.")
+        if let entryProvider {
+            let feature = AIFeature.transactionEntry
+            let names = (feature.required + feature.optional).filter(entryAccess.allows).map(\.title)
+            let heading = entryProvider.isOnDevice ? String(localized: "Data Used on This Device") : String(localized: "Data Sent to the AI")
+            message += "\n\n\(entryProvider.displayName) · \(heading)\n" + names.formatted(.list(type: .and))
+            if isSplitting {
+                message += "\n" + String(localized: "AI suggestions replace the current split.")
+            }
+        }
+        return message
+    }
+
+    private func matchDescription(using provider: LLMProvider) async {
+        let settings = LLMSettings()
+        let feature = AIFeature.transactionEntry
+        let draft = TransactionTextParser.draft(transactionText, in: budgetStore)
+        defer {
+            if !Task.isCancelled {
+                matchingEntry = false
+            }
+        }
+        do {
+            guard settings.provider == provider, settings.access(for: feature, provider: provider) == entryAccess else { return }
+            let context = AIContext(access: entryAccess, provided: AIProvided(transactionDescription: transactionText), budget: budgetStore)
+            let client = try settings.makeClient(for: feature, provider: provider)
+            try Task.checkCancellation()
+            let reply = try await client.complete(TransactionEntryAI.prompt(context))
+            LLMUsageLog(feature: feature, provider: provider).record(reply.usage, uses: 1)
+            guard !Task.isCancelled, matchingEntry, draft.budgetId == budgetStore.currentBudgetId else { return }
+            try applyDescription(TransactionEntryAI.applying(reply.text, context: context, to: draft))
+        } catch {
+            guard !Task.isCancelled, matchingEntry else { return }
+            errorMessage = String(localized: "AI matching failed. Try again or review locally.")
+        }
+    }
+
+    private func applyDescription(_ draft: TransactionPrefill) {
+        errorMessage = nil
+        if let account = draft.accountId {
+            selectedAccountId = account
+        }
+        amount = draft.amountCents.map(SplitEntryMath.amountString) ?? ""
+        payeeName = draft.payee
+        isInflow = draft.isIncome
+        date = draft.date
+        selectedCategoryId = draft.categoryId
+        userPickedCategory = draft.categoryId != nil
+        splitLines = draft.splitLines
     }
 
     private func cancelEntry() {

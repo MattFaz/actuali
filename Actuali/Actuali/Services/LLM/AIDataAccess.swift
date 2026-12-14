@@ -6,9 +6,13 @@ enum AIData: String, CaseIterable, Sendable {
     case chosenPhotos
     /// The budget's category names, with their groups.
     case categoryNames
+    case transactionDescription, payeeNames, accountNames
 
     var title: String {
         switch self {
+        case .transactionDescription: String(localized: "Transaction Description")
+        case .payeeNames: String(localized: "Payee Names")
+        case .accountNames: String(localized: "Account Names")
         case .chosenPhotos: String(localized: "Photos You Choose")
         case .categoryNames: String(localized: "Category Names")
         }
@@ -27,6 +31,7 @@ enum AIData: String, CaseIterable, Sendable {
 enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     /// Reading receipt photos and order screenshots into transactions.
     case receiptImport
+    case transactionEntry
 
     /// What a feature declares about itself.
     struct Definition: Sendable {
@@ -85,6 +90,23 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
 
     private var built: Definition {
         switch self {
+        case .transactionEntry:
+            Definition(
+                title: String(localized: "Describe Transaction"),
+                required: [.transactionDescription],
+                optional: [
+                    .categoryNames: String(localized: "Suggest categories for purchases and splits."),
+                    .payeeNames: String(localized: "Match nicknames to existing payees."),
+                    .accountNames: String(localized: "Match informal account names."),
+                ],
+                models: Definition.Models(
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0)
+                ),
+                usesLabel: String(localized: "Descriptions"),
+                costLabel: String(localized: "Estimated cost per description"),
+                neverSent: String(localized: "Your entire description is included. Actuali never adds balances or transaction history. Review suggestions before saving.")
+            )
         case .receiptImport:
             Definition(
                 title: String(localized: "Add from Photos"),

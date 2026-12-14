@@ -1,23 +1,39 @@
 import Foundation
 
 extension TransactionTextParser {
+    static func splitParts(in input: String) -> (start: String.Index, parts: [Substring])? {
+        guard let split = input.firstMatch(of: /(?i)\bsplit\b\s*(?:into|between)?\s*:?\s*/) else { return nil }
+        let parts = input[split.range.upperBound...].split(separator: /(?i)\s+and\s+|[,;]\s+/, omittingEmptySubsequences: false)
+        return (split.range.lowerBound, parts)
+    }
+
     @MainActor
     static func draft(_ text: String, in store: BudgetStore) -> TransactionPrefill {
-        draft(text, accounts: store.accounts, categories: store.categoryGroups.filter { !$0.hidden }.flatMap(\.categories), budgetId: store.currentBudgetId)
+        draft(text, accounts: store.accounts, categories: store.categoryGroups.filter { !$0.hidden }.flatMap(\.categories), budgetId: store.currentBudgetId, payees: store.payees)
     }
 
     // ponytail: shortcut: English clause markers. Add localized grammars as examples become available.
-    static func draft(_ text: String, accounts: [Account], categories: [Category], budgetId: String? = nil, now: Date = Date()) -> TransactionPrefill {
+    static func draft(_ text: String, accounts: [Account], categories: [Category], budgetId: String? = nil, now: Date = Date(), payees: [Payee] = []) -> TransactionPrefill {
         func clean(_ value: some StringProtocol) -> String {
             String(value).trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;:.")))
         }
-        func uniqueId<T: Identifiable>(_ name: String, in items: [T], named: KeyPath<T, String>) -> T.ID? {
-            let matches = items.filter { $0[keyPath: named].caseInsensitiveCompare(name) == .orderedSame }
-            return matches.count == 1 ? matches[0].id : nil
+        func match<T>(_ name: String, in items: [T], named: KeyPath<T, String>) -> T? {
+            guard !name.isEmpty else { return nil }
+            let exact = items.filter { $0[keyPath: named].caseInsensitiveCompare(name) == .orderedSame }
+            if !exact.isEmpty {
+                return exact.count == 1 ? exact[0] : nil
+            }
+            guard name.count >= 3 else { return nil }
+            let partial = items.filter {
+                let label = $0[keyPath: named]
+                guard let range = label.localizedStandardRange(of: name) else { return false }
+                return range.lowerBound == label.startIndex || !label[label.index(before: range.lowerBound)].isLetter
+            }
+            return partial.count == 1 ? partial[0] : nil
         }
         let visible = categories.filter { !$0.hidden }
         func category(_ name: String) -> String? {
-            uniqueId(name, in: visible, named: \.name)
+            match(name, in: visible, named: \.name)?.id
         }
         func cents(_ token: Substring) -> Int? {
             guard let value = AmountParser.parse(String(token)), let amount = Transaction.cents(fromDollars: value), amount > 0 else { return nil }
@@ -52,16 +68,15 @@ extension TransactionTextParser {
         var accountId: String?
         if let account = input.matches(of: /(?i)\b(?:using|with|from|on|into)\s+(.+?)(?=\s+(?:at|for|split|using|with|into|category)\b|$)/).last,
            !(income && account.0.lowercased().hasPrefix("from ")) {
-            accountId = uniqueId(clean(account.1), in: accounts.filter { !$0.closed }, named: \.name)
+            accountId = match(clean(account.1), in: accounts.filter { !$0.closed }, named: \.name)?.id
             input.removeSubrange(account.range)
         }
 
         var lines: [BudgetStore.SplitLineForm] = []
         var categoryId: String?
         var splitTotal: Int? = 0
-        if let split = input.firstMatch(of: /(?i)\bsplit\b\s*(?:into|between)?\s*:?\s*/) {
-            let parts = input[split.range.upperBound...].split(separator: /(?i)\s+and\s+|[,;]\s+/, omittingEmptySubsequences: false)
-            for part in parts {
+        if let split = splitParts(in: input) {
+            for part in split.parts {
                 let amount = part.firstMatch(of: /^\s*[\p{Sc}]?\s*(\d+(?:[.,]\d+)*)\s*(?i:for\s+)?/)
                 let name = clean(part[(amount?.range.upperBound ?? part.startIndex)...])
                 let value = amount.flatMap { cents($0.1) }
@@ -76,7 +91,7 @@ extension TransactionTextParser {
                 lines.append(.init())
                 splitTotal = nil
             }
-            input = clean(input[..<split.range.lowerBound])
+            input = clean(input[..<split.start])
         }
         if let clause = input.firstMatch(of: /(?i)\b(?:for|category|in)\s+(.+?)(?=\s+at\b|$)/) {
             if lines.isEmpty {
@@ -91,7 +106,8 @@ extension TransactionTextParser {
             input.removeSubrange(amount.range)
         }
         let payee = clean(input).replacing(/(?i)^(?:(?:i|spent|paid|received|refund|income|at|to|from|of)\b\s*)+/, with: "")
-        var draft = TransactionPrefill(accountId: accountId, payee: payee,
+        let known = match(payee, in: payees.filter { !$0.tombstone && $0.transferAccountId == nil }, named: \.name)
+        var draft = TransactionPrefill(accountId: accountId, payee: known?.name ?? payee,
                                        amountCents: total, budgetId: budgetId, date: date, categoryId: categoryId, isIncome: income)
         draft.splitLines = lines
         return draft

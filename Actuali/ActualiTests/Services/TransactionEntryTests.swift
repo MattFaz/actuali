@@ -8,6 +8,18 @@ struct TransactionEntryTests {
         Category(id: $0, name: $0, groupId: "g", isIncome: false, hidden: false, sortOrder: 0)
     }
 
+    @Test func uniquePartialNames() {
+        let payees = [Payee(id: "p", name: "Whole Foods")]
+        let draft = TransactionTextParser.draft("10 at Whole for Foo using Card", accounts: [account], categories: categories, payees: payees)
+        #expect(draft.accountId == "a")
+        #expect(draft.payee == "Whole Foods")
+        #expect(draft.categoryId == "Food")
+        let ambiguous = TransactionTextParser.draft("10 at Whole for Foo using Card", accounts: [account, account], categories: categories + categories, payees: payees + payees)
+        #expect(ambiguous.accountId == nil)
+        #expect(ambiguous.categoryId == nil)
+        #expect(ambiguous.payee == "Whole")
+    }
+
     @Test func purchase() {
         let now = Date()
         let draft = TransactionTextParser.draft("I spent $12.50 at Café Blue for food using everyday card yesterday.", accounts: [account], categories: categories, budgetId: "budget", now: now)

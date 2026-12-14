@@ -15,6 +15,14 @@ struct ReceiptImportEvalTests {
     private struct CaseBudget: AIBudgetData {
         let categories: [AICategory]
 
+        func aiAccounts() -> [AINamedItem] {
+            []
+        }
+
+        func aiPayees(for _: String) -> [String] {
+            []
+        }
+
         func aiCategories() -> [AICategory] {
             categories
         }
