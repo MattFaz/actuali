@@ -122,6 +122,15 @@ struct SettingsView: View {
                     }
                 }
                 Section(String(localized: "Manage")) {
+                    if let budgetId = budgetStore.currentBudgetId {
+                        NavigationLink {
+                            SmartInboxView(budgetId: budgetId)
+                                .id(budgetId)
+                        } label: {
+                            Label("Smart Inbox", systemImage: "tray")
+                        }
+                        .accessibilityIdentifier("settings.smartInbox")
+                    }
                     ForEach(Self.manageItems(includeRules: budgetStore.currentBudgetId != nil), id: \.title) { item in
                         NavigationLink {
                             item.destination()

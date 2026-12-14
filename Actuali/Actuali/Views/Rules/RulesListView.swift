@@ -157,7 +157,7 @@ struct RulesListView: View {
 }
 
 /// One rule: stage badge, the conditions under IF, the actions under THEN.
-private struct RuleRow: View {
+struct RuleRow: View {
     let rule: Rule
     let summary: RuleSummary
     let isOwnedBySchedule: Bool
