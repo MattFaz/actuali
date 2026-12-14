@@ -13,6 +13,9 @@ struct AddTransactionWithReviewIntent: AppIntent {
     )
     static let openAppWhenRun = true
 
+    @Parameter(title: LocalizedStringResource("Describe Transaction"), default: "")
+    var transactionText: String
+
     @Parameter(title: LocalizedStringResource("Account"))
     var account: AccountEntity?
 
@@ -44,6 +47,7 @@ struct AddTransactionWithReviewIntent: AppIntent {
 
     static var parameterSummary: some ParameterSummary {
         Summary("Add \(\.$amount) at \(\.$payee) in \(\.$account)") {
+            \.$transactionText
             \.$cardHint
             \.$notes
             \.$category
@@ -59,6 +63,11 @@ struct AddTransactionWithReviewIntent: AppIntent {
         // Wait for the budget so account/category resolution below sees data
         // even when the intent cold-starts the app.
         await store.ensureBudgetReady()
+
+        if !transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            NotificationRouter.shared.pendingPrefill = TransactionTextParser.draft(transactionText, in: store)
+            return .result()
+        }
 
         // Resolve the account like LogTransactionIntent: explicit parameter,
         // else card hint. No default-account fallback here — ContentView
@@ -110,5 +119,22 @@ struct AddTransactionWithReviewIntent: AppIntent {
             isIncome: isIncome,
             cleared: cleared
         )
+    }
+}
+
+/// A required parameter lets Siri prompt for speech without changing existing automations.
+struct DescribeTransactionIntent: AppIntent {
+    static let title: LocalizedStringResource = "Describe Transaction"
+    static let openAppWhenRun = true
+
+    @Parameter(title: LocalizedStringResource("Transaction"), requestValueDialog: "Describe your transaction.")
+    var text: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let review = AddTransactionWithReviewIntent()
+        review.transactionText = text
+        _ = try await review.perform()
+        return .result()
     }
 }

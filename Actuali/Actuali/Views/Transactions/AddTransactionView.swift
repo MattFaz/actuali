@@ -53,6 +53,8 @@ struct AddTransactionView: View {
     @State private var nearbyPayees: [NearbyPayee] = []
     @State private var showPayeePicker = false
     @State private var showCategoryPicker = false
+    @State private var showingDescription = false
+    @State private var transactionText = ""
     @State private var showAccountPicker = false
     /// The floating save buttons step aside while a keyboard is up: the
     /// keypad's Done is the action then, and the buttons would sit over the
@@ -86,12 +88,14 @@ struct AddTransactionView: View {
         categoryId: String? = nil,
         isIncome: Bool = false,
         cleared: Bool = false,
+        splitLines: [BudgetStore.SplitLineForm] = [],
         saveOverride: ((BudgetStore.TransactionForm) async throws -> PendingImportApprover.SaveResult)? = nil,
         onSaved: ((String?) throws -> Void)? = nil,
         reviewRequirements: [PendingImportReviewRequirement] = [],
         onImportFromPhotos: (() -> Void)? = nil
     ) {
         self.editing = nil
+        _splitLines = State(initialValue: splitLines)
         let purchase = PurchaseNote(notes)
         _purchase = State(initialValue: purchase)
         self.onImportFromPhotos = onImportFromPhotos
@@ -573,6 +577,11 @@ struct AddTransactionView: View {
                         // An edit's Cancel row already owns Esc.
                         .keyboardShortcut(isEditing ? nil : .cancelAction)
                         .frame(maxWidth: .infinity, alignment: .trailing)
+                        .overlay {
+                            if !isEditing, saveOverride == nil, !isTransfer, !isSplitting {
+                                describeButton
+                            }
+                        }
                         // The amount is the first thing entered in a fresh form,
                         // so the add flow opens with the keyboard ready. Edits and
                         // prefilled amounts already have one and start with the
@@ -1005,6 +1014,43 @@ struct AddTransactionView: View {
                     scheduleConfirmation = nil
                 }
             }
+        }
+    }
+
+    private var describeButton: some View {
+        Button {
+            dismissKeyboard()
+            showingDescription = true
+        } label: {
+            Image(systemName: "text.bubble")
+                .font(.title2)
+                .frame(minWidth: 44, minHeight: 44)
+                .modifier(HeaderGlassCircle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Describe Transaction")
+        .accessibilityIdentifier("addTransaction.describe")
+        .alert("Describe Transaction", isPresented: $showingDescription) {
+            TextField("Transaction", text: $transactionText)
+                .accessibilityIdentifier("addTransaction.description")
+            Button("Cancel", role: .cancel) {}
+            Button("Review") {
+                let draft = TransactionTextParser.draft(transactionText, in: budgetStore)
+                if let account = draft.accountId {
+                    selectedAccountId = account
+                }
+                amount = draft.amountCents.map(SplitEntryMath.amountString) ?? ""
+                payeeName = draft.payee
+                isInflow = draft.isIncome
+                date = draft.date
+                selectedCategoryId = draft.categoryId
+                userPickedCategory = draft.categoryId != nil
+                splitLines = draft.splitLines
+            }
+            .disabled(transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityIdentifier("addTransaction.reviewDescription")
+        } message: {
+            Text("Replace draft fields using English, e.g. “30 at Market using Visa yesterday split 20 Food and 10 Home”.")
         }
     }
 

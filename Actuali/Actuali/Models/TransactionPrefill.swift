@@ -17,6 +17,8 @@ struct TransactionPrefill: Identifiable, Equatable {
     let categoryId: String?
     let isIncome: Bool
     let cleared: Bool
+    // In-memory review only. Notification payloads never carry split drafts.
+    var splitLines: [BudgetStore.SplitLineForm] = []
 
     var id: Date {
         date
