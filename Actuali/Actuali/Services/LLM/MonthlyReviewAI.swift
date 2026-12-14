@@ -20,6 +20,7 @@ enum MonthlyReviewAI {
         let outcome: Outcome
         let goals: GoalStatus
         let hasPriorActivity: Bool
+        let monthToDate: Bool
 
         init(_ review: MonthlyReview) {
             income = Direction(review.income.change)
@@ -27,6 +28,7 @@ enum MonthlyReviewAI {
             net = Direction(review.net.change)
             outcome = review.net.amount == 0 ? .balanced : review.net.amount > 0 ? .surplus : .deficit
             goals = review.goals.isEmpty ? .none : review.goals.contains(where: \.isGoalUnderfunded) ? .underfunded : .allFunded
+            monthToDate = review.through != nil
             hasPriorActivity = !review.net.previous.isEmpty
         }
     }
@@ -37,6 +39,9 @@ enum MonthlyReviewAI {
             "Response language: \(locale.language.languageCode?.identifier ?? "en")"
             "Selected period net: \(trends.outcome.rawValue)"
             if trends.hasPriorActivity {
+                if trends.monthToDate {
+                    "This is month-to-date versus the same elapsed days last month. Say so in the recap."
+                }
                 "Compared with the previous calendar month: income \(trends.income.rawValue), expenses \(trends.expenses.rawValue), net cash flow \(trends.net.rawValue)."
             }
             if trends.goals != .none {

@@ -25,18 +25,27 @@ struct MonthlyReview {
         let comparison: Comparison
     }
 
+    let through: DayDate?
     let income: Comparison
     let expenses: Comparison
     let net: Comparison
     let drivers: [Driver]
     let goals: [CategoryBudget]
 
-    init(month: String, transactions: [Transaction], offBudgetAccountIds: Set<String>, categories: [CategoryBudget]) {
+    init(month: String, today: DayDate = .today(), transactions: [Transaction], offBudgetAccountIds: Set<String>, categories: [CategoryBudget]) {
         let selected = BudgetMonthMath.monthInt(month)
         let prior = BudgetMonthMath.monthInt(BudgetMonthMath.prevMonth(month))
+        // Completed months keep their full totals. DayDate clamps March 31 to February's end.
+        let cutoff = selected == today.yyyymmdd / 100 ? today : nil
+        through = cutoff
+        let priorCutoff = cutoff?.adding(months: -1)
         let rows = CashFlowEngine.eligibleTransactions(transactions.filter {
             let period = $0.date / 100
-            return (period == selected || period == prior) && !$0.isParent
+            guard !$0.isParent else { return false }
+            if period == selected {
+                return $0.date <= (cutoff?.yyyymmdd ?? .max)
+            }
+            return period == prior && $0.date <= (priorCutoff?.yyyymmdd ?? .max)
         }, offBudgetAccountIds: offBudgetAccountIds).sorted { $0.date > $1.date }
         let current = rows.filter { $0.date / 100 == selected }
         let previous = rows.filter { $0.date / 100 == prior }

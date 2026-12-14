@@ -5,6 +5,7 @@ struct MonthlyReviewView: View {
     @Environment(\.locale) private var locale
     @State private var month: String
     @State private var review: MonthlyReview?
+    @State private var cachedRows: (source: Source, rows: [Transaction])?
     @State private var loaded: Request?
     @State private var loadError: String?
 
@@ -12,18 +13,33 @@ struct MonthlyReviewView: View {
         _month = State(initialValue: month)
     }
 
-    private struct Request: Hashable {
-        let month: String
+    struct Source: Hashable {
         let database: ObjectIdentifier?
         let version: Int
     }
 
+    struct Request: Hashable {
+        let month: String
+        let source: Source
+        let today: DayDate
+    }
+
     private var request: Request {
-        Request(month: month, database: store.databaseForLogger.map(ObjectIdentifier.init), version: store.dataVersion)
+        Request(month: month, source: Source(database: store.databaseForLogger.map(ObjectIdentifier.init),
+                                             version: store.dataVersion), today: .today())
+    }
+
+    private func periodTitle(previous: Bool) -> String {
+        if let today = review?.through {
+            let end = previous ? today.adding(months: -1) : today
+            let start = DayDate(year: end.year, month: end.month, day: 1)
+            return "\(start.displayText) – \(end.displayText)"
+        }
+        return MonthPicker.title(for: previous ? BudgetMonthMath.prevMonth(month) : month, locale: locale)
     }
 
     private var previousTitle: String {
-        MonthPicker.title(for: BudgetMonthMath.prevMonth(month), locale: locale)
+        periodTitle(previous: true)
     }
 
     var body: some View {
@@ -94,13 +110,24 @@ struct MonthlyReviewView: View {
             let key = request
             review = nil
             loadError = nil
+            if cachedRows?.source != key.source {
+                cachedRows = nil
+            }
             guard let database = store.databaseForLogger else { return }
             do {
                 let categories = try await database.fetchBudgetMonth(month: key.month).categoryBudgets
-                let rows = try await database.fetchTransactionsForReports()
+                try Task.checkCancellation()
+                let rows: [Transaction]
+                if let cachedRows, cachedRows.source == key.source {
+                    rows = cachedRows.rows
+                } else {
+                    rows = try await database.fetchTransactionsForReports()
+                    guard key.source == request.source, !Task.isCancelled else { return }
+                    cachedRows = (key.source, rows)
+                }
                 let excluded = store.offBudgetAccountIds
                 let result = try await ReportComputation.compute(transactions: rows) {
-                    MonthlyReview(month: key.month, transactions: $0, offBudgetAccountIds: excluded, categories: categories)
+                    MonthlyReview(month: key.month, today: key.today, transactions: $0, offBudgetAccountIds: excluded, categories: categories)
                 }
                 guard key == request, !Task.isCancelled else { return }
                 loaded = key
@@ -118,7 +145,7 @@ struct MonthlyReviewView: View {
 
     private func comparison(_ title: Text, _ figures: MonthlyReview.Comparison, id: String) -> some View {
         DisclosureGroup {
-            supportingRows(MonthPicker.title(for: month, locale: locale), figures.amount, figures.current)
+            supportingRows(periodTitle(previous: false), figures.amount, figures.current)
             supportingRows(previousTitle, figures.priorAmount, figures.previous)
         } label: {
             VStack(alignment: .leading) {

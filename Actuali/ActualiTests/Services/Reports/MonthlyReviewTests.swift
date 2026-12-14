@@ -17,6 +17,38 @@ struct MonthlyReviewTests {
         }
     }
 
+    @Test func monthChangesReuseOnlyTheSameBudgetVersion() {
+        let first = NSObject()
+        let second = NSObject()
+        func request(_ month: String, _ database: NSObject, _ version: Int) -> MonthlyReviewView.Request {
+            .init(month: month, source: .init(database: ObjectIdentifier(database), version: version), today: .today())
+        }
+        let january = request("2026-01", first, 1)
+        let february = request("2026-02", first, 1)
+        #expect(january != february)
+        #expect(january.source == february.source)
+        #expect(january.source != request("2026-01", first, 2).source)
+        #expect(january.source != request("2026-01", second, 1).source)
+    }
+
+    @Test func currentMonthUsesMatchingDaysForAmountsDriversAndAI() {
+        let rows = [transaction(20_260_202, -100), transaction(20_260_203, -400),
+                    transaction(20_260_302, -150), transaction(20_260_303, -900)]
+        func review(_ today: DayDate) -> MonthlyReview {
+            MonthlyReview(month: "2026-03", today: today, transactions: rows, offBudgetAccountIds: [], categories: [])
+        }
+        let partial = review(.init(year: 2026, month: 3, day: 2))
+        #expect(partial.expenses.amount == 150)
+        #expect(partial.expenses.priorAmount == 100)
+        #expect(partial.drivers.first?.comparison.change == -50)
+        #expect(MonthlyReviewAI.Trends(partial).expenses == .increased)
+        #expect(MonthlyReviewAI.Trends(partial).monthToDate)
+        let complete = review(.init(year: 2026, month: 4, day: 1))
+        #expect(complete.expenses.amount == 1050)
+        #expect(complete.expenses.priorAmount == 500)
+        #expect(!MonthlyReviewAI.Trends(complete).monthToDate)
+    }
+
     @Test func yearBoundaryAndSupportingRows() {
         var transfer = transaction(20_260_110, -800)
         transfer.transferAcct = "savings"
@@ -28,7 +60,7 @@ struct MonthlyReviewTests {
         deleted.tombstone = true
         var excluded = transaction(20_251_201, 300)
         excluded.accountId = "off"
-        let review = MonthlyReview(month: "2026-01", transactions: [
+        let review = MonthlyReview(month: "2026-01", today: .init(year: 2026, month: 2, day: 1), transactions: [
             transaction(20_251_130, 1), transaction(20_251_201, 500, category: "salary"),
             transaction(20_251_231, -50), transaction(20_260_131, 600, category: "salary"),
             transaction(20_260_201, -5), transfer, parent, child, deleted, excluded,
@@ -68,7 +100,7 @@ struct MonthlyReviewTests {
                            budgeted: 75, spent: -25, available: 110, carryover: 60,
                            hidden: hidden, goal: goal, longGoal: long)
         }
-        let review = MonthlyReview(month: "2026-01", transactions: [], offBudgetAccountIds: [], categories: [
+        let review = MonthlyReview(month: "2026-01", today: .init(year: 2026, month: 2, day: 1), transactions: [], offBudgetAccountIds: [], categories: [
             category("monthly"), category("saving", long: true), category("hidden", hidden: true), category("none", goal: nil),
         ])
         #expect(review.net.amount == 0)
