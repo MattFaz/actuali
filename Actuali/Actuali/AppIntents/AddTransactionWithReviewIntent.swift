@@ -112,3 +112,20 @@ struct AddTransactionWithReviewIntent: AppIntent {
         )
     }
 }
+
+/// A required parameter lets Siri prompt for speech without changing existing automations.
+struct DescribeTransactionIntent: AppIntent {
+    static let title: LocalizedStringResource = "Describe Transaction"
+    static let openAppWhenRun = true
+
+    @Parameter(title: LocalizedStringResource("Transaction"), requestValueDialog: "Describe your transaction.")
+    var text: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let store = BudgetStore.shared
+        await store.ensureBudgetReady()
+        NotificationRouter.shared.pendingPrefill = TransactionTextParser.draft(text, in: store)
+        return .result()
+    }
+}

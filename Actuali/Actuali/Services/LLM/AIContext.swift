@@ -1,11 +1,14 @@
 import Foundation
 
-/// A category as the model sees it. `name` carries the group
-/// ("Food: Groceries") to tell same-named categories apart.
-struct AICategory: Sendable, Equatable {
+/// Only the name and its position go to the model. IDs stay local for transaction entry.
+struct AINamedItem: Sendable, Equatable {
     let id: String
     let name: String
+}
 
+typealias AICategory = AINamedItem
+
+extension AICategory {
     /// The categories a purchase can be given: visible expense categories.
     static func spendable(in groups: [CategoryGroup]) -> [AICategory] {
         groups.filter { !$0.hidden && !$0.isIncome }.flatMap { group in
@@ -22,11 +25,14 @@ struct AICategory: Sendable, Equatable {
 @MainActor
 protocol AIBudgetData {
     func aiCategories() -> [AICategory]
+    func aiAccounts() -> [AINamedItem]
+    func aiPayees(for description: String) -> [String]
 }
 
 /// What the user handed to a feature for one use, as opposed to what the
 /// budget holds.
 struct AIProvided: Sendable, Equatable {
+    var transactionDescription = ""
     var photos: [AIImage] = []
 }
 
@@ -36,7 +42,7 @@ struct AIProvided: Sendable, Equatable {
 /// can't send what it wasn't given, and wasn't given what isn't allowed.
 ///
 /// A new kind of data gets a case in `AIData`, a property here, a line in
-/// `init` and, for budget data, a method in `AIBudgetData`.
+/// `init`, a disclosure count, and for budget data a method in `AIBudgetData`.
 ///
 /// ponytail: the kinds so far don't refer to one another. Transactions will
 /// carry payee and category names, so when they are added this is where a
@@ -45,12 +51,18 @@ struct AIProvided: Sendable, Equatable {
 /// a kind with a scope (which accounts) are resolved.
 struct AIContext: Sendable, Equatable {
     let feature: AIFeature
+    let transactionDescription: String
+    let accounts: [AINamedItem]
+    let payees: [String]
     private(set) var photos: [AIImage] = []
     private(set) var categories: [AICategory] = []
 
     @MainActor
     init(access: AIDataAccess, provided: AIProvided, budget: some AIBudgetData) {
         feature = access.feature
+        transactionDescription = access.sharing(.transactionDescription, provided.transactionDescription) ?? ""
+        accounts = access.sharing(.accountNames, budget.aiAccounts()) ?? []
+        payees = access.sharing(.payeeNames, budget.aiPayees(for: provided.transactionDescription)) ?? []
         photos = access.sharing(.chosenPhotos, provided.photos) ?? []
         categories = access.sharing(.categoryNames, budget.aiCategories()) ?? []
     }
@@ -65,6 +77,20 @@ struct AIManifest: Sendable, Equatable {
     }
 
     let lines: [Line]
+
+    init(access: AIDataAccess, context: AIContext) {
+        // Keep the disclosure exhaustive as new kinds of data are added.
+        let counts = Dictionary(uniqueKeysWithValues: AIData.allCases.map { data in
+            switch data {
+            case .transactionDescription: (data, context.transactionDescription.isEmpty ? 0 : 1)
+            case .accountNames: (data, context.accounts.count)
+            case .payeeNames: (data, context.payees.count)
+            case .categoryNames: (data, context.categories.count)
+            case .chosenPhotos: (data, context.photos.count)
+            }
+        })
+        self.init(access: access, counts: counts)
+    }
 
     /// - Parameter counts: how much of each kind there is to send. A kind
     ///   the access doesn't allow is left out whatever its count, which is

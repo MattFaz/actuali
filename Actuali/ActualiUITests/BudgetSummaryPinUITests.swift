@@ -6,6 +6,28 @@ import XCTest
 /// — therefore slides over it (GH #253). Assert the bar stays a fixed height.
 final class BudgetSummaryPinUITests: XCTestCase {
     @MainActor
+    func testUncategorizedBarOffersGroceriesForWholeFoods() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-seedUncategorized", "-initialTab", "1", "-uncategorizedTapAction", "categoryPicker"]
+        app.launch()
+
+        let bar = app.descendants(matching: .any).matching(identifier: "budgetUncategorized").firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 15))
+        bar.tap()
+        let row = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'Suggested category: Groceries'")
+        ).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+
+        let suggestion = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'categoryPicker.suggestion.'")).firstMatch
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        XCTAssertEqual(suggestion.label, "Groceries")
+        suggestion.tap()
+        XCTAssertTrue(app.staticTexts["All Categorized"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testBudgetNavigationBarDoesNotResizeWithScrolling() {
         let app = XCUIApplication()
         // Pin the style: "Details for Groceries" is the Clean row's exact
