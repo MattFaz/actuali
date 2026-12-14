@@ -59,8 +59,17 @@ struct ContentView: View {
         )
     }
 
+    /// Without a budget the tabs have nothing to show (#944).
+    @ViewBuilder private var root: some View {
+        if budgetStore.currentBudgetId == nil {
+            OnboardingView()
+        } else {
+            MainTabView()
+        }
+    }
+
     var body: some View {
-        MainTabView()
+        root
             .onGeometryChange(for: WindowMetrics.self) { proxy in
                 WindowMetrics(
                     width: proxy.size.width,

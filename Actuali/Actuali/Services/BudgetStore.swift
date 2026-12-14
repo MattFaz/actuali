@@ -347,19 +347,6 @@ final class BudgetStore: ObservableObject {
         !serverURL.isEmpty && !isLoading && !(passwordLoginActive && password.isEmpty)
     }
 
-    /// Set by a fresh sign-in and consumed by the budget section, so the
-    /// "select a budget" prompt appears once per connection rather than on
-    /// every visit to the screen.
-    var budgetSelectionPromptPending = false
-
-    /// Whether to show the post-connect budget prompt now. Clears the pending
-    /// flag either way: a connection that had nothing to offer shouldn't
-    /// prompt later out of the blue.
-    func consumeBudgetSelectionPrompt() -> Bool {
-        defer { budgetSelectionPromptPending = false }
-        return budgetSelectionPromptPending && currentBudgetId == nil && !remoteBudgets.isEmpty
-    }
-
     /// Whether the configured server offers OpenID/OAuth login.
     var supportsOpenIDLogin: Bool {
         availableLoginMethods.contains { $0.method == "openid" }
@@ -3345,7 +3332,6 @@ final class BudgetStore: ObservableObject {
         do {
             let token = try await serverClient.login(password: password)
             try? Keychain.set(token, for: "authToken")
-            budgetSelectionPromptPending = true
             isConnected = true
             await fetchRemoteBudgets()
         } catch {
@@ -3354,6 +3340,21 @@ final class BudgetStore: ObservableObject {
         }
 
         isLoading = false
+    }
+
+    /// What Connect does on both sign-in screens: apply the address, find out
+    /// how the server signs in, then sign in with the password when that's
+    /// the active method. An OpenID server is left for its own button.
+    func connectAndSignIn(password: String) async {
+        await connect()
+        guard error == nil else { return }
+        await checkLoginMethods()
+        // A probe that couldn't reach the server has already explained why;
+        // don't repeat the same failure as a login attempt.
+        guard error == nil else { return }
+        if passwordLoginActive, !password.isEmpty {
+            await login(password: password)
+        }
     }
 
     /// The login methods a server is assumed to offer when the probe can't tell
@@ -3441,7 +3442,6 @@ final class BudgetStore: ObservableObject {
 
             await serverClient.setToken(token)
             try? Keychain.set(token, for: "authToken")
-            budgetSelectionPromptPending = true
             isConnected = true
             await fetchRemoteBudgets()
         } catch OpenIDAuthError.cancelled {
@@ -3510,7 +3510,6 @@ final class BudgetStore: ObservableObject {
         }
 
         isConnected = false
-        budgetSelectionPromptPending = false
         // A list request still in flight is for the server being left; the
         // next sign-in must not join it.
         remoteBudgetsFetch?.cancel()

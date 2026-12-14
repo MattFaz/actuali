@@ -3,8 +3,6 @@ import SwiftUI
 struct ConnectionDataSettingsView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @State private var budgetToUnlock: BudgetStore.RemoteBudget?
-    @State private var showingBudgetSelectPrompt = false
-    @State private var budgetPickedFromPrompt: BudgetStore.RemoteBudget?
 
     var body: some View {
         Form {
@@ -14,10 +12,7 @@ struct ConnectionDataSettingsView: View {
             // remain reachable for any loaded budget, including demo and
             // offline budgets without a session.
             if budgetStore.isConnected {
-                BudgetSelectionSettingsSection(
-                    budgetToUnlock: $budgetToUnlock,
-                    showingBudgetSelectPrompt: $showingBudgetSelectPrompt
-                )
+                BudgetSelectionSettingsSection(budgetToUnlock: $budgetToUnlock)
                 if budgetStore.canChangeBudgetType {
                     BudgetTypeSettingsSection()
                 }
@@ -29,24 +24,11 @@ struct ConnectionDataSettingsView: View {
             }
         }
         .readableWidth()
-        // Both sheets hang off the form, not the budget section: connecting
+        // The sheet hangs off the form, not the budget section: connecting
         // inserts that section's rows, and a sheet presented from a row the
         // list was still settling was dismissed as soon as it appeared.
         .sheet(item: $budgetToUnlock) { budget in
             EncryptionPasswordSheet(budget: budget, budgetStore: budgetStore)
-        }
-        // A sheet, not a confirmation dialog: picking an encrypted budget has
-        // to present the password sheet next, and a presentation asked for
-        // while the dialog was still dismissing was dropped. Only a sheet
-        // reports that it has finished dismissing, so the pick is opened from
-        // `onDismiss`.
-        .sheet(isPresented: $showingBudgetSelectPrompt, onDismiss: {
-            if let budget = budgetPickedFromPrompt {
-                budgetPickedFromPrompt = nil
-                budgetToUnlock = budgetStore.openRemoteBudget(budget)
-            }
-        }) {
-            BudgetSelectPromptSheet(budgets: budgetStore.remoteBudgets) { budgetPickedFromPrompt = $0 }
         }
         .navigationTitle(String(localized: "Connection & Data"))
         .navigationBarTitleDisplayMode(.inline)
@@ -232,20 +214,7 @@ private struct ServerConnectionSettingsSection: View {
                 }
 
                 Button(String(localized: "Connect")) {
-                    Task {
-                        await budgetStore.connect()
-                        guard budgetStore.error == nil else { return }
-                        // Discover available auth methods, then log in with
-                        // password directly when that's the active method.
-                        await budgetStore.checkLoginMethods()
-                        // A probe that couldn't reach the server has
-                        // already explained why; don't repeat the same
-                        // failure as a login attempt.
-                        guard budgetStore.error == nil else { return }
-                        if budgetStore.passwordLoginActive, !password.isEmpty {
-                            await budgetStore.login(password: password)
-                        }
-                    }
+                    Task { await budgetStore.connectAndSignIn(password: password) }
                 }
                 .disabled(!budgetStore.canConnect(password: password))
 
@@ -353,7 +322,6 @@ private struct ServerConnectionSettingsSection: View {
 private struct BudgetSelectionSettingsSection: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Binding var budgetToUnlock: BudgetStore.RemoteBudget?
-    @Binding var showingBudgetSelectPrompt: Bool
     @State private var budgetToRemoveLocally: BudgetStore.RemoteBudget?
     @State private var budgetToDeleteFromServer: BudgetStore.RemoteBudget?
     @State private var showingCreateBudgetPrompt = false
@@ -384,12 +352,6 @@ private struct BudgetSelectionSettingsSection: View {
         } footer: {
             if budgetStore.remoteBudgetsLoadFailed, !budgetStore.isLoading {
                 Text("Couldn't load your budgets from the server. Check your connection, then tap Refresh Budgets.")
-            } else if budgetStore.currentBudgetId == nil {
-                if budgetStore.remoteBudgets.isEmpty, !budgetStore.isLoading {
-                    Text("No budgets were found on your server. Tap Create New Budget to make one, or Refresh Budgets if you've created one elsewhere.")
-                } else {
-                    Text("Select a budget to load it onto this device.")
-                }
             } else if !budgetStore.remoteBudgets.isEmpty {
                 Text("Tap the selected budget to switch budgets. Touch and hold it for options to remove it from this device or delete it from the server.")
             }
@@ -426,10 +388,7 @@ private struct BudgetSelectionSettingsSection: View {
         } message: { budget in
             Text(String(format: String(localized: "Removes “%@” from this device, including its local backups. Any changes that haven't synced to the server yet will be lost. The budget stays on your server and can be downloaded again."), budget.name))
         }
-        .task {
-            await budgetStore.fetchRemoteBudgets()
-            promptBudgetSelectionIfNeeded()
-        }
+        .task { await budgetStore.fetchRemoteBudgets() }
     }
 
     private func selectedBudgetRow(_ budget: BudgetStore.RemoteBudget) -> some View {
@@ -560,58 +519,6 @@ private struct BudgetSelectionSettingsSection: View {
         if let lockedBudget = budgetStore.openRemoteBudget(budget) {
             budgetToUnlock = lockedBudget
         }
-    }
-
-    /// One-time nudge after connecting: surface budget selection so a fresh
-    /// connection doesn't leave the user staring at empty tabs.
-    private func promptBudgetSelectionIfNeeded() {
-        if budgetStore.consumeBudgetSelectionPrompt() {
-            showingBudgetSelectPrompt = true
-        }
-    }
-}
-
-/// The one-time "pick a budget" nudge shown right after connecting.
-private struct BudgetSelectPromptSheet: View {
-    let budgets: [BudgetStore.RemoteBudget]
-    let onSelect: (BudgetStore.RemoteBudget) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(budgets) { budget in
-                        Button {
-                            onSelect(budget)
-                            dismiss()
-                        } label: {
-                            HStack {
-                                if budget.isEncrypted {
-                                    Image(systemName: "lock.fill")
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                Text(budget.name)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                            }
-                        }
-                        .accessibilityIdentifier("budgetSelectPrompt.budget.\(budget.id)")
-                    }
-                } footer: {
-                    Text("You're connected! Choose which budget to load onto this device.")
-                }
-            }
-            .navigationTitle("Select a Budget")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Not Now") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
     }
 }
 
