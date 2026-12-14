@@ -7,7 +7,7 @@ import Testing
 /// what comes back with the known answers. For checking or comparing models
 /// before changing the one the feature uses; see the README there.
 ///
-/// Skipped unless a provider key is in the environment, so it never runs in
+/// Skipped unless explicitly configured, so it never runs in
 /// CI or in an ordinary test run: it needs the network and costs money.
 struct ReceiptImportEvalTests {
     /// The budget a case describes: the categories it offers the model.
@@ -129,10 +129,14 @@ struct ReceiptImportEvalTests {
                     // A request that fails is a failed reading, not the end
                     // of the eval: the other models still get their turn.
                     do {
-                        guard let key = AIEval.key(for: config.provider) else { throw LLMError.missingAPIKey }
-                        let analysis = try await ReceiptReader.read(
-                            context, with: config.provider.makeClient(apiKey: key, model: config.model)
-                        )
+                        let client: any LLMClient
+                        if config.provider.isOnDevice {
+                            client = AppleIntelligenceClient(useOCR: config.model == "ocr")
+                        } else {
+                            guard let key = AIEval.key(for: config.provider) else { throw LLMError.missingAPIKey }
+                            client = config.provider.makeClient(apiKey: key, model: config.model)
+                        }
+                        let analysis = try await ReceiptReader.read(context, with: client)
                         problems = Self.problems(in: analysis.orders, expected: test.orders)
                         cost = analysis.usage.costUSD(at: config.provider.prices(for: config.model))
                     } catch {
@@ -200,6 +204,27 @@ struct ReceiptImportEvalTests {
             AIEval.Config(provider: .anthropic, model: "claude-opus-5-5"),
         ])
         #expect(AIEval.Config("openrouter:vendor/model:free")?.model == "vendor/model:free")
+    }
+
+    @Test func appleInputAcceptsTextAndRejectsUnreadableImages() async throws {
+        guard #available(iOS 26, *) else { return }
+        var prompt = AIPrompt(system: "", text: "Example", schemaName: "test", schema: Data())
+        _ = try await AppleIntelligenceClient().input(for: prompt)
+        prompt.images = [AIImage(data: Data("invalid".utf8), mediaType: "image/png")]
+        for ocr in [true, false] {
+            await #expect(throws: (any Error).self) {
+                _ = try await AppleIntelligenceClient(useOCR: ocr).input(for: prompt)
+            }
+        }
+    }
+
+    @Test func appleEvalsAreExplicitAndKeyless() {
+        let local = ["AI_EVAL_CONFIGS": "appleIntelligence:system,appleIntelligence:ocr"]
+        #expect(AIEval.configs(for: .receiptImport, in: local) == [
+            AIEval.Config(provider: .appleIntelligence, model: "system"),
+            AIEval.Config(provider: .appleIntelligence, model: "ocr"),
+        ])
+        #expect(AIEval.configs(for: .receiptImport, in: ["AI_EVAL_CONFIGS": "appleIntelligence:typo", "AI_EVAL_ANTHROPIC_KEY": "k"]).isEmpty)
     }
 
     /// The report gives each model a row per case and a pass rate overall,

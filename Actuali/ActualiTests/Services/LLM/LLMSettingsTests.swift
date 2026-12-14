@@ -8,6 +8,48 @@ struct LLMSettingsTests {
         return LLMSettings(defaults: defaults, keychainPrefix: "llm-test-\(UUID().uuidString).")
     }
 
+    @Test func onDeviceNeedsNoKeyAndGrantsNoCloudConsent() throws {
+        let settings = try makeSettings()
+        defer { clearKeys(settings) }
+        try settings.setAPIKey("keep", for: .anthropic)
+        settings.provider = .appleIntelligence
+        try settings.setAPIKey("ignored", for: settings.provider)
+        #expect(settings.apiKey(for: settings.provider).isEmpty)
+        #expect(settings.hasConsented(to: settings.provider))
+        #expect(!settings.hasConsented(to: .anthropic))
+        #expect(settings.isConfigured == (AppleIntelligenceClient.unavailableReason == nil))
+        #expect(try settings.makeClient(for: .receiptImport) is AppleIntelligenceClient)
+        #expect(settings.apiKey(for: .anthropic) == "keep")
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let log = LLMUsageLog(feature: .receiptImport, provider: settings.provider, defaults: defaults)
+        log.record(LLMUsage(inputTokens: 10, outputTokens: 5), uses: 2)
+        #expect(log.month().uses == 2)
+        #expect(log.estimatedCostPerUse() == 0)
+        settings.provider = .anthropic
+        #expect(try settings.makeClient(for: .receiptImport, provider: .appleIntelligence) is AppleIntelligenceClient)
+    }
+
+    @Test func allowingLocalCategoriesDoesNotEnableCloudSharing() throws {
+        let settings = try makeSettings()
+        settings.setShared(false, .categoryNames, for: .receiptImport)
+        settings.provider = .appleIntelligence
+        #expect(!settings.access(for: .receiptImport).allows(.categoryNames))
+        settings.setShared(true, .categoryNames, for: .receiptImport)
+        #expect(settings.access(for: .receiptImport).allows(.categoryNames))
+        settings.provider = .openRouter
+        #expect(!settings.access(for: .receiptImport).allows(.categoryNames))
+        #expect(settings.access(for: .receiptImport, provider: .appleIntelligence).allows(.categoryNames))
+    }
+
+    @Test func appleAccessReflectsRuntimeAvailability() async throws {
+        let client = AppleIntelligenceClient()
+        if let reason = AppleIntelligenceClient.unavailableReason {
+            await #expect(throws: LLMError.unavailable(reason)) { try await client.checkAccess() }
+        } else {
+            try await client.checkAccess()
+        }
+    }
+
     private func clearKeys(_ settings: LLMSettings) {
         for provider in LLMProvider.allCases {
             try? settings.setAPIKey("", for: provider)

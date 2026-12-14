@@ -11,7 +11,7 @@
 # See dev/fixtures/ai-eval/README.md.
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
-if [ -z "${ANTHROPIC_API_KEY:-}${OPENROUTER_API_KEY:-}" ]; then
+if [ -z "${ANTHROPIC_API_KEY:-}${OPENROUTER_API_KEY:-}" ] && [[ " $* " != *" appleIntelligence:system "* && " $* " != *" appleIntelligence:ocr "* ]]; then
   echo "set ANTHROPIC_API_KEY and/or OPENROUTER_API_KEY" >&2
   exit 2
 fi
