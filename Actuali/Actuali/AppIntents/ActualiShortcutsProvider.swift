@@ -30,6 +30,13 @@ struct ActualiShortcutsProvider: AppShortcutsProvider {
         )
 
         AppShortcut(
+            intent: DescribeTransactionIntent(),
+            phrases: ["Describe a transaction in \(.applicationName)"],
+            shortTitle: LocalizedStringResource("Describe Transaction"),
+            systemImageName: "text.bubble"
+        )
+
+        AppShortcut(
             intent: GetAccountBalanceIntent(),
             phrases: [
                 "Check \(\.$account) balance in \(.applicationName)",
