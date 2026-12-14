@@ -19,7 +19,7 @@ struct AddTransactionView: View {
     /// reads receipts and order screenshots into transactions.
     private let onImportFromPhotos: (() -> Void)?
 
-    /// The sign, close and photo buttons scale together with Dynamic Type.
+    /// The header buttons scale together with Dynamic Type.
     @ScaledMetric(relativeTo: .title2) private var headerButtonSize: CGFloat = 44
     @ScaledMetric(relativeTo: .title2) private var headerGlyphSize: CGFloat = 18.7
     /// Sized so the drawn X is about 19pt across, 0.44 of the circle, as in
@@ -53,6 +53,14 @@ struct AddTransactionView: View {
     @State private var nearbyPayees: [NearbyPayee] = []
     @State private var showPayeePicker = false
     @State private var showCategoryPicker = false
+    @State private var showingDescription = false
+    @State private var transactionText = ""
+    @State private var entryProvider: LLMProvider?
+    @State private var entryAccess = AIDataAccess(feature: .transactionEntry)
+    @State private var matchingEntry = false
+    @State private var entryContext: AIContext?
+    @State private var entryBudgetId: String?
+    @State private var confirmingEntry = false
     @State private var showAccountPicker = false
     /// The floating save buttons step aside while a keyboard is up: the
     /// keypad's Done is the action then, and the buttons would sit over the
@@ -86,12 +94,14 @@ struct AddTransactionView: View {
         categoryId: String? = nil,
         isIncome: Bool = false,
         cleared: Bool = false,
+        splitLines: [BudgetStore.SplitLineForm] = [],
         saveOverride: ((BudgetStore.TransactionForm) async throws -> PendingImportApprover.SaveResult)? = nil,
         onSaved: ((String?) throws -> Void)? = nil,
         reviewRequirements: [PendingImportReviewRequirement] = [],
         onImportFromPhotos: (() -> Void)? = nil
     ) {
         self.editing = nil
+        _splitLines = State(initialValue: splitLines)
         let purchase = PurchaseNote(notes)
         _purchase = State(initialValue: purchase)
         self.onImportFromPhotos = onImportFromPhotos
@@ -548,7 +558,7 @@ struct AddTransactionView: View {
         NavigationStack {
             Form {
                 Section {
-                    // Two rows: the close button on its own at the top, then the
+                    // Two rows: header actions at the top, then the
                     // sign and amount below it with room to breathe.
                     VStack(spacing: 20) {
                         // The add flow opens with the keypad up and has no Cancel
@@ -630,31 +640,36 @@ struct AddTransactionView: View {
                     }
                     // Mirrors the close button on the other side of the top row.
                     .overlay(alignment: .topLeading) {
-                        if let onImportFromPhotos {
-                            Button {
-                                dismissKeyboard()
-                                onImportFromPhotos()
-                            } label: {
-                                // A photo with the sparkles the AI Assistant
-                                // settings and the reading screen use, so
-                                // the button says what reads the photo.
-                                Image(systemName: "photo")
-                                    .font(.system(size: headerGlyphSize, weight: .semibold))
-                                    .overlay(alignment: .topTrailing) {
-                                        Image(systemName: "sparkles")
-                                            .font(.system(size: headerGlyphSize * 0.6, weight: .semibold))
-                                            .offset(x: headerGlyphSize / 2, y: -headerGlyphSize * 0.4)
-                                    }
-                                    .offset(x: -headerGlyphSize * 0.1, y: headerGlyphSize * 0.1)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: headerButtonSize, height: headerButtonSize)
-                                    .modifier(HeaderGlassCircle())
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
+                        HStack(spacing: 8) {
+                            if let onImportFromPhotos {
+                                Button {
+                                    dismissKeyboard()
+                                    onImportFromPhotos()
+                                } label: {
+                                    // A photo with the sparkles the AI Assistant
+                                    // settings and the reading screen use, so
+                                    // the button says what reads the photo.
+                                    Image(systemName: "photo")
+                                        .font(.system(size: headerGlyphSize, weight: .semibold))
+                                        .overlay(alignment: .topTrailing) {
+                                            Image(systemName: "sparkles")
+                                                .font(.system(size: headerGlyphSize * 0.6, weight: .semibold))
+                                                .offset(x: headerGlyphSize / 2, y: -headerGlyphSize * 0.4)
+                                        }
+                                        .offset(x: -headerGlyphSize * 0.1, y: headerGlyphSize * 0.1)
+                                        .foregroundStyle(Color.accentColor)
+                                        .frame(width: headerButtonSize, height: headerButtonSize)
+                                        .modifier(HeaderGlassCircle())
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(String(localized: "Add from Photos"))
+                                .accessibilityIdentifier("addTransaction.importFromPhotos")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(String(localized: "Add from Photos"))
-                            .accessibilityIdentifier("addTransaction.importFromPhotos")
+                            if !isEditing, saveOverride == nil, !isTransfer {
+                                describeButton
+                            }
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
@@ -972,7 +987,26 @@ struct AddTransactionView: View {
                         .fontWeight(.semibold)
                 }
             }
-            .disabled(isLoading)
+            .disabled(isLoading || matchingEntry)
+            .overlay {
+                if matchingEntry {
+                    VStack {
+                        ProgressView()
+                        Button("Cancel") {
+                            matchingEntry = false
+                            entryContext = nil
+                        }
+                        .accessibilityIdentifier("addTransaction.cancelMatching")
+                    }
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+            .task(id: matchingEntry) {
+                if matchingEntry, let entryProvider {
+                    await matchDescription(using: entryProvider)
+                }
+            }
             .task {
                 // Load a split parent's children as editable lines. Inherited
                 // payees load as empty so a parent payee edit follows through
@@ -1006,6 +1040,107 @@ struct AddTransactionView: View {
                 }
             }
         }
+    }
+
+    private var describeButton: some View {
+        let provider = entryProvider?.displayName ?? ""
+        let onDevice = entryProvider?.isOnDevice == true
+        return Button {
+            dismissKeyboard()
+            let settings = LLMSettings()
+            entryBudgetId = budgetStore.currentBudgetId
+            entryProvider = settings.isConfigured ? settings.provider : nil
+            entryAccess = settings.access(for: .transactionEntry, provider: entryProvider)
+            showingDescription = true
+        } label: {
+            Image(systemName: "text.bubble")
+                .font(.system(size: headerGlyphSize, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: headerButtonSize, height: headerButtonSize)
+                .modifier(HeaderGlassCircle())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Describe Transaction")
+        .accessibilityIdentifier("addTransaction.describe")
+        .alert("Describe Transaction", isPresented: $showingDescription) {
+            TextField("Transaction", text: $transactionText)
+            Button("Cancel", role: .cancel) {}
+            Button(isSplitting ? String(localized: "Replace Split") : String(localized: "Review")) {
+                applyDescription(TransactionTextParser.draft(transactionText, in: budgetStore))
+            }
+            .disabled(transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || transactionText.count > 2000)
+            if let entryProvider {
+                Button(entryProvider.displayName) {
+                    guard entryBudgetId == budgetStore.currentBudgetId else { return }
+                    entryContext = AIContext(access: entryAccess, provided: AIProvided(transactionDescription: transactionText), budget: budgetStore)
+                    confirmingEntry = true
+                }
+                .disabled(transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || transactionText.count > 2000)
+            }
+        } message: {
+            let example = String(localized: "Replace draft fields using English, e.g. “30 at Market using Visa yesterday split 20 Food and 10 Home”.")
+            Text(verbatim: isSplitting && entryProvider != nil ? example + "\n" + String(localized: "AI suggestions replace the current split.") : example)
+        }
+        .alert(onDevice ? String(localized: "Data Used on This Device") : String(localized: "Send to \(provider)"), isPresented: $confirmingEntry, presenting: entryContext) { _ in
+            Button("Cancel", role: .cancel) { entryContext = nil }
+            Button(onDevice ? String(localized: "Use Apple Intelligence") : String(localized: "Send")) {
+                guard let entryProvider else { return }
+                let settings = LLMSettings()
+                if !settings.hasConsented(to: entryProvider) {
+                    settings.recordConsent(to: entryProvider)
+                }
+                matchingEntry = true
+            }
+        } message: { context in
+            let manifest = AIManifest(access: entryAccess, context: context)
+            Text(verbatim: [
+                manifest.lines.map { "• \($0.data.title) (\($0.count))" }.joined(separator: "\n"),
+                onDevice ? String(localized: "Apple Intelligence processes data on this device. No API key or fees.") : String(localized: "\(provider)'s own privacy policy applies to what it receives."),
+                AIFeature.transactionEntry.note,
+            ].joined(separator: "\n\n"))
+        }
+    }
+
+    private func matchDescription(using provider: LLMProvider) async {
+        let settings = LLMSettings()
+        let feature = AIFeature.transactionEntry
+        let draft = TransactionTextParser.draft(transactionText, in: budgetStore)
+        defer {
+            if !Task.isCancelled {
+                matchingEntry = false
+                entryContext = nil
+            }
+        }
+        do {
+            guard let context = entryContext, settings.hasConsented(to: provider),
+                  entryBudgetId == budgetStore.currentBudgetId, settings.provider == provider,
+                  settings.access(for: feature, provider: provider) == entryAccess else { return }
+            let client = try settings.makeClient(for: feature, provider: provider)
+            try Task.checkCancellation()
+            let reply = try await client.complete(TransactionEntryAI.prompt(context))
+            LLMUsageLog(feature: feature, provider: provider).record(reply.usage, uses: 1)
+            guard !Task.isCancelled, matchingEntry, draft.budgetId == budgetStore.currentBudgetId else { return }
+            try applyDescription(TransactionEntryAI.applying(reply.text, context: context, to: draft))
+        } catch {
+            guard !Task.isCancelled, matchingEntry else { return }
+            errorMessage = String(localized: "AI matching failed. Try again or review locally.")
+        }
+    }
+
+    private func applyDescription(_ draft: TransactionPrefill) {
+        errorMessage = nil
+        if let account = draft.accountId {
+            selectedAccountId = account
+        }
+        amount = draft.amountCents.map(SplitEntryMath.amountString) ?? ""
+        payeeName = draft.payee
+        isInflow = draft.isIncome
+        date = draft.date
+        selectedCategoryId = draft.categoryId
+        userPickedCategory = draft.categoryId != nil
+        splitLines = draft.splitLines
     }
 
     private func cancelEntry() {
@@ -1352,6 +1487,7 @@ struct AddTransactionView: View {
     }
 
     private func resetForm() {
+        transactionText = ""
         purchase = PurchaseNote("")
         amount = ""
         isInflow = false

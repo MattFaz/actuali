@@ -13,6 +13,22 @@ final class QuickAddButtonUITests: XCTestCase {
     }
 
     @MainActor
+    func testDescribeStaysOnLeadingSideDuringSplit() {
+        let app = launch(initialTab: 0)
+        openAddTransactionSheet(in: app)
+        let describe = app.buttons["addTransaction.describe"]
+        XCTAssertTrue(describe.waitForExistence(timeout: 10))
+        XCTAssertLessThan(describe.frame.midX, app.windows.firstMatch.frame.midX)
+        app.buttons["Split into multiple categories"].tap()
+        let line = app.buttons["addTransaction.splitLine.category"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        describe.tap()
+        XCTAssertTrue(app.alerts.buttons["Replace Split"].waitForExistence(timeout: 5))
+        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(line.exists)
+    }
+
+    @MainActor
     func testButtonShowsOnBudgetAccountsAndReportsButNotMore() {
         let app = launch(initialTab: 0)
         let addButton = app.buttons["quickAdd.button"]

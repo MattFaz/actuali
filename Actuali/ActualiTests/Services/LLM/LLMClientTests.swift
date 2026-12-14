@@ -48,6 +48,16 @@ private final class StubBudget: AIBudgetData {
         self.categories = categories
     }
 
+    func aiAccounts() -> [AINamedItem] {
+        reads += 1
+        return [.init(id: "checking", name: "Private Checking")]
+    }
+
+    func aiPayees(for _: String) -> [String] {
+        reads += 1
+        return ["Private Merchant"]
+    }
+
     func aiCategories() -> [AICategory] {
         reads += 1
         return categories
@@ -326,6 +336,76 @@ struct OpenRouterClientTests {
 /// only way data reaches a feature, and it carries only what is allowed.
 @MainActor
 struct AIContextTests {
+    @Test(arguments: LLMProvider.allCases)
+    func withheldEntryNamesStayLocal(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .transactionEntry, withheld: [.accountNames, .payeeNames, .categoryNames])
+        let context = AIContext(access: access, provided: AIProvided(transactionDescription: "10 shopping"), budget: budget)
+        #expect(budget.reads == 0)
+        let prompt = TransactionEntryAI.prompt(context)
+        let captured = CapturedRequests()
+        let session = stubSession(body: "{}", captured: captured)
+        let text: String
+        if provider.isOnDevice {
+            if #available(iOS 26, *) {
+                _ = try JSONDecoder().decode(GenerationSchema.self, from: prompt.schema)
+            }
+            text = prompt.system + prompt.text + String(decoding: prompt.schema, as: UTF8.self)
+        } else {
+            let client: any LLMClient = provider == .anthropic
+                ? AnthropicClient(apiKey: "k", model: "m", session: session)
+                : OpenRouterClient(apiKey: "k", model: "m", session: session)
+            _ = try? await client.complete(prompt)
+            text = try String(decoding: #require(captured.all.withLock { $0.first?.body }), as: UTF8.self)
+        }
+        #expect(text.contains("10 shopping"))
+        #expect(!text.contains("Private"))
+        #expect(!text.contains("Groceries"))
+        #expect(!text.contains("Surprise Party"))
+        #expect(!text.contains("cat-secret"))
+    }
+
+    @Test func entryManifestListsAllPreparedNames() {
+        let access = AIDataAccess(feature: .transactionEntry)
+        let context = AIContext(access: access, provided: .init(transactionDescription: "40 shopping"), budget: StubBudget(categories + [hidden]))
+        #expect(AIManifest(access: access, context: context).lines == [
+            .init(data: .transactionDescription, count: 1), .init(data: .categoryNames, count: 2),
+            .init(data: .payeeNames, count: 1), .init(data: .accountNames, count: 1),
+        ])
+    }
+
+    @Test func entryManifestOmitsEmptyAndWithheldLists() {
+        let access = AIDataAccess(feature: .transactionEntry, withheld: [.accountNames])
+        let context = AIContext(access: access, provided: .init(transactionDescription: "30 shopping"), budget: StubBudget([]))
+        #expect(AIManifest(access: access, context: context).lines == [
+            .init(data: .transactionDescription, count: 1), .init(data: .payeeNames, count: 1),
+        ])
+    }
+
+    @Test func oneItemSplitKeepsItsMatchAndBlankEditorRow() throws {
+        let text = "100 at Costco split 100 for weekly shop"
+        let context = AIContext(access: .init(feature: .transactionEntry), provided: .init(transactionDescription: text), budget: StubBudget(categories))
+        let draft = TransactionTextParser.draft(text, accounts: [], categories: [])
+        let result = try TransactionEntryAI.applying(#"{"account":0,"payee":0,"categories":[1]}"#, context: context, to: draft)
+        #expect(result.splitLines.map(\.categoryId) == ["cat-food", nil])
+        #expect(result.splitLines.map(\.amount) == ["100.00", ""])
+    }
+
+    @Test func matchingRespectsTheDraftAndValidatesIndexes() throws {
+        let text = "30 at P M using debit split 20 food and 10 coffee"
+        let context = AIContext(access: .init(feature: .transactionEntry), provided: AIProvided(transactionDescription: text), budget: StubBudget(categories))
+        let draft = TransactionTextParser.draft(text, accounts: [], categories: [])
+        let reply = #"{"account":1,"payee":1,"categories":[1,999],"amount":900}"#
+        let result = try TransactionEntryAI.applying(reply, context: context, to: draft)
+        #expect(result.payee == "Private Merchant")
+        #expect(result.accountId == "checking")
+        #expect(result.amountCents == 3000)
+        #expect(result.splitLines.map(\.categoryId) == ["cat-food", nil])
+        #expect(result.splitLines.map(\.amount) == ["20.00", "10.00"])
+        let bad = #"{"account":-1,"payee":99,"categories":[1]}"#
+        #expect(try TransactionEntryAI.applying(bad, context: context, to: draft) == draft)
+    }
+
     private let hidden = AICategory(id: "cat-secret", name: "Hidden: Surprise Party")
     private let open = AIDataAccess(feature: .receiptImport)
     private let closed = AIDataAccess(feature: .receiptImport, withheld: [.categoryNames, .chosenPhotos])

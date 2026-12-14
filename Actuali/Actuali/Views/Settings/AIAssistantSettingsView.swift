@@ -42,7 +42,7 @@ struct AIAssistantSettingsView: View {
                 } else {
                     Text(keySaveFailed
                         ? String(localized: "Couldn't save the API key.")
-                        : String(localized: "Requests go to this provider with your own API key. Nothing is sent until you pick photos."))
+                        : String(localized: "Requests use your API key. You choose when to send photos or a transaction description."))
                 }
             }
 
