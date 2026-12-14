@@ -1669,8 +1669,12 @@ struct AccountTypeAvatar: View {
                     .scaledToFill()
                     .frame(width: size, height: size)
                     .clipShape(Circle())
+            } else if let customSymbol {
+                CustomIcon(name: customSymbol, size: size * 15 / 36)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(color)
             } else {
-                Image(systemName: customSymbol ?? Self.icon(
+                Image(systemName: Self.icon(
                     for: account.type,
                     hasDeposit: hasDeposit,
                     hasLoan: hasLoan,
