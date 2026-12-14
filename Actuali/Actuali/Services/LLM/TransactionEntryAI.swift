@@ -63,8 +63,11 @@ enum TransactionEntryAI {
         guard !draft.isIncome else { return draft }
         if draft.splitLines.isEmpty, draft.categoryId == nil, matches.categories.count == 1 {
             draft.categoryId = pick(matches.categories[0], from: context.categories)?.id
-        } else if draft.splitLines.count == matches.categories.count {
-            for i in draft.splitLines.indices where draft.splitLines[i].categoryId == nil {
+        } else if let split = TransactionTextParser.splitParts(in: context.transactionDescription),
+                  matches.categories.count == split.parts.count,
+                  matches.categories.count <= draft.splitLines.count {
+            // A single described item has an extra blank row in the editor.
+            for i in matches.categories.indices where draft.splitLines[i].categoryId == nil {
                 draft.splitLines[i].categoryId = pick(matches.categories[i], from: context.categories)?.id
             }
         }

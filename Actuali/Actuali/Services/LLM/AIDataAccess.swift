@@ -36,7 +36,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     /// What a feature declares about itself.
     struct Definition: Sendable {
         /// The model the feature uses with one provider, and what one use
-        /// cost with it, in US dollars, when we measured.
+        /// costs with it in US dollars, measured or estimated.
         struct Model: Sendable {
             let name: String
             let referenceCost: Double
@@ -99,9 +99,11 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                     .payeeNames: String(localized: "Match nicknames to existing payees."),
                     .accountNames: String(localized: "Match informal account names."),
                 ],
+                // Estimate for 750 input and 50 output tokens, including the name lists.
+                // USD per million in Dec 2026: Sonnet $2/$10, Luna $0.10/$0.50.
                 models: Definition.Models(
-                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0),
-                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0)
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.002),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.0001)
                 ),
                 usesLabel: String(localized: "Descriptions"),
                 costLabel: String(localized: "Estimated cost per description"),

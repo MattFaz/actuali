@@ -78,6 +78,16 @@ struct AIManifest: Sendable, Equatable {
 
     let lines: [Line]
 
+    init(access: AIDataAccess, context: AIContext) {
+        self.init(access: access, counts: [
+            .transactionDescription: context.transactionDescription.isEmpty ? 0 : 1,
+            .accountNames: context.accounts.count,
+            .payeeNames: context.payees.count,
+            .categoryNames: context.categories.count,
+            .chosenPhotos: context.photos.count,
+        ])
+    }
+
     /// - Parameter counts: how much of each kind there is to send. A kind
     ///   the access doesn't allow is left out whatever its count, which is
     ///   what lets a screen preview a request before building it.

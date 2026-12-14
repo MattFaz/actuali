@@ -13,9 +13,6 @@ struct AddTransactionWithReviewIntent: AppIntent {
     )
     static let openAppWhenRun = true
 
-    @Parameter(title: LocalizedStringResource("Describe Transaction"), default: "")
-    var transactionText: String
-
     @Parameter(title: LocalizedStringResource("Account"))
     var account: AccountEntity?
 
@@ -47,7 +44,6 @@ struct AddTransactionWithReviewIntent: AppIntent {
 
     static var parameterSummary: some ParameterSummary {
         Summary("Add \(\.$amount) at \(\.$payee) in \(\.$account)") {
-            \.$transactionText
             \.$cardHint
             \.$notes
             \.$category
@@ -63,11 +59,6 @@ struct AddTransactionWithReviewIntent: AppIntent {
         // Wait for the budget so account/category resolution below sees data
         // even when the intent cold-starts the app.
         await store.ensureBudgetReady()
-
-        if !transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            NotificationRouter.shared.pendingPrefill = TransactionTextParser.draft(transactionText, in: store)
-            return .result()
-        }
 
         // Resolve the account like LogTransactionIntent: explicit parameter,
         // else card hint. No default-account fallback here — ContentView
@@ -132,9 +123,9 @@ struct DescribeTransactionIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        let review = AddTransactionWithReviewIntent()
-        review.transactionText = text
-        _ = try await review.perform()
+        let store = BudgetStore.shared
+        await store.ensureBudgetReady()
+        NotificationRouter.shared.pendingPrefill = TransactionTextParser.draft(text, in: store)
         return .result()
     }
 }

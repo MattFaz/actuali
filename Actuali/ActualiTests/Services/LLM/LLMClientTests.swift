@@ -365,6 +365,23 @@ struct AIContextTests {
         #expect(!text.contains("cat-secret"))
     }
 
+    @Test func entryManifestOmitsEmptyAndWithheldLists() {
+        let access = AIDataAccess(feature: .transactionEntry, withheld: [.accountNames])
+        let context = AIContext(access: access, provided: .init(transactionDescription: "30 shopping"), budget: StubBudget([]))
+        #expect(AIManifest(access: access, context: context).lines == [
+            .init(data: .transactionDescription, count: 1), .init(data: .payeeNames, count: 1),
+        ])
+    }
+
+    @Test func oneItemSplitKeepsItsMatchAndBlankEditorRow() throws {
+        let text = "100 at Costco split 100 for weekly shop"
+        let context = AIContext(access: .init(feature: .transactionEntry), provided: .init(transactionDescription: text), budget: StubBudget(categories))
+        let draft = TransactionTextParser.draft(text, accounts: [], categories: [])
+        let result = try TransactionEntryAI.applying(#"{"account":0,"payee":0,"categories":[1]}"#, context: context, to: draft)
+        #expect(result.splitLines.map(\.categoryId) == ["cat-food", nil])
+        #expect(result.splitLines.map(\.amount) == ["100.00", ""])
+    }
+
     @Test func matchingRespectsTheDraftAndValidatesIndexes() throws {
         let text = "30 at P M using debit split 20 food and 10 coffee"
         let context = AIContext(access: .init(feature: .transactionEntry), provided: AIProvided(transactionDescription: text), budget: StubBudget(categories))

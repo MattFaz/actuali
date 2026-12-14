@@ -8,6 +8,18 @@ struct TransactionEntryTests {
         Category(id: $0, name: $0, groupId: "g", isIncome: false, hidden: false, sortOrder: 0)
     }
 
+    @Test func merchantBeforePrefixMatches() {
+        var payees = (1...40).map { Payee(id: String($0), name: "Food Shop \($0)") }
+        payees.append(Payee(id: "whole", name: "Whole Foods"))
+        payees.append(Payee(id: "closed", name: "Whole", tombstone: true))
+        payees.append(Payee(id: "transfer", name: "Foods", transferAccountId: "checking"))
+        let names = BudgetStore.entryPayees(payees, for: "40 at Whole Foods")
+        #expect(names.count == 30)
+        #expect(names.first == "Whole Foods")
+        #expect(!names.contains("Whole"))
+        #expect(!names.contains("Foods"))
+    }
+
     @Test func uniquePartialNames() {
         let payees = [Payee(id: "p", name: "Whole Foods")]
         let draft = TransactionTextParser.draft("10 at Whole for Foo using Card", accounts: [account], categories: categories, payees: payees)

@@ -162,6 +162,14 @@ struct LLMUsageLogTests {
     }
 
     /// 3,000 input tokens at $4 per million plus 1,000 output at $20 is 3.2 cents.
+    @Test func entryCostBeforeFirstRequest() throws {
+        let defaults = try makeDefaults()
+        let feature = AIFeature.transactionEntry
+        #expect(LLMUsageLog(feature: feature, provider: .anthropic, defaults: defaults).estimatedCostPerUse() == 0.002)
+        #expect(LLMUsageLog(feature: feature, provider: .openRouter, defaults: defaults).estimatedCostPerUse() == 0.0001)
+        #expect(LLMUsageLog(feature: feature, provider: .appleIntelligence, defaults: defaults).estimatedCostPerUse() == 0)
+    }
+
     @Test func costIsTokensAtThePricesPerMillion() throws {
         let usage = LLMUsage(inputTokens: 3000, outputTokens: 1000)
 

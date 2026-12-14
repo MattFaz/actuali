@@ -58,6 +58,9 @@ struct AddTransactionView: View {
     @State private var entryProvider: LLMProvider?
     @State private var entryAccess = AIDataAccess(feature: .transactionEntry)
     @State private var matchingEntry = false
+    @State private var entryContext: AIContext?
+    @State private var entryBudgetId: String?
+    @State private var confirmingEntry = false
     @State private var showAccountPicker = false
     /// The floating save buttons step aside while a keyboard is up: the
     /// keypad's Done is the action then, and the buttons would sit over the
@@ -989,8 +992,11 @@ struct AddTransactionView: View {
                 if matchingEntry {
                     VStack {
                         ProgressView()
-                        Button("Cancel") { matchingEntry = false }
-                            .accessibilityIdentifier("addTransaction.cancelMatching")
+                        Button("Cancel") {
+                            matchingEntry = false
+                            entryContext = nil
+                        }
+                        .accessibilityIdentifier("addTransaction.cancelMatching")
                     }
                     .padding()
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -1037,9 +1043,11 @@ struct AddTransactionView: View {
     }
 
     private var describeButton: some View {
-        Button {
+        let provider = entryProvider?.displayName ?? ""
+        return Button {
             dismissKeyboard()
             let settings = LLMSettings()
+            entryBudgetId = budgetStore.currentBudgetId
             entryProvider = settings.isConfigured ? settings.provider : nil
             entryAccess = settings.access(for: .transactionEntry, provider: entryProvider)
             showingDescription = true
@@ -1057,37 +1065,45 @@ struct AddTransactionView: View {
         .accessibilityIdentifier("addTransaction.describe")
         .alert("Describe Transaction", isPresented: $showingDescription) {
             TextField("Transaction", text: $transactionText)
-                .accessibilityIdentifier("addTransaction.description")
             Button("Cancel", role: .cancel) {}
             Button(isSplitting ? String(localized: "Replace Split") : String(localized: "Review")) {
                 applyDescription(TransactionTextParser.draft(transactionText, in: budgetStore))
             }
             .disabled(transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || transactionText.count > 2000)
-            .accessibilityIdentifier("addTransaction.reviewDescription")
             if let entryProvider {
-                Button(entryProvider.isOnDevice ? String(localized: "Use Apple Intelligence") : String(localized: "Send to \(entryProvider.displayName)")) {
-                    matchingEntry = true
+                Button(entryProvider.isOnDevice ? String(localized: "Use Apple Intelligence") : entryProvider.displayName) {
+                    guard entryBudgetId == budgetStore.currentBudgetId else { return }
+                    entryContext = AIContext(access: entryAccess, provided: AIProvided(transactionDescription: transactionText), budget: budgetStore)
+                    if entryProvider.isOnDevice {
+                        matchingEntry = true
+                    } else {
+                        confirmingEntry = true
+                    }
                 }
                 .disabled(transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || transactionText.count > 2000)
-                .accessibilityIdentifier("addTransaction.matchDescription")
             }
         } message: {
-            Text(verbatim: descriptionMessage)
+            let example = String(localized: "Replace draft fields using English, e.g. “30 at Market using Visa yesterday split 20 Food and 10 Home”.")
+            Text(verbatim: isSplitting && entryProvider != nil ? example + "\n" + String(localized: "AI suggestions replace the current split.") : example)
         }
-    }
-
-    private var descriptionMessage: String {
-        var message = String(localized: "Replace draft fields using English, e.g. “30 at Market using Visa yesterday split 20 Food and 10 Home”.")
-        if let entryProvider {
-            let feature = AIFeature.transactionEntry
-            let names = (feature.required + feature.optional).filter(entryAccess.allows).map(\.title)
-            let heading = entryProvider.isOnDevice ? String(localized: "Data Used on This Device") : String(localized: "Data Sent to the AI")
-            message += "\n\n\(entryProvider.displayName) · \(heading)\n" + names.formatted(.list(type: .and))
-            if isSplitting {
-                message += "\n" + String(localized: "AI suggestions replace the current split.")
+        .alert(String(localized: "Send to \(provider)"), isPresented: $confirmingEntry, presenting: entryContext) { _ in
+            Button("Cancel", role: .cancel) { entryContext = nil }
+            Button("Send") {
+                guard let entryProvider else { return }
+                let settings = LLMSettings()
+                if !settings.hasConsented(to: entryProvider) {
+                    settings.recordConsent(to: entryProvider)
+                }
+                matchingEntry = true
             }
+        } message: { context in
+            let manifest = AIManifest(access: entryAccess, context: context)
+            Text(verbatim: [
+                manifest.lines.map { "• \($0.data.title) (\($0.count))" }.joined(separator: "\n"),
+                String(localized: "\(provider)'s own privacy policy applies to what it receives."),
+                AIFeature.transactionEntry.note,
+            ].joined(separator: "\n\n"))
         }
-        return message
     }
 
     private func matchDescription(using provider: LLMProvider) async {
@@ -1097,11 +1113,13 @@ struct AddTransactionView: View {
         defer {
             if !Task.isCancelled {
                 matchingEntry = false
+                entryContext = nil
             }
         }
         do {
-            guard settings.provider == provider, settings.access(for: feature, provider: provider) == entryAccess else { return }
-            let context = AIContext(access: entryAccess, provided: AIProvided(transactionDescription: transactionText), budget: budgetStore)
+            guard let context = entryContext, settings.hasConsented(to: provider),
+                  entryBudgetId == budgetStore.currentBudgetId, settings.provider == provider,
+                  settings.access(for: feature, provider: provider) == entryAccess else { return }
             let client = try settings.makeClient(for: feature, provider: provider)
             try Task.checkCancellation()
             let reply = try await client.complete(TransactionEntryAI.prompt(context))

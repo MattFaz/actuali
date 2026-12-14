@@ -158,10 +158,12 @@ private struct AIFeatureSettingsView: View {
                     Text(verbatim: feature.model(for: provider))
                 }
                 .accessibilityIdentifier("aiAssistant.model.\(feature.rawValue)")
-                let log = LLMUsageLog(feature: feature, provider: provider)
-                if provider.isOnDevice || feature.referenceCost(for: provider) > 0 || log.month().averageCostPerUse != nil {
-                    LabeledContent(feature.costLabel, value: AIAssistantSettingsView.dollars(log.estimatedCostPerUse()))
-                }
+                LabeledContent(
+                    feature.costLabel,
+                    value: AIAssistantSettingsView.dollars(
+                        LLMUsageLog(feature: feature, provider: provider).estimatedCostPerUse()
+                    )
+                )
             }
             Section {
                 ForEach(feature.required, id: \.self) { data in
