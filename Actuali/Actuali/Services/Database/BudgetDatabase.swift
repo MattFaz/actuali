@@ -1849,6 +1849,8 @@ final class BudgetDatabase: Sendable {
         try await dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
             SELECT t.id, t.acct, t.date, t.amount, t.notes, t.parent_id, t.imported_description,
+                   t.description, t.cleared, t.reconciled, t.transferred_id, t.isParent,
+                   t.tombstone, t.sort_order, t.schedule, p.transfer_acct, NULL AS category_name,
                    COALESCE(cm.transferId, t.category) AS category,
                    COALESCE(p.name, pp.name) AS payee_name
             \(Self.uncategorizedJoins)
