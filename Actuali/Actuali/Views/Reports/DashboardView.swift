@@ -21,6 +21,8 @@ struct DashboardView: View {
     /// widgets (previously each widget fetched the full set independently).
     /// nil while the fetch is in flight.
     @State private var reportTransactions: [Transaction]?
+    @State private var spendingAlerts: [UnusualSpending] = []
+    @State private var dismissals: SpendingDismissals?
     @State private var reportDataVersion = 0
     @State private var reportDate = Date()
     /// Where a detail page's "All" range starts.
@@ -66,13 +68,7 @@ struct DashboardView: View {
     }
 
     var body: some View {
-        if widgets.isEmpty {
-            ContentUnavailableView(
-                "No widgets",
-                systemImage: "chart.bar.xaxis",
-                description: Text("Configure your dashboard in the Actual Budget webapp; it will sync here.")
-            )
-        } else if let loadError {
+        if let loadError {
             ContentUnavailableView(
                 "Could not load reports",
                 systemImage: "exclamationmark.triangle",
@@ -88,6 +84,16 @@ struct DashboardView: View {
                 LazyVStack(spacing: 12) {
                     // Full width above the cards rather than taking a grid
                     // cell of its own — it describes the whole dashboard.
+                    if let dismissals, dismissals.budgetId == budgetStore.currentBudgetId {
+                        UnusualSpendingView(alerts: $spendingAlerts, dismissals: dismissals)
+                    }
+                    if widgets.isEmpty {
+                        ContentUnavailableView(
+                            "No widgets",
+                            systemImage: "chart.bar.xaxis",
+                            description: Text("Configure your dashboard in the Actual Budget webapp; it will sync here.")
+                        )
+                    }
                     if hasUnsupportedWidgets {
                         UnsupportedTypesNotice()
                     }
@@ -189,6 +195,7 @@ struct DashboardView: View {
                 currentRequest: currentLoadRequest,
                 taskIsCancelled: Task.isCancelled
             ) else { return }
+            spendingAlerts = []
             reportTransactions = []
             return
         }
@@ -246,6 +253,10 @@ struct DashboardView: View {
             try Task.checkCancellation()
 
             let loadedTransactions = try await database.fetchTransactionsForReports()
+            let day = DayDate.today(now: today)
+            let alerts = await Self.unusualSpending(loadedTransactions, today: day,
+                                                    offBudget: Set(budgetStore.accounts.filter(\.offBudget).map(\.id)),
+                                                    income: Set(budgetStore.categoryGroups.flatMap(\.categories).filter(\.isIncome).map(\.id)))
             try Task.checkCancellation()
 
             guard Self.shouldPublish(
@@ -258,6 +269,9 @@ struct DashboardView: View {
             reportBudgets = loadedReportBudgets
             forecastSchedules = loadedForecastSchedules
             trackingBudgetMonths = loadedTrackingBudgetMonths
+            dismissals = budgetStore.currentBudgetId.map { SpendingDismissals(budgetId: $0, month: day.yyyymmdd / 100) }
+            let dismissed = dismissals?.ids ?? []
+            spendingAlerts = alerts.filter { !dismissed.contains($0.id) }
             reportTransactions = loadedTransactions
             reportEarliestMonth = ReportDetailRange.earliestMonth(dates: loadedTransactions.lazy.map(\.date))
             reportDate = today
@@ -662,6 +676,12 @@ struct DashboardView: View {
             conditionsOp: meta.conditionsOp, timeFrame: meta.timeFrame,
             granularity: meta.granularity, source: .schedules
         )
+    }
+
+    @concurrent
+    private static func unusualSpending(_ transactions: [Transaction], today: DayDate,
+                                        offBudget: Set<String>, income: Set<String>) async -> [UnusualSpending] {
+        UnusualSpending.alerts(spendingScope(transactions, offBudget: offBudget, income: income), today: today)
     }
 
     /// Match WebUI spending-spreadsheet.ts default exclusions: drop

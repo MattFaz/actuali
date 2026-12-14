@@ -15943,6 +15943,98 @@
         }
       }
     },
+    "%@ on %@. Median purchase here over the previous 3 months: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ am %@. Median der Einkäufe hier in den letzten 3 Monaten: %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ on %@. Median purchase here over the previous 3 months: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ el %@. Mediana de las compras aquí en los 3 meses anteriores: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ le %@. Montant médian des achats ici sur les 3 mois précédents : %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ il %@. Mediana degli acquisti qui nei 3 mesi precedenti: %@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ op %@. Mediaan van aankopen hier in de afgelopen 3 maanden: %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ em %@. Mediana das compras aqui nos 3 meses anteriores: %@."
+          }
+        }
+      }
+    },
+    "%@ this month. Median monthly spending over the previous 3 months: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ diesen Monat. Median der monatlichen Ausgaben in den letzten 3 Monaten: %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ this month. Median monthly spending over the previous 3 months: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ este mes. Mediana del gasto mensual en los 3 meses anteriores: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ce mois-ci. Dépenses mensuelles médianes sur les 3 mois précédents : %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ questo mese. Mediana delle spese mensili nei 3 mesi precedenti: %@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ deze maand. Mediaan van de maandelijkse uitgaven in de afgelopen 3 maanden: %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ neste mês. Mediana dos gastos mensais nos 3 meses anteriores: %@."
+          }
+        }
+      }
+    },
     "%@'s own privacy policy applies to what it receives." : {
       "localizations" : {
         "de" : {
@@ -21633,6 +21725,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dois pedidos vão atualizar a mesma transação. Mescle-os ou escolha outra transação para um deles."
+          }
+        }
+      }
+    },
+    "Unusual spending" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ungewöhnliche Ausgaben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unusual spending"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gastos inusuales"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dépenses inhabituelles"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spese insolite"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ongebruikelijke uitgaven"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gastos incomuns"
           }
         }
       }
