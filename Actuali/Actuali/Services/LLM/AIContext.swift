@@ -42,7 +42,7 @@ struct AIProvided: Sendable, Equatable {
 /// can't send what it wasn't given, and wasn't given what isn't allowed.
 ///
 /// A new kind of data gets a case in `AIData`, a property here, a line in
-/// `init` and, for budget data, a method in `AIBudgetData`.
+/// `init`, a disclosure count, and for budget data a method in `AIBudgetData`.
 ///
 /// ponytail: the kinds so far don't refer to one another. Transactions will
 /// carry payee and category names, so when they are added this is where a
@@ -79,13 +79,17 @@ struct AIManifest: Sendable, Equatable {
     let lines: [Line]
 
     init(access: AIDataAccess, context: AIContext) {
-        self.init(access: access, counts: [
-            .transactionDescription: context.transactionDescription.isEmpty ? 0 : 1,
-            .accountNames: context.accounts.count,
-            .payeeNames: context.payees.count,
-            .categoryNames: context.categories.count,
-            .chosenPhotos: context.photos.count,
-        ])
+        // Keep the disclosure exhaustive as new kinds of data are added.
+        let counts = Dictionary(uniqueKeysWithValues: AIData.allCases.map { data in
+            switch data {
+            case .transactionDescription: (data, context.transactionDescription.isEmpty ? 0 : 1)
+            case .accountNames: (data, context.accounts.count)
+            case .payeeNames: (data, context.payees.count)
+            case .categoryNames: (data, context.categories.count)
+            case .chosenPhotos: (data, context.photos.count)
+            }
+        })
+        self.init(access: access, counts: counts)
     }
 
     /// - Parameter counts: how much of each kind there is to send. A kind

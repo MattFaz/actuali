@@ -1044,6 +1044,7 @@ struct AddTransactionView: View {
 
     private var describeButton: some View {
         let provider = entryProvider?.displayName ?? ""
+        let onDevice = entryProvider?.isOnDevice == true
         return Button {
             dismissKeyboard()
             let settings = LLMSettings()
@@ -1071,14 +1072,10 @@ struct AddTransactionView: View {
             }
             .disabled(transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || transactionText.count > 2000)
             if let entryProvider {
-                Button(entryProvider.isOnDevice ? String(localized: "Use Apple Intelligence") : entryProvider.displayName) {
+                Button(entryProvider.displayName) {
                     guard entryBudgetId == budgetStore.currentBudgetId else { return }
                     entryContext = AIContext(access: entryAccess, provided: AIProvided(transactionDescription: transactionText), budget: budgetStore)
-                    if entryProvider.isOnDevice {
-                        matchingEntry = true
-                    } else {
-                        confirmingEntry = true
-                    }
+                    confirmingEntry = true
                 }
                 .disabled(transactionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || transactionText.count > 2000)
             }
@@ -1086,9 +1083,9 @@ struct AddTransactionView: View {
             let example = String(localized: "Replace draft fields using English, e.g. “30 at Market using Visa yesterday split 20 Food and 10 Home”.")
             Text(verbatim: isSplitting && entryProvider != nil ? example + "\n" + String(localized: "AI suggestions replace the current split.") : example)
         }
-        .alert(String(localized: "Send to \(provider)"), isPresented: $confirmingEntry, presenting: entryContext) { _ in
+        .alert(onDevice ? String(localized: "Data Used on This Device") : String(localized: "Send to \(provider)"), isPresented: $confirmingEntry, presenting: entryContext) { _ in
             Button("Cancel", role: .cancel) { entryContext = nil }
-            Button("Send") {
+            Button(onDevice ? String(localized: "Use Apple Intelligence") : String(localized: "Send")) {
                 guard let entryProvider else { return }
                 let settings = LLMSettings()
                 if !settings.hasConsented(to: entryProvider) {
@@ -1100,7 +1097,7 @@ struct AddTransactionView: View {
             let manifest = AIManifest(access: entryAccess, context: context)
             Text(verbatim: [
                 manifest.lines.map { "• \($0.data.title) (\($0.count))" }.joined(separator: "\n"),
-                String(localized: "\(provider)'s own privacy policy applies to what it receives."),
+                onDevice ? String(localized: "Apple Intelligence processes data on this device. No API key or fees.") : String(localized: "\(provider)'s own privacy policy applies to what it receives."),
                 AIFeature.transactionEntry.note,
             ].joined(separator: "\n\n"))
         }

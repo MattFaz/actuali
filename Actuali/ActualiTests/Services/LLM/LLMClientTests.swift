@@ -365,6 +365,15 @@ struct AIContextTests {
         #expect(!text.contains("cat-secret"))
     }
 
+    @Test func entryManifestListsAllPreparedNames() {
+        let access = AIDataAccess(feature: .transactionEntry)
+        let context = AIContext(access: access, provided: .init(transactionDescription: "40 shopping"), budget: StubBudget(categories + [hidden]))
+        #expect(AIManifest(access: access, context: context).lines == [
+            .init(data: .transactionDescription, count: 1), .init(data: .categoryNames, count: 2),
+            .init(data: .payeeNames, count: 1), .init(data: .accountNames, count: 1),
+        ])
+    }
+
     @Test func entryManifestOmitsEmptyAndWithheldLists() {
         let access = AIDataAccess(feature: .transactionEntry, withheld: [.accountNames])
         let context = AIContext(access: access, provided: .init(transactionDescription: "30 shopping"), budget: StubBudget([]))
