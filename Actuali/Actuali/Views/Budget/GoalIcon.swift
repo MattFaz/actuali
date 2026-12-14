@@ -38,7 +38,7 @@ struct GoalIcon: View {
     @Environment(\.targetSymbols) private var targetSymbols
 
     var body: some View {
-        if budgetStore.showBalancePills, budgetStore.showGoalIcons, budgetStore.goalTemplatesEnabled,
+        if budgetStore.showGoalIcons, budgetStore.goalTemplatesEnabled,
            let badge = GoalBadge.make(for: category, targetSymbol: targetSymbols[category.categoryId]) {
             Image(systemName: badge.symbol)
                 .font(.caption)

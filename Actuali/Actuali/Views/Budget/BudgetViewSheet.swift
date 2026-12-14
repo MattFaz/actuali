@@ -71,7 +71,7 @@ struct BudgetViewSheet: View {
                         Label("Show goal icons", systemImage: "target")
                     }
                     .accessibilityIdentifier("budgetView.showGoalIcons")
-                    .disabled(!budgetStore.goalTemplatesEnabled || !budgetStore.showBalancePills)
+                    .disabled(!budgetStore.goalTemplatesEnabled)
                     Toggle(isOn: $budgetStore.hideIncomeGroup) {
                         Label("Hide Income Group", systemImage: "eye.slash")
                     }
