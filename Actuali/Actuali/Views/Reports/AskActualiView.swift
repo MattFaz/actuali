@@ -8,22 +8,7 @@ struct AskActualiView: View {
     @State private var failed = false
     @State private var history: [AskActuali.Answer] = []
     @State private var input = ""
-    @State private var mode = Mode.question
     @State private var invalid = false
-
-    private enum Mode: CaseIterable {
-        case question, payee, category, exclude, purchase
-
-        var label: LocalizedStringKey {
-            switch self {
-            case .question: "Question in English"
-            case .payee: "Payee"
-            case .category: "Category"
-            case .exclude: "Exclude tag"
-            case .purchase: "Purchase amount"
-            }
-        }
-    }
 
     var body: some View {
         NavigationStack {
@@ -63,42 +48,9 @@ struct AskActualiView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    Button("Spending") { ask(.spending(.init())) }
-                        .accessibilityIdentifier("askActuali.spending")
-                    Button("Upcoming bills") { ask(.bills) }
-                        .accessibilityIdentifier("askActuali.bills")
-                    Button("Subscriptions") { ask(.subscriptions) }
-                        .accessibilityIdentifier("askActuali.subscriptions")
-                    Button("Can I afford it?") { select(.purchase) }
-                        .accessibilityIdentifier("askActuali.afford")
-                }.buttonStyle(.bordered)
-            }
-            if case .spending(let previous) = history.first?.query {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        Button("Last month") { followUp(previous, .previous) }
-                            .accessibilityIdentifier("askActuali.lastMonth")
-                        Button("This month") { followUp(previous, .current) }
-                            .accessibilityIdentifier("askActuali.thisMonth")
-                        Button("Compare months") { followUp(previous, .comparison) }
-                            .accessibilityIdentifier("askActuali.compare")
-                        Button("Exclude tag") { select(.exclude) }
-                            .accessibilityIdentifier("askActuali.exclude")
-                    }.buttonStyle(.borderless)
-                }
-            }
-            Menu {
-                ForEach(Mode.allCases, id: \.self) { option in
-                    Button(option.label) { select(option) }
-                }
-            } label: {
-                Label(mode.label, systemImage: "chevron.up.chevron.down")
-            }
-            .accessibilityIdentifier("askActuali.mode")
             HStack {
-                TextField(mode.label, text: $input)
+                TextField("Question in English", text: $input)
+                    .onChange(of: input) { invalid = false }
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .submitLabel(.send)
@@ -113,56 +65,24 @@ struct AskActualiView: View {
                 .accessibilityIdentifier("askActuali.send")
             }
             if invalid {
-                Text("Check the question or choose a filter above.").foregroundStyle(.red)
-            }
-            if mode == .question {
-                Text("How much did I spend at Café? · Spending on Dining · Without #trip")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Try a question like “How much did I spend last month?”")
+                    .font(.caption)
+                    .foregroundStyle(.red)
             }
         }
         .padding(.vertical, 6)
     }
 
-    private func select(_ option: Mode) {
-        mode = option
-        input = ""
-        invalid = false
-    }
-
-    private func followUp(_ spending: AskActuali.Spending, _ period: AskActuali.Period) {
-        var query = spending
-        query.period = period
-        ask(.spending(query))
-    }
-
     private func submit() {
-        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty, value.count <= 200 else { invalid = true; return }
-        let query: AskActuali?
-        switch mode {
-        case .question: query = AskActuali.parse(value, after: history.first?.query, format: store.numberFormat, currency: store.currencyCode)
-        case .payee: query = .spending(.init(filter: .payee(value)))
-        case .category: query = .spending(.init(filter: .category(value)))
-        case .purchase: query = AskActuali.purchase(value, format: store.numberFormat, currency: store.currencyCode)
-        case .exclude:
-            var spending = AskActuali.Spending()
-            if case .spending(let prior) = history.first?.query {
-                spending = prior
-            }
-            let tag = Tag.normalizeTagName(value)
-            guard Tag.isValidTagName(tag) else { invalid = true; return }
-            spending.excluding = "#" + tag
-            query = .spending(spending)
-        }
-        guard let query else { invalid = true; return }
-        ask(query)
-    }
-
-    private func ask(_ query: AskActuali) {
         guard let snapshot else { return }
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let query = AskActuali.parse(value, after: history.first?.query, format: store.numberFormat, currency: store.currencyCode) else {
+            invalid = true
+            return
+        }
+        input = ""
         history.insert(snapshot.answer(query), at: 0)
         history = Array(history.prefix(8))
-        select(.question)
     }
 
     @ViewBuilder private func heading(_ query: AskActuali) -> some View {

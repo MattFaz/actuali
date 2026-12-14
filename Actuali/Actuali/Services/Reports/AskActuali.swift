@@ -45,7 +45,7 @@ enum AskActuali: Equatable {
 
     case spending(Spending), bills, subscriptions, afford(cents: Int)
 
-    static func purchase(_ value: String, format: ActualNumberFormat, currency: String) -> AskActuali? {
+    private static func purchase(_ value: String, format: ActualNumberFormat, currency: String) -> AskActuali? {
         if let symbol = value.first, !symbol.isNumber {
             let code = currency.uppercased()
             guard (symbol == "$" && ["USD", "AUD", "NZD", "CAD", "SGD", "HKD", "MXN"].contains(code)) || (symbol == "£" && code == "GBP") || (symbol == "€" && code == "EUR") else { return nil }

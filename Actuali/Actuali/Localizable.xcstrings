@@ -27219,94 +27219,48 @@
         }
       }
     },
-    "Check the question or choose a filter above." : {
+    "Try a question like “How much did I spend last month?”" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prüfe die Frage oder wähle oben einen Filter."
+            "value" : "Versuche eine Frage wie “How much did I spend last month?”"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check the question or choose a filter above."
+            "value" : "Try a question like “How much did I spend last month?”"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Revisa la pregunta o elige un filtro arriba."
+            "value" : "Prueba con una pregunta como “How much did I spend last month?”"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vérifiez la question ou choisissez un filtre ci-dessus."
+            "value" : "Essaie une question comme “How much did I spend last month?”"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verifica la domanda o scegli un filtro sopra."
+            "value" : "Prova con una domanda come “How much did I spend last month?”"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Controleer de vraag of kies hierboven een filter."
+            "value" : "Probeer een vraag zoals “How much did I spend last month?”"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confira a pergunta ou escolha um filtro acima."
-          }
-        }
-      }
-    },
-    "Compare months" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Monate vergleichen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compare months"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparar meses"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparer les mois"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confronta mesi"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Maanden vergelijken"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparar meses"
+            "value" : "Tente uma pergunta como “How much did I spend last month?”"
           }
         }
       }
@@ -27353,98 +27307,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saldo estimado"
-          }
-        }
-      }
-    },
-    "Exclude tag" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tag ausschließen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exclude tag"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excluir etiqueta"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exclure une étiquette"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escludi tag"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tag uitsluiten"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excluir etiqueta"
-          }
-        }
-      }
-    },
-    "How much did I spend at Café? · Spending on Dining · Without #trip" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How much did I spend at Café? · Spending on Dining · Without #trip"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How much did I spend at Café? · Spending on Dining · Without #trip"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How much did I spend at Café? · Spending on Dining · Without #trip"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How much did I spend at Café? · Spending on Dining · Without #trip"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How much did I spend at Café? · Spending on Dining · Without #trip"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How much did I spend at Café? · Spending on Dining · Without #trip"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How much did I spend at Café? · Spending on Dining · Without #trip"
           }
         }
       }
