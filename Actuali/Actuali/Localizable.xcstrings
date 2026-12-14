@@ -23917,6 +23917,52 @@
         }
       }
     },
+    "Changes here apply only to Apple Intelligence. They don’t change what you share with cloud providers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderungen hier gelten nur für Apple Intelligence. Die Freigabe für Cloud-Anbieter bleibt unverändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes here apply only to Apple Intelligence. They don’t change what you share with cloud providers."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los cambios aquí solo se aplican a Apple Intelligence. No afectan a los datos que compartes con proveedores en la nube."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces modifications s’appliquent uniquement à Apple Intelligence. Elles ne changent pas les données partagées avec les fournisseurs de services cloud."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modifiche qui si applicano solo ad Apple Intelligence. Non cambiano i dati che condividi con i provider cloud."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wijzigingen hier gelden alleen voor Apple Intelligence. Ze veranderen niets aan wat je deelt met cloudproviders."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As alterações aqui se aplicam apenas à Apple Intelligence. Elas não mudam o que você compartilha com provedores de nuvem."
+          }
+        }
+      }
+    },
     "Couldn’t read photo %@. Remove it or try a clearer photo." : {
       "localizations" : {
         "de" : {

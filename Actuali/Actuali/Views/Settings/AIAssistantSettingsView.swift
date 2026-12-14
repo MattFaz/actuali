@@ -186,6 +186,9 @@ private struct AIFeatureSettingsView: View {
                 Text(provider.isOnDevice ? String(localized: "Data Used on This Device") : String(localized: "Data Sent to the AI"))
             } footer: {
                 Text(verbatim: feature.note)
+                if provider.isOnDevice {
+                    Text(String(localized: "Changes here apply only to Apple Intelligence. They don’t change what you share with cloud providers."))
+                }
             }
             Section(String(localized: "This Month")) {
                 let month = LLMUsageLog(feature: feature, provider: provider).month()
