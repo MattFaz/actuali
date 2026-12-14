@@ -77,14 +77,17 @@ final class SettingsNavigationUITests: XCTestCase {
         let photo = app.descendants(matching: .any)["billScan.choosePhoto"].firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 5))
         let automatic = app.switches["Automatically Add Transaction"].firstMatch
-        if !automatic.isHittable {
-            app.swipeUp()
+        scrollUntilHittable(automatic, in: app)
+        tapControl(automatic) { automatic.value as? String == "1" }
+
+        // Swiping down at the top of the form dismisses the sheet.
+        for _ in 0..<6 {
+            if photo.isHittable {
+                break
+            }
+            app.swipeDown()
         }
-        XCTAssertTrue(automatic.waitForExistence(timeout: 5))
-        automatic.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        XCTAssertEqual(automatic.value as? String, "1")
-        app.swipeDown()
-        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        XCTAssertTrue(photo.isHittable)
         let payee = app.textFields["Payee"]
         payee.tap()
         payee.typeText("River Energy")
