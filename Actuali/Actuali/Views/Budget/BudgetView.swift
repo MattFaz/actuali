@@ -94,6 +94,7 @@ struct BudgetView: View {
     @State private var monthNoteMonth: String?
     @State private var editingMonthNote = false
     @State private var editingBudgetViewOptions = false
+    @State private var showingSearch = false
     // Not observed here: see DockObserver.
     @State private var dock = CompactDockTracker()
 
@@ -278,6 +279,9 @@ struct BudgetView: View {
                 case .group:
                     CategoryGroupSheet()
                 }
+            }
+            .navigationDestination(isPresented: $showingSearch) {
+                TransactionsListView(startsSearching: true)
             }
             .navigationDestination(item: $transactionsDestination) { destination in
                 CategoryTransactionsView(destination: destination)
@@ -473,6 +477,15 @@ struct BudgetView: View {
                 }
                 .fontWeight(.semibold)
                 .accessibilityIdentifier("budget.reorderDone")
+            } else {
+                Button {
+                    showingSearch = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .tint(.primary)
+                .accessibilityLabel("Search transactions")
+                .accessibilityIdentifier("budget.search")
             }
         }
     }

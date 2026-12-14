@@ -31,6 +31,9 @@ struct OnDemandSearchModifier: ViewModifier {
     @FocusState.Binding var isFocused: Bool
     let prompt: LocalizedStringKey
     let accessibilityPrefix: String
+    /// False shows the whole field, which can be opened from code; the
+    /// minimized control ignores that.
+    var minimized = true
 
     /// iOS 27.0–27.2 break a minimized toolbar search inside a `TabView`: once
     /// opened it cannot be dismissed (developer.apple.com/forums/thread/845737).
@@ -50,7 +53,7 @@ struct OnDemandSearchModifier: ViewModifier {
                     prompt: Text(prompt)
                 )
                 .searchFocused($isFocused)
-                .searchToolbarBehavior(.minimize)
+                .searchToolbarBehavior(minimized ? .minimize : .automatic)
                 .onChange(of: isPresented) { _, presented in
                     guard !presented else { return }
                     isFocused = false
@@ -93,7 +96,8 @@ extension View {
         isPresented: Binding<Bool>,
         isFocused: FocusState<Bool>.Binding,
         prompt: LocalizedStringKey,
-        accessibilityPrefix: String
+        accessibilityPrefix: String,
+        minimized: Bool = true
     ) -> some View {
         modifier(
             OnDemandSearchModifier(
@@ -101,7 +105,8 @@ extension View {
                 isPresented: isPresented,
                 isFocused: isFocused,
                 prompt: prompt,
-                accessibilityPrefix: accessibilityPrefix
+                accessibilityPrefix: accessibilityPrefix,
+                minimized: minimized
             )
         )
     }

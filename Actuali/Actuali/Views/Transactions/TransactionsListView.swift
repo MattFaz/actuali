@@ -29,6 +29,9 @@ enum AccountTransactionsScope: String, Hashable {
 struct TransactionsListView: View {
     @EnvironmentObject var budgetStore: BudgetStore
     var scope: AccountTransactionsScope?
+    /// Opens with the search field ready, for the Budget tab's search button.
+    var startsSearching = false
+    @State private var didStartSearching = false
     @AppStorage("showUpcomingScheduledTransactions") private var showUpcomingSchedules = true
     @State private var pager: TransactionPager?
     @State private var searchText = ""
@@ -245,9 +248,20 @@ struct TransactionsListView: View {
             isPresented: $isTransactionSearchActive,
             isFocused: $isTransactionSearchFocused,
             prompt: "Search transactions",
-            accessibilityPrefix: "transactions"
+            accessibilityPrefix: "transactions",
+            minimized: !startsSearching
         )
         .task { await budgetStore.loadSchedules() }
+        .task {
+            // Once only: coming back from a transaction must not reopen it.
+            guard startsSearching, !didStartSearching else { return }
+            didStartSearching = true
+            // The field can't be presented until the push has finished.
+            try? await Task.sleep(for: .milliseconds(600))
+            isTransactionSearchActive = true
+            try? await Task.sleep(for: .milliseconds(200))
+            isTransactionSearchFocused = true
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(isSelecting ? "Done" : "Select") {
