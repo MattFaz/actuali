@@ -167,7 +167,7 @@ struct AIAssistantSettingsView: View {
     /// Any model ID can be typed, so a newer one needs no update. Anthropic
     /// also lists the Claude models to pick from.
     private var modelField: some View {
-        HStack {
+        HStack(spacing: 12) {
             LabeledContent(String(localized: "Model")) {
                 TextField(
                     AIFeature.receiptImport.model(for: provider).isEmpty
@@ -187,6 +187,9 @@ struct AIAssistantSettingsView: View {
                     }
                 } label: {
                     Image(systemName: "chevron.up.chevron.down")
+                        // Room to tap without catching the field beside it.
+                        .frame(minWidth: 32, minHeight: 32, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel(String(localized: "Model"))
                 .accessibilityIdentifier("aiAssistant.claudeModels")
