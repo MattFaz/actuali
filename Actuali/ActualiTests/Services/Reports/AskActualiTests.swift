@@ -1,0 +1,71 @@
+import Foundation
+import Testing
+@testable import Actuali
+
+struct AskActualiTests {
+    let today = DayDate(year: 2026, month: 1, day: 12)
+    let account = Account(id: "a", name: "Bank", type: .checking, offBudget: false, closed: false, sortOrder: 0, balance: 10000)
+
+    func ask(_ text: String, after query: AskActuali? = nil) -> AskActuali? {
+        AskActuali.parse(text, after: query, format: .commaDot, currency: "AUD")
+    }
+
+    @Test func spendingConversation() throws {
+        let first = try #require(ask("How much did I spend at Coffee House this month?"))
+        let comparison = try #require(ask("Compare months", after: first))
+        let excluded = try #require(ask("Without #Trip", after: comparison))
+        #expect(excluded == .spending(.init(filter: .payee("coffee house"), period: .comparison, excluding: "#trip")))
+        let previous = try #require(ask("What about last month?", after: excluded))
+        #expect(previous == .spending(.init(filter: .payee("coffee house"), period: .previous, excluding: "#trip")))
+        #expect(ask("Spending on Dining", after: previous) == .spending(.init(filter: .category("dining"))))
+    }
+
+    @Test func unsupportedRequests() {
+        for text in ["", "delete bills", "SELECT * FROM transactions", "without #trip", "can I afford -1", "can I afford 30 or 40", "can I afford 0", "can I afford 12.345", "can I afford €20", String(repeating: "x", count: 201)] {
+            #expect(ask(text) == nil)
+        }
+        #expect(ask("Can I afford $12.50?") == .afford(cents: 1250))
+        #expect(AskActuali.parse("Can I afford 12,50?", after: nil, format: .dotComma, currency: "EUR") == .afford(cents: 1250))
+    }
+
+    @Test func spendingSources() throws {
+        func row(_ id: String, _ amount: Int = -250, date: Int = 20_260_112, notes: String? = nil) -> Transaction {
+            Transaction(id: id, accountId: "a", date: date, amount: amount, payeeName: "Coffee House", categoryName: "Dining",
+                        notes: notes, cleared: true, reconciled: false, isParent: false, tombstone: false)
+        }
+        var transfer = row("transfer")
+        transfer.transferAcct = "b"
+        var off = row("off")
+        off.accountId = "b"
+        var other = row("other")
+        other.categoryName = "Travel"
+        let rows = [row("today", notes: "#tripod"), row("trip", notes: "Dinner #TRIP"), row("refund", 100),
+                    row("previous", -300, date: 20_251_201), row("future", date: 20_260_113), transfer, off, other]
+        let snapshot = AskActuali.Snapshot(today: today, transactions: rows, accounts: [account], bills: [], transfers: [])
+        let query = try #require(ask("Compare spending on Dining excluding #trip"))
+        let answer = snapshot.answer(query)
+        #expect(answer.groups.map { $0.sources.map(\.id) } == [["today"], ["previous"]])
+        #expect(answer.result == -50)
+        #expect(snapshot.answer(.spending(.init(filter: .payee("Coffee House")))).result == 750)
+    }
+
+    @Test func projectedBillsAndAffordability() {
+        func bill(_ id: String, days: Int = 0, recurring: Bool = false, status: ScheduleStatus = .upcoming) -> BillCalendarItem {
+            let date = today.adding(days: days)
+            let schedule = ScheduleSummary(id: id, nextDate: date, accountId: "a", payeeId: id, amount: .fixed(-1500),
+                                           amountOp: .isExactly, dateCondition: recurring ? .recurring(.init(frequency: .monthly, start: date)) : .fixed(date),
+                                           postsTransaction: false, completed: false, isCustom: false)
+            return BillCalendarItem(id: id, date: date, title: id, amount: -1500, categoryName: nil, accountName: nil,
+                                    accountId: "a", status: status, kind: .schedule(schedule), relativeDueText: "")
+        }
+        let opening = Transaction(id: "opening", accountId: "a", date: today.yyyymmdd, amount: 10000, cleared: true, reconciled: false, isParent: false, tombstone: false)
+        var future = opening
+        future.date = today.adding(days: 1).yyyymmdd
+        let snapshot = AskActuali.Snapshot(today: today, transactions: [opening, future], accounts: [account],
+                                           bills: [bill("rent", days: 29, recurring: true), bill("once"), bill("paid", status: .paid),
+                                                   bill("transfer"), bill("past", days: -1), bill("later", days: 30)], transfers: ["transfer"])
+        #expect(snapshot.answer(.subscriptions).groups[0].sources.map(\.id) == ["rent"])
+        #expect(snapshot.answer(.bills).result == 3000)
+        #expect(snapshot.answer(.afford(cents: 8000)).result == -1000)
+    }
+}
