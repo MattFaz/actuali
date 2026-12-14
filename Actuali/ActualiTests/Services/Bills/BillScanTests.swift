@@ -46,6 +46,8 @@ struct BillScanTests {
         #expect(BillScan.parse(["Invoice", "Total $10", "Due 2026-02-28"]) == nil)
         #expect(BillScan.parse(lines + ["Due 31/12"]) == nil)
         #expect(BillScan.parse(lines + ["Due 2026-02-30"]) == nil)
+        #expect(BillScan.parse(lines + ["Due 29.02.2027"], locale: Locale(identifier: "de_DE")) == nil)
+        #expect(BillScan.parse(lines + ["Due 29.02.2028"], locale: Locale(identifier: "de_DE")) != nil)
         for amount in ["0", "-$20", "($20)", "23/10/2026", "12.3.4", "20 or 30", String(repeating: "9", count: 400)] {
             #expect(BillScan.parse(lines + ["Due 2026-02-28", "Amount due \(amount)"]) == nil)
         }

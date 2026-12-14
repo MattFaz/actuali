@@ -62,13 +62,26 @@ struct BillScan {
     }
 
     private static func parseDate(_ text: String, locale: Locale) -> Date? {
-        guard text.contains(/\b\d{4}\b/) else { return nil }
+        let calendar = Calendar(identifier: .gregorian)
+        if text.wholeMatch(of: #/(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{4})/#) != nil {
+            let parts = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+            guard parts.count == 3 else { return nil }
+            let iso = text.starts(with: /\d{4}/)
+            let local = DateFormatter.dateFormat(fromTemplate: "yMd", options: 0, locale: locale) ?? "d/M/y"
+            let monthFirst = local.hasPrefix("M")
+            let components = DateComponents(
+                calendar: calendar, year: iso ? parts[0] : parts[2],
+                month: iso || !monthFirst ? parts[1] : parts[0],
+                day: iso ? parts[2] : parts[monthFirst ? 1 : 0]
+            )
+            return components.isValidDate ? components.date : nil
+        }
+        guard text.contains(/\b\d{4}\b/), text.contains(where: \.isLetter) else { return nil }
         let formatter = DateFormatter()
         formatter.locale = locale
-        formatter.calendar = Calendar(identifier: .gregorian)
-        let local = DateFormatter.dateFormat(fromTemplate: "yMd", options: 0, locale: locale) ?? "d/M/y"
-        let formats = text.starts(with: /\d{4}/) ? ["yyyy-MM-dd"] : [local, "d/M/yyyy", "M/d/yyyy", "d MMM yyyy", "MMM d, yyyy"]
-        for format in formats {
+        formatter.calendar = calendar
+        formatter.isLenient = false
+        for format in ["d MMM yyyy", "MMM d, yyyy"] {
             formatter.dateFormat = format
             if let date = formatter.date(from: text) {
                 return date
