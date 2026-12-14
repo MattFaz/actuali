@@ -1047,7 +1047,7 @@ final class BudgetDatabase: Sendable {
         t.tombstone, t.parent_id, t.starting_balance_flag,
         COALESCE(pa.name, p.name, ppa.name, pp.name) as payee_name,
         c.name as category_name,
-        CASE WHEN t.description IS NULL THEN pp.transfer_acct ELSE p.transfer_acct END AS transfer_acct
+        CASE WHEN t.description IS NULL THEN pp.transfer_acct ELSE p.transfer_acct END AS transfer_acct, pm.targetId AS mapped_payee
     \(splitAwareJoins)
     WHERE (t.tombstone = 0 OR t.tombstone IS NULL)
       AND t.date IS NOT NULL
@@ -1085,6 +1085,33 @@ final class BudgetDatabase: Sendable {
             // missing column reads as nil.
             runningBalance: row["running_balance"]
         )
+    }
+
+    func fetchSubscriptions(today: DayDate = .today()) async throws -> [SubscriptionCandidate] {
+        let schedules = try await fetchSchedules()
+        return try await dbQueue.read { db in
+            let rows = try Row.fetchCursor(db, sql: Self.transactionSelect + """
+
+              AND t.date BETWEEN ? AND ? AND t.amount < 0
+              AND t.transferred_id IS NULL AND p.transfer_acct IS NULL
+              AND COALESCE(t.starting_balance_flag, 0) = 0
+              AND t.acct IN (SELECT id FROM accounts WHERE COALESCE(closed, 0) = 0 AND COALESCE(tombstone, 0) = 0)
+              AND t.description IS NOT NULL
+            ORDER BY t.date DESC, t.id
+            """, arguments: [today.adding(months: -36).adding(days: -5).yyyymmdd, today.yyyymmdd])
+            var histories: [SubscriptionCandidate.Key: [Transaction]] = [:]
+            while let row = try rows.next() {
+                let payee: String = row["mapped_payee"] ?? row["description"]
+                guard !payee.isEmpty else { continue }
+                let key = SubscriptionCandidate.Key(account: row["acct"], payee: payee)
+                if histories[key, default: []].count < 3 {
+                    histories[key, default: []].append(Self.mapTransaction(row))
+                }
+            }
+            return histories.compactMap { key, charges in
+                SubscriptionCandidate(key: key, charges: charges, schedules: schedules, today: today)
+            }.sorted { ($0.latest.date, $0.id) > ($1.latest.date, $1.id) }
+        }
     }
 
     /// Single live transaction by id, with display names. Nil when missing or
