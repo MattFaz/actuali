@@ -28,6 +28,8 @@ struct RuleRunResult {
     var pendingPayeeName: String?
     /// A `delete-transaction` action fired.
     var isDeleted: Bool = false
+    /// Even an explicit clear on an uncategorized row takes precedence over history.
+    var matchedCategoryAction = false
 }
 
 /// Evaluates Actual Budget rules against a Transaction.
@@ -46,6 +48,7 @@ enum RulesEngine {
         var bag = TransactionBag(transaction, context: context)
         let original = bag.snapshot()
 
+        var matchedCategoryAction = false
         for rule in RuleRanker.rank(rules) {
             // Upstream parity (loot-core runRules): when a transaction already
             // has a schedule, its schedule rule actions were already applied at
@@ -56,6 +59,9 @@ enum RulesEngine {
             }
             guard evalConditions(rule, bag: bag) else { continue }
             for action in rule.actions {
+                if action.field == "category" {
+                    matchedCategoryAction = true
+                }
                 apply(action, bag: &bag, ruleId: rule.id)
             }
         }
@@ -69,7 +75,8 @@ enum RulesEngine {
             transaction: bag.toTransaction(base: transaction),
             changedFields: changed,
             pendingPayeeName: bag.pendingPayeeName,
-            isDeleted: bag.isDeleted
+            isDeleted: bag.isDeleted,
+            matchedCategoryAction: matchedCategoryAction
         )
     }
 

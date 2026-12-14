@@ -5389,6 +5389,24 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    func categorySuggestions(for transactions: [Transaction]) async -> [String: Category] {
+        guard !transactions.isEmpty, let database, let syncClient else { return [:] }
+        do {
+            let prepared = try await syncClient.prepareRules()
+            let history = try await database.fetchTransactionsForReports()
+            guard database === self.database else { return [:] }
+            let suggestions = await CategorySuggestions.suggest(
+                for: transactions, history: history, groups: categoryGroups,
+                accountIds: Set(accounts.filter { !$0.offBudget }.map(\.id)),
+                rules: prepared.rules, context: prepared.context
+            )
+            return database === self.database ? suggestions : [:]
+        } catch {
+            // Suggestions are optional. Keep manual categorization available.
+            return [:]
+        }
+    }
+
     /// Create a new transaction (optimistic local-first)
     @discardableResult
     func createTransaction(
