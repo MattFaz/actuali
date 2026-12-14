@@ -204,8 +204,8 @@ struct AskActualiView: View {
                 }
             } label: {
                 LabeledContent(group.title, value: store.displayBalance(group.cents, locale: locale))
+                    .accessibilityIdentifier("askActuali.sources.\(index)")
             }
-            .accessibilityIdentifier("askActuali.sources.\(index)")
         }
         switch answer.query {
         case .spending:

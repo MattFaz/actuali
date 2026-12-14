@@ -1,6 +1,30 @@
 import XCTest
 
 final class ReportDetailRangeUITests: XCTestCase {
+    @MainActor
+    func testAskActualiShowsSourcesForSpendingFollowUp() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3"]
+        app.launch()
+
+        let open = app.buttons["askActuali.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        let spending = app.buttons["askActuali.spending"]
+        XCTAssertTrue(spending.waitForExistence(timeout: 10))
+        spending.tap()
+        let compare = app.buttons["askActuali.compare"]
+        XCTAssertTrue(compare.waitForExistence(timeout: 5))
+        compare.tap()
+        let previous = app.buttons["askActuali.sources.1"]
+        XCTAssertTrue(previous.waitForExistence(timeout: 5))
+        previous.tap()
+        let source = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH 'askActuali.source.'")
+        ).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+    }
+
     /// Picking a range covers the report with placeholders while it loads.
     /// The page's title and the picker are not part of the report.
     @MainActor
