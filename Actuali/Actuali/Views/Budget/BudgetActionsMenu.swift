@@ -22,13 +22,6 @@ struct BudgetActionsMenu: View {
     var onEditMonthNote: () -> Void
     var onEditDisplayOptions: () -> Void
 
-    private var planView: Binding<Bool> {
-        Binding(
-            get: { budgetStore.budgetDisplayStyle == .clean },
-            set: { budgetStore.budgetDisplayStyle = $0 ? .clean : .compact }
-        )
-    }
-
     var body: some View {
         let currentLocalBudget = budgetStore.currentLocalBudget
         let currentCloudFileID = budgetStore.currentCloudFileId()
@@ -50,10 +43,7 @@ struct BudgetActionsMenu: View {
             }
 
             Section {
-                Toggle(isOn: planView) {
-                    Label("Plan view", systemImage: "rectangle.grid.1x2")
-                }
-                .accessibilityIdentifier("budgetMenu.planView")
+                styleMenu
                 if hasBudget {
                     categoriesMenu
                 }
@@ -89,6 +79,20 @@ struct BudgetActionsMenu: View {
         .task(id: budgetStore.isConnected) {
             guard budgetStore.isConnected, budgetStore.remoteBudgets.isEmpty else { return }
             await budgetStore.fetchRemoteBudgets()
+        }
+    }
+
+    private var styleMenu: some View {
+        Menu {
+            Picker("Style", selection: $budgetStore.budgetDisplayStyle) {
+                Label("Clean", systemImage: "list.bullet.rectangle")
+                    .tag(BudgetDisplayStyle.clean)
+                Label("Compact", systemImage: "list.bullet")
+                    .tag(BudgetDisplayStyle.compact)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("Style", systemImage: "rectangle.grid.1x2")
         }
     }
 

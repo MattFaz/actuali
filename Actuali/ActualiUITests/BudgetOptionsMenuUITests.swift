@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Actuali menu's Plan view toggle, month note and display options sheet.
+/// The Actuali menu's Style submenu, month note and display options sheet.
 final class BudgetOptionsMenuUITests: XCTestCase {
     @MainActor private func launchBudgetTab(_ app: XCUIApplication) {
         app.launchArguments = [
@@ -71,12 +71,9 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         }
     }
 
-    /// Flip between the Plan (clean) and compact layouts.
-    @MainActor private func togglePlanView(_ app: XCUIApplication) {
+    @MainActor private func openStyleMenu(_ app: XCUIApplication) {
         app.buttons["Actuali menu"].tap()
-        let planView = app.buttons["Plan view"]
-        XCTAssertTrue(planView.waitForExistence(timeout: 5))
-        planView.tap()
+        app.buttons["Style"].tap()
     }
 
     @MainActor
@@ -87,7 +84,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         let menu = app.buttons["Actuali menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
         menu.tap()
-        for item in ["Plan view", "Display options"] {
+        for item in ["Style", "Display options"] {
             XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5), "the menu should offer '\(item)'")
         }
         XCTAssertFalse(app.buttons["Show Overview"].exists, "display options should be inside their sheet")
@@ -288,11 +285,12 @@ final class BudgetOptionsMenuUITests: XCTestCase {
     }
 
     @MainActor
-    func testPlanViewToggleChangesStyleAndKeepsCompactSettingsAvailable() {
+    func testStyleSubmenuChangesStyleAndKeepsCompactSettingsAvailable() {
         let app = XCUIApplication()
         launchBudgetTab(app)
 
-        togglePlanView(app)
+        openStyleMenu(app)
+        app.buttons["Compact"].tap()
 
         openBudgetViewMenu(app)
         let spent = budgetViewToggle(app, "budgetView.showCompactSpentColumn")
@@ -304,7 +302,8 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Progress Indicators"].exists)
         closeBudgetViewSheet(app)
 
-        togglePlanView(app)
+        openStyleMenu(app)
+        app.buttons["Clean"].tap()
         openBudgetViewMenu(app)
         let cleanOverview = budgetViewToggle(app, "budgetView.showOverview")
         XCTAssertTrue(isOn(cleanOverview))
@@ -321,7 +320,8 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         let app = XCUIApplication()
         launchBudgetTab(app)
 
-        togglePlanView(app)
+        openStyleMenu(app)
+        app.buttons["Compact"].tap()
 
         let headerWithTotals = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH 'Essentials, expanded, budgeted '")
@@ -389,12 +389,14 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(closeSummary.waitForExistence(timeout: 5), "the row opens the budget summary")
         closeSummary.tap()
 
-        togglePlanView(app)
+        openStyleMenu(app)
+        app.buttons["Compact"].tap()
         openBudgetViewMenu(app)
         let compactOverview = budgetViewToggle(app, "budgetView.showOverview")
         XCTAssertTrue(isOn(compactOverview), "Show Overview defaults on for Compact")
         closeBudgetViewSheet(app)
-        togglePlanView(app)
+        openStyleMenu(app)
+        app.buttons["Clean"].tap()
 
         openBudgetViewMenu(app)
         let cleanOverview = budgetViewToggle(app, "budgetView.showOverview")
