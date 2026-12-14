@@ -63,6 +63,38 @@ final class SettingsNavigationUITests: XCTestCase {
     }
 
     @MainActor
+    func testBillScanOnlyAppearsOnBlankSchedule() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
+        app.launch()
+
+        let schedules = rowOnHub("Scheduled Transactions", in: app)
+        XCTAssertTrue(schedules.waitForExistence(timeout: 5))
+        schedules.tap()
+        let add = app.buttons["Add Schedule"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let photo = app.descendants(matching: .any)["billScan.choosePhoto"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        let automatic = app.switches["Automatically Add Transaction"].firstMatch
+        scrollUntilHittable(automatic, in: app)
+        tapControl(automatic) { automatic.value as? String == "1" }
+
+        // Swiping down at the top of the form dismisses the sheet.
+        for _ in 0..<6 {
+            if photo.isHittable {
+                break
+            }
+            app.swipeDown()
+        }
+        XCTAssertTrue(photo.isHittable)
+        let payee = app.textFields["Payee"]
+        payee.tap()
+        payee.typeText("River Energy")
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testHubOpensEverySettingsDestination() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "4"]

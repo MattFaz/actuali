@@ -361,10 +361,7 @@ struct ReceiptImportView: View {
     }
 }
 
-/// The system camera, for photographing a paper receipt. The photo goes to
-/// the AI provider as taken, because cropping or filtering could cut off or
-/// alter what the model has to read.
-private struct CameraCapture: UIViewControllerRepresentable {
+struct CameraCapture: UIViewControllerRepresentable {
     /// The photo as JPEG, or nil when the camera was cancelled.
     let onFinish: (Data?) -> Void
 
