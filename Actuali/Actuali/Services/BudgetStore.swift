@@ -2705,7 +2705,7 @@ final class BudgetStore: ObservableObject {
     /// Test-only: wire a database and sync client directly so write paths
     /// (e.g. `saveTransaction`) can be exercised end-to-end without the
     /// file-system and server plumbing in `loadLocalBudget`.
-    func configureForTesting(database: BudgetDatabase, syncClient: SyncClient) {
+    func configureForTesting(database: BudgetDatabase, syncClient: SyncClient?) {
         // Keep device-level staging preferences from affecting the test fixture.
         _stagesBankImports = Published(initialValue: false)
         self.database = database
@@ -5377,16 +5377,16 @@ final class BudgetStore: ObservableObject {
     }
 
     func categorySuggestions(for transactions: [Transaction]) async -> [String: Category] {
-        guard !transactions.isEmpty, let database, let syncClient else { return [:] }
+        guard !transactions.isEmpty, let database else { return [:] }
         do {
-            let prepared = try await syncClient.prepareRules()
+            let prepared = try await syncClient?.prepareRules()
             let history = suggestCategoryFromPayeeHistory
                 ? try await database.fetchCategorySuggestionHistory() : []
             guard database === self.database else { return [:] }
             let suggestions = await CategorySuggestions.suggest(
                 for: transactions, history: history, groups: categoryGroups,
                 accountIds: Set(accounts.filter { !$0.offBudget }.map(\.id)),
-                rules: prepared.rules, context: prepared.context
+                rules: prepared?.rules ?? [], context: prepared?.context ?? .empty
             )
             return database === self.database ? suggestions : [:]
         } catch {

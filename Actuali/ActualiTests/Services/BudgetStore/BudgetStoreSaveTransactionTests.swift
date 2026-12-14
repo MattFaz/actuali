@@ -298,6 +298,12 @@ struct BudgetStoreSaveTransactionTests {
         #expect(ruled.sourceCategoryId == nil)
         #expect(ruled.resultCategoryId == "cat-dining")
         #expect(unruled.resultCategoryId == nil)
+
+        // A restored budget has local history but no sync client to prepare rules.
+        store.configureForTesting(database: database, syncClient: nil)
+        #expect(await store.categorySuggestions(for: [shop]).isEmpty)
+        store.suggestCategoryFromPayeeHistory = true
+        #expect(await store.categorySuggestions(for: [shop])[shop.id]?.id == "cat-gifts")
     }
 
     @Test func automaticCategoryPreviewDoesNotChangeTheSaveRuleInput() async throws {
