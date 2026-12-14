@@ -48,49 +48,49 @@
         }
       }
     },
-    "Categorize Uber as Travel except when notes contain work" : {
+    "Categorize Whole Foods as Groceries except when notes contain work" : {
       "comment" : "Keep the example commands in English. They are input to the local English parser.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beispiel: Categorize Uber as Travel except when notes contain work"
+            "value" : "Beispiel: Categorize Whole Foods as Groceries except when notes contain work"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Categorize Uber as Travel except when notes contain work"
+            "value" : "Categorize Whole Foods as Groceries except when notes contain work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ejemplo: Categorize Uber as Travel except when notes contain work"
+            "value" : "Ejemplo: Categorize Whole Foods as Groceries except when notes contain work"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exemple : Categorize Uber as Travel except when notes contain work"
+            "value" : "Exemple : Categorize Whole Foods as Groceries except when notes contain work"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esempio: Categorize Uber as Travel except when notes contain work"
+            "value" : "Esempio: Categorize Whole Foods as Groceries except when notes contain work"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voorbeeld: Categorize Uber as Travel except when notes contain work"
+            "value" : "Voorbeeld: Categorize Whole Foods as Groceries except when notes contain work"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exemplo: Categorize Uber as Travel except when notes contain work"
+            "value" : "Exemplo: Categorize Whole Foods as Groceries except when notes contain work"
           }
         }
       }

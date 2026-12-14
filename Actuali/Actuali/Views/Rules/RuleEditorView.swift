@@ -41,7 +41,7 @@ struct RuleEditorView: View {
     var body: some View {
         Form {
             if isNew, conditions.isEmpty, actions.isEmpty {
-                NaturalLanguageDraftSection(example: "Categorize Uber as Travel except when notes contain work") { text in
+                NaturalLanguageDraftSection(example: "Categorize Whole Foods as Groceries except when notes contain work") { text in
                     guard let rule = NaturalLanguageDraft.rule(
                         text,
                         categories: ruleChoices(for: "category", in: budgetStore),
