@@ -2403,6 +2403,7 @@ struct CategoryPickerView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
     @Binding var selectedCategoryId: String?
+    var suggestion: Category?
     var autofocusSearch = false
     /// The "yyyy-MM" month whose available balances show beside each
     /// category. Upstream's picker uses the transaction date's month, not the
@@ -2445,6 +2446,17 @@ struct CategoryPickerView: View {
                                 .foregroundStyle(.tint)
                         }
                     }
+                }
+            }
+
+            if searchText.isEmpty, let suggestion {
+                Section("Suggestions") {
+                    Button(suggestion.name) {
+                        selectedCategoryId = suggestion.id
+                        onPick?()
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("categoryPicker.suggestion.\(suggestion.id)")
                 }
             }
 

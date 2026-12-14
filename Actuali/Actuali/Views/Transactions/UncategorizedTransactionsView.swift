@@ -9,6 +9,7 @@ struct UncategorizedTransactionsView: View {
     @EnvironmentObject var budgetStore: BudgetStore
 
     @State private var transactions: [Transaction] = []
+    @State private var suggestions: [String: Category] = [:]
     @State private var searchText = ""
     @State private var loaded = false
     @State private var categorizing: Transaction?
@@ -32,18 +33,30 @@ struct UncategorizedTransactionsView: View {
                 categorizing = transaction
             }
         } label: {
-            // Split children keep an inert dot: their cleared state follows
-            // the parent's.
-            TransactionRow(
-                transaction: transaction,
-                showDate: showDate,
-                onToggleCleared: transaction.parentId == nil ? {
-                    Task {
-                        await budgetStore.toggleCleared(transaction)
-                        await reload()
+            VStack(alignment: .leading) {
+                // Split children keep an inert dot: their cleared state follows
+                // the parent's.
+                TransactionRow(
+                    transaction: transaction,
+                    showDate: showDate,
+                    onToggleCleared: transaction.parentId == nil ? {
+                        Task {
+                            await budgetStore.toggleCleared(transaction)
+                            await reload()
+                        }
+                    } : nil
+                )
+                if let suggestion = suggestions[transaction.id] {
+                    Label {
+                        Text("Suggested category: \(suggestion.name)")
+                    } icon: {
+                        Image(systemName: "lightbulb")
                     }
-                } : nil
-            )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("uncategorized.suggestion.\(transaction.id)")
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -110,7 +123,7 @@ struct UncategorizedTransactionsView: View {
         }
         .sheet(item: $categorizing) { transaction in
             NavigationStack {
-                CategoryPickerView(selectedCategoryId: $pickedCategoryId) {
+                CategoryPickerView(selectedCategoryId: $pickedCategoryId, suggestion: suggestions[transaction.id]) {
                     Task { await assignCategory(pickedCategoryId, to: transaction) }
                 }
             }
@@ -126,6 +139,12 @@ struct UncategorizedTransactionsView: View {
     private func reload() async {
         transactions = await budgetStore.fetchUncategorizedTransactions()
         loaded = true
+        suggestions = [:]
+        let rows = transactions
+        let matches = await budgetStore.categorySuggestions(for: rows)
+        if transactions == rows {
+            suggestions = matches
+        }
     }
 
     private func assignCategory(_ categoryId: String?, to transaction: Transaction) async {
