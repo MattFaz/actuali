@@ -13,6 +13,8 @@ struct ReceiptImportView: View {
     let onSaved: () -> Void
 
     private let settings = LLMSettings()
+    /// Keep disclosure, consent and the eventual request on the same provider.
+    @State private var provider = LLMSettings().provider
 
     private enum Phase {
         case picking
@@ -163,7 +165,7 @@ struct ReceiptImportView: View {
                         showingManifest = true
                     } label: {
                         Label(
-                            String(localized: "Review data sent to \(settings.provider.displayName)"),
+                            provider.isOnDevice ? String(localized: "Data Used on This Device") : String(localized: "Review data sent to \(provider.displayName)"),
                             systemImage: "info.circle"
                         )
                         .font(.footnote)
@@ -177,7 +179,7 @@ struct ReceiptImportView: View {
                 }
                 Button {
                     // Asked once per provider, before anything first goes to it.
-                    if settings.hasConsented(to: settings.provider) {
+                    if settings.hasConsented(to: provider) {
                         startReading()
                     } else {
                         askingConsent = true
@@ -199,11 +201,11 @@ struct ReceiptImportView: View {
         .defaultScrollAnchor(.bottom)
         .scrollBounceBehavior(.basedOnSize)
         .alert(
-            String(localized: "Send Photos to \(settings.provider.displayName)?"),
+            String(localized: "Send Photos to \(provider.displayName)?"),
             isPresented: $askingConsent
         ) {
             Button(String(localized: "Send")) {
-                settings.recordConsent(to: settings.provider)
+                settings.recordConsent(to: provider)
                 startReading()
             }
             .accessibilityIdentifier("receiptImport.consent")
@@ -234,7 +236,7 @@ struct ReceiptImportView: View {
     /// What Read Photos would send now: the kinds the user allows, with how
     /// much of each.
     private var manifest: AIManifest {
-        AIManifest(access: settings.access(for: .receiptImport), counts: [
+        AIManifest(access: settings.access(for: .receiptImport, provider: provider), counts: [
             .chosenPhotos: photos.count,
             .categoryNames: budgetStore.aiCategories().count,
         ])
@@ -243,7 +245,7 @@ struct ReceiptImportView: View {
     /// The disclosure asked before the first request to a provider: who gets
     /// what, and whose policy then applies.
     private var consentMessage: String {
-        let provider = settings.provider.displayName
+        let provider = provider.displayName
         return [
             String(localized: "Read Photos sends this to \(provider), using your API key:"),
             manifest.lines.map { "• \($0.data.title)" }.joined(separator: "\n"),
@@ -329,7 +331,7 @@ struct ReceiptImportView: View {
         errorMessage = nil
         phase = .reading
         do {
-            let client = try settings.makeClient(for: .receiptImport)
+            let client = try settings.makeClient(for: .receiptImport, provider: provider)
             var images: [AIImage] = []
             for photo in photos {
                 guard let image = await ReceiptImagePreparer.prepare(photo.data) else {
@@ -339,10 +341,9 @@ struct ReceiptImportView: View {
                 }
                 images.append(image)
             }
-            let provider = settings.provider
             // The context holds only what the user lets this feature send.
             let context = AIContext(
-                access: settings.access(for: .receiptImport),
+                access: settings.access(for: .receiptImport, provider: provider),
                 provided: AIProvided(photos: images),
                 budget: budgetStore
             )

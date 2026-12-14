@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 import Synchronization
 import Testing
 @testable import Actuali
@@ -406,11 +407,21 @@ struct AIContextTests {
     @Test(arguments: LLMProvider.allCases)
     func withheldCategoryNamesAreInNoRequest(_ provider: LLMProvider) async throws {
         let captured = CapturedRequests()
-        let client: any LLMClient = switch provider {
-        case .anthropic: AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
-        case .openRouter: OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
-        }
         let context = AIContext(access: closed, provided: AIProvided(photos: images), budget: StubBudget([hidden]))
+        let client: any LLMClient
+        switch provider {
+        case .appleIntelligence:
+            let prompt = try ReceiptPrompt.prompt(for: context)
+            #expect(prompt.images == images)
+            #expect(!prompt.text.contains("Surprise Party"))
+            #expect(!String(decoding: prompt.schema, as: UTF8.self).contains("cat-secret"))
+            if #available(iOS 26, *) {
+                _ = try JSONDecoder().decode(GenerationSchema.self, from: prompt.schema)
+            }
+            return
+        case .anthropic: client = AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
+        case .openRouter: client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
+        }
 
         _ = try? await ReceiptReader.read(context, with: client)
 

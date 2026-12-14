@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Bring-your-own-key setup for the AI features: which provider reads receipt
+/// Provider setup for the AI features: which provider reads receipt
 /// photos, and what that has cost this month.
 struct AIAssistantSettingsView: View {
     private let settings = LLMSettings()
@@ -27,14 +27,23 @@ struct AIAssistantSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("aiAssistant.provider")
-                SecureField(String(localized: "API Key"), text: $apiKey)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier("aiAssistant.apiKey")
+                if !provider.isOnDevice {
+                    SecureField(String(localized: "API Key"), text: $apiKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("aiAssistant.apiKey")
+                }
             } footer: {
-                Text(keySaveFailed
-                    ? String(localized: "Couldn't save the API key.")
-                    : String(localized: "Requests go to this provider with your own API key. Nothing is sent until you pick photos."))
+                if provider.isOnDevice {
+                    Text(String(localized: "Apple Intelligence processes data on this device. No API key or fees."))
+                    if let reason = AppleIntelligenceClient.unavailableReason {
+                        Text(verbatim: reason)
+                    }
+                } else {
+                    Text(keySaveFailed
+                        ? String(localized: "Couldn't save the API key.")
+                        : String(localized: "Requests go to this provider with your own API key. Nothing is sent until you pick photos."))
+                }
             }
 
             // Each AI feature is a row, with the model it uses beside it,
@@ -53,27 +62,29 @@ struct AIAssistantSettingsView: View {
                 Text(String(localized: "Features"))
             }
 
-            Section {
-                Button(String(localized: "Test Connection")) {
-                    checkTask = Task { await testConnection() }
+            if !provider.isOnDevice {
+                Section {
+                    Button(String(localized: "Test Connection")) {
+                        checkTask = Task { await testConnection() }
+                    }
+                    .disabled(check == .running)
+                    .accessibilityIdentifier("aiAssistant.testConnection")
+                } footer: {
+                    switch check {
+                    case .idle: EmptyView()
+                    case .running: ProgressView()
+                    case .passed:
+                        Label(String(localized: "Connected. The key works."), systemImage: "checkmark.circle")
+                            .foregroundStyle(.green)
+                    case .failed(let message):
+                        Label(message, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.red)
+                    }
                 }
-                .disabled(check == .running)
-                .accessibilityIdentifier("aiAssistant.testConnection")
-            } footer: {
-                switch check {
-                case .idle: EmptyView()
-                case .running: ProgressView()
-                case .passed:
-                    Label(String(localized: "Connected. The key works."), systemImage: "checkmark.circle")
-                        .foregroundStyle(.green)
-                case .failed(let message):
-                    Label(message, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
-                }
-            }
 
-            Section {} footer: {
-                Text(String(localized: "Costs shown here are estimates. Your provider bills you directly, so check its dashboard for what you actually spend."))
+                Section {} footer: {
+                    Text(String(localized: "Costs shown here are estimates. Your provider bills you directly, so check its dashboard for what you actually spend."))
+                }
             }
         }
         .readableWidth()
@@ -172,17 +183,22 @@ private struct AIFeatureSettingsView: View {
                     .accessibilityIdentifier("aiAssistant.share.\(feature.rawValue).\(data.rawValue)")
                 }
             } header: {
-                Text(String(localized: "Data Sent to the AI"))
+                Text(provider.isOnDevice ? String(localized: "Data Used on This Device") : String(localized: "Data Sent to the AI"))
             } footer: {
                 Text(verbatim: feature.note)
+                if provider.isOnDevice {
+                    Text(String(localized: "Changes here apply only to Apple Intelligence. They don’t change what you share with cloud providers."))
+                }
             }
             Section(String(localized: "This Month")) {
                 let month = LLMUsageLog(feature: feature, provider: provider).month()
                 LabeledContent(feature.usesLabel, value: month.uses.formatted())
-                LabeledContent(
-                    String(localized: "Tokens"),
-                    value: (month.inputTokens + month.outputTokens).formatted()
-                )
+                if !provider.isOnDevice || month.inputTokens > 0 || month.outputTokens > 0 {
+                    LabeledContent(
+                        String(localized: "Tokens"),
+                        value: (month.inputTokens + month.outputTokens).formatted()
+                    )
+                }
             }
         }
         .readableWidth()
@@ -194,9 +210,9 @@ private struct AIFeatureSettingsView: View {
         Binding {
             // Read so the switch redraws after a change.
             _ = sharingRevision
-            return settings.access(for: feature).allows(data)
+            return settings.access(for: feature, provider: provider).allows(data)
         } set: {
-            settings.setShared($0, data, for: feature)
+            settings.setShared($0, data, for: feature, provider: provider)
             sharingRevision += 1
         }
     }
