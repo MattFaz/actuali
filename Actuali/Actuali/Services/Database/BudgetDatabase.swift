@@ -235,11 +235,9 @@ struct PayeeMappingRecord: Codable, FetchableRecord, TableRecord {
 /// Safe to share across actors: the only stored property is an immutable
 /// GRDB `DatabaseQueue`, which serializes all access and is itself Sendable.
 final class BudgetDatabase: Sendable {
-    /// A notes column up to a purchase-details block: its JSON is the enricher's, not the user's text.
-    /// ponytail: text after the block isn't searched.
+    /// Only cross into Swift for possible receipts. Filter before LIMIT so pages stay full.
     private nonisolated static func visibleNotesSQL(_ column: String) -> String {
-        let at = "instr(\(column), char(10) || '--- purchase-details:v')"
-        return "(CASE WHEN \(at) > 0 THEN substr(\(column), 1, \(at) - 1) ELSE \(column) END)"
+        "(CASE WHEN instr(\(column), '--- purchase-details:v') THEN visibleNotes(\(column)) ELSE \(column) END)"
     }
 
     func messageTimestamps(dataset: String, row: String) throws -> [String] {
@@ -267,6 +265,11 @@ final class BudgetDatabase: Sendable {
         // load. Wait for the lock instead — contention here is milliseconds.
         var config = Configuration()
         config.busyMode = .timeout(5)
+        config.prepareDatabase { db in
+            db.add(function: DatabaseFunction("visibleNotes", argumentCount: 1, pure: true) { values in
+                String.fromDatabaseValue(values[0]).map { PurchaseNote($0).visibleText }
+            })
+        }
         dbQueue = try DatabaseQueue(path: path.path, configuration: config)
         try runPendingMigrations()
     }

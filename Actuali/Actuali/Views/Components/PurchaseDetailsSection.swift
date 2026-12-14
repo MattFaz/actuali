@@ -59,18 +59,24 @@ struct PurchaseDetailsSection: View {
             }
         }
         // Own section so the link doesn't sit between the line items and the total.
-        let merchant = details.merchant?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let links = Self.orderLinks(details)
         if !links.isEmpty {
             Section {
                 ForEach(links, id: \.self) { url in
                     Link(destination: url) {
-                        Label("View order on \(merchant.isEmpty ? url.host() ?? "" : merchant)", systemImage: "arrow.up.right.square")
+                        Label("View order on \(Self.linkLabel(for: url, merchant: details.merchant))", systemImage: "arrow.up.right.square")
                     }
                     .accessibilityIdentifier("purchaseDetails.orderLink")
                 }
             }
         }
+    }
+
+    /// The merchant comes from an external writer. Always show the actual destination.
+    nonisolated static func linkLabel(for url: URL, merchant: String?) -> String {
+        let host = url.host(percentEncoded: true) ?? ""
+        let name = merchant?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty || name == host ? host : "\(name) (\(host))"
     }
 
     /// One link per distinct order page: two shipments of one order can share a URL.

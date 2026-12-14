@@ -16,6 +16,12 @@ struct PurchaseDetailsSectionTests {
         #expect(row.isRefund == isRefund)
     }
 
+    @Test func merchantCannotHideOrderHost() throws {
+        let url = try #require(PurchaseDetails.httpsURL("https://other.example/orders/1"))
+        #expect(PurchaseDetailsSection.linkLabel(for: url, merchant: "Amazon") == "Amazon (other.example)")
+        #expect(PurchaseDetailsSection.linkLabel(for: url, merchant: nil) == "other.example")
+    }
+
     @Test func orderLinksDropRepeatsAndUnsafeURLs() throws {
         let json = #"{"v":1,"orders":[{"url":"https://shop.example/o/1","items":[{"title":"A"}]},{"url":"https://shop.example/o/1","items":[{"title":"A"}]},{"url":"http://shop.example/o/2","items":[{"title":"A"}]},{"url":"https://shop.example/o/3","items":[{"title":"A"}]}]}"#
         let details = try #require(PurchaseNote(PurchaseDetailsTests.block(json)).details)

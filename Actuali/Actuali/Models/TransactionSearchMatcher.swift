@@ -35,11 +35,9 @@ struct TransactionSearchMatcher {
             return true
         }
         // The hidden JSON must not match; the visible summary line should.
-        let note = PurchaseNote(transaction.notes ?? "")
-        let visibleNotes = [note.before, note.summary, note.after].compactMap(\.self).joined(separator: "\n")
         if transaction.payeeName?.localizedCaseInsensitiveContains(query) == true ||
             transaction.categoryName?.localizedCaseInsensitiveContains(query) == true ||
-            visibleNotes.localizedCaseInsensitiveContains(query) {
+            transaction.notes.map({ PurchaseNote($0).visibleText.localizedCaseInsensitiveContains(query) }) == true {
             return true
         }
         if let amountRange, amountRange.contains(abs(transaction.amount)) {

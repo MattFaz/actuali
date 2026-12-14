@@ -1540,12 +1540,16 @@ private struct SplitLineRow: View {
                 )
                 .environmentObject(budgetStore)
             }
-            TagSuggestionBar(text: $line.notes, availableTags: budgetStore.tags)
-            TextField(String(localized: AddTransactionLocalization.optionalNotes, locale: locale), text: $line.notes)
+            TagSuggestionBar(text: $line.editableNotes, availableTags: budgetStore.tags)
+            TextField(String(localized: AddTransactionLocalization.optionalNotes, locale: locale), text: $line.editableNotes)
                 .font(.subheadline)
                 .accessibilityIdentifier("addTransaction.splitLine.notes")
-            NoteLinkRows(text: line.notes)
+            NoteLinkRows(text: line.editableNotes)
                 .font(.subheadline)
+            if let summary = PurchaseNote(line.notes).summary {
+                Text(verbatim: summary).font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("addTransaction.splitLine.purchaseSummary")
+            }
         }
         // The "Use remaining" offer leaves on the first digit typed.
         .animation(AppAnimation.appearance, value: line.amount.isEmpty)

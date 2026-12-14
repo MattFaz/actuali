@@ -36,6 +36,10 @@ struct PurchaseNote {
         return [before, after].compactMap(\.self).joined(separator: "\n")
     }
 
+    var visibleText: String {
+        [before, summary, after].compactMap(\.self).joined(separator: "\n")
+    }
+
     var notes: String {
         [before, block, after].compactMap(\.self).joined(separator: "\n")
     }

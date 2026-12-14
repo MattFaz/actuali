@@ -8280,6 +8280,11 @@ final class BudgetStore: ObservableObject {
         var payeeName: String
         var payeeId: String?
 
+        var editableNotes: String {
+            get { PurchaseNote(notes).userText }
+            set { notes = PurchaseNote(notes).replacingUserText(newValue) }
+        }
+
         init(id: UUID = UUID(), childId: String? = nil, categoryId: String? = nil, amount: String = "", isOpposite: Bool = false, notes: String = "", payeeName: String = "", payeeId: String? = nil) {
             self.id = id
             self.childId = childId
@@ -8561,7 +8566,7 @@ final class BudgetStore: ObservableObject {
                         payeeName: nil,
                         categoryId: nil,
                         categoryName: nil,
-                        notes: line.notes,
+                        notes: PurchaseNote(line.notes ?? "").copyingText(to: nil),
                         cleared: form.cleared,
                         reconciled: false,
                         transferId: childId,
@@ -8729,7 +8734,7 @@ final class BudgetStore: ObservableObject {
             payeeName: nil,
             categoryId: nil,
             categoryName: nil,
-            notes: child.notes,
+            notes: PurchaseNote(child.notes ?? "").copyingText(to: nil),
             cleared: child.cleared,
             reconciled: false,
             transferId: child.id,
@@ -8882,7 +8887,7 @@ final class BudgetStore: ObservableObject {
                     partner.amount = -updated.amount
                     partner.payeeId = sourcePayee.id
                     partner.date = date
-                    partner.notes = line.notes
+                    partner.notes = PurchaseNote(line.notes ?? "").copyingText(to: originalPartner.notes)
                     partner.cleared = form.cleared
                     let changes = Self.changedFields(original: existing, updated: updated)
                     if !changes.isEmpty {

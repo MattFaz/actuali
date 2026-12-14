@@ -539,6 +539,16 @@ struct RulesEngineTests {
         #expect(updated.notes == expected + "\n" + PurchaseDetailsTests.taggedBlock)
     }
 
+    @Test func settingNotesKeepsReceipt() {
+        let rule = parseRule(
+            conditions: #"[{"op":"is","field":"notes","value":"Gift"}]"#,
+            actions: #"[{"op":"set","field":"notes","value":"Updated"}]"#
+        )
+        let tx = makeTransaction(notes: "Gift\n" + PurchaseDetailsTests.taggedBlock)
+        let (updated, _) = applied(tx, rules: [rule])
+        #expect(updated.notes == "Updated\n" + PurchaseDetailsTests.taggedBlock)
+    }
+
     @Test func prependNotesPrepends() {
         let rule = parseRule(
             conditions: """

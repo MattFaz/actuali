@@ -172,6 +172,7 @@ struct BudgetStoreSplitSaveTests {
         var transferLine = BudgetStore.SplitLineForm(
             categoryId: "cat-retirement", amount: "5.00", isOpposite: true
         )
+        transferLine.notes = "Gift\n" + PurchaseDetailsTests.taggedBlock
         transferLine.payeeId = "payee-retirement"
         transferLine.payeeName = "Transfer: Retirement"
         var splitForm = form(
@@ -189,6 +190,8 @@ struct BudgetStoreSplitSaveTests {
         let transferChild = try #require(all.first { $0["description"] == "payee-retirement" })
         let partnerId: String = try #require(transferChild["transferred_id"])
         let partner = try #require(all.first { $0["id"] == partnerId })
+        #expect(transferChild["notes"] == transferLine.notes)
+        #expect(partner["notes"] == "Gift")
         #expect(transferChild["parent_id"] != nil)
         #expect(transferChild["amount"] == -500)
         #expect(transferChild["category"] == "cat-retirement")
@@ -254,6 +257,8 @@ struct BudgetStoreSplitSaveTests {
                  'payee-checking', 500, NULL, 20260901,
                  'retirement', NULL, 7);
             """)
+            try db.execute(sql: "UPDATE transactions SET notes = ? WHERE id = 'retirement-partner'",
+                           arguments: [PurchaseDetailsTests.block("{}")])
         }
         store.accounts = [
             Account(id: "acct-1", name: "Checking", type: .checking,
@@ -276,8 +281,10 @@ struct BudgetStoreSplitSaveTests {
         var transferLine = BudgetStore.SplitLineForm(
             childId: "retirement", categoryId: "cat-retirement",
             amount: "6.00", isOpposite: true,
-            notes: "updated", payeeName: "Transfer: Retirement"
+            notes: "Old\n" + PurchaseDetailsTests.taggedBlock, payeeName: "Transfer: Retirement"
         )
+        #expect(transferLine.editableNotes == "Old")
+        transferLine.editableNotes = "updated"
         transferLine.payeeId = "payee-retirement"
         var edit = form(type: .income, amount: "11.00", splits: [
             .init(childId: "income", categoryId: "cat-income", amount: "17.00"),
@@ -296,11 +303,11 @@ struct BudgetStoreSplitSaveTests {
         #expect(child["description"] == "payee-retirement")
         #expect(child["amount"] == -600)
         #expect(child["date"] == 20_260_902)
-        #expect(child["notes"] == "updated")
+        #expect(child["notes"] == "updated\n" + PurchaseDetailsTests.taggedBlock)
         #expect(partner["description"] == "payee-checking")
         #expect(partner["amount"] == 600)
         #expect(partner["date"] == 20_260_902)
-        #expect(partner["notes"] == "updated")
+        #expect(partner["notes"] == "updated\n" + PurchaseDetailsTests.block("{}"))
         #expect(partner["cleared"] == 1)
     }
 

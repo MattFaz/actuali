@@ -174,10 +174,6 @@ enum RulesEngine {
         // Upstream coerces a missing string field to "" before comparing; id
         // fields keep their nil so `isNot` still matches an empty payee.
         var fieldValue = bag.string(for: condition.field)
-        // Conditions read the user's text, as the notes actions write it.
-        if condition.field == "notes" {
-            fieldValue = fieldValue.map { PurchaseNote($0).userText }
-        }
         if type == .string {
             fieldValue = fieldValue ?? ""
         }
@@ -246,12 +242,8 @@ enum RulesEngine {
 
         case "prepend-notes", "append-notes":
             guard let value = action.value.stringValue else { return }
-            // A rule edits the user's text; a purchase-details block keeps its markers.
-            let parts = PurchaseNote(bag.string(for: "notes") ?? "")
-            let existing = parts.userText
-            let edited = existing.isEmpty ? value
-                : (action.op == "prepend-notes" ? value + existing : existing + value)
-            bag.set("notes", to: .string(parts.replacingUserText(edited)))
+            let existing = bag.string(for: "notes") ?? ""
+            bag.set("notes", to: .string(action.op == "prepend-notes" ? value + existing : existing + value))
 
         case "link-schedule":
             guard let value = action.value.stringValue else { return }
@@ -282,14 +274,19 @@ struct TransactionBag {
     private(set) var pendingPayeeName: String?
     var isDeleted = false
 
+    /// Keep the receipt outside the fields rules can read or overwrite.
+    private let receipt: PurchaseNote?
+
     init(_ transaction: Transaction, context: RuleContext = .empty) {
+        let note = transaction.notes.map(PurchaseNote.init)
+        receipt = note?.summary == nil ? nil : note
         strings = [
             "account": transaction.accountId,
             "payee": transaction.payeeId,
             "payee_name": transaction.payeeId.flatMap { context.payeeNames[$0] } ?? transaction.payeeName,
             "category": transaction.categoryId,
             "category_group": transaction.categoryId.flatMap { context.categoryGroupIds[$0] },
-            "notes": transaction.notes,
+            "notes": note?.userText,
             "imported_payee": transaction.importedPayee,
             "transfer_id": transaction.transferId,
             "parent_id": transaction.parentId,
@@ -392,7 +389,8 @@ struct TransactionBag {
         }
         transaction.payeeId = string(for: "payee")
         transaction.categoryId = string(for: "category")
-        transaction.notes = string(for: "notes")
+        let notes = string(for: "notes")
+        transaction.notes = receipt?.replacingUserText(notes ?? "") ?? notes
         transaction.importedPayee = string(for: "imported_payee")
         transaction.transferId = string(for: "transfer_id")
         transaction.parentId = string(for: "parent_id")
