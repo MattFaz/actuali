@@ -32,6 +32,8 @@ jobs:
         run: |
           # Compare the PR merge commit with its base parent. Moves across
           # Actuali/ count as a deletion or addition, even on large PRs.
+          # ponytail: workflow-only PRs skip macOS jobs. Use manual dispatch
+          # to verify CI edits, or add .github/workflows/ here to require it.
           app=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             files=$(git diff --no-renames --name-only HEAD^1 HEAD -- Actuali/)
