@@ -12,6 +12,6 @@ final class BudgetSearchUITests: XCTestCase {
         search.tap()
 
         XCTAssertTrue(app.navigationBars["All Accounts"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5), "the search field is open")
+        XCTAssertTrue(app.textFields["transactions.searchField"].waitForExistence(timeout: 5), "the search field is open")
     }
 }
