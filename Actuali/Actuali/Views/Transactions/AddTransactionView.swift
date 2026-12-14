@@ -19,15 +19,9 @@ struct AddTransactionView: View {
     /// reads receipts and order screenshots into transactions.
     private let onImportFromPhotos: (() -> Void)?
 
-    /// Width of the sign glyph beside the amount, scaled with the glyph's own
-    /// text style so it never clips at accessibility sizes. The same width is
-    /// reserved on the opposite side so the amount itself stays centered.
-    /// One diameter for the header's glass circles: sign, close and photo.
-    /// 44pt, the size of the system's glass close button.
-    @ScaledMetric(relativeTo: .title2) private var amountSignWidth: CGFloat = 44
-    /// The sign glyph keeps the 17pt-in-40pt proportion it had before the
-    /// circles grew to 44pt.
-    @ScaledMetric(relativeTo: .title2) private var amountSignGlyphSize: CGFloat = 18.7
+    /// The sign, close and photo buttons scale together with Dynamic Type.
+    @ScaledMetric(relativeTo: .title2) private var headerButtonSize: CGFloat = 44
+    @ScaledMetric(relativeTo: .title2) private var headerGlyphSize: CGFloat = 18.7
     /// Sized so the drawn X is about 19pt across, 0.44 of the circle, as in
     /// the system close button (Messages); the symbol's ink is about 0.8 of
     /// its point size.
@@ -566,7 +560,7 @@ struct AddTransactionView: View {
                             Image(systemName: "xmark")
                                 .font(.system(size: closeGlyphSize, weight: .semibold))
                                 .foregroundStyle(.primary)
-                                .frame(width: amountSignWidth, height: amountSignWidth)
+                                .frame(width: headerButtonSize, height: headerButtonSize)
                                 .modifier(HeaderGlassCircle())
                                 // A one-tap discard needs the full 44pt
                                 // target, not just the drawn circle.
@@ -593,9 +587,9 @@ struct AddTransactionView: View {
                                 // A symbol, not a "+"/"-" character: the text's
                                 // line box sat the hyphen low in the circle.
                                 Image(systemName: isInflow ? "plus" : "minus")
-                                    .font(.system(size: amountSignGlyphSize, weight: .semibold))
+                                    .font(.system(size: headerGlyphSize, weight: .semibold))
                                     .foregroundStyle(amountSignColor)
-                                    .frame(width: amountSignWidth, height: amountSignWidth)
+                                    .frame(width: headerButtonSize, height: headerButtonSize)
                                     .modifier(HeaderGlassCircle())
                                     .contentShape(Circle())
                             }
@@ -618,7 +612,7 @@ struct AddTransactionView: View {
                             .fixedSize(horizontal: true, vertical: false)
                             .frame(minWidth: amountMinWidth)
                             Color.clear
-                                .frame(width: amountSignWidth, height: 1)
+                                .frame(width: headerButtonSize, height: 1)
                                 .accessibilityHidden(true)
                         }
                         .frame(maxWidth: .infinity, alignment: .center)
@@ -645,16 +639,15 @@ struct AddTransactionView: View {
                                 // settings and the reading screen use, so
                                 // the button says what reads the photo.
                                 Image(systemName: "photo")
-                                    .font(.footnote.weight(.bold))
+                                    .font(.system(size: headerGlyphSize, weight: .semibold))
                                     .overlay(alignment: .topTrailing) {
                                         Image(systemName: "sparkles")
-                                            .font(.caption2.weight(.bold))
-                                            .scaleEffect(0.8)
-                                            .offset(x: 7, y: -6)
+                                            .font(.system(size: headerGlyphSize * 0.6, weight: .semibold))
+                                            .offset(x: headerGlyphSize / 2, y: -headerGlyphSize * 0.4)
                                     }
-                                    .offset(x: -2, y: 2)
+                                    .offset(x: -headerGlyphSize * 0.1, y: headerGlyphSize * 0.1)
                                     .foregroundStyle(Color.accentColor)
-                                    .frame(width: amountSignWidth, height: amountSignWidth)
+                                    .frame(width: headerButtonSize, height: headerButtonSize)
                                     .modifier(HeaderGlassCircle())
                                     .frame(minWidth: 44, minHeight: 44)
                                     .contentShape(Rectangle())
@@ -868,7 +861,7 @@ struct AddTransactionView: View {
                 }
 
                 // Cancel ends the form rather than sitting in the navigation
-                // bar. Adding has only the close button beside the amount,
+                // bar. Adding has only the close button above the amount,
                 // reachable with the keypad up.
                 if isEditing {
                     Section {
@@ -961,7 +954,7 @@ struct AddTransactionView: View {
                 )
             }
             // Add and edit both open on the amount alone, with the close
-            // button beside it: any title, even a hidden one, keeps a bar
+            // button above it: any title, even a hidden one, keeps a bar
             // that pushes the form down. An edit names itself to VoiceOver
             // through the header row instead.
             .navigationTitle("")
