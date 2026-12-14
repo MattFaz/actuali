@@ -67,7 +67,7 @@ enum AskActualiAI {
             spending.filter = .payee(name)
         default: return nil
         }
-        let tags = TagFilter.extractHashtags(from: question)
+        let tags = AskActuali.questionTags(question)
         if plan.excluding == "tag", tags.count == 1 {
             spending.excluding = tags[0]
         } else if plan.excluding != "none" || !tags.isEmpty {

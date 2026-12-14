@@ -57,6 +57,28 @@ struct AskActualiTests {
         #expect(AskActuali.parse("Can I afford 12,50?", after: nil, format: .dotComma, currency: "EUR") == .afford(cents: 1250))
     }
 
+    @Test func comparisonUsesSameElapsedDaysAndBudgetBoundaries() {
+        let spending = AskActuali.Spending(period: .comparison)
+        func dates(_ day: DayDate, _ rule: MonthStartRule) -> [ClosedRange<Int>] {
+            spending.periods(today: day, rule: rule).map { $0.lowerBound.yyyymmdd...$0.upperBound.yyyymmdd }
+        }
+        #expect(dates(today, .calendarMonth) == [20_260_101...20_260_112, 20_251_201...20_251_212])
+        #expect(dates(today, .init(day: 25)) == [20_251_225...20_260_112, 20_251_125...20_251_213])
+        #expect(dates(.init(year: 2026, month: 3, day: 31), .calendarMonth).last == 20_260_201...20_260_228)
+        let previous = AskActuali.Spending(period: .previous).periods(today: today, rule: .init(day: 25))
+        #expect(previous.first?.upperBound.yyyymmdd == 20_251_224)
+    }
+
+    @Test func questionLimitAndLocalMatching() {
+        let limit = String(repeating: "a", count: 200)
+        #expect(AskActuali.validQuestion("  " + limit + "  ") == limit)
+        #expect(AskActuali.validQuestion(limit + "b") == nil)
+        #expect(AskActuali.validQuestion("  ") == nil)
+        let query = AskActuali.parse("How much did I spend on grocery without #trip.", after: nil, format: .commaDot, currency: "AUD", categoryNames: ["Groceries"])
+        #expect(query == .spending(.init(filter: .category("groceries"), excluding: "#trip")))
+        #expect(AskActuali.questionTags("Without #trip?") == ["#trip"])
+    }
+
     @Test func spendingSources() throws {
         func row(_ id: String, _ amount: Int = -250, date: Int = 20_260_112, notes: String? = nil) -> Transaction {
             Transaction(id: id, accountId: "a", date: date, amount: amount, payeeName: "Coffee House", categoryName: "Dining",

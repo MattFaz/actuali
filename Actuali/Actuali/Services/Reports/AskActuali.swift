@@ -32,13 +32,16 @@ enum AskActuali: Equatable {
             }.sorted { $0.date > $1.date }
         }
 
-        func periods(today: DayDate) -> [ClosedRange<DayDate>] {
-            let start = DayDate(year: today.year, month: today.month, day: 1)
-            let previous = start.adding(months: -1)...start.adding(days: -1)
+        func periods(today: DayDate, rule: MonthStartRule) -> [ClosedRange<DayDate>] {
+            let (priorStart, priorEnd) = rule.range(relativeTo: today.utcDate, first: -1, last: -1)
+            let previous = DayDate.today(calendar: MonthStartRule.calendar, now: priorStart)...DayDate.today(calendar: MonthStartRule.calendar, now: priorEnd)
+            let start = previous.upperBound.adding(days: 1)
             switch period {
             case .current: return [start...today]
             case .previous: return [previous]
-            case .comparison: return [start...today, previous]
+            case .comparison:
+                let cutoff = min(previous.upperBound, previous.lowerBound.adding(days: start.days(until: today)))
+                return [start...today, previous.lowerBound...cutoff]
             }
         }
     }
@@ -63,12 +66,22 @@ enum AskActuali: Equatable {
         return names.first { $0.lowercased() == lower } ?? names.first { $0.lowercased() == plural }
     }
 
+    static func validQuestion(_ input: String) -> String? {
+        let question = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty, question.unicodeScalars.count <= 200 else { return nil }
+        return question
+    }
+
+    static func questionTags(_ question: String) -> [String] {
+        TagFilter.extractHashtags(from: question.trimmingCharacters(in: CharacterSet(charactersIn: ".!?")))
+    }
+
     /// Limited offline mode when no AI provider is available.
     static func parse(
         _ question: String, after last: AskActuali?, format: ActualNumberFormat, currency: String,
         categoryNames: [String] = []
     ) -> AskActuali? {
-        guard question.count <= 200 else { return nil }
+        guard let question = validQuestion(question) else { return nil }
         var text = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "?")))
         switch text {
         case "bills", "upcoming bills", "what bills are coming up", "what bills are due": return .bills
@@ -94,7 +107,8 @@ enum AskActuali: Equatable {
         }
         var tag: String?
         if let match = text.firstMatch(of: /(?:^| )(?:without|excluding|exclude) (#[^\s#]+)$/) {
-            tag = String(match.1)
+            guard let excluded = questionTags(String(match.1)).first else { return nil }
+            tag = excluded
             text.removeSubrange(match.range)
         }
         if let comparison = text.wholeMatch(of: /compare (last|this) month(?:['’]?s)? (?:and|with|vs|to) (last|this) month(?:['’]?s)?(?: (.+))?/),
@@ -127,7 +141,8 @@ enum AskActuali: Equatable {
             guard let match = text.wholeMatch(of: /(?:how much did i spend|spending|compare spending)(?: (at|on) (.+))?/) else { return nil }
             query = Spending()
             if let name = match.2 {
-                query.filter = match.1 == "at" ? .payee(String(name)) : .category(String(name))
+                let subject = String(name)
+                query.filter = match.1 == "at" ? .payee(subject) : .category(categoryName(subject, in: categoryNames)?.lowercased() ?? subject)
             }
             if text.hasPrefix("compare") {
                 guard period == nil else { return nil }
@@ -195,13 +210,14 @@ extension AskActuali {
         let accounts: [Account]
         let bills: [BillCalendarItem]
         let transfers: Set<String>
+        var monthStartRule: MonthStartRule = .calendarMonth
 
         func answer(_ query: AskActuali) -> Answer {
             let onBudget = accounts.filter { !$0.offBudget }
             let names = Dictionary(uniqueKeysWithValues: onBudget.map { ($0.id, $0.name) })
             let ids = Set(names.keys)
             if case .spending(let spending) = query {
-                let groups = spending.periods(today: today).map { period in
+                let groups = spending.periods(today: today, rule: monthStartRule).map { period in
                     let rows = spending.rows(in: transactions, accounts: ids, during: period)
                     let sources = rows.map { row in
                         Source(id: row.id, title: row.payeeName ?? String(localized: "No payee"),

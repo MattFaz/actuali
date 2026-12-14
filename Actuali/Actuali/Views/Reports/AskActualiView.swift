@@ -122,8 +122,11 @@ struct AskActualiView: View {
     }
 
     private func submit() {
-        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !asking, !value.isEmpty else { return }
+        guard !asking else { return }
+        guard let value = AskActuali.validQuestion(input) else {
+            error = String(localized: "Enter a question of up to 200 characters.")
+            return
+        }
         error = nil
         if let provider {
             if LLMSettings().hasConsented(to: provider) {
@@ -151,9 +154,9 @@ struct AskActualiView: View {
         let budget = store.currentBudgetId
         let feature = AIFeature.askActuali
         do {
-            guard settings.provider == provider, settings.hasConsented(to: provider) else { throw LLMError.invalidResponse }
+            guard let question = AskActuali.validQuestion(input), settings.provider == provider, settings.hasConsented(to: provider) else { throw LLMError.invalidResponse }
             let context = AIContext(access: settings.access(for: feature, provider: provider),
-                                    provided: .init(question: input), budget: store)
+                                    provided: .init(question: question), budget: store)
             let client = try settings.makeClient(for: feature, provider: provider)
             try Task.checkCancellation()
             let reply = try await client.complete(AskActualiAI.prompt(context))
@@ -266,7 +269,7 @@ struct AskActualiView: View {
                 month = month.adding(months: 1)
             }
             snapshot = .init(today: today, transactions: rows, accounts: store.accounts, bills: bills,
-                             transfers: Set(store.payees.filter { $0.transferAccountId != nil }.map(\.id)))
+                             transfers: Set(store.payees.filter { $0.transferAccountId != nil }.map(\.id)), monthStartRule: store.monthStartRule)
         } catch {
             failed = true
         }
