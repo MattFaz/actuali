@@ -20,6 +20,23 @@ struct BudgetDatabaseUncategorizedTests {
         )
     }
 
+    @Test func suggestionHistoryLimitsRecentCategorizedPurchases() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try await db.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+            INSERT INTO accounts (id, name, offbudget) VALUES ('a', 'Checking', 0);
+            WITH RECURSIVE numbers(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM numbers WHERE i < 1001)
+            INSERT INTO transactions (id, acct, category, amount, date, sort_order)
+            SELECT 'row-' || i, 'a', 'food', -500, 20260601, i FROM numbers;
+            """)
+        }
+        let history = try await db.fetchCategorySuggestionHistory()
+        #expect(history.count == 1000)
+        #expect(history.first?.id == "row-1001")
+        #expect(history.last?.id == "row-2")
+    }
+
     @Test func includesOnlyUncategorizedOnBudgetTransactions() async throws {
         let (db, url) = try await makeDatabase()
         defer { cleanup(url) }
@@ -72,6 +89,10 @@ struct BudgetDatabaseUncategorizedTests {
         let txns = try await db.fetchUncategorizedTransactions()
         #expect(txns.map(\.id) == ["c-uncat"])
         #expect(txns.first?.payeeName == "Market")
+        let history = try await db.fetchCategorySuggestionHistory()
+        #expect(history.map(\.id) == ["c-cat"])
+        #expect(history.first?.payeeName == "Market")
+        #expect(history.first?.parentId == "parent")
         #expect(try await db.fetchUncategorizedCount() == 1)
     }
 

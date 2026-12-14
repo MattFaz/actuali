@@ -11,7 +11,7 @@
 # See dev/fixtures/ai-eval/README.md.
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
-if [ -z "${ANTHROPIC_API_KEY:-}${OPENROUTER_API_KEY:-}" ]; then
+if [ -z "${ANTHROPIC_API_KEY:-}${OPENROUTER_API_KEY:-}" ] && [[ " $* " != *" appleIntelligence:system "* && " $* " != *" appleIntelligence:ocr "* ]]; then
   echo "set ANTHROPIC_API_KEY and/or OPENROUTER_API_KEY" >&2
   exit 2
 fi
@@ -23,7 +23,7 @@ TEST_RUNNER_AI_EVAL_CONFIGS=$configs \
 TEST_RUNNER_AI_EVAL_RUNS=${AI_EVAL_RUNS:-3} \
 TEST_RUNNER_AI_EVAL_ANTHROPIC_KEY=${ANTHROPIC_API_KEY:-} \
 TEST_RUNNER_AI_EVAL_OPENROUTER_KEY=${OPENROUTER_API_KEY:-} \
-  "$root/dev/scripts/sim-test.sh" any -only-testing:ActualiTests/ReceiptImportEvalTests >"${TMPDIR:-/tmp}/ai-eval.log" 2>&1
+  "$root/dev/scripts/sim-test.sh" any -only-testing:ActualiTests/ReceiptImportEvalTests -only-testing:ActualiTests/TransactionEntryEvalTests -only-testing:ActualiTests/AskActualiEvalTests >"${TMPDIR:-/tmp}/ai-eval.log" 2>&1
 status=$?
 
 if ! cat "$root"/dev/fixtures/ai-eval/reports/*.md 2>/dev/null; then

@@ -271,7 +271,26 @@ struct BudgetStoreSaveTransactionTests {
                 '[{"op":"set","field":"category","value":"cat-dining"}]')
             """)
         }
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: """
+            INSERT INTO accounts (id, name, offbudget) VALUES ('acct-1', 'Checking', 0);
+            INSERT INTO payee_mapping (id, targetId) VALUES ('payee-shop', 'payee-shop');
+            INSERT INTO transactions (id, acct, category, amount, description, date)
+            VALUES ('another-shop', 'acct-1', 'cat-gifts', -700, 'payee-shop', 20260914);
+            """)
+        }
+        store.accounts = [Account(id: "acct-1", name: "Checking", type: .checking, offBudget: false, closed: false, sortOrder: 0, balance: 0)]
+        let categories = ["cat-dining", "cat-gifts"].map {
+            Category(id: $0, name: $0, groupId: "g", isIncome: false, hidden: false, sortOrder: 0)
+        }
+        store.categoryGroups = [CategoryGroup(id: "g", name: "Expenses", isIncome: false, hidden: false, sortOrder: 0, categories: categories)]
+        let shop = transaction(payeeId: "payee-shop", payeeName: "Shop")
+        let cafe = transaction(payeeId: "payee-cafe", payeeName: "Cafe")
+        store.suggestCategoryFromPayeeHistory = true
+        #expect(await store.categorySuggestions(for: [shop])[shop.id]?.id == "cat-gifts")
         store.suggestCategoryFromPayeeHistory = false
+        #expect(await store.categorySuggestions(for: [shop]).isEmpty)
+        #expect(await store.categorySuggestions(for: [cafe])[cafe.id]?.id == "cat-dining")
 
         let ruled = try await store.automaticCategoryPreview(for: form(payeeName: "Cafe"))
         let unruled = try await store.automaticCategoryPreview(for: form(payeeName: "Shop"))
@@ -279,6 +298,12 @@ struct BudgetStoreSaveTransactionTests {
         #expect(ruled.sourceCategoryId == nil)
         #expect(ruled.resultCategoryId == "cat-dining")
         #expect(unruled.resultCategoryId == nil)
+
+        // A restored budget has local history but no sync client to prepare rules.
+        store.configureForTesting(database: database, syncClient: nil)
+        #expect(await store.categorySuggestions(for: [shop]).isEmpty)
+        store.suggestCategoryFromPayeeHistory = true
+        #expect(await store.categorySuggestions(for: [shop])[shop.id]?.id == "cat-gifts")
     }
 
     @Test func automaticCategoryPreviewDoesNotChangeTheSaveRuleInput() async throws {

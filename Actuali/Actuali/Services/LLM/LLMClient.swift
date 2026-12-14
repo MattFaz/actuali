@@ -5,12 +5,12 @@ import Foundation
 /// A provider's model, asked one question. It knows nothing of the features:
 /// a feature builds an `AIPrompt` from its `AIContext`, and reads the reply.
 ///
-/// One conformance per provider, owning the HTTP only, so adding a provider
+/// One conformance per provider, owning the model interaction, so adding a provider
 /// is a new type here plus a case in `LLMProvider`.
 protocol LLMClient: Sendable {
     func complete(_ prompt: AIPrompt) async throws -> AIReply
 
-    /// Confirms the API key is accepted, without spending tokens. Throws the
+    /// Confirms the provider is available, without spending tokens. Throws the
     /// `LLMError` describing what is wrong.
     func checkAccess() async throws
 }
@@ -61,6 +61,7 @@ struct LLMUsage: Sendable, Equatable {
 // MARK: - Errors
 
 enum LLMError: LocalizedError, Equatable {
+    case unavailable(String)
     case missingAPIKey
     /// The provider rejected the API key.
     case unauthorized
@@ -77,6 +78,7 @@ enum LLMError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
+        case .unavailable(let reason): reason
         case .missingAPIKey:
             String(localized: "Add an API key in More → AI Assistant first.")
         case .unauthorized:
