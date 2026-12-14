@@ -111,6 +111,8 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             ("Budget Progress Bars", "budgetView.showBudgetProgressBars", false, true),
             ("Inverse Progress Bars", "budgetView.showInverseBudgetProgressBars", false, true),
             ("Overspent Badge", "budgetView.showOverspentBadge", true, true),
+            ("Show balance pills", "budgetView.showBalancePills", true, true),
+            ("Show goal icons", "budgetView.showGoalIcons", true, false),
             ("Hide Income Group", "budgetView.hideIncomeGroup", false, true),
         ]
         for (name, identifier, expectedValue, expectedEnabled) in expectations {

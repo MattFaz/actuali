@@ -71,6 +71,7 @@ struct BudgetView: View {
     @EnvironmentObject var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
     @Environment(\.sideMargin) private var sideMargin
+    @State private var targetSymbols: [String: String] = [:]
     @State private var selectedMonth = currentMonthString()
     @State private var editingBudgetAmount: EditBudgetAmountTarget?
     @State private var editingCategoryGroup: CategoryGroup?
@@ -165,6 +166,11 @@ struct BudgetView: View {
                 if let budget = budgetStore.currentBudgetMonth {
                     loadedBudgetContent(budget)
                         .modifier(CategoryIconPicker(budgetID: budgetStore.currentBudgetId))
+                        .environment(\.targetSymbols, targetSymbols)
+                        // Keyed on the data version too, so a synced note shows its target.
+                        .task(id: budgetStore.dataVersion) {
+                            targetSymbols = await budgetStore.categoryTargetSymbols()
+                        }
                 } else if !budgetStore.isLoading {
                     if budgetStore.isConnected, budgetStore.currentBudgetId == nil {
                         ContentUnavailableView(
@@ -1437,9 +1443,18 @@ struct CleanCategoryBudgetRow: View {
                 Button {
                     onMoveMoney(category)
                 } label: {
-                    Text(budgetStore.displayBalance(category.available))
-                        .foregroundColor(balanceTint)
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        GoalIcon(category: category)
+                        Text(budgetStore.displayBalance(category.available))
+                    }
+                    .fontWeight(budgetStore.showBalancePills ? .semibold : .regular)
+                    .foregroundColor(balanceTint)
+                    .lineLimit(1)
+                    .balancePill(
+                        balanceTint,
+                        isMasked: budgetStore.hideBalances,
+                        active: budgetStore.showBalancePills
+                    )
                 }
                 // The figure keeps its width and the name gives way: a
                 // balance growing a digit must not break onto two lines.

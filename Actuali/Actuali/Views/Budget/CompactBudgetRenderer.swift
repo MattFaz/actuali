@@ -212,7 +212,7 @@ private struct CompactOverviewStat: View {
     }
 }
 
-private extension View {
+extension View {
     @ViewBuilder
     func balancePill(_ color: Color, isMasked: Bool, active: Bool) -> some View {
         if active {
@@ -530,11 +530,15 @@ struct CompactCategoryBudgetRow: View {
                 Button {
                     onMoveMoney(category)
                 } label: {
-                    CompactAmountText(
-                        amount: category.available,
-                        isBalance: true,
-                        balanceColor: categoryBalanceColor
-                    )
+                    HStack(spacing: 4) {
+                        GoalIcon(category: category)
+                            .foregroundStyle(categoryBalanceColor)
+                        CompactAmountText(
+                            amount: category.available,
+                            isBalance: true,
+                            balanceColor: categoryBalanceColor
+                        )
+                    }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .buttonStyle(.borderless)
@@ -1027,7 +1031,7 @@ private struct CompactAmountText: View {
             .balancePill(
                 foregroundColor,
                 isMasked: budgetStore.hideBalances,
-                active: isBalance
+                active: isBalance && budgetStore.showBalancePills
             )
             .accessibilityLabel(budgetStore.displayBalance(amount))
     }
