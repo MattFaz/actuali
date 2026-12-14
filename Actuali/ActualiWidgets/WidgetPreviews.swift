@@ -915,8 +915,15 @@ private extension OverviewEntry {
     /// Preview-only: the sample with every section filled, masked the way
     /// the app writes it when hidden. Both variants share one date, since the
     /// preview timeline orders entries by date.
-    static func previewSample(balancesHidden: Bool = false) -> OverviewEntry {
+    ///
+    /// `accountIds` is the edit sheet's Accounts choice, run through the
+    /// provider's own filter over every sample account; empty is the default.
+    static func previewSample(balancesHidden: Bool = false, accountIds: [String] = []) -> OverviewEntry {
         let sample = OverviewEntry.sample
+        let snapshot = WidgetSnapshot(
+            month: "", generatedAt: .now, balancesHidden: false, categories: [],
+            accounts: AccountBalanceEntry.sample.accounts
+        )
         let mask = { (text: String?) in balancesHidden ? "\u{2022}\u{2022}\u{2022}\u{2022}" : text }
         return OverviewEntry(
             date: .now.addingTimeInterval(-300),
@@ -929,7 +936,7 @@ private extension OverviewEntry {
             formattedTotalBudgeted: mask(sample.formattedTotalBudgeted),
             spentFraction: balancesHidden ? 0 : sample.spentFraction,
             isOverbudget: false,
-            accounts: sample.accounts.map {
+            accounts: snapshot.accounts(matching: accountIds, limit: WidgetRowLimits.overview.accounts).map {
                 WidgetAccountBalance(
                     id: $0.id, name: $0.name, balance: $0.balance, formattedBalance: mask($0.formattedBalance) ?? "",
                     type: $0.type, offBudget: $0.offBudget
@@ -968,5 +975,16 @@ private extension OverviewEntry {
     OverviewEntry.previewSample()
     OverviewEntry.previewSample(balancesHidden: true)
     OverviewEntry.empty
+}
+
+// The Accounts choice: none (the default), two, and more than the three
+// rows the section holds.
+@available(iOS 27.0, *)
+#Preview("Extra Large Portrait, chosen accounts", as: .previewExtraLargePortrait) {
+    OverviewWidget()
+} timeline: {
+    OverviewEntry.previewSample()
+    OverviewEntry.previewSample(accountIds: ["savings", "invest"])
+    OverviewEntry.previewSample(accountIds: ["invest", "credit", "savings", "checking"])
 }
 #endif

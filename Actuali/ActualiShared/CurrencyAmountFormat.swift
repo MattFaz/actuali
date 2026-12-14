@@ -1,5 +1,76 @@
 import Foundation
 
+struct CurrencyOption: Identifiable, Sendable {
+    let symbol: String
+    let code: String
+    var id: String {
+        code
+    }
+}
+
+/// Every currency in Actual's loot-core currencies list, plus a few
+/// user-requested extras Actual lacks (AMD, BDT, NOK, NZD, VND, ZAR). Sorted by
+/// code. Display-only — all budget math is currency-agnostic integer
+/// cents, and rendering uses the system formatter for the ISO code.
+let currencyOptions = [
+    CurrencyOption(symbol: "د.إ", code: "AED"),
+    CurrencyOption(symbol: "֏", code: "AMD"),
+    CurrencyOption(symbol: "Arg$", code: "ARS"),
+    CurrencyOption(symbol: "A$", code: "AUD"),
+    CurrencyOption(symbol: "৳", code: "BDT"),
+    CurrencyOption(symbol: "R$", code: "BRL"),
+    CurrencyOption(symbol: "Br", code: "BYN"),
+    CurrencyOption(symbol: "C$", code: "CAD"),
+    CurrencyOption(symbol: "Fr", code: "CHF"),
+    CurrencyOption(symbol: "CLP$", code: "CLP"),
+    CurrencyOption(symbol: "CN¥", code: "CNY"),
+    CurrencyOption(symbol: "Col$", code: "COP"),
+    CurrencyOption(symbol: "₡", code: "CRC"),
+    CurrencyOption(symbol: "Kč", code: "CZK"),
+    CurrencyOption(symbol: "kr", code: "DKK"),
+    CurrencyOption(symbol: "RD$", code: "DOP"),
+    CurrencyOption(symbol: "ج.م", code: "EGP"),
+    CurrencyOption(symbol: "€", code: "EUR"),
+    CurrencyOption(symbol: "£", code: "GBP"),
+    CurrencyOption(symbol: "Q", code: "GTQ"),
+    CurrencyOption(symbol: "HK$", code: "HKD"),
+    CurrencyOption(symbol: "Ft", code: "HUF"),
+    CurrencyOption(symbol: "Rp", code: "IDR"),
+    CurrencyOption(symbol: "₪", code: "ILS"),
+    CurrencyOption(symbol: "₹", code: "INR"),
+    CurrencyOption(symbol: "﷼", code: "IRR"),
+    CurrencyOption(symbol: "J$", code: "JMD"),
+    CurrencyOption(symbol: "¥", code: "JPY"),
+    CurrencyOption(symbol: "₩", code: "KRW"),
+    CurrencyOption(symbol: "Rs.", code: "LKR"),
+    CurrencyOption(symbol: "L", code: "MDL"),
+    CurrencyOption(symbol: "ден", code: "MKD"),
+    CurrencyOption(symbol: "MX$", code: "MXN"),
+    CurrencyOption(symbol: "RM", code: "MYR"),
+    CurrencyOption(symbol: "kr", code: "NOK"),
+    CurrencyOption(symbol: "NZ$", code: "NZD"),
+    CurrencyOption(symbol: "S/", code: "PEN"),
+    CurrencyOption(symbol: "₱", code: "PHP"),
+    CurrencyOption(symbol: "Rs.", code: "PKR"),
+    CurrencyOption(symbol: "zł", code: "PLN"),
+    CurrencyOption(symbol: "ر.ق", code: "QAR"),
+    CurrencyOption(symbol: "lei", code: "RON"),
+    CurrencyOption(symbol: "дин", code: "RSD"),
+    CurrencyOption(symbol: "₽", code: "RUB"),
+    CurrencyOption(symbol: "ر.س", code: "SAR"),
+    CurrencyOption(symbol: "kr", code: "SEK"),
+    CurrencyOption(symbol: "S$", code: "SGD"),
+    CurrencyOption(symbol: "฿", code: "THB"),
+    CurrencyOption(symbol: "₺", code: "TRY"),
+    CurrencyOption(symbol: "NT$", code: "TWD"),
+    CurrencyOption(symbol: "₴", code: "UAH"),
+    CurrencyOption(symbol: "$", code: "USD"),
+    CurrencyOption(symbol: "$U", code: "UYU"),
+    CurrencyOption(symbol: "UZS", code: "UZS"),
+    CurrencyOption(symbol: "₫", code: "VND"),
+    CurrencyOption(symbol: "R", code: "ZAR"),
+]
+
 /// Number formats supported by Actual's synced `numberFormat` preference.
 enum ActualNumberFormat: String, CaseIterable, Identifiable, Sendable {
     case commaDot = "comma-dot"
