@@ -1,0 +1,53 @@
+import Foundation
+import Testing
+@testable import Actuali
+
+struct SharedTransactionTests {
+    @Test func orderUsesFinalPriceAndDoesNotKeepEmail() async throws {
+        let order = """
+        From: Paper Shop <sales@example.invalid>
+        Order received #4567
+        Subtotal USD 10.00
+        Shipping USD 2
+        Order total: EUR 12.00
+        See our refund policy
+        """
+        let item = try await SharedTransaction.parse(order).toPendingImport(originBudgetId: "demo")
+        #expect(item.payee == "Paper Shop")
+        #expect(item.amount == 12)
+        #expect(item.sourceCurrencyCode == "EUR")
+        #expect(!item.isIncome)
+        #expect(item.rawText.isEmpty)
+        #expect(item.originBudgetId == "demo")
+    }
+
+    @Test func bookingPrefersDepositToStayTotal() async throws {
+        let booking = "Hotel: Seaside Inn\nBooking total: £400\nAmount paid:\n£50.25\nBalance £349.75"
+        let item = try await SharedTransaction.parse(booking, screenshot: true)
+        #expect(item.payee == "Seaside Inn")
+        #expect(item.amount == 50.25)
+        #expect(item.sourceCurrencyCode == "GBP")
+        #expect(item.rawText.isEmpty)
+    }
+
+    @Test func oneLineScreenshotUsesBankParserWithoutSavingSource() async throws {
+        let item = try await SharedTransaction.parse("Card ending 4321: $18.50 at Starbucks", screenshot: true)
+        #expect(item.cardHint == "4321")
+        #expect(item.amount == 18.5)
+        #expect(item.payee == "Starbucks")
+        #expect(item.rawText.isEmpty)
+    }
+
+    @Test(arguments: ["  ", "Booking confirmed #1234", "Order confirmed\nTotal: pending", "Subtotal $12\nAmount paid: $0.00"])
+    func refusesUnusableDocuments(_ text: String) async {
+        await #expect(throws: SharedTransaction.Unreadable.self) {
+            try await SharedTransaction.parse(text)
+        }
+    }
+
+    @Test func invalidScreenshotCannotQueue() async {
+        await #expect(throws: (any Error).self) {
+            try await SharedTransaction.recognize(Data("invalid".utf8))
+        }
+    }
+}

@@ -1,13 +1,14 @@
 import AppIntents
 import Foundation
+import UniformTypeIdentifiers
 
-/// Parses a shared bank message into transaction fields and queues it in the
+/// Parses shared email or payment text into transaction fields and queues it in the
 /// pending imports inbox for user review. Designed to be called from a
 /// Shortcut configured with "Show in Share Sheet" accepting Text.
 struct ParseAndQueueTransactionIntent: AppIntent {
     static let title: LocalizedStringResource = "Import Transaction from Text"
     static let description = IntentDescription(
-        LocalizedStringResource("Parse a bank message and queue it for review in Actuali."),
+        LocalizedStringResource("Share order, booking or payment text for review in Actuali."),
         categoryName: LocalizedStringResource("Transactions")
     )
     static let openAppWhenRun = false
@@ -50,29 +51,59 @@ struct ParseAndQueueTransactionIntent: AppIntent {
             pendingImportStore: PendingImportStore.shared
         )
 
-        let dialogText = Self.dialogText(
+        return .result(dialog: Self.dialog(for: pending))
+    }
+
+    static func dialog(for pending: PendingImport) -> IntentDialog {
+        let message = dialogText(
             amount: pending.amount,
             payee: pending.payee,
             locale: .autoupdatingCurrent
         )
-        return .result(dialog: IntentDialog(stringLiteral: dialogText))
+        return IntentDialog(stringLiteral: message)
     }
 
     @MainActor
     static func queue(
         text: String,
+        screenshot: Bool = false,
         store: BudgetStore,
         pendingImportStore: PendingImportStore
     ) async throws -> PendingImport {
         await store.ensureBudgetReady()
 
-        guard store.currentBudgetId != nil, store.databaseForLogger != nil else {
+        guard let budgetId = store.currentBudgetId, store.databaseForLogger != nil else {
             throw LogTransactionError.noBudgetLoaded
         }
 
-        let parsed = await TransactionTextParser.parse(text)
-        let pending = parsed.toPendingImport(originBudgetId: store.currentBudgetId)
+        let parsed = try await SharedTransaction.parse(text, screenshot: screenshot)
+        guard store.currentBudgetId == budgetId else { throw LogTransactionError.noBudgetLoaded }
+        let pending = parsed.toPendingImport(originBudgetId: budgetId)
         try pendingImportStore.add(pending)
         return pending
+    }
+}
+
+struct ImportTransactionScreenshotIntent: AppIntent {
+    static let title: LocalizedStringResource = "Import Transaction from Screenshot"
+    static let description = IntentDescription(
+        LocalizedStringResource("Read a screenshot on this device and queue a transaction for review in Actuali."),
+        categoryName: LocalizedStringResource("Transactions")
+    )
+    static let openAppWhenRun = false
+
+    @Parameter(title: LocalizedStringResource("Screenshot"), supportedContentTypes: [.image])
+    var screenshot: IntentFile
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let text = try await SharedTransaction.recognize(screenshot.data)
+        let pending = try await ParseAndQueueTransactionIntent.queue(
+            text: text,
+            screenshot: true,
+            store: BudgetStore.shared,
+            pendingImportStore: PendingImportStore.shared
+        )
+        return .result(dialog: ParseAndQueueTransactionIntent.dialog(for: pending))
     }
 }
