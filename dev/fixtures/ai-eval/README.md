@@ -69,3 +69,5 @@ folder inside the feature's, which git ignores. They run with the rest.
 Add its folder here and a test beside `ReceiptImportEvalTests` that decodes
 its cases and scores a reply. `AIEval` supplies the rest: which models to run,
 the keys, the case folders and the report.
+
+AskActualiEvalTests checks month comparisons, merchant spending, purchase amounts and rejection of write requests. Only the synthetic question is sent to the provider.

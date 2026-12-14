@@ -9,6 +9,7 @@ struct ReportsTabView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
     @Environment(\.sideMargin) private var sideMargin
+    @State private var showingAskActuali = false
     @State private var pages: [DashboardPage] = []
     @State private var selectedPageId: String?
     @State private var widgets: [DashboardWidget] = []
@@ -48,17 +49,29 @@ struct ReportsTabView: View {
                         // above the scroll view that cut them off flush
                         // against the picker.
                         .safeAreaInset(edge: .top, spacing: 0) {
-                            dashboardPicker
-                                // Lined up with the dashboard cards below.
-                                .padding(.horizontal, sideMargin)
-                                .padding(.vertical, 8)
-                                // The navigation bar is hidden here, so the bar
-                                // covers the status bar strip as well.
-                                .background {
-                                    Rectangle().fill(.bar).ignoresSafeArea(.container, edges: .top)
+                            HStack {
+                                dashboardPicker
+                                Button("Ask Actuali", systemImage: "bubble.left.and.bubble.right") {
+                                    showingAskActuali = true
                                 }
+                                .labelStyle(.iconOnly)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .accessibilityIdentifier("askActuali.open")
+                            }
+                            // Lined up with the dashboard cards below.
+                            .padding(.horizontal, sideMargin)
+                            .padding(.vertical, 8)
+                            // The navigation bar is hidden here, so the bar
+                            // covers the status bar strip as well.
+                            .background {
+                                Rectangle().fill(.bar).ignoresSafeArea(.container, edges: .top)
+                            }
                         }
                 }
+            }
+            .sheet(isPresented: $showingAskActuali) {
+                AskActualiView()
+                    .id(currentLoadRequest.databaseID)
             }
             .quickAddButton()
             .toolbar(.hidden, for: .navigationBar)

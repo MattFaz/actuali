@@ -6,10 +6,12 @@ enum AIData: String, CaseIterable, Sendable {
     case chosenPhotos
     /// The budget's category names, with their groups.
     case categoryNames
+    case question
     case transactionDescription, payeeNames, accountNames
 
     var title: String {
         switch self {
+        case .question: String(localized: "Question in English")
         case .transactionDescription: String(localized: "Transaction Description")
         case .payeeNames: String(localized: "Payee Names")
         case .accountNames: String(localized: "Account Names")
@@ -32,6 +34,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     /// Reading receipt photos and order screenshots into transactions.
     case receiptImport
     case transactionEntry
+    case askActuali
 
     /// What a feature declares about itself.
     struct Definition: Sendable {
@@ -90,6 +93,19 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
 
     private var built: Definition {
         switch self {
+        case .askActuali:
+            Definition(
+                title: String(localized: "Ask Actuali"),
+                required: [.question], optional: [:],
+                // Estimated for 500 input and 100 output tokens.
+                models: Definition.Models(
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.002),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.0001)
+                ),
+                usesLabel: String(localized: "Questions"),
+                costLabel: String(localized: "Estimated cost per question"),
+                neverSent: String(localized: "Only your current question goes to the model. Actuali calculates totals on this device.")
+            )
         case .transactionEntry:
             Definition(
                 title: String(localized: "Describe Transaction"),

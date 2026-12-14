@@ -1,6 +1,34 @@
 import XCTest
 
 final class ReportDetailRangeUITests: XCTestCase {
+    @MainActor
+    func testAskActualiShowsSourcesForSpendingFollowUp() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3"]
+        app.launch()
+
+        let open = app.buttons["askActuali.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        let question = app.textFields["askActuali.question"]
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["askActuali.mode"].exists)
+        question.tap()
+        // Only a full month reliably contains groceries on the first two days of a month.
+        typeSearchText("How much did I spend on groceries last month?\n", in: question)
+        let fullMonth = app.buttons["askActuali.sources.0"]
+        XCTAssertTrue(fullMonth.waitForExistence(timeout: 5))
+        fullMonth.tap()
+        let source = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH 'askActuali.source.'")
+        ).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        fullMonth.tap()
+        typeSearchText("Compare last month and this months grocery spend", in: question)
+        app.buttons["askActuali.send"].tap()
+        XCTAssertTrue(app.buttons["askActuali.sources.1"].waitForExistence(timeout: 5))
+    }
+
     /// Picking a range covers the report with placeholders while it loads.
     /// The page's title and the picker are not part of the report.
     @MainActor
