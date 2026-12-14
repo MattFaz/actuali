@@ -53,10 +53,12 @@ struct BillScan {
               let date = value(dueDates),
               let dueDate = parseDate(date, locale: locale) else { return nil }
 
-        // ponytail: use the letterhead when the issuer isn't explicitly labelled.
-        guard let merchant = value(["merchant", "supplier", "vendor", "from"]) ?? lines.first(where: {
+        // "From" can introduce a billing period instead of the issuer.
+        let issuer = value(["merchant", "supplier", "vendor"])
+            ?? value(["from"]).flatMap { $0.contains(/\d{4}/) ? nil : $0 }
+        guard let merchant = issuer ?? lines.first(where: {
             $0.contains(where: \.isLetter) && !$0.contains(/\d{4}/)
-                && !$0.lowercased().starts(with: /(?:tax invoice|invoice|bill|statement|date|due|amount|total|balance|payment|pay by|rechnung|factura|facture|fattura|factuur|fatura)\b/)
+                && !$0.lowercased().starts(with: /(?:tax invoice|invoice|bill|from|statement|date|due|amount|total|balance|payment|pay by|rechnung|factura|facture|fattura|factuur|fatura)\b/)
         }), merchant.contains(where: \.isLetter) else { return nil }
         return BillScan(merchant: merchant, cents: cents, dueDate: dueDate)
     }

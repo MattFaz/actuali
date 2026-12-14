@@ -13,6 +13,13 @@ struct BillScanTests {
         #expect(Transaction.yyyymmdd(from: draft.dueDate) == 20_260_228)
     }
 
+    @Test func billingPeriodIsNotAnIssuer() {
+        let bill = ["From 01 Mar 2026 to 31 Mar 2026", "Amount due $25", "Due 2026-04-14"]
+        #expect(BillScan.parse(bill) == nil)
+        #expect(BillScan.parse(["River Energy"] + bill)?.merchant == "River Energy")
+        #expect(BillScan.parse(["From: North Water"] + bill)?.merchant == "North Water")
+    }
+
     @Test func labelledMerchantAndLocalDate() throws {
         let draft = try #require(BillScan.parse([
             "Bill to: Customer", "Supplier: North Water", "Balance due 1.234,56 €", "Pay by 02/03/2027",

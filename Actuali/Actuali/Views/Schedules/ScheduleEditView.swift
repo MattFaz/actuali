@@ -108,7 +108,7 @@ struct ScheduleEditView: View {
     var body: some View {
         Form {
             if !isEditing, txType == .expense, payeeName.isEmpty, amountText.isEmpty,
-               amountHighText.isEmpty, !repeats, !postsTransaction {
+               amountHighText.isEmpty, !repeats {
                 BillScanSection(isScanning: $isScanning) { bill in
                     payeeName = bill.merchant
                     amountText = Self.dollars(bill.cents)
