@@ -233,12 +233,11 @@ enum Composition {
         self = switch family {
         case .systemSmall: .small
         case .systemMedium: .medium
-        case .systemExtraLarge: .xl
-        default: .large
+        default: family.isExtraLargePortrait ? .xl : .large
         }
     }
 
-    /// List caps: XL is the iPad Extra Large with the raised caps (2.2).
+    /// List caps: XL is Extra Large Portrait, with the raised caps (2.2).
     var accountCap: Int {
         self == .xl ? 6 : 2
     }

@@ -54,7 +54,7 @@ private enum SignaturePreviewStates {
     }
 }
 
-#Preview("Dark Extra Large", as: .systemExtraLarge) {
+#Preview("Dark Extra Large Portrait", as: .previewExtraLargePortrait) {
     SignatureDarkWidget()
 } timeline: {
     for entry in SignaturePreviewStates.all {
@@ -66,8 +66,8 @@ private enum SignaturePreviewStates {
 
 // Every size at the Signature standard's nominal design frames (2.1), so the
 // budgets in sections 2.4, 5 and 9 can be checked in one image: Small
-// 170 x 170, Medium 364 x 170, Large 364 x 382, and XL 364 x 470, the iPad
-// Extra Large design master. Margins are zero here, so the page padding is
+// 170 x 170, Medium 364 x 170, Large 364 x 382, and XL 364 x 470, the
+// Extra Large Portrait design master. Margins are zero here, so the page padding is
 // the 15 / 18 token exactly. Accented sheets apply the accented colour
 // values (6.4, 6.8) over a sample wallpaper; the system's own tint is not
 // simulated, so the accent group renders white, as with no tint chosen.
@@ -124,7 +124,7 @@ private struct SignatureAuditSheet: View {
     let variant: SignatureVariant
     var accented = false
     var dynamicType: DynamicTypeSize = .large
-    var families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge]
+    var families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .previewExtraLargePortrait]
     var entries: [SignatureEntry] = SignatureTab.allCases.map { .sample(tab: $0) }
 
     var body: some View {
