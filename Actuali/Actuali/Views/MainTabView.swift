@@ -68,7 +68,7 @@ struct MainTabView: View {
         }
         // One sheet for every way in: the Quick Add button, the Home Screen
         // quick action and the widget link. It lives here rather than on a
-        // page so it opens from any tab, and with the button switched off.
+        // page so it opens from any tab.
         .sheet(isPresented: $notificationRouter.pendingAddTransaction, onDismiss: {
             notificationRouter.addTransactionSourceID = nil
         }) {
@@ -76,8 +76,8 @@ struct MainTabView: View {
                 .addTransactionZoom(from: notificationRouter.addTransactionSourceID, in: quickAddNamespace)
         }
         .environment(\.quickAddNamespace, quickAddNamespace)
-        // Here rather than on the Quick Add button, which isn't on More and
-        // can be switched off. Invisible, like the form's Command-Return.
+        // Here rather than on the Quick Add button, which isn't on More.
+        // Invisible, like the form's Command-Return.
         .background {
             Button {
                 // The shortcut still fires under a sheet or alert, and presenting
