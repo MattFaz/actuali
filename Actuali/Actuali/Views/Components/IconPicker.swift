@@ -15,7 +15,15 @@ enum IconChoice {
 
     static func isEmoji(_ value: String) -> Bool {
         guard value.count == 1, let first = value.unicodeScalars.first else { return false }
-        return first.properties.isEmojiPresentation || (first.properties.isEmoji && value.unicodeScalars.count > 1)
+        // Digits, # and * have the emoji property only for keycap sequences.
+        if first.isASCII {
+            return first.properties.isEmoji && value.unicodeScalars.last == "\u{20E3}"
+        }
+        if first.properties.isEmojiPresentation {
+            return true
+        }
+        guard first.properties.isEmoji, let next = value.unicodeScalars.dropFirst().first else { return false }
+        return next == "\u{FE0F}" || next.properties.isEmojiModifier || next == "\u{200D}"
     }
 
     /// Names of the icons whose name or keywords contain every word of the query.
@@ -63,7 +71,7 @@ struct CustomIcon: View {
     var body: some View {
         if name.hasPrefix(IconChoice.lucidePrefix) {
             let asset = name.dropFirst(IconChoice.lucidePrefix.count)
-            Image("Lucide/\(asset)")
+            Image("Lucide/\(asset)", label: Text(String(localized: String.LocalizationValue(name))))
                 .resizable()
                 .scaledToFit()
                 .frame(width: size * 1.17, height: size * 1.17)
@@ -143,6 +151,16 @@ struct IconPicker: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if tab == .lucide || tab == .symbols {
+                PickerSearchBar(text: $query, clearButtonIdentifier: "\(identifier).clearSearch") {
+                    TextField("Search icons", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("\(identifier).search")
+                }
+            }
+        }
         .listSectionSpacing(.compact)
         .contentMargins(.top, 8, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
@@ -161,16 +179,10 @@ struct IconPicker: View {
         }
     }
 
-    @ViewBuilder private func searchSections(_ names: [String]) -> some View {
-        Section {
-            TextField("Search icons", text: $query)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("\(identifier).search")
-        }
+    private func searchSections(_ names: [String]) -> some View {
         Section {
             if names.isEmpty {
-                Text("No icons found").foregroundStyle(.secondary)
+                ContentUnavailableView.search(text: query)
             } else {
                 grid(names)
             }
@@ -180,6 +192,8 @@ struct IconPicker: View {
     private func grid(_ names: [String]) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
             ForEach(names, id: \.self) { name in
+                // Keep native VoiceOver descriptions for SF Symbols and emoji without an override.
+                let label = IconChoice.labels[name]
                 Button { select(name) } label: {
                     CustomIcon(name: name, size: IconChoice.isEmoji(name) ? 22 : 24)
                         .foregroundStyle(tint)
@@ -192,18 +206,10 @@ struct IconPicker: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: label(name)))
+                .accessibilityLabel(label.map { Text($0) } ?? Text(verbatim: ""), isEnabled: label != nil)
                 .accessibilityAddTraits(current == name ? .isSelected : [])
                 .accessibilityIdentifier("\(identifier).icon.\(name)")
             }
         }
-    }
-
-    private func label(_ name: String) -> String {
-        if let translated = IconChoice.labels[name] {
-            return String(localized: translated)
-        }
-        let raw = name.hasPrefix(IconChoice.lucidePrefix) ? String(name.dropFirst(IconChoice.lucidePrefix.count)) : name
-        return raw.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: ".", with: " ")
     }
 }

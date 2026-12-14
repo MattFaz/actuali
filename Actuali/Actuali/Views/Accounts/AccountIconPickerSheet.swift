@@ -62,7 +62,7 @@ struct AccountIconPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(mode == .icons ? "Cancel" : "Done") { dismiss() }
+                    Button("Done") { dismiss() }
                 }
             }
             .onAppear {

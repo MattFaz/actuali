@@ -4,10 +4,10 @@ import UIKit
 
 struct IconChoiceTests {
     @Test func acceptsASingleEmojiIncludingComposedCharacters() {
-        for value in ["🎁", "❤️", "👩🏽‍💻", "🇨🇦", "1️⃣"] {
+        for value in ["🎁", "❤️", "👩🏽‍💻", "🇨🇦", "1️⃣", "#️⃣", "✍🏽"] {
             #expect(IconChoice.isEmoji(value))
         }
-        for value in ["", "a", "1", "🎁🎁", "gift", "lucide:gift"] {
+        for value in ["", "a", "1", "1\u{301}", "1\u{FE0F}", "©\u{301}", "🎁🎁", "gift", "lucide:gift"] {
             #expect(!IconChoice.isEmoji(value))
         }
         #expect(IconChoice.emoji.allSatisfy(IconChoice.isEmoji))
@@ -27,7 +27,12 @@ struct IconChoiceTests {
         #expect(Set(IconChoice.labels.keys).isSubset(of: symbols))
         #expect(Set(symbols).count == symbols.count)
         #expect(Set(lucide).count == lucide.count)
+        for name in symbols {
+            #expect(UIImage(systemName: name) != nil, "Missing \(name)")
+        }
         for name in lucide {
+            let key = IconChoice.lucidePrefix + name
+            #expect(String(localized: String.LocalizationValue(key)) != key, "Missing label for \(name)")
             #expect(UIImage(named: "Lucide/\(name)") != nil, "Missing \(name)")
         }
     }
