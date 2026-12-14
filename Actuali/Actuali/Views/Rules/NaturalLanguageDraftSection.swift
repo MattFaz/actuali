@@ -10,7 +10,7 @@ struct NaturalLanguageDraftSection: View {
 
     var body: some View {
         Section {
-            DisclosureGroup("Describe in English", isExpanded: $expanded) {
+            DisclosureGroup(isExpanded: $expanded) {
                 Text(example)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -32,8 +32,10 @@ struct NaturalLanguageDraftSection: View {
                 }
                 .disabled(text.isEmpty)
                 .accessibilityIdentifier("naturalDraft.review")
+            } label: {
+                Text("Describe in English")
+                    .accessibilityIdentifier("naturalDraft.expand")
             }
-            .accessibilityIdentifier("naturalDraft.expand")
         }
     }
 }
