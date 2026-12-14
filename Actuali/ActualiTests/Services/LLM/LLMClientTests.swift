@@ -336,13 +336,7 @@ struct OpenRouterClientTests {
 /// only way data reaches a feature, and it carries only what is allowed.
 @MainActor
 struct AIContextTests {
-    @Test(arguments: LLMProvider.allCases)
-    func withheldEntryNamesStayLocal(_ provider: LLMProvider) async throws {
-        let budget = StubBudget([hidden] + categories)
-        let access = AIDataAccess(feature: .transactionEntry, withheld: [.accountNames, .payeeNames, .categoryNames])
-        let context = AIContext(access: access, provided: AIProvided(transactionDescription: "10 shopping"), budget: budget)
-        #expect(budget.reads == 0)
-        let prompt = TransactionEntryAI.prompt(context)
+    private func requestText(_ prompt: AIPrompt, provider: LLMProvider) async throws -> String {
         let captured = CapturedRequests()
         let session = stubSession(body: "{}", captured: captured)
         let text: String
@@ -358,6 +352,33 @@ struct AIContextTests {
             _ = try? await client.complete(prompt)
             text = try String(decoding: #require(captured.all.withLock { $0.first?.body }), as: UTF8.self)
         }
+        return text
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func askSendsOnlyCurrentQuestion(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .askActuali)
+        let context = AIContext(access: access, provided: .init(question: "How did lunch compare?", transactionDescription: "Private", photos: images), budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .question, count: 1)])
+        let prompt = AskActualiAI.prompt(context)
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("How did lunch compare?"))
+        #expect(!text.contains("Private"))
+        #expect(!text.contains("Surprise Party"))
+        #expect(!text.contains("cat-secret"))
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func withheldEntryNamesStayLocal(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .transactionEntry, withheld: [.accountNames, .payeeNames, .categoryNames])
+        let context = AIContext(access: access, provided: AIProvided(transactionDescription: "10 shopping"), budget: budget)
+        #expect(budget.reads == 0)
+        let prompt = TransactionEntryAI.prompt(context)
+        let text = try await requestText(prompt, provider: provider)
         #expect(text.contains("10 shopping"))
         #expect(!text.contains("Private"))
         #expect(!text.contains("Groceries"))

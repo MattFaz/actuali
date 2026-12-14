@@ -7,26 +7,42 @@ struct AskActualiView: View {
     @State private var snapshot: AskActuali.Snapshot?
     @State private var failed = false
     @State private var history: [AskActuali.Answer] = []
+    @FocusState private var questionFocused: Bool
     @State private var input = ""
-    @State private var invalid = false
+    @State private var error: String?
+    @State private var provider: LLMProvider?
+    @State private var confirming = false
+    @State private var asking = false
+
+    private var providerName: String {
+        provider?.displayName ?? ""
+    }
+
+    private var disclosure: String {
+        guard let provider else { return String(localized: "AI unavailable. Basic questions only. Check More → AI Assistant.") }
+        return provider.displayName + " · " + AIFeature.askActuali.note
+    }
 
     var body: some View {
         NavigationStack {
             Group {
                 if snapshot != nil {
-                    List {
-                        Section {
-                            composer
-                        } footer: {
-                            Text("Read only. Questions stay on this device.")
-                        }
-                        ForEach(history) { answer in
-                            Section {
-                                response(answer)
-                            } header: {
-                                heading(answer.query)
+                    VStack(spacing: 0) {
+                        composer
+                            .padding(.horizontal)
+                        Text(verbatim: disclosure)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.bottom, 8)
+                        List {
+                            ForEach(history) { answer in
+                                Section {
+                                    response(answer)
+                                } header: {
+                                    heading(answer.query)
+                                }
+                                .textCase(nil)
                             }
-                            .textCase(nil)
                         }
                     }
                     .onSubmit { submit() }
@@ -42,7 +58,33 @@ struct AskActualiView: View {
                 Button("Done") { dismiss() }
                     .accessibilityIdentifier("askActuali.done")
             }
-            .task { await load() }
+            .task(id: store.currentBudgetId) {
+                history = []
+                snapshot = nil
+                input = ""
+                asking = false
+                confirming = false
+                error = nil
+                failed = false
+                let settings = LLMSettings()
+                provider = settings.isConfigured ? settings.provider : nil
+                await load()
+            }
+            .task(id: asking) {
+                if asking, let provider {
+                    await interpret(using: provider)
+                }
+            }
+            .alert(String(localized: "Send to \(providerName)"), isPresented: $confirming) {
+                Button("Cancel", role: .cancel) {}
+                Button("Send") {
+                    guard let provider, LLMSettings().provider == provider else { return }
+                    LLMSettings().recordConsent(to: provider)
+                    asking = true
+                }
+            } message: {
+                Text(verbatim: AIFeature.askActuali.note + "\n\n" + String(localized: "\(providerName)'s own privacy policy applies to what it receives."))
+            }
         }
     }
 
@@ -50,7 +92,9 @@ struct AskActualiView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 TextField("Question in English", text: $input)
-                    .onChange(of: input) { invalid = false }
+                    .focused($questionFocused)
+                    .onAppear { questionFocused = true }
+                    .onChange(of: input) { error = nil }
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .submitLabel(.send)
@@ -64,8 +108,12 @@ struct AskActualiView: View {
                 .disabled(input.isEmpty)
                 .accessibilityIdentifier("askActuali.send")
             }
-            if invalid {
-                Text("Try a question like “How much did I spend last month?”")
+            .disabled(asking)
+            if asking {
+                ProgressView()
+            }
+            if let error {
+                Text(verbatim: error)
                     .font(.caption)
                     .foregroundStyle(.red)
             }
@@ -74,12 +122,58 @@ struct AskActualiView: View {
     }
 
     private func submit() {
-        guard let snapshot else { return }
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let query = AskActuali.parse(value, after: history.first?.query, format: store.numberFormat, currency: store.currencyCode) else {
-            invalid = true
+        guard !asking, !value.isEmpty else { return }
+        error = nil
+        if let provider {
+            if LLMSettings().hasConsented(to: provider) {
+                asking = true
+            } else {
+                confirming = true
+            }
+        } else {
+            show(AskActuali.parse(value, after: history.first?.query, format: store.numberFormat,
+                                  currency: store.currencyCode, categoryNames: categoryNames))
+        }
+    }
+
+    private var categoryNames: [String] {
+        store.categoryGroups.flatMap(\.categories).map(\.name)
+    }
+
+    private func interpret(using provider: LLMProvider) async {
+        defer {
+            if !Task.isCancelled {
+                asking = false
+            }
+        }
+        let settings = LLMSettings()
+        let budget = store.currentBudgetId
+        let feature = AIFeature.askActuali
+        do {
+            guard settings.provider == provider, settings.hasConsented(to: provider) else { throw LLMError.invalidResponse }
+            let context = AIContext(access: settings.access(for: feature, provider: provider),
+                                    provided: .init(question: input), budget: store)
+            let client = try settings.makeClient(for: feature, provider: provider)
+            try Task.checkCancellation()
+            let reply = try await client.complete(AskActualiAI.prompt(context))
+            LLMUsageLog(feature: feature, provider: provider).record(reply.usage, uses: 1)
+            guard !Task.isCancelled, budget == store.currentBudgetId, asking, settings.provider == provider else { return }
+            show(AskActualiAI.query(reply.text, question: context.question, after: history.first?.query,
+                                    format: store.numberFormat, currency: store.currencyCode, categories: categoryNames,
+                                    payees: store.payees.map(\.name)))
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func show(_ query: AskActuali?) {
+        guard let snapshot, let query else {
+            error = String(localized: "Try a question like “How much did I spend last month?”")
             return
         }
+        questionFocused = false
         input = ""
         history.insert(snapshot.answer(query), at: 0)
         history = Array(history.prefix(8))

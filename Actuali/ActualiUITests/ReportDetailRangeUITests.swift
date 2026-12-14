@@ -14,10 +14,9 @@ final class ReportDetailRangeUITests: XCTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["askActuali.mode"].exists)
         question.tap()
-        question.typeText("How much did I spend?\n")
+        typeSearchText("How much did I spend?\n", in: question)
         XCTAssertTrue(app.buttons["askActuali.sources.0"].waitForExistence(timeout: 5))
-        question.tap()
-        question.typeText("Compare months")
+        typeSearchText("Compare last month and this months grocery spend", in: question)
         app.buttons["askActuali.send"].tap()
         let previous = app.buttons["askActuali.sources.1"]
         XCTAssertTrue(previous.waitForExistence(timeout: 5))

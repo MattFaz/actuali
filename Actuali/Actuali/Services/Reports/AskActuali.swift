@@ -45,7 +45,7 @@ enum AskActuali: Equatable {
 
     case spending(Spending), bills, subscriptions, afford(cents: Int)
 
-    private static func purchase(_ value: String, format: ActualNumberFormat, currency: String) -> AskActuali? {
+    static func purchase(_ value: String, format: ActualNumberFormat, currency: String) -> AskActuali? {
         if let symbol = value.first, !symbol.isNumber {
             let code = currency.uppercased()
             guard (symbol == "$" && ["USD", "AUD", "NZD", "CAD", "SGD", "HKD", "MXN"].contains(code)) || (symbol == "£" && code == "GBP") || (symbol == "€" && code == "EUR") else { return nil }
@@ -57,8 +57,17 @@ enum AskActuali: Equatable {
         return .afford(cents: cents)
     }
 
-    /// A closed grammar keeps unsupported instructions out of the calculation.
-    static func parse(_ question: String, after last: AskActuali?, format: ActualNumberFormat, currency: String) -> AskActuali? {
+    static func categoryName(_ name: String, in names: [String]) -> String? {
+        let lower = name.lowercased()
+        let plural = lower.hasSuffix("y") ? String(lower.dropLast()) + "ies" : lower + "s"
+        return names.first { $0.lowercased() == lower } ?? names.first { $0.lowercased() == plural }
+    }
+
+    /// Limited offline mode when no AI provider is available.
+    static func parse(
+        _ question: String, after last: AskActuali?, format: ActualNumberFormat, currency: String,
+        categoryNames: [String] = []
+    ) -> AskActuali? {
         guard question.count <= 200 else { return nil }
         var text = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "?")))
         switch text {
@@ -87,6 +96,23 @@ enum AskActuali: Equatable {
         if let match = text.firstMatch(of: /(?:^| )(?:without|excluding|exclude) (#[^\s#]+)$/) {
             tag = String(match.1)
             text.removeSubrange(match.range)
+        }
+        if let comparison = text.wholeMatch(of: /compare (last|this) month(?:['’]?s)? (?:and|with|vs|to) (last|this) month(?:['’]?s)?(?: (.+))?/),
+           comparison.1 != comparison.2 {
+            guard let subject = comparison.3 else {
+                query.period = .comparison
+                if let tag {
+                    query.excluding = tag
+                }
+                return .spending(query)
+            }
+            if let category = subject.wholeMatch(of: /(.+) spend(?:ing)?/) {
+                let name = String(category.1)
+                let resolved = categoryName(name, in: categoryNames)?.lowercased() ?? name
+                return .spending(.init(filter: .category(resolved), period: .comparison, excluding: tag))
+            }
+            guard subject.hasPrefix("spending on ") || subject.hasPrefix("spending at ") else { return nil }
+            text = "compare " + subject
         }
         var period: Period?
         for (phrase, value) in [("last month", Period.previous), ("this month", .current)] {

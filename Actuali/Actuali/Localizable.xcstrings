@@ -27541,48 +27541,186 @@
         }
       }
     },
-    "Read only. Questions stay on this device." : {
+    "Questions" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nur Lesen. Fragen bleiben auf diesem Gerät."
+            "value" : "Fragen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read only. Questions stay on this device."
+            "value" : "Questions"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solo lectura. Las preguntas se quedan en este dispositivo."
+            "value" : "Preguntas"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lecture seule. Les questions restent sur cet appareil."
+            "value" : "Questions"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sola lettura. Le domande restano su questo dispositivo."
+            "value" : "Domande"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alleen lezen. Vragen blijven op dit apparaat."
+            "value" : "Vragen"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Somente leitura. As perguntas ficam neste dispositivo."
+            "value" : "Perguntas"
+          }
+        }
+      }
+    },
+    "Estimated cost per question" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschätzte Kosten pro Frage"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimated cost per question"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coste estimado por pregunta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coût estimé par question"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Costo stimato per domanda"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschatte kosten per vraag"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custo estimado por pergunta"
+          }
+        }
+      }
+    },
+    "Only your current question goes to the model. Actuali calculates totals on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur deine aktuelle Frage geht an das Modell. Actuali berechnet Summen auf diesem Gerät."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only your current question goes to the model. Actuali calculates totals on this device."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se envía tu pregunta actual al modelo. Actuali calcula los totales en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seule votre question actuelle est envoyée au modèle. Actuali calcule les totaux sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il modello riceve solo la domanda attuale. Actuali calcola i totali su questo dispositivo."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alleen je huidige vraag gaat naar het model. Actuali berekent de totalen op dit apparaat."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apenas a pergunta atual é enviada ao modelo. O Actuali calcula os totais neste dispositivo."
+          }
+        }
+      }
+    },
+    "AI unavailable. Basic questions only. Check More → AI Assistant." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI nicht verfügbar. Nur einfache Fragen. Siehe Mehr → KI-Assistent."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI unavailable. Basic questions only. Check More → AI Assistant."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IA no disponible. Solo preguntas básicas. Consulta Más → Asistente de IA."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IA indisponible. Questions simples uniquement. Voir Plus → Assistant IA."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IA non disponibile. Solo domande semplici. Controlla Altro → Assistente IA."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI niet beschikbaar. Alleen eenvoudige vragen. Kijk bij Meer → AI-assistent."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IA indisponível. Apenas perguntas simples. Veja Mais → Assistente de IA."
           }
         }
       }

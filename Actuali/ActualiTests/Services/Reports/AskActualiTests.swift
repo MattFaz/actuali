@@ -10,6 +10,24 @@ struct AskActualiTests {
         AskActuali.parse(text, after: query, format: .commaDot, currency: "AUD")
     }
 
+    @Test func aiInterpretsQuestionsButCannotSupplyTotals() {
+        func query(_ reply: String, after last: AskActuali? = nil, question: String = "Compare last month and this months grocery spend") -> AskActuali? {
+            AskActualiAI.query(reply, question: question, after: last, format: .commaDot, currency: "AUD", categories: ["Groceries"], payees: ["Market"])
+        }
+        let plan = #"{"intent":"spending","period":"comparison","filter":"category","value":"grocery","excluding":"none"}"#
+        let comparison = AskActuali.spending(.init(filter: .category("Groceries"), period: .comparison))
+        #expect(query(plan) == comparison)
+        let followUp = #"{"intent":"spending","period":"previous","filter":"inherit","value":"","excluding":"none"}"#
+        #expect(query(followUp) == nil)
+        #expect(query(followUp, after: comparison, question: "And last month?") == .spending(.init(filter: .category("Groceries"), period: .previous)))
+        for invalid in ["", "DELETE FROM transactions", "total: 400", plan.replacing("grocery", with: "unknown"), plan.replacing("comparison", with: "annual"), plan.replacing("spending", with: "transfer")] {
+            #expect(query(invalid) == nil)
+        }
+        let purchase = #"{"intent":"afford","period":"current","filter":"all","value":"$30","excluding":"none"}"#
+        #expect(query(purchase, question: "Could I spare $30?") == .afford(cents: 3000))
+        #expect(query(purchase, question: "Could I spare $300?") == nil)
+    }
+
     @Test func spendingConversation() throws {
         let first = try #require(ask("How much did I spend at Coffee House this month?"))
         let comparison = try #require(ask("Compare months", after: first))
@@ -18,6 +36,17 @@ struct AskActualiTests {
         let previous = try #require(ask("What about last month?", after: excluded))
         #expect(previous == .spending(.init(filter: .payee("coffee house"), period: .previous, excluding: "#trip")))
         #expect(ask("Spending on Dining", after: previous) == .spending(.init(filter: .category("dining"))))
+    }
+
+    @Test func explicitMonthComparison() {
+        let question = "Compare last month and this months grocery spend"
+        let groceries = AskActuali.spending(.init(filter: .category("groceries"), period: .comparison))
+        #expect(AskActuali.parse(question, after: nil, format: .commaDot, currency: "AUD", categoryNames: ["Groceries"]) == groceries)
+        #expect(AskActuali.parse(question, after: nil, format: .commaDot, currency: "AUD", categoryNames: ["Grocery", "Groceries"]) ==
+            .spending(.init(filter: .category("grocery"), period: .comparison)))
+        #expect(ask("Compare this month’s and last month’s spending on Groceries") == groceries)
+        #expect(ask("Compare last month with this month", after: ask("Spending on Groceries")) == groceries)
+        #expect(ask("Compare last month and last month’s grocery spend") == nil)
     }
 
     @Test func unsupportedRequests() {
