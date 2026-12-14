@@ -1287,6 +1287,52 @@
         }
       }
     },
+    "Change the payee for this transaction only?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den Zahlungsempfänger nur für diese Transaktion ändern?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the payee for this transaction only?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cambiar el beneficiario solo para esta transacción?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier le bénéficiaire uniquement pour cette transaction ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiare il beneficiario solo per questa transazione?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De begunstigde alleen voor deze transactie wijzigen?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alterar o beneficiário apenas nesta transação?"
+          }
+        }
+      }
+    },
     "Change to %@, the receipt's total" : {
       "localizations" : {
         "de" : {
@@ -4165,6 +4211,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mude para o orçamento da transação para concluir o lançamento."
+          }
+        }
+      }
+    },
+    "Switch this transaction to another payee with the same name? Both payees will remain." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diese Transaktion einen anderen Zahlungsempfänger mit demselben Namen verwenden? Beide bleiben erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch this transaction to another payee with the same name? Both payees will remain."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cambiar esta transacción a otro beneficiario con el mismo nombre? Se conservarán ambos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attribuer cette transaction à un autre bénéficiaire du même nom ? Les deux seront conservés."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assegnare questa transazione a un altro beneficiario con lo stesso nome? Verranno mantenuti entrambi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze transactie aan een andere begunstigde met dezelfde naam koppelen? Beide blijven behouden."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atribuir esta transação a outro beneficiário com o mesmo nome? Os dois serão mantidos."
           }
         }
       }
@@ -39523,6 +39615,52 @@
         }
       }
     },
+    "Create this payee and use it for this transaction?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Zahlungsempfänger erstellen und für diese Transaktion verwenden?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create this payee and use it for this transaction?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Crear este beneficiario y usarlo para esta transacción?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer ce bénéficiaire et l’utiliser pour cette transaction ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creare questo beneficiario e usarlo per questa transazione?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze begunstigde aanmaken en gebruiken voor deze transactie?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Criar este beneficiário e usá-lo nesta transação?"
+          }
+        }
+      }
+    },
     "Create “%@”" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -69395,6 +69533,52 @@
         }
       }
     },
+    "Payee Cleanup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlungsempfänger bereinigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payee Cleanup"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depurar beneficiarios"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nettoyer les bénéficiaires"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riordina beneficiari"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begunstigden opschonen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organizar beneficiários"
+          }
+        }
+      }
+    },
     "Payee Locations" : {
       "comment" : "Payee locations screen title",
       "extractionState" : "stale",
@@ -91224,6 +91408,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este agendamento usa um padrão que o Actuali não consegue ler e não pode ser editado aqui. Salvá-lo substituiria o padrão. Edite-o no Actual."
+          }
+        }
+      }
+    },
+    "This suggestion has changed. Review the updated list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Vorschlag hat sich geändert. Prüfe die aktualisierte Liste."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This suggestion has changed. Review the updated list."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta sugerencia ha cambiado. Revisa la lista actualizada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette suggestion a changé. Consultez la liste mise à jour."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il suggerimento è cambiato. Controlla l’elenco aggiornato."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze suggestie is gewijzigd. Bekijk de bijgewerkte lijst."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta sugestão mudou. Confira a lista atualizada."
           }
         }
       }
