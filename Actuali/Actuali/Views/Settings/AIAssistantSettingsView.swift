@@ -7,9 +7,8 @@ struct AIAssistantSettingsView: View {
 
     @State private var provider = LLMSettings().provider
     @State private var apiKey = ""
-    @State private var claudeModel = LLMSettings().claudeModel ?? .sonnet
     @State private var customURL = LLMSettings().customURL
-    @State private var customModel = LLMSettings().customModel
+    @State private var modelName = LLMSettings().modelName(for: LLMSettings().provider)
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
     @State private var checkTask: Task<Void, Never>?
@@ -30,24 +29,15 @@ struct AIAssistantSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("aiAssistant.provider")
-                if provider == .anthropic {
-                    Picker(String(localized: "Model"), selection: $claudeModel) {
-                        ForEach(ClaudeModel.allCases) { model in
-                            Text(verbatim: model.displayName).tag(model)
-                        }
-                    }
-                    .accessibilityIdentifier("aiAssistant.claudeModel")
-                }
                 if provider == .openAICompatible {
                     TextField(String(localized: "Server URL"), text: $customURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("aiAssistant.serverURL")
-                    TextField(String(localized: "Model Name"), text: $customModel)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier("aiAssistant.modelName")
+                }
+                if !provider.isOnDevice {
+                    modelField
                 }
                 if !provider.isOnDevice {
                     SecureField(
@@ -87,7 +77,7 @@ struct AIAssistantSettingsView: View {
                     NavigationLink {
                         AIFeatureSettingsView(feature: feature, provider: provider)
                     } label: {
-                        LabeledContent(feature.title, value: settings.model(for: feature, provider: provider))
+                        LabeledContent(feature.title, value: shownModel(feature))
                     }
                     .accessibilityIdentifier("aiAssistant.feature.\(feature.rawValue)")
                 }
@@ -133,15 +123,10 @@ struct AIAssistantSettingsView: View {
             settings.provider = provider
             load()
         }
-        .onChange(of: claudeModel) {
+        .onChange(of: modelName) {
             checkTask?.cancel()
             check = .idle
-            settings.claudeModel = claudeModel
-        }
-        .onChange(of: customModel) {
-            checkTask?.cancel()
-            check = .idle
-            settings.customModel = customModel
+            settings.setModelName(modelName, for: provider)
         }
         .onChange(of: customURL) {
             checkTask?.cancel()
@@ -179,7 +164,44 @@ struct AIAssistantSettingsView: View {
         }
     }
 
+    /// Any model ID can be typed, so a newer one needs no update. Anthropic
+    /// also lists the Claude models to pick from.
+    private var modelField: some View {
+        HStack {
+            LabeledContent(String(localized: "Model")) {
+                TextField(
+                    AIFeature.receiptImport.model(for: provider).isEmpty
+                        ? String(localized: "Model Name")
+                        : AIFeature.receiptImport.model(for: provider),
+                    text: $modelName
+                )
+                .multilineTextAlignment(.trailing)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("aiAssistant.modelName")
+            }
+            if provider == .anthropic {
+                Menu {
+                    ForEach(ClaudeModel.allCases) { model in
+                        Button(model.displayName) { modelName = model.rawValue }
+                    }
+                } label: {
+                    Image(systemName: "chevron.up.chevron.down")
+                }
+                .accessibilityLabel(String(localized: "Model"))
+                .accessibilityIdentifier("aiAssistant.claudeModels")
+            }
+        }
+    }
+
+    /// Worked out from the field's own state, so a row redraws as it changes.
+    private func shownModel(_ feature: AIFeature) -> String {
+        let typed = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return provider.isOnDevice || typed.isEmpty ? feature.model(for: provider) : typed
+    }
+
     private func load() {
+        modelName = settings.modelName(for: provider)
         apiKey = settings.apiKey(for: provider)
     }
 
@@ -210,8 +232,7 @@ private struct AIFeatureSettingsView: View {
                     Text(verbatim: settings.model(for: feature, provider: provider))
                 }
                 .accessibilityIdentifier("aiAssistant.model.\(feature.rawValue)")
-                // Nobody knows what the user's own server charges.
-                if provider != .openAICompatible {
+                if settings.hasCostEstimate(for: feature, provider: provider) {
                     LabeledContent(
                         feature.costLabel,
                         value: AIAssistantSettingsView.dollars(

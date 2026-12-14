@@ -8,18 +8,28 @@ struct CustomProviderTests {
         return LLMSettings(defaults: defaults, keychainPrefix: "llm-test-\(UUID().uuidString).")
     }
 
-    @Test func aPickedClaudeModelReplacesEveryFeaturesOwn() throws {
+    @Test func aTypedModelReplacesEveryFeaturesOwn() throws {
         let settings = try makeSettings()
         for feature in AIFeature.allCases {
             #expect(settings.model(for: feature, provider: .anthropic) == feature.model(for: .anthropic))
         }
-        settings.claudeModel = .haiku
+        settings.setModelName(" claude-haiku-5-5 ", for: .anthropic)
         for feature in AIFeature.allCases {
             #expect(settings.model(for: feature, provider: .anthropic) == "claude-haiku-5-5")
             #expect(settings.model(for: feature, provider: .openRouter) == feature.model(for: .openRouter))
             #expect(settings.referenceCost(for: feature, provider: .anthropic)
                 < feature.referenceCost(for: .anthropic))
         }
+        settings.setModelName("", for: .anthropic)
+        #expect(settings.model(for: .receiptImport, provider: .anthropic) == "claude-sonnet-5-5")
+    }
+
+    @Test func aModelWithNoKnownPriceShowsNoEstimate() throws {
+        let settings = try makeSettings()
+        #expect(settings.hasCostEstimate(for: .receiptImport, provider: .anthropic))
+        settings.setModelName("claude-next", for: .anthropic)
+        #expect(settings.model(for: .receiptImport, provider: .anthropic) == "claude-next")
+        #expect(!settings.hasCostEstimate(for: .receiptImport, provider: .anthropic))
     }
 
     @Test func everyOfferedClaudeModelHasAPrice() {
@@ -34,7 +44,7 @@ struct CustomProviderTests {
         #expect(!settings.isConfigured)
         #expect(throws: LLMError.self) { try settings.makeClient(for: .receiptImport) }
 
-        settings.customModel = "llama"
+        settings.setModelName("llama", for: .openAICompatible)
         for address in ["", "llm.example/v1", "ftp://llm.example/v1", "https://"] {
             settings.customURL = address
             #expect(!settings.isConfigured, "\(address)")

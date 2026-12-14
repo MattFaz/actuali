@@ -90,12 +90,10 @@ struct LLMPrices: Sendable, Equatable {
 /// The user's AI provider setup. The provider lives in `UserDefaults`; API
 /// keys live in the Keychain, one per provider, so switching back and forth
 /// doesn't lose one. A feature uses its own model (`AIFeature.model`) unless
-/// the user picks a Claude model, or names one on their own server.
+/// the user names another for the provider.
 struct LLMSettings {
     static let providerKey = "llm.provider"
-    static let claudeModelKey = "llm.model.anthropic"
     static let customURLKey = "llm.custom.baseURL"
-    static let customModelKey = "llm.custom.model"
 
     private let defaults: UserDefaults
     private let keychainPrefix: String
@@ -111,21 +109,24 @@ struct LLMSettings {
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.providerKey) }
     }
 
-    /// The Claude model for every feature, or nil for each feature's own.
-    var claudeModel: ClaudeModel? {
-        get { defaults.string(forKey: Self.claudeModelKey).flatMap(ClaudeModel.init(rawValue:)) }
-        nonmutating set { defaults.set(newValue?.rawValue, forKey: Self.claudeModelKey) }
+    /// The model typed for `provider`, for every feature. Empty uses each
+    /// feature's own.
+    func modelName(for provider: LLMProvider) -> String {
+        defaults.string(forKey: Self.modelKey(provider)) ?? ""
+    }
+
+    func setModelName(_ name: String, for provider: LLMProvider) {
+        defaults.set(name, forKey: Self.modelKey(provider))
+    }
+
+    private static func modelKey(_ provider: LLMProvider) -> String {
+        "llm.model.\(provider.rawValue)"
     }
 
     /// The OpenAI-compatible server's address, as typed.
     var customURL: String {
         get { defaults.string(forKey: Self.customURLKey) ?? "" }
         nonmutating set { defaults.set(newValue, forKey: Self.customURLKey) }
-    }
-
-    var customModel: String {
-        get { defaults.string(forKey: Self.customModelKey) ?? "" }
-        nonmutating set { defaults.set(newValue, forKey: Self.customModelKey) }
     }
 
     /// `customURL` as an address that can be asked, or nil.
@@ -145,11 +146,8 @@ struct LLMSettings {
 
     /// The model `feature` asks of `provider`.
     func model(for feature: AIFeature, provider: LLMProvider) -> String {
-        switch provider {
-        case .anthropic: claudeModel?.rawValue ?? feature.model(for: provider)
-        case .openAICompatible: customModel.trimmingCharacters(in: .whitespacesAndNewlines)
-        case .openRouter, .appleIntelligence: feature.model(for: provider)
-        }
+        let typed = modelName(for: provider).trimmingCharacters(in: .whitespacesAndNewlines)
+        return provider.isOnDevice || typed.isEmpty ? feature.model(for: provider) : typed
     }
 
     /// The cost of a use before there is an average. Another Claude model is
@@ -159,6 +157,21 @@ struct LLMSettings {
         guard let chosen = provider.prices(for: model(for: feature, provider: provider)),
               let usual = provider.prices(for: feature.model(for: provider)) else { return reference }
         return reference * chosen.inputPerMillion / usual.inputPerMillion
+    }
+
+    /// Whether a cost can be shown for `feature`. A model whose price isn't
+    /// known would otherwise show the usual model's.
+    func hasCostEstimate(for feature: AIFeature, provider: LLMProvider) -> Bool {
+        let model = model(for: feature, provider: provider)
+        return switch provider {
+        case .anthropic: provider.prices(for: model) != nil
+        // OpenRouter reports what each request cost, once there is one.
+        case .openRouter:
+            model == feature.model(for: provider)
+                || LLMUsageLog(feature: feature, provider: provider, defaults: defaults).month().uses > 0
+        case .openAICompatible: false
+        case .appleIntelligence: true
+        }
     }
 
     /// Who receives what is sent: a custom provider is named by its host.
