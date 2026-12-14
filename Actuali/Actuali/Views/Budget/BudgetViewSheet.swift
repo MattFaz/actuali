@@ -113,7 +113,7 @@ struct BudgetViewSheet: View {
                 }
             }
             .readableWidth()
-            .navigationTitle(String(localized: "Budget View"))
+            .navigationTitle(String(localized: "Display options"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

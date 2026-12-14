@@ -1,6 +1,6 @@
 import XCTest
 
-/// The ellipsis menu groups style, the Budget View sheet, and month actions.
+/// The Actuali menu's Plan view toggle, month note and display options sheet.
 final class BudgetOptionsMenuUITests: XCTestCase {
     @MainActor private func launchBudgetTab(_ app: XCUIApplication) {
         app.launchArguments = [
@@ -32,11 +32,11 @@ final class BudgetOptionsMenuUITests: XCTestCase {
     }
 
     @MainActor private func openBudgetViewMenu(_ app: XCUIApplication) {
-        app.buttons["Budget options"].tap()
-        let budgetView = app.buttons["Budget View"]
+        app.buttons["Actuali menu"].tap()
+        let budgetView = app.buttons["Display options"]
         XCTAssertTrue(budgetView.waitForExistence(timeout: 5))
         budgetView.tap()
-        XCTAssertTrue(app.navigationBars["Budget View"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Display options"].waitForExistence(timeout: 5))
     }
 
     @MainActor private func closeBudgetViewSheet(_ app: XCUIApplication) {
@@ -71,33 +71,30 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         }
     }
 
-    @MainActor private func openStyleMenu(_ app: XCUIApplication) {
-        app.buttons["Budget options"].tap()
-        app.buttons["Style"].tap()
+    /// Flip between the Plan (clean) and compact layouts.
+    @MainActor private func togglePlanView(_ app: XCUIApplication) {
+        app.buttons["Actuali menu"].tap()
+        let planView = app.buttons["Plan view"]
+        XCTAssertTrue(planView.waitForExistence(timeout: 5))
+        planView.tap()
     }
 
     @MainActor
-    func testEllipsisOffersThreeSubmenusAndNoteAction() {
+    func testMenuGroupsBudgetSettings() {
         let app = XCUIApplication()
         launchBudgetTab(app)
 
-        let optionsMenu = app.buttons["Budget options"]
-        XCTAssertTrue(optionsMenu.waitForExistence(timeout: 10))
-        optionsMenu.tap()
-        for submenu in ["Style", "Budget View", "Actions"] {
-            XCTAssertTrue(app.buttons[submenu].waitForExistence(timeout: 5),
-                          "the ellipsis menu should offer '\(submenu)'")
+        let menu = app.buttons["Actuali menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        for item in ["Plan view", "Display options"] {
+            XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5), "the menu should offer '\(item)'")
         }
-        XCTAssertFalse(app.buttons["Clean"].exists, "style options should be inside Style")
-        XCTAssertFalse(app.buttons["Show Overview"].exists, "display options should be inside Budget View")
-        XCTAssertFalse(app.buttons["Hidden Categories"].exists,
-                       "Hidden Categories belongs to the Actuali logo menu")
-        XCTAssertFalse(app.buttons["New Category"].exists)
-        XCTAssertFalse(app.buttons["Reorder Items"].exists)
-        XCTAssertFalse(app.buttons["Notes"].exists,
-                       "month notes should not have a separate submenu")
+        XCTAssertFalse(app.buttons["Show Overview"].exists, "display options should be inside their sheet")
+        XCTAssertFalse(app.buttons["New Category"].exists, "category actions sit in a submenu")
+        XCTAssertFalse(app.buttons["Budget options"].exists, "there is no second menu")
         XCTAssertTrue(app.buttons["budget.monthNote"].waitForExistence(timeout: 5),
-                      "Add Note or Edit Note should be directly in the ellipsis menu")
+                      "the month note should be directly in the menu")
     }
 
     @MainActor
@@ -248,7 +245,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         launchBudgetTab(app)
         openBudgetViewMenu(app)
 
-        let navigationBar = app.navigationBars["Budget View"]
+        let navigationBar = app.navigationBars["Display options"]
         XCTAssertTrue(navigationBar.waitForExistence(timeout: 5),
                       "Budget View options should open as one sheet")
 
@@ -286,19 +283,16 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         )
         infoAlert.buttons["OK"].tap()
         closeBudgetViewSheet(app)
-        XCTAssertTrue(app.buttons["Budget options"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.buttons["Actuali menu"].waitForExistence(timeout: 5),
                       "The sheet should return to the Budget screen")
     }
 
     @MainActor
-    func testStyleSubmenuChangesStyleAndKeepsCompactSettingsAvailable() {
+    func testPlanViewToggleChangesStyleAndKeepsCompactSettingsAvailable() {
         let app = XCUIApplication()
         launchBudgetTab(app)
 
-        openStyleMenu(app)
-        XCTAssertTrue(app.buttons["Clean"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Compact"].exists)
-        app.buttons["Compact"].tap()
+        togglePlanView(app)
 
         openBudgetViewMenu(app)
         let spent = budgetViewToggle(app, "budgetView.showCompactSpentColumn")
@@ -310,8 +304,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Progress Indicators"].exists)
         closeBudgetViewSheet(app)
 
-        openStyleMenu(app)
-        app.buttons["Clean"].tap()
+        togglePlanView(app)
         openBudgetViewMenu(app)
         let cleanOverview = budgetViewToggle(app, "budgetView.showOverview")
         XCTAssertTrue(isOn(cleanOverview))
@@ -328,9 +321,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         let app = XCUIApplication()
         launchBudgetTab(app)
 
-        openStyleMenu(app)
-        XCTAssertTrue(app.buttons["Compact"].waitForExistence(timeout: 5))
-        app.buttons["Compact"].tap()
+        togglePlanView(app)
 
         let headerWithTotals = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH 'Essentials, expanded, budgeted '")
@@ -398,14 +389,12 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(closeSummary.waitForExistence(timeout: 5), "the row opens the budget summary")
         closeSummary.tap()
 
-        openStyleMenu(app)
-        app.buttons["Compact"].tap()
+        togglePlanView(app)
         openBudgetViewMenu(app)
         let compactOverview = budgetViewToggle(app, "budgetView.showOverview")
         XCTAssertTrue(isOn(compactOverview), "Show Overview defaults on for Compact")
         closeBudgetViewSheet(app)
-        openStyleMenu(app)
-        app.buttons["Clean"].tap()
+        togglePlanView(app)
 
         openBudgetViewMenu(app)
         let cleanOverview = budgetViewToggle(app, "budgetView.showOverview")
@@ -597,11 +586,11 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             "selecting a month should dismiss the picker"
         )
 
-        let optionsMenu = app.buttons["Budget options"]
+        let optionsMenu = app.buttons["Actuali menu"]
         XCTAssertTrue(optionsMenu.waitForExistence(timeout: 5))
         optionsMenu.tap()
         XCTAssertFalse(app.buttons["Notes"].exists)
         XCTAssertTrue(app.buttons["budget.monthNote"].waitForExistence(timeout: 5),
-                      "month notes should be a direct action in the ellipsis menu")
+                      "month notes should be a direct action in the menu")
     }
 }

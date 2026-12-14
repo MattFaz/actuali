@@ -439,8 +439,28 @@ struct BudgetView: View {
             monthStepper
         }
         ToolbarItem(placement: .topBarLeading) {
-            // Reorder mode replaces the table, so it keeps a visible way out
-            // beside the menu item that turned it on.
+            BudgetActionsMenu(
+                hasBudget: budgetStore.currentBudgetMonth != nil,
+                onNewCategory: { newBudgetItem = .category },
+                canAddCategory: firstSelectableGroupId != nil,
+                onNewGroup: { newBudgetItem = .group },
+                onToggleReorder: { toggleReordering() },
+                onExpandAllGroups: { expandAllGroups() },
+                onCollapseAllGroups: { collapseAllGroups() },
+                isReordering: isReordering,
+                showHiddenCategories: $budgetStore.showHiddenCategories,
+                onCopyPreviousMonthBudget: { copyPreviousMonthBudget() },
+                onSetBudgetsToZero: { setBudgetsToZero() },
+                onTemplateAction: { runTemplates($0) },
+                onCleanup: { runCleanup() },
+                monthNote: displayedMonthNote,
+                onEditMonthNote: { editingMonthNote = true },
+                onEditDisplayOptions: { editingBudgetViewOptions = true }
+            )
+            .tint(.primary)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            // Reorder mode replaces the table, so it keeps a visible way out.
             if isReordering {
                 Button("Done") {
                     toggleReordering()
@@ -448,38 +468,6 @@ struct BudgetView: View {
                 .fontWeight(.semibold)
                 .accessibilityIdentifier("budget.reorderDone")
             }
-        }
-        ToolbarItem(placement: .topBarLeading) {
-            if budgetStore.currentBudgetMonth != nil {
-                BudgetActionsMenu(
-                    onNewCategory: { newBudgetItem = .category },
-                    canAddCategory: firstSelectableGroupId != nil,
-                    onNewGroup: { newBudgetItem = .group },
-                    onToggleReorder: { toggleReordering() },
-                    onExpandAllGroups: { expandAllGroups() },
-                    onCollapseAllGroups: { collapseAllGroups() },
-                    isReordering: isReordering,
-                    showHiddenCategories: $budgetStore.showHiddenCategories
-                )
-                .tint(.primary)
-            }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            let hasBudget = budgetStore.currentBudgetMonth != nil
-            BudgetOptionsMenu(
-                onCopyPreviousMonthBudget: hasBudget ? { copyPreviousMonthBudget() } : nil,
-                onSetBudgetsToZero: hasBudget ? { setBudgetsToZero() } : nil,
-                // Keep template actions visible in the ellipsis, but disabled until
-                // the synced Goal Templates feature is enabled in More → Transactions & Automation.
-                onTemplateAction: hasBudget ? { runTemplates($0) } : nil,
-                onCleanup: hasBudget && budgetStore.currentBudgetMonth?.isTrackingBudget == false
-                    ? { runCleanup() } : nil,
-                monthNote: displayedMonthNote,
-                onEditMonthNote: hasBudget ? { editingMonthNote = true } : nil,
-                onEditBudgetViewOptions: { editingBudgetViewOptions = true }
-            )
-            .tint(.primary)
-            .accessibilityIdentifier("budget.optionsMenu")
         }
     }
 
