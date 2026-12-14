@@ -48,15 +48,25 @@ struct ReportsTabView: View {
                         // above the scroll view that cut them off flush
                         // against the picker.
                         .safeAreaInset(edge: .top, spacing: 0) {
-                            dashboardPicker
-                                // Lined up with the dashboard cards below.
-                                .padding(.horizontal, sideMargin)
-                                .padding(.vertical, 8)
-                                // The navigation bar is hidden here, so the bar
-                                // covers the status bar strip as well.
-                                .background {
-                                    Rectangle().fill(.bar).ignoresSafeArea(.container, edges: .top)
+                            HStack {
+                                dashboardPicker
+                                NavigationLink {
+                                    MonthlyReviewView(month: budgetStore.currentBudgetMonth?.month ?? BudgetMonthMath.currentMonth())
+                                } label: {
+                                    Label("Monthly review", systemImage: "calendar.badge.clock")
+                                        .labelStyle(.iconOnly)
+                                        .frame(width: 44, height: 44)
                                 }
+                                .accessibilityIdentifier("reports.monthlyReview")
+                            }
+                            // Lined up with the dashboard cards below.
+                            .padding(.horizontal, sideMargin)
+                            .padding(.vertical, 8)
+                            // The navigation bar is hidden here, so the bar
+                            // covers the status bar strip as well.
+                            .background {
+                                Rectangle().fill(.bar).ignoresSafeArea(.container, edges: .top)
+                            }
                         }
                 }
             }
