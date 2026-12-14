@@ -377,10 +377,65 @@ class CommandTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"PATH": os.getcwd() + os.pathsep + os.environ["PATH"]}):
             self.assertEqual(AI_REVIEW.gh("api", stdin="sent"), "one\rstill one\nsent")
 
+    def test_gh_logs_stderr_and_attaches_it_to_the_error(self):
+        Path("gh").write_text("#!/bin/sh\necho 'HTTP 406: diff too large' >&2\nexit 1\n")
+        os.chmod("gh", 0o755)
+        log = io.StringIO()
+        with mock.patch.dict(os.environ, {"PATH": os.getcwd() + os.pathsep + os.environ["PATH"]}):
+            with contextlib.redirect_stderr(log), self.assertRaises(subprocess.CalledProcessError) as raised:
+                AI_REVIEW.gh("pr", "diff", "7")
+        self.assertEqual(raised.exception.stderr, b"HTTP 406: diff too large\n")
+        self.assertEqual(log.getvalue(), "HTTP 406: diff too large\n")
+
+    def test_oversized_diff_from_a_shallow_checkout_excludes_base_only_changes(self):
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", *args]
+            ).decode().strip()
+
+        git("init", "-q", "-b", "main", "source")
+        os.chdir("source")
+        git("config", "user.name", "Test")
+        git("config", "user.email", "test@example.com")
+        git("commit", "-qm", "common", "--allow-empty")
+        base = git("rev-parse", "HEAD")
+        git("clone", "-q", "--depth=1", Path.cwd().as_uri(), "../runner")
+        git("checkout", "-qb", "topic")
+        Path("icon").write_bytes(b"one\rstill one\n")
+        git("add", "icon")
+        git("commit", "-qm", "icon")
+        git("checkout", "-q", "main")
+        Path("merged").touch()
+        git("add", "merged")
+        git("commit", "-qm", "merged into topic")
+        git("checkout", "-q", "topic")
+        git("merge", "-q", "--no-edit", "main")
+        head = git("rev-parse", "HEAD")
+        git("checkout", "-q", "main")
+        Path("base").touch()
+        git("add", "base")
+        git("commit", "-qm", "base only")
+        os.chdir("../runner")
+
+        error = subprocess.CalledProcessError(1, "gh", stderr=b"HTTP 406: diff too large")
+        with mock.patch.object(AI_REVIEW, "gh", side_effect=error):
+            diff = AI_REVIEW.pr_diff("MattFaz/actuali", "7", "main", head)
+        self.assertIn("+one\rstill one\n", diff)
+        self.assertNotIn("b/merged", diff)
+        self.assertNotIn("a/base", diff)
+        self.assertEqual(git("rev-parse", "HEAD"), base)
+        self.assertFalse(Path("icon").exists())
+
+    def test_other_diff_failures_propagate(self):
+        error = subprocess.CalledProcessError(1, "gh", stderr=b"HTTP 403")
+        with mock.patch.object(AI_REVIEW, "gh", side_effect=error), self.assertRaises(subprocess.CalledProcessError) as raised:
+            AI_REVIEW.pr_diff("MattFaz/actuali", "7", "base", "head")
+        self.assertIs(raised.exception, error)
+
     def snapshot(self, reviews="", shape=SHAPE_ON_TOP):
         def answer(args, stdin):
             if args[:2] == ("pr", "view"):
-                return "abc123\n"
+                return json.dumps({"baseRefName": "main", "headRefOid": "abc123"})
             if args[:2] == ("pr", "diff"):
                 return RAW_DIFF
             if args[:2] == ("api", "graphql"):
