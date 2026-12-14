@@ -59,18 +59,20 @@ struct BudgetStoreUpdateTransferTests {
 
     /// Seed both legs of a Checking → Savings transfer for $25.00.
     private func seedTransfer(into database: BudgetDatabase,
-                              sourceCategoryId: String? = nil) throws -> (source: Transaction, target: Transaction) {
+                              sourceCategoryId: String? = nil,
+                              sourceNotes: String? = nil,
+                              targetNotes: String? = nil) throws -> (source: Transaction, target: Transaction) {
         let source = Transaction(
             id: "leg-out", accountId: "acct-checking", date: 20_260_610, amount: -2500,
             payeeId: "payee-savings", payeeName: nil, categoryId: sourceCategoryId,
-            categoryName: nil, notes: nil, cleared: false, reconciled: false,
+            categoryName: nil, notes: sourceNotes, cleared: false, reconciled: false,
             transferId: "leg-in", isParent: false, parentId: nil, tombstone: false,
             sortOrder: 1000, importedPayee: nil
         )
         let target = Transaction(
             id: "leg-in", accountId: "acct-savings", date: 20_260_610, amount: 2500,
             payeeId: "payee-checking", payeeName: nil, categoryId: nil,
-            categoryName: nil, notes: nil, cleared: false, reconciled: false,
+            categoryName: nil, notes: targetNotes, cleared: false, reconciled: false,
             transferId: "leg-out", isParent: false, parentId: nil, tombstone: false,
             sortOrder: 1000, importedPayee: nil
         )
@@ -136,6 +138,45 @@ struct BudgetStoreUpdateTransferTests {
         #expect(inn["transferred_id"] == "leg-out")
         #expect(out["description"] == "payee-savings")
         #expect(inn["description"] == "payee-checking")
+    }
+
+    @Test(arguments: [true, false])
+    func aNewTransferKeepsTheReceiptOnTheEnteredLeg(openedLegIsSource: Bool) async throws {
+        let (database, path) = try await makeDatabase()
+        defer { cleanup(path) }
+        let store = try await makeStore(database: database)
+        let notes = "Gift\n" + PurchaseDetailsTests.taggedBlock
+
+        try await store.createTransfer(
+            fromAccountId: "acct-checking", toAccountId: "acct-savings", amountCents: 2500,
+            date: 20_260_610, notes: notes, cleared: false, openedLegIsSource: openedLegIsSource
+        )
+
+        let legs = try rows(path: path).values
+        let source = try #require(legs.first { $0["acct"] as String == "acct-checking" })
+        let target = try #require(legs.first { $0["acct"] as String == "acct-savings" })
+        #expect(source["notes"] == (openedLegIsSource ? notes : "Gift"))
+        #expect(target["notes"] == (openedLegIsSource ? "Gift" : notes))
+    }
+
+    @Test func editingATransferKeepsEachLegsOwnPurchaseDetails() async throws {
+        let (database, path) = try await makeDatabase()
+        defer { cleanup(path) }
+        let store = try await makeStore(database: database)
+        let outBlock = PurchaseDetailsTests.taggedBlock
+        let inBlock = PurchaseDetailsTests.block(#"{"v":1,"orders":[]}"#)
+        let (_, target) = try seedTransfer(
+            into: database, sourceNotes: "Old\n" + outBlock, targetNotes: "Old\n" + inBlock
+        )
+
+        // Opened on the target leg, so a swapped notes ternary would cross the blocks.
+        try await store.saveTransaction(
+            form(notes: "New\n" + inBlock, openedLegIsSource: false), editing: target
+        )
+
+        let byId = try rows(path: path)
+        #expect(try #require(byId["leg-out"])["notes"] == "New\n" + outBlock)
+        #expect(try #require(byId["leg-in"])["notes"] == "New\n" + inBlock)
     }
 
     @Test func retargetingATransferMovesThePartnerLegAndRemapsPayees() async throws {

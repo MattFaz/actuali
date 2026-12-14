@@ -184,6 +184,22 @@ struct BudgetStoreConvertToTransferTests {
         #expect(partner["notes"] == "fixed up")
     }
 
+    @Test func convertingDoesNotCopyThePurchaseDetailsToTheNewLeg() async throws {
+        let (database, path) = try await makeDatabase()
+        defer { cleanup(path) }
+        let store = try await makeStore(database: database)
+        let imported = try seedImported(into: database)
+        let notes = "Gift\n" + PurchaseDetailsTests.taggedBlock
+
+        try await store.saveTransaction(form(notes: notes), editing: imported)
+
+        let all = try rows(path: path)
+        let leg = try #require(all.first { $0["id"] as String == "tx-imported" })
+        let partner = try #require(all.first { $0["id"] as String != "tx-imported" })
+        #expect(leg["notes"] == notes)
+        #expect(partner["notes"] == "Gift")
+    }
+
     @Test func convertingHonoursAnAccountChangeMadeInTheSameEdit() async throws {
         let (database, path) = try await makeDatabase()
         defer { cleanup(path) }

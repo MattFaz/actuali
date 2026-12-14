@@ -26,6 +26,13 @@ struct TransactionSearchMatcherTests {
         #expect(!TransactionSearchMatcher("fuel").matches(tx))
     }
 
+    @Test(arguments: [("Gift", true), ("#trip", true), ("orders", false), ("minor", false)])
+    func purchaseNoteMatchesUserTextAndSummaryButNotJSON(query: String, expected: Bool) {
+        let json = ##"{"v":1,"orders":[{"items":[{"title":"Item","total_minor":500}]}]}"##
+        let tx = makeTransaction(amount: -500, notes: "Gift\n" + PurchaseDetailsTests.block(json))
+        #expect(TransactionSearchMatcher(query).matches(tx) == expected)
+    }
+
     @Test func numericQueryStillMatchesTextFields() {
         let tx = makeTransaction(amount: -9999, notes: "invoice 12")
         #expect(TransactionSearchMatcher("12").matches(tx))

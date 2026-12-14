@@ -320,6 +320,17 @@ struct RulesEngineTests {
         #expect(updated.categoryId == "cat-coffee")
     }
 
+    @Test(arguments: [("is", "Gift", true), ("contains", "orders", false)])
+    func notesConditionsIgnoreTheReceipt(op: String, value: String, matches: Bool) {
+        let rule = parseRule(
+            conditions: #"[{"op":"\#(op)","field":"notes","value":"\#(value)","type":"string"}]"#,
+            actions: #"[{"op":"set","field":"category","value":"cat-hit"}]"#
+        )
+        let tx = makeTransaction(notes: "Gift\n" + PurchaseDetailsTests.taggedBlock)
+        let (updated, _) = applied(tx, rules: [rule])
+        #expect((updated.categoryId == "cat-hit") == matches)
+    }
+
     /// Upstream coerces a missing string field to "" before comparing
     /// (`fieldValue ??= ''`), so a note-less transaction matches `is ""`.
     @Test func emptyNotesMatchesIsEmptyString() {
@@ -514,6 +525,28 @@ struct RulesEngineTests {
         let tx = makeTransaction(importedPayee: "X-Co", notes: "lunch")
         let (updated, _) = applied(tx, rules: [rule])
         #expect(updated.notes == "lunch [auto]")
+    }
+
+    @Test(arguments: [("append-notes", "lunch [auto]"), ("prepend-notes", "[auto] lunch")])
+    func notesRulesEditTextAboveTheReceipt(op: String, expected: String) {
+        let value = op == "append-notes" ? " [auto]" : "[auto] "
+        let rule = parseRule(
+            conditions: #"[{"op":"contains","field":"imported_description","value":"X"}]"#,
+            actions: #"[{"op":"\#(op)","value":"\#(value)"}]"#
+        )
+        let tx = makeTransaction(importedPayee: "X-Co", notes: "lunch\n" + PurchaseDetailsTests.taggedBlock)
+        let (updated, _) = applied(tx, rules: [rule])
+        #expect(updated.notes == expected + "\n" + PurchaseDetailsTests.taggedBlock)
+    }
+
+    @Test func settingNotesKeepsReceipt() {
+        let rule = parseRule(
+            conditions: #"[{"op":"is","field":"notes","value":"Gift"}]"#,
+            actions: #"[{"op":"set","field":"notes","value":"Updated"}]"#
+        )
+        let tx = makeTransaction(notes: "Gift\n" + PurchaseDetailsTests.taggedBlock)
+        let (updated, _) = applied(tx, rules: [rule])
+        #expect(updated.notes == "Updated\n" + PurchaseDetailsTests.taggedBlock)
     }
 
     @Test func prependNotesPrepends() {

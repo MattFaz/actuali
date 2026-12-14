@@ -158,6 +158,14 @@ struct ScheduleWriteBuilderTests {
         #expect(fields.categoryId == "cat-1")
         #expect(fields.notes == "Future purchase")
 
+        var receipt = form
+        receipt.notes = "Future purchase\n" + PurchaseDetailsTests.taggedBlock
+        let receiptFields = try FutureTransactionSchedule.fields(
+            from: receipt, payeeId: "payee-1", offBudgetAccountIds: []
+        )
+        // A one-off receipt stays off the schedule.
+        #expect(receiptFields.notes == "Future purchase")
+
         let offBudgetFields = try FutureTransactionSchedule.fields(
             from: form,
             payeeId: "payee-1",

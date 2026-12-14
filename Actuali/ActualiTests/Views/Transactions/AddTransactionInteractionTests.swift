@@ -16,17 +16,20 @@ struct AddTransactionInteractionTests {
 
         init(
             store: BudgetStore,
+            editing: Actuali.Transaction? = nil,
+            notes: String = "",
             saveOverride: ((BudgetStore.TransactionForm) async throws -> PendingImportApprover.SaveResult)? = nil
         ) throws {
             let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
             previousWindow = scene.windows.first { $0.isKeyWindow }
             controller = UIHostingController(rootView: AnyView(
-                AddTransactionView(
+                (editing.map { AddTransactionView(editing: $0) } ?? AddTransactionView(
                     accountId: "acct-1",
                     payee: "Cafe",
                     amountCents: 1000,
+                    notes: notes,
                     saveOverride: saveOverride
-                )
+                ))
                 .environmentObject(store)
             ))
             window = UIWindow(windowScene: scene)
@@ -68,6 +71,17 @@ struct AddTransactionInteractionTests {
             return all.count == 2 ? all[1] : nil
         }
 
+        /// Fire the form's ⌘Return shortcut, which runs the same save as the button.
+        func tapSave() throws {
+            let command = try #require(controller.keyCommands?.first {
+                $0.input == "\r" && $0.modifierFlags == .command
+            })
+            let action = try #require(command.action)
+            // Nil target walks the responder chain from the focused notes field.
+            #expect(try notesField().becomeFirstResponder())
+            #expect(UIApplication.shared.sendAction(action, to: nil, from: command, for: nil))
+        }
+
         func enterNotes(_ text: String) throws {
             let field = try notesField()
             field.text = text
@@ -106,6 +120,41 @@ struct AddTransactionInteractionTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(predicate())
+    }
+
+    @Test func editingHidesTheReceiptFromNotes() async throws {
+        let (store, database, path) = try await Self.fixture()
+        defer { cleanup(path) }
+        var transaction = try #require(await database.fetchTransaction(id: "history"))
+        transaction.notes = "Gift\n" + PurchaseDetailsTests.taggedBlock
+        let form = try HostedForm(store: store, editing: transaction)
+        defer { form.close() }
+        try await Self.waitUntil { (try? form.notesField().text) == "Gift" }
+
+        try form.enterNotes("New")
+        try form.tapSave()
+        try await Self.waitUntil {
+            let stored = try? database.dbQueueForTesting.read { db in
+                try String.fetchOne(db, sql: "SELECT notes FROM transactions WHERE id = 'history'")
+            }
+            return stored == "New\n" + PurchaseDetailsTests.taggedBlock
+        }
+    }
+
+    @Test func prefilledNotesHideTheReceiptAndKeepItOnSave() async throws {
+        let (store, database, path) = try await Self.fixture()
+        defer { cleanup(path) }
+        let form = try HostedForm(store: store, notes: "Gift\n" + PurchaseDetailsTests.taggedBlock)
+        defer { form.close() }
+        try await Self.waitUntil { (try? form.notesField().text) == "Gift" }
+
+        try form.tapSave()
+        try await Self.waitUntil {
+            let stored = try? database.dbQueueForTesting.read { db in
+                try String.fetchOne(db, sql: "SELECT notes FROM transactions WHERE notes LIKE 'Gift%'")
+            }
+            return stored == "Gift\n" + PurchaseDetailsTests.taggedBlock
+        }
     }
 
     @Test func rapidNotesEditsOnlyLookUpTheLatestInput() async throws {
