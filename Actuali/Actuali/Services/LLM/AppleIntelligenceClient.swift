@@ -32,8 +32,9 @@ struct AppleIntelligenceClient: LLMClient {
 
     func complete(_ prompt: AIPrompt) async throws -> AIReply {
         try await checkAccess()
-        guard #available(iOS 26, *) else { throw LLMError.invalidResponse }
-        let schema = try JSONDecoder().decode(GenerationSchema.self, from: prompt.schema)
+        guard #available(iOS 26, *), let schema = try? JSONDecoder().decode(GenerationSchema.self, from: prompt.schema) else {
+            throw LLMError.invalidResponse
+        }
         let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: prompt.system)
         let input = try await input(for: prompt)
         #if canImport(FoundationModels, _version: 2)
@@ -41,7 +42,14 @@ struct AppleIntelligenceClient: LLMClient {
         #else
         let options = GenerationOptions(sampling: .greedy)
         #endif
-        let response = try await session.respond(to: input, schema: schema, options: options)
+        let response: LanguageModelSession.Response<GeneratedContent>
+        do {
+            response = try await session.respond(to: input, schema: schema, options: options)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw Self.generationError(error)
+        }
         var usage = LLMUsage(inputTokens: 0, outputTokens: 0, reportedCostUSD: 0)
         #if canImport(FoundationModels, _version: 2)
         if #available(iOS 27, *) {
@@ -53,24 +61,51 @@ struct AppleIntelligenceClient: LLMClient {
     }
 
     @available(iOS 26, *)
+    static func generationError(_ error: any Error) -> LLMError {
+        #if canImport(FoundationModels, _version: 2)
+        if #available(iOS 27, *), let error = error as? LanguageModelError {
+            switch error {
+            case .contextSizeExceeded: return .truncated
+            case .guardrailViolation, .refusal: return .refused
+            case .rateLimited: return .rateLimited
+            default: return .invalidResponse
+            }
+        }
+        #endif
+        if let error = error as? LanguageModelSession.GenerationError {
+            switch error {
+            case .exceededContextWindowSize: return .truncated
+            case .guardrailViolation, .refusal: return .refused
+            case .rateLimited: return .rateLimited
+            default: return .invalidResponse
+            }
+        }
+        return .invalidResponse
+    }
+
+    @available(iOS 26, *)
+    @concurrent
     func input(for prompt: AIPrompt) async throws -> Prompt {
         var parts: [Prompt] = []
         for (index, image) in prompt.images.enumerated() {
             try Task.checkCancellation()
             parts.append(Prompt("Image \(index + 1):"))
+            let unreadable = LLMError.unavailable(String(localized: "Couldn’t read photo \((index + 1).formatted()). Remove it or try a clearer photo."))
             #if canImport(FoundationModels, _version: 2)
             if #available(iOS 27, *), !useOCR {
                 guard let source = CGImageSourceCreateWithData(image.data as CFData, nil),
                       let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-                    throw LLMError.invalidResponse
+                    throw unreadable
                 }
                 parts.append(Prompt(Attachment(decoded)))
                 continue
             }
             #endif
-            let lines = try await RecognizeTextRequest().perform(on: image.data)
+            let lines = try? await RecognizeTextRequest().perform(on: image.data)
+            try Task.checkCancellation()
+            guard let lines else { throw unreadable }
             let text = lines.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-            guard !text.isEmpty else { throw LLMError.invalidResponse }
+            guard !text.isEmpty else { throw unreadable }
             parts.append(Prompt(text))
         }
         parts.append(Prompt(prompt.text))

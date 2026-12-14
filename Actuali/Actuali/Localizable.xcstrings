@@ -23917,6 +23917,52 @@
         }
       }
     },
+    "Couldn’t read photo %@. Remove it or try a clearer photo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto %@ konnte nicht gelesen werden. Entferne es oder versuche es mit einem schärferen Foto."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read photo %@. Remove it or try a clearer photo."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo leer la foto %@. Elimínala o prueba con una foto más nítida."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire la photo %@. Supprimez-la ou essayez une photo plus nette."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile leggere la foto %@. Rimuovila o prova con una foto più nitida."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto %@ kon niet worden gelezen. Verwijder de foto of probeer een scherpere foto."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível ler a foto %@. Remova-a ou tente uma foto mais nítida."
+          }
+        }
+      }
+    },
     "Apple Intelligence requires iOS 26 or later." : {
       "localizations" : {
         "de" : {

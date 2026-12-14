@@ -190,7 +190,7 @@ private struct AIFeatureSettingsView: View {
             Section(String(localized: "This Month")) {
                 let month = LLMUsageLog(feature: feature, provider: provider).month()
                 LabeledContent(feature.usesLabel, value: month.uses.formatted())
-                if !provider.isOnDevice || supportsUsage {
+                if !provider.isOnDevice || month.inputTokens > 0 || month.outputTokens > 0 {
                     LabeledContent(
                         String(localized: "Tokens"),
                         value: (month.inputTokens + month.outputTokens).formatted()
@@ -201,13 +201,6 @@ private struct AIFeatureSettingsView: View {
         .readableWidth()
         .navigationTitle(feature.title)
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var supportsUsage: Bool {
-        if #available(iOS 27, *) {
-            return true
-        }
-        return false
     }
 
     private func shares(_ data: AIData) -> Binding<Bool> {

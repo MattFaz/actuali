@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 import Testing
 @testable import Actuali
 
@@ -212,10 +213,27 @@ struct ReceiptImportEvalTests {
         _ = try await AppleIntelligenceClient().input(for: prompt)
         prompt.images = [AIImage(data: Data("invalid".utf8), mediaType: "image/png")]
         for ocr in [true, false] {
-            await #expect(throws: (any Error).self) {
+            let number = 1
+            let reason = String(localized: "Couldn’t read photo \(number.formatted()). Remove it or try a clearer photo.")
+            await #expect(throws: LLMError.unavailable(reason)) {
                 _ = try await AppleIntelligenceClient(useOCR: ocr).input(for: prompt)
             }
         }
+    }
+
+    @Test func appleGenerationFailuresUseAppMessages() {
+        guard #available(iOS 26, *) else { return }
+        let map = AppleIntelligenceClient.generationError
+        #if canImport(FoundationModels, _version: 2)
+        if #available(iOS 27, *) {
+            #expect(map(LanguageModelError.contextSizeExceeded(.init(contextSize: 10, tokenCount: 11, debugDescription: "internal"))) == .truncated)
+            #expect(map(LanguageModelError.guardrailViolation(.init(debugDescription: "internal"))) == .refused)
+            return
+        }
+        #endif
+        let context = LanguageModelSession.GenerationError.Context(debugDescription: "internal")
+        #expect(map(LanguageModelSession.GenerationError.exceededContextWindowSize(context)) == .truncated)
+        #expect(map(LanguageModelSession.GenerationError.guardrailViolation(context)) == .refused)
     }
 
     @Test func appleEvalsAreExplicitAndKeyless() {
