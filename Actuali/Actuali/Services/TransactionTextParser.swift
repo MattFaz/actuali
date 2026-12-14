@@ -98,7 +98,7 @@ enum TransactionTextParser {
             generating: ExtractedTransaction.self
         )
         let extracted = response.content
-        let date = extractDate(from: text)
+        let date = dateMatch(in: text)?.date
         let payee = resolvePayee(extracted.payee, in: text, isIncome: extracted.isIncome)
         let cardHint = resolveCardHint(extracted.cardHint, in: text)
         return ParsedMessage(
@@ -128,7 +128,7 @@ enum TransactionTextParser {
             sourceCurrencyCode: extractCurrencyCode(from: text),
             payee: extractMerchant(from: text),
             cardHint: extractCardHint(from: text),
-            date: extractDate(from: text),
+            date: dateMatch(in: text)?.date,
             isIncome: isIncome,
             rawText: text
         )
@@ -262,12 +262,11 @@ enum TransactionTextParser {
     }
 
     /// Extract the first date found via NSDataDetector.
-    private static func extractDate(from text: String) -> Date? {
+    static func dateMatch(in text: String) -> NSTextCheckingResult? {
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue) else {
             return nil
         }
-        let matches = detector.matches(in: text, range: NSRange(text.startIndex..., in: text))
-        return matches.first?.date
+        return detector.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
     }
 
     // ponytail: When spending money, "from [Wallet/Bank]" indicates the funding source.

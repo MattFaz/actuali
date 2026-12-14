@@ -1,10 +1,14 @@
 import Foundation
 
-/// The AI services Actuali can send receipt photos to. Each needs the user's
-/// own API key; nothing is sent to any of them until one is configured.
+/// The AI services Actuali can send receipt photos to. Only cloud providers need a key.
 enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     case anthropic
     case openRouter
+    case appleIntelligence
+
+    var isOnDevice: Bool {
+        self == .appleIntelligence
+    }
 
     var id: String {
         rawValue
@@ -15,6 +19,7 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .anthropic: "Anthropic"
         case .openRouter: "OpenRouter"
+        case .appleIntelligence: "Apple Intelligence"
         }
     }
 
@@ -35,6 +40,7 @@ enum LLMProvider: String, CaseIterable, Identifiable, Sendable {
     func makeClient(apiKey: String, model: String) -> any LLMClient {
         switch self {
         case .anthropic: AnthropicClient(apiKey: apiKey, model: model)
+        case .appleIntelligence: AppleIntelligenceClient()
         case .openRouter: OpenRouterClient(apiKey: apiKey, model: model)
         }
     }
@@ -69,15 +75,22 @@ struct LLMSettings {
 
     /// What `feature` may send: its declared data, less what the user
     /// switched off.
-    func access(for feature: AIFeature) -> AIDataAccess {
-        AIDataAccess(feature: feature, withheld: Set(feature.optional.filter {
-            defaults.object(forKey: Self.sharingKey($0, feature)) as? Bool == false
+    func access(for feature: AIFeature, provider: LLMProvider? = nil) -> AIDataAccess {
+        let local = (provider ?? self.provider).isOnDevice
+        return AIDataAccess(feature: feature, withheld: Set(feature.optional.filter {
+            let key = Self.sharingKey($0, feature)
+            // Inherit existing restrictions, but never let a local opt-in expand cloud access.
+            if local, let allowed = defaults.object(forKey: key + ".local") as? Bool {
+                return !allowed
+            }
+            return defaults.object(forKey: key) as? Bool == false
         }))
     }
 
     /// Switches one of a feature's optional pieces of data on or off.
-    func setShared(_ shared: Bool, _ data: AIData, for feature: AIFeature) {
-        defaults.set(shared, forKey: Self.sharingKey(data, feature))
+    func setShared(_ shared: Bool, _ data: AIData, for feature: AIFeature, provider: LLMProvider? = nil) {
+        let local = (provider ?? self.provider).isOnDevice
+        defaults.set(shared, forKey: Self.sharingKey(data, feature) + (local ? ".local" : ""))
     }
 
     private static func sharingKey(_ data: AIData, _ feature: AIFeature) -> String {
@@ -89,7 +102,7 @@ struct LLMSettings {
     /// first goes to a third-party AI, naming who gets it, so this is asked
     /// once per provider rather than once for all.
     func hasConsented(to provider: LLMProvider) -> Bool {
-        defaults.bool(forKey: Self.consentKey(provider))
+        provider.isOnDevice || defaults.bool(forKey: Self.consentKey(provider))
     }
 
     func recordConsent(to provider: LLMProvider) {
@@ -105,11 +118,13 @@ struct LLMSettings {
     }
 
     func apiKey(for provider: LLMProvider) -> String {
-        Keychain.get(for: keychainKey(for: provider)) ?? ""
+        guard !provider.isOnDevice else { return "" }
+        return Keychain.get(for: keychainKey(for: provider)) ?? ""
     }
 
     /// Stores the key, or removes it when `apiKey` is blank.
     func setAPIKey(_ apiKey: String, for provider: LLMProvider) throws {
+        guard !provider.isOnDevice else { return }
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             try Keychain.remove(for: keychainKey(for: provider))
@@ -118,17 +133,17 @@ struct LLMSettings {
         }
     }
 
-    /// Whether a key is set, so the AI features can be offered.
+    /// Whether the selected provider can be offered.
     var isConfigured: Bool {
-        !apiKey(for: provider).isEmpty
+        provider.isOnDevice ? AppleIntelligenceClient.unavailableReason == nil : !apiKey(for: provider).isEmpty
     }
 
     /// The client for `feature` on the selected provider, or the reason
     /// there isn't one.
-    func makeClient(for feature: AIFeature) throws -> any LLMClient {
-        let selected = provider
+    func makeClient(for feature: AIFeature, provider: LLMProvider? = nil) throws -> any LLMClient {
+        let selected = provider ?? self.provider
         let key = apiKey(for: selected)
-        guard !key.isEmpty else { throw LLMError.missingAPIKey }
+        guard selected.isOnDevice || !key.isEmpty else { throw LLMError.missingAPIKey }
         return selected.makeClient(apiKey: key, model: feature.model(for: selected))
     }
 }

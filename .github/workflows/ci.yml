@@ -1,9 +1,3 @@
-# Builds the app and runs unit tests on every PR that touches app code. Branch
-# protection requires the "Unit Tests (iOS 27)" check plus "Unit Tests Gate",
-# which fails on drafts because the test job skips there and a skipped job
-# still reads as passing. ci-noop.yml provides the same check names for PRs
-# that don't touch app code. UI tests are too slow to gate a PR (~50 min) —
-# they run nightly in ui-tests.yml.
 name: CI
 
 on:
@@ -12,14 +6,6 @@ on:
     # The defaults plus ready_for_review: the test jobs skip draft PRs, so
     # leaving draft has to start the run that a push would otherwise wait for.
     types: [opened, synchronize, reopened, ready_for_review]
-    # The whole workflows directory rather than this file and its noop twin:
-    # naming files individually means ci-noop.yml's paths-ignore has to be kept
-    # in lockstep, and any file missed from both fires *both* workflows, which
-    # reports each required check twice — a 5-second ubuntu noop can then
-    # satisfy a check the real macOS job is still running.
-    paths:
-      - "Actuali/**"
-      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
@@ -31,32 +17,65 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The test jobs below skip draft PRs, and GitHub treats a skipped job as a
-  # passing check: without this gate a draft's head commit satisfies the
-  # required checks with nothing run, and keeps that green in the moment
-  # between ready_for_review and the new run's checks registering. Failing on
-  # drafts keeps the commit red until the real run replaces it. It only counts
-  # once listed in the required checks; ci-noop.yml reports the same name for
-  # PRs that don't touch app code.
+  changes:
+    name: Check app changes
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        run: |
+          # Compare the PR merge commit with its base parent. Moves across
+          # Actuali/ count as a deletion or addition, even on large PRs.
+          # ponytail: workflow-only PRs skip macOS jobs. Use manual dispatch
+          # to verify CI edits, or add .github/workflows/ here to require it.
+          app=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            files=$(git diff --no-renames --name-only HEAD^1 HEAD -- Actuali/)
+            if [[ -z "$files" ]]; then
+              app=false
+            fi
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
+  # GitHub accepts skipped required checks. Fail closed if detection fails
+  # or a draft skips tests, until ready_for_review runs them.
   tests-gate:
     name: Unit Tests Gate
+    needs: [changes, swiftformat, test]
+    if: always()
     runs-on: ubuntu-latest
     steps:
-      - if: ${{ github.event.pull_request.draft }}
+      - name: Verify required checks
+        env:
+          APP: ${{ needs.changes.outputs.app }}
+          CHANGES: ${{ needs.changes.result }}
+          FORMAT: ${{ needs.swiftformat.result }}
+          TEST: ${{ needs.test.result }}
         run: |
-          echo "Draft PR: unit tests were skipped. Mark it ready for review to run them." >&2
-          exit 1
+          [[ "$CHANGES" == success ]]
+          if [[ "$APP" == false ]]; then
+            echo "No changes under Actuali/. Skipping macOS checks."
+            exit 0
+          fi
+          if [[ "$FORMAT" != success || "$TEST" != success ]]; then
+            echo "::error::SwiftFormat: $FORMAT, unit tests: $TEST. Mark draft PRs ready to run tests."
+            exit 1
+          fi
 
-  # Fails the PR if Swift code isn't formatted per .swiftformat. Kept as its
-  # own job (not folded into the test jobs) so branch protection can require
-  # "SwiftFormat" by name. ci-noop.yml reports the same check for PRs that
-  # don't touch app code.
   # Pinned release artifact: brew's rolling latest once added default-on rules
   # (0.64.0 did) and reddened every open PR. Upgrading is now deliberate:
   # bump the version here, `brew upgrade swiftformat && swiftformat Actuali`
   # locally (brew pin swiftformat holds local to the same release), and land
   # the mechanical reformat in the same PR.
   swiftformat:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     name: SwiftFormat
     runs-on: macos-26
     timeout-minutes: 10
@@ -69,31 +88,15 @@ jobs:
           unzip -o swiftformat.zip
       - run: ./swiftformat --lint --strict Actuali
 
-  # Skipped on draft PRs: a draft can't merge, and each push to one would
-  # otherwise spend a macOS test run on work in progress. SwiftFormat still
-  # runs there, since it's quick; tests-gate above is what keeps the skip from
-  # reading as a pass. The negation keeps workflow_dispatch running: there is
-  # no PR there, and `!null` is true.
-  #
-  # One leg per pinned runtime. The iOS 18 leg (the IPHONEOS_DEPLOYMENT_TARGET
-  # floor) is dropped for now: Xcode 27.2 can't download any iOS 18 simulator
-  # runtime, so it can't run on the xcode-27 image. Re-add it to the matrix
-  # once a runner can provide one. The names are the required checks, so they
-  # must stay "Unit Tests (iOS N)".
-  # iOS 27.2 is the image's own runtime, matching Xcode 27.2's SDK. The iOS
-  # 26.5 leg downloaded its runtime, and on this image a downloaded runtime
-  # unmounts mid-job while the preinstalled iOS 27 ones keep running
-  # (runner-images #15374), so no leg downloads one any more.
-  # fail-fast off: each leg reports on its own, as separate jobs did.
+  # Keep the required check name stable even when GitHub skips the job.
+  # Xcode 27.2 can't download an iOS 18 runtime, so test that floor locally.
   test:
-    name: Unit Tests (iOS ${{ matrix.ios }})
-    if: ${{ !github.event.pull_request.draft }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - ios: 27
-            runtime: "27.2"
+    name: Unit Tests (iOS 27)
+    needs: changes
+    if: needs.changes.outputs.app == 'true' && !github.event.pull_request.draft
+    env:
+      IOS: "27"
+      RUNTIME: "27.2"
     # Xcode 27 image: the widgets use the iOS 27 SDK (systemExtraLargePortrait),
     # which Xcode 26 lacks, and Xcode 27 needs macOS 26.6+, so neither macos-26
     # nor macos-15 can build them.
@@ -115,7 +118,7 @@ jobs:
 
       # A fresh device on the image's preinstalled runtime, booted before the
       # tests see it. No download fallback: if the image drops the runtime,
-      # fail and re-pin rather than fetch one (see the matrix note).
+      # fail and re-pin rather than fetch one.
       # The exact identifier skips the image's separate iOS 27.2 runtime that
       # only runs iPhone Duo.
       # The boot runs in the background while the app builds (data migration
@@ -125,12 +128,9 @@ jobs:
       # "Device already booted, nothing to do", without the Finished status
       # the wait step requires. The runner reaps background processes only at
       # the end of the job.
-      - name: Start booting iOS ${{ matrix.runtime }} simulator
+      - name: Start booting iOS ${{ env.RUNTIME }} simulator
         id: sim
         timeout-minutes: 5
-        env:
-          IOS: ${{ matrix.ios }}
-          RUNTIME: ${{ matrix.runtime }}
         run: |
           RT="com.apple.CoreSimulator.SimRuntime.iOS-${RUNTIME//./-}"
           if ! xcrun simctl list runtimes --json | jq -e --arg rt "$RT" '.runtimes[] | select(.identifier == $rt and .isAvailable)' > /dev/null; then
@@ -204,9 +204,7 @@ jobs:
 
       # The result bundle proves what ran: the job fails unless tests ran on
       # the pinned runtime, and the counts land as an annotation on the check.
-      - name: Run unit tests on iOS ${{ matrix.runtime }}
-        env:
-          RUNTIME: ${{ matrix.runtime }}
+      - name: Run unit tests on iOS ${{ env.RUNTIME }}
         run: |
           set -o pipefail
           xcodebuild test-without-building \
@@ -233,5 +231,5 @@ jobs:
       - name: Simulator state on failure
         if: failure() && steps.sim.outputs.id
         run: |
-          echo "::error::Runtimes: $(xcrun simctl list runtimes | grep 'iOS ${{ matrix.ios }}\.' | tr '\n' ' ')"
+          echo "::error::Runtimes: $(xcrun simctl list runtimes | grep 'iOS ${{ env.IOS }}\.' | tr '\n' ' ')"
           echo "::error::Device: $(xcrun simctl list devices | grep '${{ steps.sim.outputs.id }}' || echo '${{ steps.sim.outputs.id }} is gone')"
