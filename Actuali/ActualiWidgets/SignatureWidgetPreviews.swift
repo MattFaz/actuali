@@ -74,6 +74,7 @@ private enum SignaturePreviewStates {
 
 private struct SignatureAuditCell: View {
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
 
     let entry: SignatureEntry
     let variant: SignatureVariant
@@ -91,7 +92,7 @@ private struct SignatureAuditCell: View {
     }
 
     var body: some View {
-        let theme = SignatureTheme.make(variant, accented: accented)
+        let theme = SignatureTheme.make(variant, accented: accented, colorScheme: colorScheme)
         let insets = EdgeInsets(top: 15, leading: 18, bottom: 15, trailing: 18)
         SignatureLayout(
             entry: entry, variant: variant, family: family, theme: theme, locale: locale,

@@ -63,9 +63,9 @@ private extension Color {
 }
 
 /// A variant's colour values (the standard's 6.1 and 6.6), or the accented
-/// values (6.4, 6.8) when the system tints the widget. Fixed colours, not
-/// adaptive ones, so each variant keeps its identity in light and dark
-/// appearance alike (6.3).
+/// values (6.4, 6.8) when the system tints the widget. Dark is dark in both
+/// appearances; Light takes Dark's values in Dark Mode, and Old Money takes
+/// an emerald after-dark form of its own palette.
 struct SignatureTheme {
     let ground: [Color]
     let frame: Color
@@ -94,7 +94,7 @@ struct SignatureTheme {
     let orange: Color
     let grey: Color
 
-    static func make(_ variant: SignatureVariant, accented: Bool) -> SignatureTheme {
+    static func make(_ variant: SignatureVariant, accented: Bool, colorScheme: ColorScheme) -> SignatureTheme {
         if accented {
             // Content renders white, the system supplies the backdrop; the
             // accent group (active pill, bar fills, To Budget) takes the tint.
@@ -111,8 +111,8 @@ struct SignatureTheme {
         let red = Color(hex: 0xe05260), orange = Color(hex: 0xf5a623), grey = Color(hex: 0x8e8e93)
         // Light grounds: 4.6:1 at Light's and Old Money's darkest stop, on glass too.
         let redOnLight = Color(hex: 0xa91e2c)
-        switch variant {
-        case .dark:
+        switch (variant, colorScheme) {
+        case (.dark, _), (.light, .dark):
             let violet = Color(hex: 0xb794f6)
             return SignatureTheme(
                 ground: [Color(hex: 0x1d1433), Color(hex: 0x241743), Color(hex: 0x2e1a56)],
@@ -123,7 +123,7 @@ struct SignatureTheme {
                 bar: [Color(hex: 0x6b46c1), violet], barTrack: violet.opacity(0.14), divider: violet.opacity(0.16),
                 serifAmounts: false, accented: false, red: red, redText: Color(hex: 0xe77b86), orange: orange, grey: grey
             )
-        case .light:
+        case (.light, _):
             let purple = Color(hex: 0x6b46c1)
             return SignatureTheme(
                 ground: [Color(hex: 0xfaf8fd), Color(hex: 0xf1ecfa), Color(hex: 0xe6dbf7)],
@@ -136,7 +136,23 @@ struct SignatureTheme {
                 bar: [purple], barTrack: purple.opacity(0.12), divider: purple.opacity(0.16),
                 serifAmounts: false, accented: false, red: red, redText: redOnLight, orange: orange, grey: grey
             )
-        case .oldMoney:
+        case (.oldMoney, .dark):
+            // The palette after dark: its emerald becomes the ground, its
+            // ivory the text; brass and the serif stay. Muted and red text
+            // take the nearest values that hold 4.5:1 on the ground and on
+            // glass. The accent keeps the light form's gold as directed,
+            // though it reads at 2.05:1 on the emerald.
+            let emerald = Color(hex: 0x14532d), brass = Color(hex: 0xa37f22), ivory = Color(hex: 0xf7f3e8)
+            return SignatureTheme(
+                ground: [emerald],
+                frame: brass.opacity(0.7), hairline: brass.opacity(0.45),
+                ink: ivory, muted: Color(hex: 0xc5d0bf), accent: Color(hex: 0x94731f),
+                glassFill: ivory.opacity(0.08), glassBorder: ivory.opacity(0.18),
+                activeTabFill: ivory, activeTabText: emerald,
+                bar: [brass], barTrack: ivory.opacity(0.14), divider: ivory.opacity(0.16),
+                serifAmounts: true, accented: false, red: red, redText: Color(hex: 0xf8bcc2), orange: orange, grey: grey
+            )
+        case (.oldMoney, _):
             let emerald = Color(hex: 0x14532d), brass = Color(hex: 0xa37f22)
             return SignatureTheme(
                 ground: [Color(hex: 0xf7f3e8), Color(hex: 0xf1ecdb), Color(hex: 0xe9e1c8)],
@@ -167,12 +183,13 @@ struct SignatureWidgetView: View {
     @Environment(\.widgetContentMargins) private var margins
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
 
     let entry: SignatureEntry
     let variant: SignatureVariant
 
     var body: some View {
-        let theme = SignatureTheme.make(variant, accented: renderingMode == .accented)
+        let theme = SignatureTheme.make(variant, accented: renderingMode == .accented, colorScheme: colorScheme)
         SignatureLayout(
             entry: entry, variant: variant, family: family, theme: theme, locale: locale,
             rowScale: Self.rowScale(dynamicTypeSize), axDrop: Self.axDrop(dynamicTypeSize),
