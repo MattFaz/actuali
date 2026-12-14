@@ -5,12 +5,17 @@ enum NaturalLanguageDraft {
     typealias Choice = (id: String, name: String)
 
     private static func uniqueID(_ name: Substring, in choices: [Choice]) -> String? {
-        let matches = choices.filter { $0.name.caseInsensitiveCompare(String(name)) == .orderedSame }
+        let wanted = String(name)
+        let matches = choices.filter {
+            $0.name.replacingOccurrences(of: "’", with: "'").caseInsensitiveCompare(wanted) == .orderedSame
+        }
         return matches.count == 1 ? matches.first?.id : nil
     }
 
     private static func sentence(_ input: String) -> String {
-        var text = input.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // The iOS keyboard inserts smart apostrophes in names and “last month’s income”.
+        var text = input.replacingOccurrences(of: "’", with: "'")
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         if text.last == "." {
             text.removeLast()
         }

@@ -21,6 +21,16 @@ struct NaturalLanguageDraftTests {
         #expect(RulesEngine.apply(transaction, rules: [rule]).changedFields.isEmpty)
     }
 
+    @Test func smartApostrophesInRuleDrafts() throws {
+        let request = "Categorize Trader Joe’s as Sam’s Food unless account is Joe's Card"
+        let accounts = [(id: "card", name: "Joe’s Card")]
+        let rule = try #require(NaturalLanguageDraft.rule(request, categories: [("food", "Sam's Food")], accounts: accounts))
+        #expect(rule.conditions.first?.value == .string("Trader Joe's"))
+        #expect(rule.conditions.last?.value == .string("card"))
+        #expect(rule.actions.first?.value == .string("food"))
+        #expect(NaturalLanguageDraft.rule(request, categories: [("a", "Sam's Food"), ("b", "Sam’s Food")], accounts: accounts) == nil)
+    }
+
     @Test func importedPayeeException() throws {
         let rule = try #require(NaturalLanguageDraft.rule(
             "If imported payee contains Uber then set category to Travel unless imported payee contains Eats",
@@ -45,6 +55,7 @@ struct NaturalLanguageDraftTests {
         let share = try #require(NaturalLanguageDraft.automation("Budget 12,5% of last month's income"))
         #expect(share.template.percent == 12.5)
         #expect(share.template.previous == true)
+        #expect(NaturalLanguageDraft.automation("Budget 12,5% of last month’s income")?.template.previous == true)
         #expect(share.template.category == "all income")
         for text in ["Add 10 monthly except December", "Add -2 daily", "Budget 101% of income", "Budget $0 monthly", "Add 1,000 monthly"] {
             #expect(NaturalLanguageDraft.automation(text) == nil)
