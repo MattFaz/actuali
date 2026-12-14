@@ -19,7 +19,7 @@ struct AddTransactionView: View {
     /// reads receipts and order screenshots into transactions.
     private let onImportFromPhotos: (() -> Void)?
 
-    /// The sign, close and photo buttons scale together with Dynamic Type.
+    /// The header buttons scale together with Dynamic Type.
     @ScaledMetric(relativeTo: .title2) private var headerButtonSize: CGFloat = 44
     @ScaledMetric(relativeTo: .title2) private var headerGlyphSize: CGFloat = 18.7
     /// Sized so the drawn X is about 19pt across, 0.44 of the circle, as in
@@ -552,7 +552,7 @@ struct AddTransactionView: View {
         NavigationStack {
             Form {
                 Section {
-                    // Two rows: the close button on its own at the top, then the
+                    // Two rows: header actions at the top, then the
                     // sign and amount below it with room to breathe.
                     VStack(spacing: 20) {
                         // The add flow opens with the keypad up and has no Cancel
@@ -577,11 +577,6 @@ struct AddTransactionView: View {
                         // An edit's Cancel row already owns Esc.
                         .keyboardShortcut(isEditing ? nil : .cancelAction)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .overlay {
-                            if !isEditing, saveOverride == nil, !isTransfer, !isSplitting {
-                                describeButton
-                            }
-                        }
                         // The amount is the first thing entered in a fresh form,
                         // so the add flow opens with the keyboard ready. Edits and
                         // prefilled amounts already have one and start with the
@@ -639,31 +634,36 @@ struct AddTransactionView: View {
                     }
                     // Mirrors the close button on the other side of the top row.
                     .overlay(alignment: .topLeading) {
-                        if let onImportFromPhotos {
-                            Button {
-                                dismissKeyboard()
-                                onImportFromPhotos()
-                            } label: {
-                                // A photo with the sparkles the AI Assistant
-                                // settings and the reading screen use, so
-                                // the button says what reads the photo.
-                                Image(systemName: "photo")
-                                    .font(.system(size: headerGlyphSize, weight: .semibold))
-                                    .overlay(alignment: .topTrailing) {
-                                        Image(systemName: "sparkles")
-                                            .font(.system(size: headerGlyphSize * 0.6, weight: .semibold))
-                                            .offset(x: headerGlyphSize / 2, y: -headerGlyphSize * 0.4)
-                                    }
-                                    .offset(x: -headerGlyphSize * 0.1, y: headerGlyphSize * 0.1)
-                                    .foregroundStyle(Color.accentColor)
-                                    .frame(width: headerButtonSize, height: headerButtonSize)
-                                    .modifier(HeaderGlassCircle())
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
+                        HStack(spacing: 8) {
+                            if let onImportFromPhotos {
+                                Button {
+                                    dismissKeyboard()
+                                    onImportFromPhotos()
+                                } label: {
+                                    // A photo with the sparkles the AI Assistant
+                                    // settings and the reading screen use, so
+                                    // the button says what reads the photo.
+                                    Image(systemName: "photo")
+                                        .font(.system(size: headerGlyphSize, weight: .semibold))
+                                        .overlay(alignment: .topTrailing) {
+                                            Image(systemName: "sparkles")
+                                                .font(.system(size: headerGlyphSize * 0.6, weight: .semibold))
+                                                .offset(x: headerGlyphSize / 2, y: -headerGlyphSize * 0.4)
+                                        }
+                                        .offset(x: -headerGlyphSize * 0.1, y: headerGlyphSize * 0.1)
+                                        .foregroundStyle(Color.accentColor)
+                                        .frame(width: headerButtonSize, height: headerButtonSize)
+                                        .modifier(HeaderGlassCircle())
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(String(localized: "Add from Photos"))
+                                .accessibilityIdentifier("addTransaction.importFromPhotos")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(String(localized: "Add from Photos"))
-                            .accessibilityIdentifier("addTransaction.importFromPhotos")
+                            if !isEditing, saveOverride == nil, !isTransfer {
+                                describeButton
+                            }
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
@@ -1023,9 +1023,12 @@ struct AddTransactionView: View {
             showingDescription = true
         } label: {
             Image(systemName: "text.bubble")
-                .font(.title2)
-                .frame(minWidth: 44, minHeight: 44)
+                .font(.system(size: headerGlyphSize, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: headerButtonSize, height: headerButtonSize)
                 .modifier(HeaderGlassCircle())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Describe Transaction")
@@ -1034,7 +1037,7 @@ struct AddTransactionView: View {
             TextField("Transaction", text: $transactionText)
                 .accessibilityIdentifier("addTransaction.description")
             Button("Cancel", role: .cancel) {}
-            Button("Review") {
+            Button(isSplitting ? String(localized: "Replace Split") : String(localized: "Review")) {
                 let draft = TransactionTextParser.draft(transactionText, in: budgetStore)
                 if let account = draft.accountId {
                     selectedAccountId = account
@@ -1398,6 +1401,7 @@ struct AddTransactionView: View {
     }
 
     private func resetForm() {
+        transactionText = ""
         purchase = PurchaseNote("")
         amount = ""
         isInflow = false
