@@ -158,8 +158,10 @@ struct SignatureWidgetModelTests {
         #expect(SignatureTimeline.dates(now: now, generatedAt: now, calendar: calendar) == [now, midnight])
         // A snapshot turning stale before midnight gets its own entry.
         let generated = now.addingTimeInterval(-71 * 3600)
-        let stale = generated.addingTimeInterval(72 * 3600)
-        #expect(SignatureTimeline.dates(now: now, generatedAt: generated, calendar: calendar) == [now, stale, midnight])
+        let stale = generated.addingTimeInterval(72 * 3600 + 1)
+        let dates = SignatureTimeline.dates(now: now, generatedAt: generated, calendar: calendar)
+        #expect(dates == [now, stale, midnight])
+        #expect(figures(snapshot(generatedAt: generated), now: dates[1]) == nil)
     }
 
     // MARK: - Configuration (4.7, 10.4)
@@ -300,6 +302,13 @@ struct SignatureWidgetModelTests {
         #expect(money.signed(61240) == signed)
     }
 
+    @Test(arguments: [("CHF", "Fr"), ("AED", "د.إ")])
+    func currencyCodeFallbackUsesTheSettingsSymbol(code: String, symbol: String) {
+        let value = money(code, locale: "en_US").amount(1230)
+        #expect(value.contains(symbol))
+        #expect(!value.contains(code))
+    }
+
     @Test func codeDisplayPreferenceStillShowsTheSymbol() {
         let money = money("USD", locale: "en_AU")
         for text in [money.wholeUnits(2300), money.amount(1_050_000), money.signed(277_148), money.wholeUnits(-164_285)] {
@@ -392,6 +401,19 @@ struct SignatureWidgetModelTests {
             transactions: transactions,
             amountFormat: WidgetAmountFormat(currencyCode: "USD", numberFormat: "comma-dot", hideDecimalPlaces: false)
         )
+    }
+
+    @Test func billsBeyondTheRowLimitStillReduceSafeToSpend() throws {
+        let bills = (0..<WidgetRowLimits.fitted).map { schedule("bill-\($0)", amount: -100, day: 8) }
+        let snapshot = made(schedules: bills + [
+            schedule("rent", amount: -100_000, day: 9),
+            schedule("pay", amount: 200_000, day: 10),
+            schedule("phone", amount: -3000, day: 11),
+        ])
+        let values = try #require(figures(snapshot))
+        #expect(snapshot.upcomingBills?.count == WidgetRowLimits.fitted)
+        #expect(values.safeToSpend == -(100_000 + WidgetRowLimits.fitted * 100))
+        #expect(values.thisMonthTotal == 103_000 + WidgetRowLimits.fitted * 100)
     }
 
     @Test func snapshotCarriesItsFormatAndBillAccounts() {

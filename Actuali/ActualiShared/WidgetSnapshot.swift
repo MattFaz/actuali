@@ -182,6 +182,8 @@ struct WidgetSnapshot: Codable, Equatable {
     /// WidgetRowLimits.fitted, the most a list is handed, to keep the
     /// snapshot small.
     var upcomingBills: [WidgetBillItem]?
+    /// Outstanding monthly outflows beyond the upcoming list's row limit.
+    var additionalBills: [WidgetBillItem]?
 
     // MARK: - Transactions
 

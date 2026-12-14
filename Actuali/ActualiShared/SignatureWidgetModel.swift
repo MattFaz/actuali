@@ -123,10 +123,9 @@ struct SignatureFigures: Equatable {
         self.allAccounts = allAccounts
         accounts = snapshot.accounts(matching: accountIds, limit: Self.accountLimit)
         categories = snapshot.categories(matching: categoryIds, limit: Self.categoryLimit)
-        // ponytail: upcomingBills is capped at WidgetRowLimits.fitted (24)
-        // schedules, one occurrence each. A month with more outstanding bills
-        // than that undercounts This Month; carry a month total if it shows up.
-        bills = (snapshot.upcomingBills ?? []).filter { $0.amount < 0 && Self.dateKey(of: $0) <= monthEnd }
+        bills = ((snapshot.upcomingBills ?? []) + (snapshot.additionalBills ?? [])).filter {
+            $0.amount < 0 && Self.dateKey(of: $0) <= monthEnd
+        }
         let paydayAccount = snapshot.payday.flatMap { payday in allAccounts.first { $0.id == payday.accountId } }
         if let payday = snapshot.payday, payday.dateKey >= today, payday.dateKey <= monthEnd, let paydayAccount {
             self.payday = payday
@@ -283,11 +282,17 @@ struct SignatureMoney {
 
     private func string(_ cents: Int, wholeUnits: Bool) -> String {
         guard !hidden else { return Self.mask }
-        return CurrencyAmountFormat.string(
+        let value = CurrencyAmountFormat.string(
             cents: cents, currencyCode: format.currencyCode, narrowSymbol: true,
             wholeUnits: wholeUnits, numberFormat: ActualNumberFormat(rawValue: format.numberFormat) ?? .commaDot,
             locale: locale
         )
+        // Foundation falls back to the ISO code for some narrow symbols.
+        let code = format.currencyCode
+        guard code.count == 3, code.allSatisfy(\.isLetter), value.contains(code) else { return value }
+        let symbol = currencyOptions.first { $0.code == code && $0.symbol != code }?.symbol
+        return value.replacingOccurrences(of: code, with: symbol ?? "")
+            .trimmingCharacters(in: .whitespaces)
     }
 }
 
@@ -299,7 +304,8 @@ enum SignatureTimeline {
     /// a stale snapshot each redraws without the app.
     static func dates(now: Date, generatedAt: Date?, calendar: Calendar = .current) -> [Date] {
         let midnight = nextMidnight(after: now, calendar: calendar)
-        let stale = generatedAt.map { $0.addingTimeInterval(SignatureFigures.maxAge) }
+        // Exactly 72 hours is still fresh. Schedule the first stale second.
+        let stale = generatedAt.map { $0.addingTimeInterval(SignatureFigures.maxAge + 1) }
         return [now] + [stale].compactMap(\.self).filter { $0 > now && $0 < midnight } + [midnight]
     }
 

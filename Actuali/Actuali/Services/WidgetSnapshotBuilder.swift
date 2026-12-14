@@ -144,7 +144,10 @@ extension WidgetSnapshot {
 
         let payeeMap = Dictionary(payees.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let activeAccountIds = Set(openAccounts.map(\.id))
+        let today = Calendar.current.dateComponents([.year, .month, .day], from: generatedAt)
+        let todayKey = (today.year ?? 0) * 10000 + (today.month ?? 0) * 100 + (today.day ?? 0)
         let billItems = Self.buildUpcomingBills(
+            throughMonth: todayKey / 100,
             schedules: schedules,
             statuses: scheduleStatuses,
             activeAccountIds: activeAccountIds,
@@ -174,9 +177,10 @@ extension WidgetSnapshot {
         snapshot.formattedTotalSpent = budgetMonth.map { format($0.totalSpent) }
         snapshot.formattedTotalSpending = budgetMonth.map { format(-$0.totalSpent) }
         snapshot.formattedTotalIncome = budgetMonth.map { format($0.totalIncome) }
-        snapshot.upcomingBills = billItems
-        let today = Calendar.current.dateComponents([.year, .month, .day], from: generatedAt)
-        let todayKey = (today.year ?? 0) * 10000 + (today.month ?? 0) * 100 + (today.day ?? 0)
+        snapshot.upcomingBills = Array(billItems.prefix(WidgetRowLimits.fitted))
+        if billItems.count > WidgetRowLimits.fitted {
+            snapshot.additionalBills = Array(billItems.dropFirst(WidgetRowLimits.fitted))
+        }
         snapshot.amountFormat = amountFormat
         snapshot.payday = Self.nextPayday(
             schedules: schedules, statuses: scheduleStatuses, activeAccountIds: activeAccountIds, onOrAfter: todayKey
@@ -315,9 +319,10 @@ extension WidgetSnapshot {
 
     /// Extracts the next upcoming bills from schedules. Keeps it simple:
     /// non-completed, non-paid schedules for open accounts with a nextDate,
-    /// sorted by date, capped at WidgetRowLimits.fitted so Extra Large
-    /// Portrait can fill its rows.
+    /// sorted by date. Keep outflows through month end beyond the display
+    /// limit so Signature can account for every outstanding bill.
     private static func buildUpcomingBills(
+        throughMonth: Int,
         schedules: [ScheduleSummary],
         statuses: [String: ScheduleStatus],
         activeAccountIds: Set<String>,
@@ -328,8 +333,11 @@ extension WidgetSnapshot {
             .filter { isListed($0, statuses: statuses, activeAccountIds: activeAccountIds) }
             .compactMap { schedule in schedule.nextDate.map { (schedule, $0) } }
             .sorted { $0.1 < $1.1 }
-            .prefix(WidgetRowLimits.fitted)
-            .map { schedule, date in
+            .enumerated()
+            .compactMap { index, item in
+                let (schedule, date) = item
+                guard index < WidgetRowLimits.fitted || (date.yyyymmdd / 100 <= throughMonth && schedule.postAmount < 0)
+                else { return nil }
                 let title = schedule.name.flatMap { $0.isEmpty ? nil : $0 }
                     ?? schedule.payeeId.flatMap { payeeMap[$0] }
                     ?? String(localized: "Scheduled")
