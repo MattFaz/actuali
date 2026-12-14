@@ -86519,6 +86519,52 @@
         }
       }
     },
+    "Suggested rules from recent category changes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regelvorschläge aus letzten Kategorieänderungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggested rules from recent category changes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reglas sugeridas según cambios de categoría recientes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Règles suggérées selon les changements de catégorie récents"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regole suggerite in base alle recenti modifiche di categoria"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voorgestelde regels op basis van recente categoriewijzigingen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regras sugeridas com base em alterações recentes de categoria"
+          }
+        }
+      }
+    },
     "Suggestions" : {
       "extractionState" : "stale",
       "localizations" : {

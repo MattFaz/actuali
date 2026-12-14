@@ -10703,6 +10703,23 @@ final class BudgetStore: ObservableObject {
     /// the whole feature rather than failing at save time.
     @Published private(set) var rulesSupported = false
 
+    func ruleSuggestions() async -> [RuleSuggestion] {
+        guard let database, let budgetId = currentBudgetId else { return [] }
+        // Read persisted history without changing the shared undo stack.
+        let history = HistoryStore()
+        history.load(budgetID: budgetId)
+        let edits = RuleSuggestion.corrections(in: history.actions)
+        guard edits.count >= 3, (try? database.rulesTableExists()) == true,
+              let live = try? await database.fetchTransactions(ids: Array(edits.keys)),
+              let existing = try? await database.fetchRulesRanked(),
+              currentBudgetId == budgetId, self.database === database else { return [] }
+        let validPayees = Set(payees.filter { !$0.tombstone && $0.transferAccountId == nil }.map(\.id))
+        let validCategories = Set(categoryGroups.filter { !$0.hidden }.flatMap(\.categories).filter { !$0.hidden }.map(\.id))
+        return RuleSuggestion.candidates(edits: edits, live: live, rules: existing).filter {
+            validPayees.contains($0.id) && validCategories.contains($0.categoryId)
+        }
+    }
+
     func loadRules() async {
         guard let database else {
             rules = []

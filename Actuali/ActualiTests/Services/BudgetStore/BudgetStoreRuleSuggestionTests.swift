@@ -1,0 +1,43 @@
+import Foundation
+import Testing
+@testable import Actuali
+
+@MainActor
+struct BudgetStoreRuleSuggestionTests {
+    @Test func suggestionIsReadOnlyUntilSavedAndThenDisappears() async throws {
+        let (database, url) = try await makeTestDatabase(TestSchema.core + [TestSchema.rules, """
+        INSERT INTO transactions (id, acct, description, category, amount, date) VALUES
+            ('1', 'a', 'shop', 'food', -500, 20261201),
+            ('2', 'a', 'shop', 'food', -600, 20261202),
+            ('3', 'a', 'shop', 'food', -700, 20261203);
+        """])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = try await makeTestStore(database: database)
+        let budgetId = UUID().uuidString
+        let previous = store.currentBudgetId
+        store.currentBudgetId = budgetId
+        let history = HistoryStore()
+        defer {
+            history.clearPersistedActions(budgetID: budgetId)
+            store.currentBudgetId = previous
+        }
+        store.payees = [Payee(id: "shop", name: "Shop")]
+        let food = Category(id: "food", name: "Food", groupId: "g", isIncome: false, hidden: false, sortOrder: 0)
+        store.categoryGroups = [CategoryGroup(id: "g", name: "Expenses", isIncome: false, hidden: false,
+                                              sortOrder: 0, categories: [food])]
+        let rows = try await database.fetchTransactions(ids: ["1", "2", "3"])
+        let before = rows.map { row in
+            var old = row
+            old.categoryId = nil
+            return old
+        }
+        history.recordSnapshots(budgetID: budgetId, kind: .edited, before: before, after: rows)
+        let suggestions = await store.ruleSuggestions()
+        let suggestion = try #require(suggestions.first)
+        #expect(suggestion.examples == rows)
+        #expect(try database.fetchRules().isEmpty)
+        try await store.saveRule(suggestion.draft())
+        #expect(await store.ruleSuggestions().isEmpty)
+        #expect(try database.fetchRules().count == 1)
+    }
+}
