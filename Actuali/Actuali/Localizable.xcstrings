@@ -82175,53 +82175,6 @@
         }
       }
     },
-    "Not Now" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht jetzt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not Now"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ahora no"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pas maintenant"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non adesso"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Niet nu"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agora não"
-          }
-        }
-      }
-    },
     "Not selected" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -96933,53 +96886,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selecionar um orçamento"
-          }
-        }
-      }
-    },
-    "Select a budget to load it onto this device." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wählen Sie ein Budget aus, um es auf dieses Gerät zu laden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select a budget to load it onto this device."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Selecciona un presupuesto para cargarlo en este dispositivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sélectionnez un budget pour le charger sur cet appareil."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seleziona un budget per caricarlo su questo dispositivo."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Selecteer een budget om het op dit apparaat te laden."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Selecione um orçamento para carregá-lo neste dispositivo."
           }
         }
       }
@@ -114540,100 +114446,6 @@
         }
       }
     },
-    "You're connected! Choose which budget to load onto this device." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du bist verbunden! Wählen Sie aus, welches Budget auf dieses Gerät geladen werden soll."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're connected! Choose which budget to load onto this device."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¡Está conectado! Elija qué presupuesto cargar en este dispositivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vous êtes connecté ! Choisissez le budget à charger sur cet appareil."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sei connesso! Scegli quale budget caricare su questo dispositivo."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je bent verbonden! Kies welk budget u op dit apparaat wilt laden."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Você está conectado! Escolha qual orçamento carregar neste dispositivo."
-          }
-        }
-      }
-    },
-    "You're connected. Choose a budget in More → Connection & Data to load it here." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du bist verbunden. Wähle unter Mehr → Verbindung & Daten ein Budget, um es hier zu laden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You're connected. Choose a budget in More → Connection & Data to load it here."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estás conectado. Elige un presupuesto en Más → Conexión y datos para cargarlo aquí."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vous êtes connecté. Choisissez un budget dans Plus → Connexion et données pour le charger ici."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sei connesso. Scegli un budget in Altro → Connessione e dati per caricarlo qui."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je bent verbonden. Kies een budget via Meer → Verbinding en gegevens om het hier te laden."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Você está conectado. Escolha um orçamento em Mais → Conexão e dados para carregá-lo aqui."
-          }
-        }
-      }
-    },
     "You're connected. Choose a budget in Settings to load it here." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -121658,7 +121470,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bienvenido a Actuali"
+            "value" : "Le damos la bienvenida a Actuali"
           }
         },
         "fr" : {
@@ -121670,7 +121482,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Benvenuto in Actuali"
+            "value" : "Ti diamo il benvenuto in Actuali"
           }
         },
         "nl" : {
@@ -121776,7 +121588,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seu orçamento num relance"
+            "value" : "Seu orçamento de relance"
           }
         }
       }
@@ -121787,7 +121599,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kategorien, Konten und Berichte, für die Bedienung per Touch gemacht."
+            "value" : "Kategorien, Konten und Berichte, gemacht für die Touch-Bedienung."
           }
         },
         "en" : {
@@ -121817,7 +121629,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Categorieën, rekeningen en rapporten, gemaakt voor aanraking."
+            "value" : "Categorieën, rekeningen en rapporten, gemaakt voor het aanraakscherm."
           }
         },
         "pt-BR" : {
@@ -121975,7 +121787,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fügen Sie überall Transaktionen hinzu. Sie werden synchronisiert, sobald Sie wieder online sind."
+            "value" : "Fügen Sie überall Transaktionen hinzu. Diese werden synchronisiert, sobald Sie wieder online sind."
           }
         },
         "en" : {
@@ -122022,7 +121834,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kein Konto nötig"
+            "value" : "Keine Registrierung nötig"
           }
         },
         "en" : {
@@ -122034,13 +121846,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sin necesidad de cuenta"
+            "value" : "Sin registro"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun compte requis"
+            "value" : "Aucune inscription requise"
           }
         },
         "it" : {
@@ -122058,7 +121870,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nenhuma conta necessária"
+            "value" : "Sem cadastro"
           }
         }
       }
@@ -122234,7 +122046,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Collegati al tuo server Actual Budget o prova prima Actuali con dati di esempio."
+            "value" : "Connettiti al tuo server Actual Budget o prova prima Actuali con dati di esempio."
           }
         },
         "nl" : {
@@ -122281,13 +122093,13 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Collegati al tuo server"
+            "value" : "Connettiti al tuo server"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verbinden met uw server"
+            "value" : "Maak verbinding met uw server"
           }
         },
         "pt-BR" : {
@@ -122298,49 +122110,49 @@
         }
       }
     },
-    "Sign in with the address and password you use for Actual Budget, or with OpenID." : {
+    "Enter the address and password you use for Actual Budget, or sign in with OpenID." : {
       "comment" : "Onboarding: description of the server option",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Melden Sie sich mit der Adresse und dem Passwort an, die Sie für Actual Budget verwenden, oder mit OpenID."
+            "value" : "Geben Sie die Adresse und das Passwort ein, die Sie für Actual Budget verwenden, oder melden Sie sich mit OpenID an."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in with the address and password you use for Actual Budget, or with OpenID."
+            "value" : "Enter the address and password you use for Actual Budget, or sign in with OpenID."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inicie sesión con la dirección y la contraseña que usa para Actual Budget, o con OpenID."
+            "value" : "Introduzca la dirección y la contraseña que usa para Actual Budget, o inicie sesión con OpenID."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connectez-vous avec l'adresse et le mot de passe que vous utilisez pour Actual Budget, ou avec OpenID."
+            "value" : "Saisissez l'adresse et le mot de passe que vous utilisez pour Actual Budget, ou connectez-vous avec OpenID."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accedi con l'indirizzo e la password che usi per Actual Budget, oppure con OpenID."
+            "value" : "Inserisci l'indirizzo e la password che usi per Actual Budget, oppure accedi con OpenID."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meld u aan met het adres en wachtwoord dat u voor Actual Budget gebruikt, of met OpenID."
+            "value" : "Voer het adres en wachtwoord in die u voor Actual Budget gebruikt, of log in met OpenID."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entre com o endereço e a senha que você usa no Actual Budget, ou com OpenID."
+            "value" : "Digite o endereço e a senha que você usa no Actual Budget, ou entre com OpenID."
           }
         }
       }
@@ -122363,19 +122175,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Es nuevo en Actual Budget? Aprenda a configurar un servidor."
+            "value" : "¿Aún no conoce Actual Budget? Aprenda a configurar un servidor."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nouveau sur Actual Budget ? Découvrez comment installer un serveur."
+            "value" : "Vous découvrez Actual Budget ? Voyez comment installer un serveur."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nuovo su Actual Budget? Scopri come configurare un server."
+            "value" : "Non conosci ancora Actual Budget? Scopri come configurare un server."
           }
         },
         "nl" : {
@@ -122387,7 +122199,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Novo no Actual Budget? Saiba como configurar um servidor."
+            "value" : "Ainda não conhece o Actual Budget? Saiba como configurar um servidor."
           }
         }
       }
@@ -122563,7 +122375,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dai un'occhiata con dati di esempio prima di collegarti."
+            "value" : "Dai un'occhiata con dati di esempio prima di connetterti."
           }
         },
         "nl" : {
@@ -122580,49 +122392,49 @@
         }
       }
     },
-    "The demo runs only on this device. It never connects to a server or touches a real budget." : {
+    "The demo runs entirely on this device. It never connects to a server or touches a real budget." : {
       "comment" : "Onboarding: footer under the demo option",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Demo läuft nur auf diesem Gerät. Sie verbindet sich nie mit einem Server und berührt kein echtes Budget."
+            "value" : "Die Demo läuft vollständig auf diesem Gerät. Sie verbindet sich nie mit einem Server und berührt kein echtes Budget."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The demo runs only on this device. It never connects to a server or touches a real budget."
+            "value" : "The demo runs entirely on this device. It never connects to a server or touches a real budget."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La demo solo funciona en este dispositivo. Nunca se conecta a un servidor ni toca un presupuesto real."
+            "value" : "La demo se ejecuta por completo en este dispositivo. Nunca se conecta a un servidor ni toca un presupuesto real."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La démo fonctionne uniquement sur cet appareil. Elle ne se connecte jamais à un serveur et ne touche à aucun vrai budget."
+            "value" : "La démo s'exécute entièrement sur cet appareil. Elle ne se connecte jamais à un serveur et ne touche à aucun budget réel."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La demo funziona solo su questo dispositivo. Non si collega mai a un server e non tocca nessun budget reale."
+            "value" : "La demo funziona interamente su questo dispositivo. Non si connette mai a un server e non tocca nessun budget reale."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De demo draait alleen op dit apparaat. Hij maakt nooit verbinding met een server en raakt geen echt budget aan."
+            "value" : "De demo draait volledig op dit apparaat. Deze maakt nooit verbinding met een server en raakt geen echt budget aan."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A demo funciona apenas neste dispositivo. Ela nunca se conecta a um servidor nem mexe em um orçamento real."
+            "value" : "A demo roda inteiramente neste dispositivo. Ela nunca se conecta a um servidor nem afeta um orçamento real."
           }
         }
       }
@@ -122815,7 +122627,7 @@
         }
       }
     },
-    "Fallback Address" : {
+    "Fallback address" : {
       "comment" : "Onboarding: label of the optional second server address",
       "localizations" : {
         "de" : {
@@ -122827,7 +122639,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fallback Address"
+            "value" : "Fallback address"
           }
         },
         "es" : {
@@ -123021,7 +122833,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El presupuesto que elija se descarga en este dispositivo, así funciona sin conexión."
+            "value" : "El presupuesto que elija se descarga en este dispositivo, por lo que funciona sin conexión."
           }
         },
         "fr" : {

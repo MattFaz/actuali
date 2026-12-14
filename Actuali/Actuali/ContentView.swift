@@ -61,8 +61,15 @@ struct ContentView: View {
 
     /// Without a budget the tabs have nothing to show (#944).
     @ViewBuilder private var root: some View {
-        if budgetStore.currentBudgetId == nil {
+        if budgetStore.currentBudgetId == nil, !budgetStore.isReplacingBudgetWithDemo {
             OnboardingView()
+                // A widget's "add transaction" has no budget to add to yet;
+                // left pending, the sheet would open by itself once one is.
+                .onChange(of: notificationRouter.pendingAddTransaction, initial: true) { _, pending in
+                    if pending {
+                        notificationRouter.pendingAddTransaction = false
+                    }
+                }
         } else {
             MainTabView()
         }

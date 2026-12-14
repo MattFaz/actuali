@@ -113,19 +113,27 @@ struct BudgetStoreConnectTests {
 
     /// Store for Connect on a stubbed server: `methods` is the login-methods
     /// answer, nil for a server that can't be reached. `logins` counts
-    /// password sign-ins.
-    private func makeConnectStore(methods: [LoginMethod]?, logins: RequestCounter) throws -> BudgetStore {
+    /// every password sign-in attempt, answered or not. `onProbe` runs as
+    /// the login-methods request arrives.
+    private func makeConnectStore(
+        methods: [LoginMethod]?,
+        logins: RequestCounter,
+        onProbe: @escaping @Sendable () -> Void = {}
+    ) throws -> BudgetStore {
         let login = try JSONEncoder().encode(LoginResponse(status: "ok", data: .init(token: "test-token"), reason: nil))
         let methodsBody = try JSONEncoder().encode(LoginMethodsResponse(status: "ok", methods: methods))
         let files = try JSONEncoder().encode(Self.files)
         let session = StubTransport.session { request in
             let path = request.url?.path ?? ""
             if path.hasSuffix("account/login-methods"), methods != nil {
+                onProbe()
                 return StubTransport.Response(contentType: "application/json", body: methodsBody)
             }
-            if path.hasSuffix("account/login"), methods != nil {
+            if path.hasSuffix("account/login") {
                 logins.increment()
-                return StubTransport.Response(contentType: "application/json", body: login)
+                if methods != nil {
+                    return StubTransport.Response(contentType: "application/json", body: login)
+                }
             }
             if path.contains("list-user-files") {
                 return StubTransport.Response(contentType: "application/json", body: files)
@@ -191,6 +199,75 @@ struct BudgetStoreConnectTests {
             #expect(logins.value == 0)
             #expect(!store.isConnected)
         }
+    }
+
+    /// The probe can wait out a request timeout. Connect has to stay busy
+    /// meanwhile, or a second tap starts a second sign-in.
+    @Test func connectStaysBusyWhileTheServerIsChecked() async throws {
+        try await restoringSession {
+            let probeArrived = Gate()
+            let answerProbe = DispatchSemaphore(value: 0)
+            let store = try makeConnectStore(
+                methods: [LoginMethod(method: "password", displayName: "Password", active: 1)],
+                logins: RequestCounter(),
+                onProbe: {
+                    probeArrived.open()
+                    answerProbe.wait()
+                }
+            )
+
+            let connecting = Task { await store.connectAndSignIn(password: "hunter2") }
+            await probeArrived.wait()
+            let busy = store.isLoading
+            let canTapAgain = store.canConnect(password: "hunter2")
+            answerProbe.signal()
+            await connecting.value
+
+            #expect(busy)
+            #expect(!canTapAgain)
+            #expect(!store.isLoading)
+        }
+    }
+
+    /// Onboarding and Connection & Data share these rules, so both forms
+    /// follow the server's answer the same way.
+    @Test func signInFormFollowsTheServersLoginMethods() {
+        let store = BudgetStore.previewInstance()
+        // Not probed yet: ask for a password, the usual one.
+        #expect(store.asksForPassword)
+        #expect(store.passwordFieldLabel == String(localized: "Password"))
+        #expect(!store.signsInWithOpenID)
+
+        store.availableLoginMethods = [
+            LoginMethod(method: "openid", displayName: "OpenID", active: 1),
+            LoginMethod(method: "password", displayName: "Password", active: 0),
+        ]
+        store.ownerExists = true
+        #expect(store.signsInWithOpenID)
+        #expect(!store.asksForPassword)
+
+        // No owner yet: the first OpenID sign-in needs the server password.
+        store.ownerExists = false
+        #expect(store.asksForPassword)
+        #expect(store.passwordFieldLabel == String(localized: "Server password (first sign-in)"))
+
+        store.availableLoginMethods = [LoginMethod(method: "password", displayName: "Password", active: 1)]
+        #expect(!store.signsInWithOpenID)
+        #expect(store.passwordFieldLabel == String(localized: "Password"))
+    }
+
+    /// A header row without a name isn't sent, so it isn't counted.
+    @Test func onlyNamedCustomHeadersCount() {
+        let store = BudgetStore.previewInstance()
+        let saved = store.customHeaders
+        defer { store.customHeaders = saved }
+
+        store.customHeaders = [
+            CustomHeader(name: "CF-Access-Client-Id", value: "id"),
+            CustomHeader(name: "  ", value: "orphan"),
+        ]
+
+        #expect(store.configuredCustomHeaderCount == 1)
     }
 
     /// A list request that failed used to read as "No budgets were found on

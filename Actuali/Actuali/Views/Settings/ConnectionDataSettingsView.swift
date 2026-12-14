@@ -178,15 +178,8 @@ private struct ServerConnectionSettingsSection: View {
                     showingDisconnectConfirm = true
                 }
             } else {
-                // Show the password field before probing, when password
-                // login is active, or when the first OpenID sign-in needs
-                // the server password (no owner yet).
-                if budgetStore.availableLoginMethods.isEmpty
-                    || budgetStore.passwordLoginActive
-                    || budgetStore.requiresServerPassword {
-                    let placeholder = budgetStore.requiresServerPassword && !budgetStore.passwordLoginActive
-                        ? String(localized: "Server password (first sign-in)")
-                        : String(localized: "Password")
+                if budgetStore.asksForPassword {
+                    let placeholder = budgetStore.passwordFieldLabel
                     HStack {
                         if isPasswordVisible {
                             TextField(placeholder, text: $password)
@@ -248,9 +241,7 @@ private struct ServerConnectionSettingsSection: View {
                     HStack {
                         Text(String(localized: "Custom HTTP headers"))
                         Spacer()
-                        let count = budgetStore.customHeaders.filter {
-                            !$0.name.trimmingCharacters(in: .whitespaces).isEmpty
-                        }.count
+                        let count = budgetStore.configuredCustomHeaderCount
                         if count > 0 {
                             Text("\(count)")
                                 .foregroundStyle(.secondary)

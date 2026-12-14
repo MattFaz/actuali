@@ -352,6 +352,32 @@ final class BudgetStore: ObservableObject {
         availableLoginMethods.contains { $0.method == "openid" }
     }
 
+    /// Whether OpenID is how this server signs in, so its button should lead
+    /// rather than a Connect that could only probe again.
+    var signsInWithOpenID: Bool {
+        supportsOpenIDLogin && !passwordLoginActive
+    }
+
+    /// Whether sign-in asks for a password: before the probe answers, when
+    /// password login is active, or when the first OpenID sign-in needs the
+    /// server password (no owner yet).
+    var asksForPassword: Bool {
+        availableLoginMethods.isEmpty || passwordLoginActive || requiresServerPassword
+    }
+
+    /// The password field's label. A first OpenID sign-in asks for the
+    /// server's password, which isn't the one used afterwards.
+    var passwordFieldLabel: String {
+        requiresServerPassword && !passwordLoginActive
+            ? String(localized: "Server password (first sign-in)")
+            : String(localized: "Password")
+    }
+
+    /// Custom headers that are actually sent: a row without a name is not.
+    var configuredCustomHeaderCount: Int {
+        customHeaders.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }.count
+    }
+
     /// Whether the first OpenID sign-in must include the server password: the
     /// server still has a password fallback and no owner has been created yet.
     /// Mirrors the official web client's "Enter server password" prompt.
@@ -3348,7 +3374,11 @@ final class BudgetStore: ObservableObject {
     func connectAndSignIn(password: String) async {
         await connect()
         guard error == nil else { return }
+        // The probe can wait out a request timeout; keep Connect busy so a
+        // second tap doesn't start a second sign-in.
+        isLoading = true
         await checkLoginMethods()
+        isLoading = false
         // A probe that couldn't reach the server has already explained why;
         // don't repeat the same failure as a login attempt.
         guard error == nil else { return }
@@ -3708,6 +3738,10 @@ final class BudgetStore: ObservableObject {
     }
 
     private var remoteBudgetsFetch: Task<Void, Never>?
+
+    /// Set while `loadDemoData` swaps an open budget for the demo, when no
+    /// budget is open only in passing.
+    @Published private(set) var isReplacingBudgetWithDemo = false
 
     /// Whether the last request for the server's budget list failed, so the
     /// budget section can tell "couldn't ask" apart from "the server has none".
@@ -4413,6 +4447,11 @@ final class BudgetStore: ObservableObject {
         goalTemplatesEnabled: Bool = false,
         pendingImports: PendingImportStore = .shared
     ) async {
+        // Signing out below leaves no budget open for a moment. Say a
+        // budget is being replaced, or the root would flash onboarding
+        // between the old budget and the demo.
+        isReplacingBudgetWithDemo = currentBudgetId != nil
+        defer { isReplacingBudgetWithDemo = false }
         // Log out any active session so sync doesn't try to fire against a
         // real server — but keep local budget files: trying the demo must
         // never destroy a user's synced data.

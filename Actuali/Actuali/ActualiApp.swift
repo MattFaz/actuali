@@ -130,8 +130,8 @@ struct ActualiApp: App {
                             at: 0
                         )
                     }
-                    // With no budget open, the server list alone drives the
-                    // post-connect "Select a Budget" prompt.
+                    // With no budget open, the server list alone fills
+                    // onboarding's Choose a Budget.
                     budgetStore.remoteBudgets = fixtureBudgets
                 }
 

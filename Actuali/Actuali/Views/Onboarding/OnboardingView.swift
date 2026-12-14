@@ -172,7 +172,7 @@ private struct OnboardingGetStartedView: View {
                         symbol: "server.rack",
                         tile: .accentColor,
                         title: "Connect to Your Server",
-                        text: "Sign in with the address and password you use for Actual Budget, or with OpenID."
+                        text: "Enter the address and password you use for Actual Budget, or sign in with OpenID."
                     )
                 }
                 .accessibilityIdentifier("onboarding.connectServer")
@@ -183,6 +183,7 @@ private struct OnboardingGetStartedView: View {
                     .font(.footnote)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("onboarding.installGuide")
             }
 
             Section {
@@ -206,13 +207,14 @@ private struct OnboardingGetStartedView: View {
                         symbol: "binoculars.fill",
                         tile: .gray,
                         title: "Try Demo",
-                        text: "Look around with sample data before you connect."
+                        text: "Look around with sample data before you connect.",
+                        accessory: "chevron.up.chevron.down"
                     )
                 }
                 .disabled(budgetStore.isLoading)
                 .accessibilityIdentifier("onboarding.tryDemo")
             } footer: {
-                Text("The demo runs only on this device. It never connects to a server or touches a real budget.")
+                Text("The demo runs entirely on this device. It never connects to a server or touches a real budget.")
             }
         }
         .readableWidth()
@@ -225,6 +227,8 @@ private struct OnboardingOptionRow: View {
     let tile: Color
     let title: LocalizedStringKey
     let text: LocalizedStringKey
+    /// A chevron for a push, the up-and-down one for a menu.
+    var accessory = "chevron.right"
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title3) private var tileSize = 40.0
 
@@ -255,9 +259,10 @@ private struct OnboardingOptionRow: View {
             .multilineTextAlignment(.leading)
             if !stacked {
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
+                // A list tints a button's label; a disclosure chevron is grey.
+                Image(systemName: accessory)
                     .font(.footnote.bold())
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color(.tertiaryLabel))
                     .accessibilityHidden(true)
             }
         }
@@ -305,7 +310,7 @@ extension View {
     func onboardingProminentButton() -> some View {
         // The light-mode accent in both modes: dark mode's lighter accent
         // leaves too little contrast behind the button's white label.
-        let tint = Color(.displayP3, red: 0.529, green: 0.098, blue: 0.878)
+        let tint = Color(.sRGB, red: 0.529, green: 0.098, blue: 0.878)
         if #available(iOS 26, *) {
             buttonStyle(.glassProminent).controlSize(.large).tint(tint)
         } else {

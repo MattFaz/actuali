@@ -32,6 +32,28 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertFalse(continueButton.exists)
     }
 
+    /// Disconnecting with no budget open leaves nothing to show but
+    /// onboarding, back at its start.
+    @MainActor
+    func testDisconnectReturnsToTheWelcomeScreen() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-connectedServerSettings", "-budgetSelectionFixture", "-currentBudgetId", "",
+        ]
+        app.launch()
+
+        let disconnect = app.buttons["onboarding.disconnect"]
+        XCTAssertTrue(disconnect.waitForExistence(timeout: 10))
+        disconnect.tap()
+        let confirm = app.buttons["Disconnect & Remove Data"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+
+        XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 10))
+        XCTAssertFalse(disconnect.exists)
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+    }
+
     /// Picking an encrypted budget has to ask for its password; an earlier
     /// version of the post-connect budget prompt dropped that sheet, leaving
     /// no way to unlock the budget.

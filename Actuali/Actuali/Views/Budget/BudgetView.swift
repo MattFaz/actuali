@@ -179,19 +179,11 @@ struct BudgetView: View {
                             targetSymbols = symbols
                         }
                 } else if !budgetStore.isLoading {
-                    if budgetStore.isConnected, budgetStore.currentBudgetId == nil {
-                        ContentUnavailableView(
-                            "Select a Budget",
-                            systemImage: "chart.pie",
-                            description: Text(ReportStrings.text("You're connected. Choose a budget in More → Connection & Data to load it here.", locale: locale, bundle: .main))
-                        )
-                    } else {
-                        ContentUnavailableView(
-                            "No Budget Loaded",
-                            systemImage: "chart.pie",
-                            description: Text(ReportStrings.text("Go to More → Connection & Data to connect to your Actual Budget server", locale: locale, bundle: .main))
-                        )
-                    }
+                    ContentUnavailableView(
+                        "No Budget Loaded",
+                        systemImage: "chart.pie",
+                        description: Text(ReportStrings.text("Go to More → Connection & Data to connect to your Actual Budget server", locale: locale, bundle: .main))
+                    )
                 }
             }
             .quickAddButton()
