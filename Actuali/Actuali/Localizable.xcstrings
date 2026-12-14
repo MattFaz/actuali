@@ -2871,6 +2871,52 @@
         }
       }
     },
+    "Photos are read on this device. Review the payee, amount and due date before saving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos werden auf diesem Gerät gelesen. Prüfe vor dem Speichern Empfänger, Betrag und Fälligkeitsdatum."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos are read on this device. Review the payee, amount and due date before saving."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las fotos se leen en este dispositivo. Revisa el beneficiario, el importe y la fecha de vencimiento antes de guardar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les photos sont lues sur cet appareil. Vérifiez le bénéficiaire, le montant et la date d’échéance avant d’enregistrer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le foto vengono lette su questo dispositivo. Controlla il beneficiario, l’importo e la scadenza prima di salvare."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto’s worden op dit apparaat gelezen. Controleer de begunstigde, het bedrag en de vervaldatum voordat je opslaat."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As fotos são lidas neste dispositivo. Confira o beneficiário, o valor e a data de vencimento antes de salvar."
+          }
+        }
+      }
+    },
     "Photos You Choose" : {
       "localizations" : {
         "de" : {
@@ -38716,6 +38762,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível salvar a regra"
+          }
+        }
+      }
+    },
+    "Couldn't read the bill. Check that the merchant, amount due and due date are visible." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Rechnung konnte nicht gelesen werden. Prüfe, ob Anbieter, fälliger Betrag und Fälligkeitsdatum sichtbar sind."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read the bill. Check that the merchant, amount due and due date are visible."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo leer la factura. Comprueba que se vean el comercio, el importe pendiente y la fecha de vencimiento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire la facture. Vérifiez que le fournisseur, le montant dû et la date d’échéance sont visibles."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile leggere la fattura. Verifica che il fornitore, l’importo dovuto e la scadenza siano visibili."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De rekening kon niet worden gelezen. Controleer of de leverancier, het verschuldigde bedrag en de vervaldatum zichtbaar zijn."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível ler a conta. Confira se o fornecedor, o valor devido e a data de vencimento estão visíveis."
           }
         }
       }
@@ -79508,6 +79600,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modo de economia"
+          }
+        }
+      }
+    },
+    "Scan a bill or invoice" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechnung scannen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan a bill or invoice"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanear una factura"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanner une facture"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scansiona una fattura"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een rekening of factuur scannen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanear uma conta ou fatura"
           }
         }
       }
