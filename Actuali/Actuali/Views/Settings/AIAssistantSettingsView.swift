@@ -7,6 +7,9 @@ struct AIAssistantSettingsView: View {
 
     @State private var provider = LLMSettings().provider
     @State private var apiKey = ""
+    @State private var claudeModel = LLMSettings().claudeModel ?? .sonnet
+    @State private var customURL = LLMSettings().customURL
+    @State private var customModel = LLMSettings().customModel
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
     @State private var checkTask: Task<Void, Never>?
@@ -27,11 +30,37 @@ struct AIAssistantSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("aiAssistant.provider")
-                if !provider.isOnDevice {
-                    SecureField(String(localized: "API Key"), text: $apiKey)
+                if provider == .anthropic {
+                    Picker(String(localized: "Model"), selection: $claudeModel) {
+                        ForEach(ClaudeModel.allCases) { model in
+                            Text(verbatim: model.displayName).tag(model)
+                        }
+                    }
+                    .accessibilityIdentifier("aiAssistant.claudeModel")
+                }
+                if provider == .openAICompatible {
+                    TextField(String(localized: "Server URL"), text: $customURL)
+                        .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .accessibilityIdentifier("aiAssistant.apiKey")
+                        .accessibilityIdentifier("aiAssistant.serverURL")
+                    TextField(String(localized: "Model Name"), text: $customModel)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("aiAssistant.modelName")
+                }
+                if !provider.isOnDevice {
+                    SecureField(
+                        provider == .openAICompatible
+                            ? String(localized: "API Key (optional)")
+                            : String(localized: "API Key"),
+                        text: $apiKey
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    // A custom key is kept for its server, so the address comes first.
+                    .disabled(provider == .openAICompatible && settings.customBaseURL == nil)
+                    .accessibilityIdentifier("aiAssistant.apiKey")
                 }
             } footer: {
                 if provider.isOnDevice {
@@ -39,6 +68,10 @@ struct AIAssistantSettingsView: View {
                     if let reason = AppleIntelligenceClient.unavailableReason {
                         Text(verbatim: reason)
                     }
+                } else if provider == .openAICompatible {
+                    Text(keySaveFailed
+                        ? String(localized: "Couldn't save the API key.")
+                        : String(localized: "For OpenAI or a compatible server such as Ollama or LM Studio. Enter the address up to /v1."))
                 } else {
                     Text(keySaveFailed
                         ? String(localized: "Couldn't save the API key.")
@@ -54,7 +87,7 @@ struct AIAssistantSettingsView: View {
                     NavigationLink {
                         AIFeatureSettingsView(feature: feature, provider: provider)
                     } label: {
-                        LabeledContent(feature.title, value: feature.model(for: provider))
+                        LabeledContent(feature.title, value: settings.model(for: feature, provider: provider))
                     }
                     .accessibilityIdentifier("aiAssistant.feature.\(feature.rawValue)")
                 }
@@ -74,8 +107,11 @@ struct AIAssistantSettingsView: View {
                     case .idle: EmptyView()
                     case .running: ProgressView()
                     case .passed:
-                        Label(String(localized: "Connected. The key works."), systemImage: "checkmark.circle")
-                            .foregroundStyle(.green)
+                        Label(
+                            apiKey.isEmpty ? String(localized: "Connected.") : String(localized: "Connected. The key works."),
+                            systemImage: "checkmark.circle"
+                        )
+                        .foregroundStyle(.green)
                     case .failed(let message):
                         Label(message, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.red)
@@ -95,6 +131,22 @@ struct AIAssistantSettingsView: View {
             checkTask?.cancel()
             check = .idle
             settings.provider = provider
+            load()
+        }
+        .onChange(of: claudeModel) {
+            checkTask?.cancel()
+            check = .idle
+            settings.claudeModel = claudeModel
+        }
+        .onChange(of: customModel) {
+            checkTask?.cancel()
+            check = .idle
+            settings.customModel = customModel
+        }
+        .onChange(of: customURL) {
+            checkTask?.cancel()
+            check = .idle
+            settings.customURL = customURL
             load()
         }
         .onChange(of: apiKey) {
@@ -155,15 +207,18 @@ private struct AIFeatureSettingsView: View {
             Section {
                 LabeledContent(String(localized: "Provider"), value: provider.displayName)
                 LabeledContent(String(localized: "Model")) {
-                    Text(verbatim: feature.model(for: provider))
+                    Text(verbatim: settings.model(for: feature, provider: provider))
                 }
                 .accessibilityIdentifier("aiAssistant.model.\(feature.rawValue)")
-                LabeledContent(
-                    feature.costLabel,
-                    value: AIAssistantSettingsView.dollars(
-                        LLMUsageLog(feature: feature, provider: provider).estimatedCostPerUse()
+                // Nobody knows what the user's own server charges.
+                if provider != .openAICompatible {
+                    LabeledContent(
+                        feature.costLabel,
+                        value: AIAssistantSettingsView.dollars(
+                            LLMUsageLog(feature: feature, provider: provider).estimatedCostPerUse()
+                        )
                     )
-                )
+                }
             }
             Section {
                 ForEach(feature.required, id: \.self) { data in

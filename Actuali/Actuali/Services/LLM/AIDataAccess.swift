@@ -68,6 +68,8 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 switch provider {
                 case .anthropic: anthropic
                 case .openRouter: openRouter
+                // The user names the model, and its price isn't known.
+                case .openAICompatible: Model("", referenceCost: 0)
                 case .appleIntelligence: Model("Apple Foundation Models", referenceCost: 0)
                 }
             }

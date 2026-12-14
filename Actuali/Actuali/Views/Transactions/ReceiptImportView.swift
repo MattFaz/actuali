@@ -201,7 +201,7 @@ struct ReceiptImportView: View {
         .defaultScrollAnchor(.bottom)
         .scrollBounceBehavior(.basedOnSize)
         .alert(
-            String(localized: "Send Photos to \(provider.displayName)?"),
+            String(localized: "Send Photos to \(settings.recipientName(for: provider))?"),
             isPresented: $askingConsent
         ) {
             Button(String(localized: "Send")) {
@@ -245,7 +245,7 @@ struct ReceiptImportView: View {
     /// The disclosure asked before the first request to a provider: who gets
     /// what, and whose policy then applies.
     private var consentMessage: String {
-        let provider = provider.displayName
+        let provider = settings.recipientName(for: provider)
         return [
             String(localized: "Read Photos sends this to \(provider), using your API key:"),
             manifest.lines.map { "• \($0.data.title)" }.joined(separator: "\n"),

@@ -602,6 +602,10 @@ struct AIContextTests {
             return
         case .anthropic: client = AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
         case .openRouter: client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
+        case .openAICompatible: client = try OpenAICompatibleClient(
+                baseURL: #require(URL(string: "https://llm.example/v1")), apiKey: "", model: "m",
+                session: stubSession(body: "{}", captured: captured)
+            )
         }
 
         _ = try? await ReceiptReader.read(context, with: client)
@@ -611,5 +615,52 @@ struct AIContextTests {
         #expect(!text.contains("Surprise Party"))
         #expect(!text.contains("cat-secret"))
         #expect(text.contains(Data("first".utf8).base64EncodedString()))
+    }
+}
+
+struct OpenAICompatibleClientTests {
+    private let answer = #"{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}"#
+
+    private func client(_ session: URLSession) throws -> OpenAICompatibleClient {
+        let base = try #require(URL(string: "http://llm.example:11434/v1"))
+        return OpenAICompatibleClient(baseURL: base, apiKey: "", model: "llama", session: session)
+    }
+
+    @Test func asksTheServerWithoutAKeyOrATokenLimit() async throws {
+        let captured = CapturedRequests()
+        _ = try await client(stubSession(body: answer, captured: captured)).complete(prompt)
+
+        let (request, body) = try captured.first()
+        #expect(request.url?.absoluteString == "http://llm.example:11434/v1/chat/completions")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(body["model"] as? String == "llama")
+        #expect(body["max_tokens"] == nil)
+        #expect(body["response_format"] != nil)
+    }
+
+    @Test func aServerThatRejectsTheSchemaIsAskedInWords() async throws {
+        let captured = CapturedRequests()
+        let session = stubSession(status: 400, body: "{}", captured: captured)
+        await #expect(throws: LLMError.self) { try await client(session).complete(prompt) }
+
+        let sent = captured.all.withLock { $0 }
+        #expect(sent.count == 2)
+        let retry = try #require(JSONSerialization.jsonObject(with: sent[1].body) as? [String: Any])
+        #expect(retry["response_format"] == nil)
+        let system = (retry["messages"] as? [[String: Any]])?.first?["content"] as? String
+        #expect(system?.contains("JSON Schema") == true)
+    }
+}
+
+struct ClaudeRefusalFallbackTests {
+    @Test(arguments: ClaudeModel.allCases)
+    func isRequestedForModelsThatHaveOne(_ model: ClaudeModel) async throws {
+        let captured = CapturedRequests()
+        let client = AnthropicClient(apiKey: "k", model: model.rawValue, session: stubSession(body: "{}", captured: captured))
+        _ = try? await client.complete(prompt)
+
+        let (request, body) = try captured.first()
+        #expect((body["fallbacks"] as? String == "default") == model.hasRefusalFallback)
+        #expect((request.value(forHTTPHeaderField: "anthropic-beta") != nil) == model.hasRefusalFallback)
     }
 }

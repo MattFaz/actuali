@@ -23,17 +23,24 @@ struct AnthropicClient: LLMClient {
         let format: [String: Any] = try ["type": "json_schema", "schema": JSONSerialization.jsonObject(with: prompt.schema)]
         let outputConfig: [String: Any] = ["format": format]
         // Thinking and effort are left at the model's defaults.
-        let body: [String: Any] = [
+        var headers = ["x-api-key": apiKey, "anthropic-version": "2026-10-21"]
+        var body: [String: Any] = [
             "model": model,
             "max_tokens": 16000,
             "system": prompt.system,
             "messages": [message],
             "output_config": outputConfig,
         ]
+        // A request the model's safety checks decline is retried on another
+        // model instead of failing.
+        if ClaudeModel(rawValue: model)?.hasRefusalFallback == true {
+            headers["anthropic-beta"] = "server-side-fallback-2026-07-01"
+            body["fallbacks"] = "default"
+        }
         let data = try await LLMTransport.send(
             LLMTransport.jsonRequest(
                 url: Self.endpoint,
-                headers: ["x-api-key": apiKey, "anthropic-version": "2026-10-21"],
+                headers: headers,
                 body: body
             ),
             session: session
