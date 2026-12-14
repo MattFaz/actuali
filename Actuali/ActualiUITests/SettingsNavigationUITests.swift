@@ -95,6 +95,30 @@ final class SettingsNavigationUITests: XCTestCase {
     }
 
     @MainActor
+    func testEnglishRuleDraftOpensForReview() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
+        app.launch()
+
+        let rules = rowOnHub("Rules", in: app)
+        XCTAssertTrue(rules.waitForExistence(timeout: 5))
+        rules.tap()
+        let add = app.buttons["Add Rule"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let expand = app.buttons["naturalDraft.expand"].firstMatch
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        expand.tap()
+        let input = app.descendants(matching: .any)["naturalDraft.text"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("Categorize Whole Foods as Groceries except when notes contain work")
+        app.buttons["naturalDraft.review"].tap()
+        XCTAssertTrue(app.buttons["Save"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertTrue(expand.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testHubOpensEverySettingsDestination() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "4"]

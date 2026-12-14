@@ -7,7 +7,7 @@ import SwiftUI
 /// `@MainActor` because it reads `BudgetStore`, which is main-actor isolated;
 /// every caller is a View member and already on the main actor.
 @MainActor
-private func ruleChoices(for field: String, in store: BudgetStore) -> [(id: String, name: String)] {
+func ruleChoices(for field: String, in store: BudgetStore) -> [(id: String, name: String)] {
     switch field {
     case "payee":
         store.payees
