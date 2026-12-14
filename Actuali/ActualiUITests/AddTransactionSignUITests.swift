@@ -59,9 +59,12 @@ final class AddTransactionSignUITests: XCTestCase {
         let transaction = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'transactionRow.' AND label CONTAINS 'Chipotle'"
         )).firstMatch
-        XCTAssertTrue(transaction.waitForExistence(timeout: 10))
+        // The latest Chipotle expense can be below the first screen depending on the day of the month.
+        XCTAssertTrue(app.navigationBars["All Accounts"].waitForExistence(timeout: 10))
+        scrollUntilHittable(transaction, in: app)
+        XCTAssertTrue(transaction.isHittable)
         transaction.tap()
-        XCTAssertTrue(app.navigationBars["Edit Transaction"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["addTransaction.title"].waitForExistence(timeout: 5))
 
         let sign = app.buttons["addTransaction.sign"]
         XCTAssertTrue(sign.waitForExistence(timeout: 5))
