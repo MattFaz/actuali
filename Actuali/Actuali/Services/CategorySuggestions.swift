@@ -5,6 +5,7 @@ enum CategorySuggestions {
     private struct Match: Hashable {
         let merchant: String
         let outflow: Bool
+        /// Empty groups all purchases. A repeated note can distinguish uses of a mixed merchant.
         var notes = ""
 
         init?(_ transaction: Transaction) {
@@ -16,21 +17,25 @@ enum CategorySuggestions {
     }
 
     private struct Evidence {
-        var count = 0
+        var firstPurchase: String?
+        var repeated = false
         var category: String?
 
-        mutating func record(_ id: String) {
-            if count == 0 {
+        mutating func record(_ id: String, purchase: String) {
+            if firstPurchase == nil {
+                firstPurchase = purchase
                 category = id
             }
             if category != id {
                 category = nil
             }
-            count += 1
+            if purchase != firstPurchase {
+                repeated = true
+            }
         }
 
         var suggestion: String? {
-            count >= 2 ? category : nil
+            repeated ? category : nil
         }
     }
 
@@ -49,7 +54,7 @@ enum CategorySuggestions {
 
         func eligible(_ row: Transaction) -> Bool {
             accountIds.contains(row.accountId) && !context.offBudgetAccountIds.contains(row.accountId)
-                && !row.tombstone && !row.isParent && row.parentId == nil
+                && !row.tombstone && !row.isParent
                 && row.transferId == nil && row.transferAcct == nil && row.amount != 0
         }
 
@@ -58,10 +63,10 @@ enum CategorySuggestions {
         var evidence: [Match: Evidence] = [:]
         for row in history where eligible(row) {
             guard let id = row.categoryId, var key = Match(row), merchants.contains(key) else { continue }
-            evidence[key, default: Evidence()].record(id)
+            evidence[key, default: Evidence()].record(id, purchase: row.parentId ?? row.id)
             key.notes = notes(row)
             if !key.notes.isEmpty {
-                evidence[key, default: Evidence()].record(id)
+                evidence[key, default: Evidence()].record(id, purchase: row.parentId ?? row.id)
             }
         }
 

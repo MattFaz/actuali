@@ -48,7 +48,6 @@ enum RulesEngine {
         var bag = TransactionBag(transaction, context: context)
         let original = bag.snapshot()
 
-        var matchedCategoryAction = false
         for rule in RuleRanker.rank(rules) {
             // Upstream parity (loot-core runRules): when a transaction already
             // has a schedule, its schedule rule actions were already applied at
@@ -59,9 +58,6 @@ enum RulesEngine {
             }
             guard evalConditions(rule, bag: bag) else { continue }
             for action in rule.actions {
-                if action.field == "category" {
-                    matchedCategoryAction = true
-                }
                 apply(action, bag: &bag, ruleId: rule.id)
             }
         }
@@ -76,7 +72,7 @@ enum RulesEngine {
             changedFields: changed,
             pendingPayeeName: bag.pendingPayeeName,
             isDeleted: bag.isDeleted,
-            matchedCategoryAction: matchedCategoryAction
+            matchedCategoryAction: bag.matchedCategoryAction
         )
     }
 
@@ -280,6 +276,7 @@ struct TransactionBag {
     /// resolves the name to an id after every rule has run.
     private(set) var pendingPayeeName: String?
     var isDeleted = false
+    private(set) var matchedCategoryAction = false
 
     /// Keep the receipt outside the fields rules can read or overwrite.
     private let receipt: PurchaseNote?
@@ -354,6 +351,9 @@ struct TransactionBag {
             }
         default:
             strings[field] = value.stringValue
+            if field == "category" {
+                matchedCategoryAction = true
+            }
             if field == "payee_name" {
                 // Upstream: setting payee_name parks payee = 'new'.
                 pendingPayeeName = value.stringValue

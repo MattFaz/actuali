@@ -54,15 +54,39 @@ struct CategorySuggestionsTests {
         #expect(await suggestion(row("new"), history: history, actions: [set, delete]) == nil)
     }
 
+    @Test func skippedCategoryActionsLeaveHistoryAvailable() async {
+        let history = [row("1", "food"), row("2", "food")]
+        let options: [[String: RuleValue]] = [["splitIndex": .number(1)], ["template": .string("x")], ["formula": .string("x")]]
+        for option in options {
+            let skipped = Rule.Action(op: "set", field: "category", value: .string("home"), options: option)
+            #expect(await suggestion(row("new"), history: history, actions: [skipped]) == "food")
+        }
+    }
+
+    @Test func splitLinesNeedTwoDistinctPurchases() async {
+        var first = row("a", "food")
+        first.parentId = "receipt1"
+        var second = row("b", "food")
+        second.parentId = "receipt1"
+        var target = row("new")
+        target.parentId = "receipt3"
+        #expect(await suggestion(target, history: [first, second]) == nil)
+        second.parentId = "receipt2"
+        #expect(await suggestion(target, history: [first, second]) == "food")
+        #expect(await suggestion(row("unsplit"), history: [first, second]) == "food")
+        second.categoryId = "home"
+        #expect(await suggestion(target, history: [first, second]) == nil)
+    }
+
     @Test func excludesIneligibleHistoryAndTargets() async {
         var outside = row("2", "food")
         outside.accountId = "outside"
         var transfer = row("3", "food")
         transfer.transferId = "paired"
-        var split = row("4", "food")
-        split.parentId = "parent"
+        var parent = row("4", "food")
+        parent.isParent = true
         let history = [row("1", "food"), row("5", "food")]
-        #expect(await suggestion(row("new"), history: [history[0], outside, transfer, split]) == nil)
+        #expect(await suggestion(row("new"), history: [history[0], outside, transfer, parent]) == nil)
         #expect(await suggestion(row("new"), history: [row("1", "hidden"), row("2", "hidden")]) == nil)
         #expect(await suggestion(row("new", "home"), history: history) == nil)
         transfer.categoryId = nil
