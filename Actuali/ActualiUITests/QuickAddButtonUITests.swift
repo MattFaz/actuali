@@ -2,15 +2,12 @@ import XCTest
 
 /// The round + that replaced the Add tab (#350): it floats over Budget,
 /// Accounts, Reports and the transaction screens, opens the entry form as a
-/// sheet (on an account's own screen, for that account), and More → Display
-/// can hide it.
+/// sheet (on an account's own screen, for that account).
 final class QuickAddButtonUITests: XCTestCase {
-    /// `-showsQuickAddButton YES` forces the setting on through the arguments
-    /// domain, so a value left behind by an earlier run stays out of the test.
     @MainActor
     private func launch(initialTab: Int) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData", "-initialTab", String(initialTab), "-showsQuickAddButton", "YES"]
+        app.launchArguments = ["-loadDemoData", "-initialTab", String(initialTab)]
         app.launch()
         return app
     }
@@ -162,32 +159,14 @@ final class QuickAddButtonUITests: XCTestCase {
                       "the button stays up while transactions are being selected")
     }
 
-    /// Starts switched off through the arguments domain, which is never
-    /// written back, and only ever switches the setting on: a failure midway
-    /// can't leave the button hidden for the tests that run after this one.
     @MainActor
-    func testSwitchedOffTheButtonIsHiddenUntilSwitchedBackOn() {
+    func testLegacyOffPreferenceDoesNotHideQuickAdd() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "0", "-showsQuickAddButton", "NO"]
         app.launch()
 
         XCTAssertTrue(app.buttons["accounts.topBox"].waitForExistence(timeout: 20), "Accounts did not open")
-        XCTAssertFalse(app.buttons["quickAdd.button"].exists, "the button shows on Accounts while switched off")
-
-        app.tabBars.buttons["More"].tap()
-        app.buttons["Display"].tap()
-        let toggle = app.switches["displaySettings.quickAddButton"]
-        // Until it can be tapped, not just until it exists: on a tall phone the
-        // list loads the last row while it still sits under the tab bar.
-        for _ in 0..<8 where !(toggle.exists && toggle.isHittable) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Show Quick Add Button switch not found in Display")
-        XCTAssertEqual(toggle.value as? String, "0", "the switch should reflect the stored setting")
-
-        tapControl(toggle) { toggle.value as? String == "1" }
-        app.tabBars.buttons["Accounts"].tap()
         XCTAssertTrue(app.buttons["quickAdd.button"].waitForExistence(timeout: 10),
-                      "the button did not appear on Accounts after switching it on")
+                      "the old Display preference hid Quick Add")
     }
 }
