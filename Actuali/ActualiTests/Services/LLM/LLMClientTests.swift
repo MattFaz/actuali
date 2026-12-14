@@ -336,6 +336,31 @@ struct OpenRouterClientTests {
 /// only way data reaches a feature, and it carries only what is allowed.
 @MainActor
 struct AIContextTests {
+    @Test(arguments: LLMProvider.allCases)
+    func monthlyReviewSendsTrendsOnly(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .monthlyReview)
+        let row = Transaction(id: "secret", accountId: "Private", date: 20_260_102, amount: -123_456,
+                              payeeName: "Surprise Party", categoryName: "Private", notes: "Secret notes",
+                              cleared: true, reconciled: false, isParent: false, tombstone: false)
+        let review = MonthlyReview(month: "2026-01", transactions: [row], offBudgetAccountIds: [], categories: [])
+        let provided = AIProvided(monthlyTrends: .init(review), question: "Secret question", transactionDescription: "Private", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .monthlyTrends, count: 1)])
+        let prompt = try MonthlyReviewAI.prompt(context, locale: Locale(identifier: "en"))
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("deficit"))
+        #expect(!text.contains("Compared with the previous calendar month"))
+        for secret in ["123456", "Surprise Party", "Private", "Secret", "cat-secret", "2026-01"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .askActuali), provided: provided, budget: budget)
+        #expect(other.monthlyTrends == nil)
+        #expect(throws: LLMError.invalidResponse) { try MonthlyReviewAI.prompt(other, locale: .current) }
+    }
+
     private func requestText(_ prompt: AIPrompt, provider: LLMProvider) async throws -> String {
         let captured = CapturedRequests()
         let session = stubSession(body: "{}", captured: captured)

@@ -10,6 +10,13 @@ struct MonthlyReviewTests {
                     isParent: false, parentId: nil, tombstone: false, sortOrder: nil, importedPayee: nil)
     }
 
+    @Test func rejectsUnverifiedAmounts() throws {
+        #expect(try MonthlyReviewAI.summary(#"{"summary":" Spending fell. "}"#) == "Spending fell.")
+        for reply in ["{}", #"{"summary":" "}"#, #"{"summary":"You saved $500."}"#] {
+            #expect(throws: LLMError.invalidResponse) { try MonthlyReviewAI.summary(reply) }
+        }
+    }
+
     @Test func yearBoundaryAndSupportingRows() {
         var transfer = transaction(20_260_110, -800)
         transfer.transferAcct = "savings"
@@ -32,6 +39,13 @@ struct MonthlyReviewTests {
         #expect(review.net.amount == 400)
         #expect(review.net.priorAmount == 450)
         #expect(review.net.change == -50)
+        let trends = MonthlyReviewAI.Trends(review)
+        #expect(trends.hasPriorActivity)
+        #expect(trends.income == .increased)
+        #expect(trends.expenses == .increased)
+        #expect(trends.net == .decreased)
+        #expect(trends.outcome == .surplus)
+        #expect(trends.goals == .none)
         #expect(review.drivers.map(\.id) == ["food", "salary", nil])
         #expect(review.drivers.map(\.comparison.change) == [-200, 100, 50])
         #expect(review.drivers.last?.comparison.previous == review.expenses.previous)
