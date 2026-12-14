@@ -530,15 +530,12 @@ struct CompactCategoryBudgetRow: View {
                 Button {
                     onMoveMoney(category)
                 } label: {
-                    HStack(spacing: 4) {
-                        GoalIcon(category: category)
-                            .foregroundStyle(categoryBalanceColor)
-                        CompactAmountText(
-                            amount: category.available,
-                            isBalance: true,
-                            balanceColor: categoryBalanceColor
-                        )
-                    }
+                    CompactAmountText(
+                        amount: category.available,
+                        isBalance: true,
+                        balanceColor: categoryBalanceColor,
+                        goalCategory: category
+                    )
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .buttonStyle(.borderless)
@@ -1018,21 +1015,32 @@ private struct CompactAmountText: View {
     let amount: Int
     var isBalance = false
     var balanceColor: Color?
+    /// The category whose goal icon sits inside the pill.
+    var goalCategory: CategoryBudget?
 
     var body: some View {
+        HStack(spacing: 3) {
+            if let goalCategory {
+                GoalIcon(category: goalCategory)
+            }
+            amountText
+        }
+        .foregroundStyle(foregroundColor)
+        .balancePill(
+            foregroundColor,
+            isMasked: budgetStore.hideBalances,
+            active: isBalance && budgetStore.showBalancePills
+        )
+    }
+
+    private var amountText: some View {
         Text(budgetStore.displayBalance(amount))
             .font(.footnote.weight(isBalance ? .semibold : .regular))
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.35)
             .allowsTightening(!dynamicTypeSize.isAccessibilitySize)
-            .foregroundStyle(foregroundColor)
             .animatedAmount(budgetStore.displayBalance(amount))
-            .balancePill(
-                foregroundColor,
-                isMasked: budgetStore.hideBalances,
-                active: isBalance && budgetStore.showBalancePills
-            )
             .accessibilityLabel(budgetStore.displayBalance(amount))
     }
 
