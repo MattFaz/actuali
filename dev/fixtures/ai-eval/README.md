@@ -4,12 +4,16 @@ Cases with known answers for each AI feature, read by real models, with a
 report of how each model did. For checking a feature's model still works, and
 for comparing a candidate with it before switching.
 
-It calls the providers with your own keys, so it costs a little (cents on
+Cloud evaluation calls the providers with your own keys, so it costs a little (cents on
 Anthropic, a fraction of a cent on OpenRouter) and never runs in CI.
 
 ## Running
 
 ```bash
+# Keyless, on a simulator with Apple Intelligence available. On iOS 27,
+# compare native images with the Vision text path used on iOS 26.
+dev/scripts/ai-eval.sh appleIntelligence:system appleIntelligence:ocr
+
 export ANTHROPIC_API_KEY=sk-ant-...
 export OPENROUTER_API_KEY=sk-or-...
 

@@ -54,6 +54,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 switch provider {
                 case .anthropic: anthropic
                 case .openRouter: openRouter
+                case .appleIntelligence: Model("Apple Foundation Models", referenceCost: 0)
                 }
             }
         }

@@ -9,8 +9,7 @@ extension View {
     /// Without an `action` it opens the form for the default account. A screen
     /// that stands for one account passes its own, to add to that account; it
     /// gets the button's zoom source ID for `addTransactionZoom(from:in:)`.
-    /// `isVisible` hides the button the same way the setting does, without
-    /// rebuilding the page underneath.
+    /// `isVisible` hides the button without rebuilding the page underneath.
     func quickAddButton(isVisible: Bool = true, action: ((UUID) -> Void)? = nil) -> some View {
         modifier(QuickAddButtonModifier(isVisible: isVisible, action: action))
     }
@@ -43,10 +42,9 @@ private struct QuickAddButtonModifier: ViewModifier {
     let isVisible: Bool
     let action: ((UUID) -> Void)?
 
-    /// Hidden by the caller or by choice, or nothing to add to: without an
-    /// open account the form has no account to open on.
+    /// The form needs an open account.
     private var isShown: Bool {
-        isVisible && budgetStore.showsQuickAddButton && budgetStore.accounts.contains { !$0.closed }
+        isVisible && budgetStore.accounts.contains { !$0.closed }
     }
 
     func body(content: Content) -> some View {

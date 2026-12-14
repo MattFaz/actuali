@@ -22,8 +22,7 @@ enum AIEval {
         init?(_ text: String) {
             let parts = text.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2, !parts[1].isEmpty,
-                  let provider = LLMProvider.allCases.first(where: { $0.rawValue.lowercased() == parts[0].lowercased() })
-            else { return nil }
+                  let provider = LLMProvider.allCases.first(where: { $0.rawValue.lowercased() == parts[0].lowercased() }), !provider.isOnDevice || ["system", "ocr"].contains(parts[1]) else { return nil }
             self.init(provider: provider, model: parts[1])
         }
     }
@@ -49,10 +48,10 @@ enum AIEval {
     /// that has a key. Empty when no key is given, which skips the eval.
     static func configs(for feature: AIFeature, in environment: [String: String] = environment) -> [Config] {
         let named = (environment["AI_EVAL_CONFIGS"] ?? "").split(separator: ",").compactMap { Config(String($0)) }
-        guard named.isEmpty else {
-            return LLMProvider.allCases.contains { key(for: $0, in: environment) != nil } ? named : []
+        if let raw = environment["AI_EVAL_CONFIGS"], !raw.isEmpty {
+            return named.contains { $0.provider.isOnDevice || key(for: $0.provider, in: environment) != nil } ? named : []
         }
-        return LLMProvider.allCases.filter { key(for: $0, in: environment) != nil }
+        return LLMProvider.allCases.filter { !$0.isOnDevice && key(for: $0, in: environment) != nil }
             .map { Config(provider: $0, model: feature.model(for: $0)) }
     }
 
