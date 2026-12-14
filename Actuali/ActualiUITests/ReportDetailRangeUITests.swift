@@ -14,17 +14,19 @@ final class ReportDetailRangeUITests: XCTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["askActuali.mode"].exists)
         question.tap()
-        typeSearchText("How much did I spend?\n", in: question)
-        XCTAssertTrue(app.buttons["askActuali.sources.0"].waitForExistence(timeout: 5))
-        typeSearchText("Compare last month and this months grocery spend", in: question)
-        app.buttons["askActuali.send"].tap()
-        let previous = app.buttons["askActuali.sources.1"]
-        XCTAssertTrue(previous.waitForExistence(timeout: 5))
-        previous.tap()
+        // Only a full month reliably contains groceries on the first two days of a month.
+        typeSearchText("How much did I spend on groceries last month?\n", in: question)
+        let fullMonth = app.buttons["askActuali.sources.0"]
+        XCTAssertTrue(fullMonth.waitForExistence(timeout: 5))
+        fullMonth.tap()
         let source = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH 'askActuali.source.'")
         ).firstMatch
         XCTAssertTrue(source.waitForExistence(timeout: 5))
+        fullMonth.tap()
+        typeSearchText("Compare last month and this months grocery spend", in: question)
+        app.buttons["askActuali.send"].tap()
+        XCTAssertTrue(app.buttons["askActuali.sources.1"].waitForExistence(timeout: 5))
     }
 
     /// Picking a range covers the report with placeholders while it loads.

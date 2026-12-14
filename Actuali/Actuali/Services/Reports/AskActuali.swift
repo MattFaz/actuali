@@ -73,7 +73,12 @@ enum AskActuali: Equatable {
     }
 
     static func questionTags(_ question: String) -> [String] {
-        TagFilter.extractHashtags(from: question.trimmingCharacters(in: CharacterSet(charactersIn: ".!?")))
+        // In a question, sentence punctuation can follow a tag anywhere.
+        let punctuation = CharacterSet(charactersIn: ".,;:!?)]}\"'”’")
+        return TagFilter.extractHashtags(from: question).compactMap { tag in
+            let name = tag.dropFirst().trimmingCharacters(in: punctuation)
+            return name.isEmpty ? nil : "#" + name
+        }
     }
 
     /// Limited offline mode when no AI provider is available.

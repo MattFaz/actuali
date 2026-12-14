@@ -77,6 +77,8 @@ struct AskActualiTests {
         let query = AskActuali.parse("How much did I spend on grocery without #trip.", after: nil, format: .commaDot, currency: "AUD", categoryNames: ["Groceries"])
         #expect(query == .spending(.init(filter: .category("groceries"), excluding: "#trip")))
         #expect(AskActuali.questionTags("Without #trip?") == ["#trip"])
+        #expect(ask("Spending without #work,") == .spending(.init(excluding: "#work")))
+        #expect(AskActuali.questionTags("Without (#work-travel), or #team.lunch!") == ["#work-travel", "#team.lunch"])
     }
 
     @Test func spendingSources() throws {
@@ -97,6 +99,10 @@ struct AskActualiTests {
         let answer = snapshot.answer(query)
         #expect(answer.groups.map { $0.sources.map(\.id) } == [["today"], ["previous"]])
         #expect(answer.result == -50)
+        let plan = #"{"intent":"spending","period":"current","filter":"category","value":"Dining","excluding":"tag"}"#
+        let filtered = try #require(AskActualiAI.query(plan, question: "Dining excluding #trip, this month?", after: nil,
+                                                       format: .commaDot, currency: "AUD", categories: ["Dining"], payees: []))
+        #expect(snapshot.answer(filtered).result == 250)
         #expect(snapshot.answer(.spending(.init(filter: .payee("Coffee House")))).result == 750)
     }
 
