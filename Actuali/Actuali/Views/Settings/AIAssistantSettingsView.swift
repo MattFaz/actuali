@@ -38,8 +38,6 @@ struct AIAssistantSettingsView: View {
                 }
                 if !provider.isOnDevice {
                     modelField
-                }
-                if !provider.isOnDevice {
                     SecureField(
                         provider == .openAICompatible
                             ? String(localized: "API Key (optional)")
@@ -152,9 +150,15 @@ struct AIAssistantSettingsView: View {
     private func testConnection() async {
         check = .running
         do {
-            // Each feature may use a model of its own, so each is checked.
+            // Only Anthropic checks access to individual models.
+            var checked = Set<String>()
             for feature in AIFeature.allCases {
+                guard checked.insert(settings.model(for: feature, provider: provider)).inserted else { continue }
                 try await settings.makeClient(for: feature).checkAccess()
+                try Task.checkCancellation()
+                if provider != .anthropic {
+                    break
+                }
             }
             check = .passed
         } catch is CancellationError {
@@ -230,7 +234,7 @@ private struct AIFeatureSettingsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent(String(localized: "Provider"), value: provider.displayName)
+                LabeledContent(String(localized: "Provider"), value: settings.recipientName(for: provider))
                 LabeledContent(String(localized: "Model")) {
                     Text(verbatim: settings.model(for: feature, provider: provider))
                 }

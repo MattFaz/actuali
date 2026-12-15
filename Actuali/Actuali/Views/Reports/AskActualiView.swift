@@ -15,12 +15,12 @@ struct AskActualiView: View {
     @State private var asking = false
 
     private var providerName: String {
-        provider?.displayName ?? ""
+        provider.map { LLMSettings().recipientName(for: $0) } ?? ""
     }
 
     private var disclosure: String {
         guard let provider else { return String(localized: "AI unavailable. Basic questions only. Check More → AI Assistant.") }
-        return provider.displayName + " · " + AIFeature.askActuali.note
+        return LLMSettings().recipientName(for: provider) + " · " + AIFeature.askActuali.note
     }
 
     var body: some View {

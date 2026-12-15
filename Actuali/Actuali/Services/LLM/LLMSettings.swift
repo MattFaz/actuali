@@ -133,15 +133,14 @@ struct LLMSettings {
     var customBaseURL: URL? {
         guard let url = URL(string: customURL.trimmingCharacters(in: .whitespacesAndNewlines)),
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              url.host()?.isEmpty == false else { return nil }
+              url.user == nil, url.password == nil, url.host()?.isEmpty == false else { return nil }
         return url
     }
 
     /// Which server a custom key and consent belong to, so neither follows
     /// an edit of the address to a different one.
     private var customOrigin: String {
-        guard let url = customBaseURL, let scheme = url.scheme, let host = url.host() else { return "" }
-        return "\(scheme)://\(host):\(url.port ?? (scheme.lowercased() == "https" ? 443 : 80))".lowercased()
+        customBaseURL.flatMap(LLMTransport.origin) ?? ""
     }
 
     /// The model `feature` asks of `provider`.
@@ -168,7 +167,7 @@ struct LLMSettings {
         // OpenRouter reports what each request cost, once there is one.
         case .openRouter:
             model == feature.model(for: provider)
-                || LLMUsageLog(feature: feature, provider: provider, defaults: defaults).month().uses > 0
+                || LLMUsageLog(feature: feature, provider: provider, defaults: defaults).month().averageCostPerUse != nil
         case .openAICompatible: false
         case .appleIntelligence: true
         }
@@ -282,9 +281,12 @@ struct LLMUsageLog {
         var inputTokens = 0
         var outputTokens = 0
         var costUSD = 0.0
+        // Optional for usage saved before model selection.
+        var unpricedUses: Int?
 
         var averageCostPerUse: Double? {
-            uses > 0 ? costUSD / Double(uses) : nil
+            let priced = uses - (unpricedUses ?? 0)
+            return priced > 0 ? costUSD / Double(priced) : nil
         }
     }
 
@@ -324,10 +326,14 @@ struct LLMUsageLog {
         month.uses += uses
         month.inputTokens += usage.inputTokens
         month.outputTokens += usage.outputTokens
-        // With no cost reported and no prices to work one out, the reference
-        // stands in. Counting the uses at $0 would pull the per-photo estimate to $0.
-        month.costUSD += usage.costUSD(at: provider.prices(for: settings.model(for: feature, provider: provider)))
-            ?? settings.referenceCost(for: feature, provider: provider) * Double(uses)
+        let model = settings.model(for: feature, provider: provider)
+        if let cost = usage.costUSD(at: provider.prices(for: model)) {
+            month.costUSD += cost
+        } else if model == feature.model(for: provider) {
+            month.costUSD += feature.referenceCost(for: provider) * Double(uses)
+        } else {
+            month.unpricedUses = (month.unpricedUses ?? 0) + uses
+        }
         months[monthKey] = month
         if let data = try? JSONEncoder().encode(months) {
             defaults.set(data, forKey: key)

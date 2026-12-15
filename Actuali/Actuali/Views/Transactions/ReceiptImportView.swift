@@ -165,7 +165,7 @@ struct ReceiptImportView: View {
                         showingManifest = true
                     } label: {
                         Label(
-                            provider.isOnDevice ? String(localized: "Data Used on This Device") : String(localized: "Review data sent to \(provider.displayName)"),
+                            provider.isOnDevice ? String(localized: "Data Used on This Device") : String(localized: "Review data sent to \(settings.recipientName(for: provider))"),
                             systemImage: "info.circle"
                         )
                         .font(.footnote)

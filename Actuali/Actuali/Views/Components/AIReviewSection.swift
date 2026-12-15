@@ -20,7 +20,7 @@ struct AIReviewSection<Result, Content: View>: View {
     @State private var failure: String?
 
     private var name: String {
-        provider?.displayName ?? ""
+        provider.map { LLMSettings().recipientName(for: $0) } ?? ""
     }
 
     var body: some View {

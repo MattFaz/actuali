@@ -114,8 +114,26 @@ enum LLMTransport {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 180
         configuration.timeoutIntervalForResource = 300
-        return URLSession(configuration: configuration)
+        return URLSession(configuration: configuration, delegate: RedirectPolicy(), delegateQueue: nil)
     }()
+
+    static func origin(_ url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host() else { return nil }
+        return "\(scheme)://\(host.lowercased()):\(url.port ?? (scheme == "https" ? 443 : 80))"
+    }
+
+    /// A 307 or 308 can forward the entire prompt, including photos.
+    final class RedirectPolicy: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            guard let original = task.originalRequest?.url.flatMap(LLMTransport.origin),
+                  original == request.url.flatMap(LLMTransport.origin) else { return completionHandler(nil) }
+            completionHandler(request)
+        }
+    }
 
     static func jsonRequest(url: URL, headers: [String: String], body: [String: Any]) throws -> URLRequest {
         var request = URLRequest(url: url)

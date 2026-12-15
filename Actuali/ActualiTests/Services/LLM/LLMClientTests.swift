@@ -416,6 +416,17 @@ struct AIContextTests {
         #expect(throws: LLMError.invalidResponse) { try MonthlyReviewAI.prompt(other, locale: .current) }
     }
 
+    private func cloudClient(_ provider: LLMProvider, session: URLSession) throws -> any LLMClient {
+        switch provider {
+        case .anthropic: AnthropicClient(apiKey: "k", model: "m", session: session)
+        case .openRouter: OpenRouterClient(apiKey: "k", model: "m", session: session)
+        case .openAICompatible: try OpenAICompatibleClient(
+                baseURL: #require(URL(string: "https://llm.example/v1")), apiKey: "", model: "m", session: session
+            )
+        case .appleIntelligence: throw LLMError.invalidResponse
+        }
+    }
+
     private func requestText(_ prompt: AIPrompt, provider: LLMProvider) async throws -> String {
         let captured = CapturedRequests()
         let session = stubSession(body: "{}", captured: captured)
@@ -426,9 +437,7 @@ struct AIContextTests {
             }
             text = prompt.system + prompt.text + String(decoding: prompt.schema, as: UTF8.self)
         } else {
-            let client: any LLMClient = provider == .anthropic
-                ? AnthropicClient(apiKey: "k", model: "m", session: session)
-                : OpenRouterClient(apiKey: "k", model: "m", session: session)
+            let client = try cloudClient(provider, session: session)
             _ = try? await client.complete(prompt)
             text = try String(decoding: #require(captured.all.withLock { $0.first?.body }), as: UTF8.self)
         }
@@ -589,9 +598,7 @@ struct AIContextTests {
     func withheldCategoryNamesAreInNoRequest(_ provider: LLMProvider) async throws {
         let captured = CapturedRequests()
         let context = AIContext(access: closed, provided: AIProvided(photos: images), budget: StubBudget([hidden]))
-        let client: any LLMClient
-        switch provider {
-        case .appleIntelligence:
+        if provider.isOnDevice {
             let prompt = try ReceiptPrompt.prompt(for: context)
             #expect(prompt.images == images)
             #expect(!prompt.text.contains("Surprise Party"))
@@ -600,14 +607,8 @@ struct AIContextTests {
                 _ = try JSONDecoder().decode(GenerationSchema.self, from: prompt.schema)
             }
             return
-        case .anthropic: client = AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
-        case .openRouter: client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
-        case .openAICompatible: client = try OpenAICompatibleClient(
-                baseURL: #require(URL(string: "https://llm.example/v1")), apiKey: "", model: "m",
-                session: stubSession(body: "{}", captured: captured)
-            )
         }
-
+        let client = try cloudClient(provider, session: stubSession(body: "{}", captured: captured))
         _ = try? await ReceiptReader.read(context, with: client)
 
         let sent = try #require(captured.all.withLock { $0.first?.body })
@@ -626,6 +627,24 @@ struct OpenAICompatibleClientTests {
         return OpenAICompatibleClient(baseURL: base, apiKey: "", model: "llama", session: session)
     }
 
+    @Test func redirectsStayOnTheConsentedServer() async throws {
+        let session = LLMTransport.session
+        let policy = try #require(session.delegate as? LLMTransport.RedirectPolicy)
+        let url = try #require(URL(string: "https://one.example/v1/chat/completions"))
+        let task = session.dataTask(with: url)
+        defer { task.cancel() }
+        let response = try #require(HTTPURLResponse(url: url, statusCode: 307, httpVersion: nil, headerFields: nil))
+        for target in ["https://two.example", "http://one.example", "https://one.example:8443", "https://ONE.example:443/new"] {
+            let request = try URLRequest(url: #require(URL(string: target)))
+            let next: URLRequest? = await withCheckedContinuation { continuation in
+                policy.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request) {
+                    continuation.resume(returning: $0)
+                }
+            }
+            #expect((next != nil) == target.hasSuffix("/new"))
+        }
+    }
+
     @Test func asksTheServerWithoutAKeyOrATokenLimit() async throws {
         let captured = CapturedRequests()
         _ = try await client(stubSession(body: answer, captured: captured)).complete(prompt)
@@ -636,6 +655,19 @@ struct OpenAICompatibleClientTests {
         #expect(body["model"] as? String == "llama")
         #expect(body["max_tokens"] == nil)
         #expect(body["response_format"] != nil)
+    }
+
+    @Test func schemaRetryReturnsUnfencedJSON() async throws {
+        let session = StubTransport.session { request in
+            let body = try JSONSerialization.jsonObject(with: request.bodyData) as? [String: Any]
+            if body?["response_format"] != nil {
+                return .init(status: 422)
+            }
+            let answer = #"{"choices":[{"message":{"content":"```json\n{}\n```"}}]}"#
+            return .init(body: Data(answer.utf8))
+        }
+        let reply = try await client(session).complete(prompt)
+        #expect(reply.text == "{}")
     }
 
     @Test func aServerThatRejectsTheSchemaIsAskedInWords() async throws {
@@ -653,6 +685,13 @@ struct OpenAICompatibleClientTests {
 }
 
 struct ClaudeRefusalFallbackTests {
+    @Test func fallbackUsesTheServingModelsPrice() async throws {
+        let body = #"{"model":"claude-opus-5-5","content":[],"stop_reason":"end_turn","usage":{"input_tokens":1000,"output_tokens":100}}"#
+        let client = AnthropicClient(apiKey: "k", model: ClaudeModel.sonnet.rawValue, session: stubSession(body: body))
+        let reply = try await client.complete(prompt)
+        #expect(reply.usage.costUSD(at: LLMProvider.anthropic.prices(for: client.model)) == 0.006)
+    }
+
     @Test(arguments: ClaudeModel.allCases)
     func isRequestedForModelsThatHaveOne(_ model: ClaudeModel) async throws {
         let captured = CapturedRequests()

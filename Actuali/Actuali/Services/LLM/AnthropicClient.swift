@@ -54,10 +54,11 @@ struct AnthropicClient: LLMClient {
         case "max_tokens": throw LLMError.truncated
         default: break
         }
-        return AIReply(
-            text: reply.content.compactMap(\.text).joined(),
-            usage: LLMUsage(inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens)
-        )
+        var usage = LLMUsage(inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens)
+        if let served = reply.model, served != model {
+            usage.reportedCostUSD = usage.costUSD(at: LLMProvider.anthropic.prices(for: served))
+        }
+        return AIReply(text: reply.content.compactMap(\.text).joined(), usage: usage)
     }
 
     func checkAccess() async throws {
@@ -84,12 +85,13 @@ struct AnthropicClient: LLMClient {
             }
         }
 
+        let model: String?
         let content: [Block]
         let stopReason: String?
         let usage: Usage
 
         private enum CodingKeys: String, CodingKey {
-            case content, usage
+            case model, content, usage
             case stopReason = "stop_reason"
         }
     }

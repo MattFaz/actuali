@@ -32,6 +32,19 @@ struct CustomProviderTests {
         #expect(!settings.hasCostEstimate(for: .receiptImport, provider: .anthropic))
     }
 
+    @Test func unpricedOpenRouterRequestsDoNotBorrowTheDefaultPrice() throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let settings = LLMSettings(defaults: defaults)
+        settings.setModelName("other/model", for: .openRouter)
+        let log = LLMUsageLog(feature: .receiptImport, provider: .openRouter, defaults: defaults)
+        log.record(LLMUsage(inputTokens: 1, outputTokens: 2), uses: 1)
+        #expect(!settings.hasCostEstimate(for: .receiptImport, provider: .openRouter))
+        log.record(LLMUsage(inputTokens: 2, outputTokens: 3, reportedCostUSD: 0.01), uses: 1)
+        #expect(settings.hasCostEstimate(for: .receiptImport, provider: .openRouter))
+        #expect(log.month().uses == 2)
+        #expect(log.estimatedCostPerUse() == 0.01)
+    }
+
     @Test func everyOfferedClaudeModelHasAPrice() {
         for model in ClaudeModel.allCases {
             #expect(LLMProvider.anthropic.prices(for: model.rawValue) != nil)
@@ -45,7 +58,7 @@ struct CustomProviderTests {
         #expect(throws: LLMError.self) { try settings.makeClient(for: .receiptImport) }
 
         settings.setModelName("llama", for: .openAICompatible)
-        for address in ["", "llm.example/v1", "ftp://llm.example/v1", "https://"] {
+        for address in ["", "llm.example/v1", "ftp://llm.example/v1", "https://", "https://trusted.example@other.example/v1"] {
             settings.customURL = address
             #expect(!settings.isConfigured, "\(address)")
         }
