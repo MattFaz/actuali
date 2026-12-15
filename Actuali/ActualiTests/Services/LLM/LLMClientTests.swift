@@ -523,6 +523,68 @@ struct AIContextTests {
     }
 
     @Test(arguments: LLMProvider.allCases)
+    func reportRetryIsLocalOnly(_ provider: LLMProvider) async throws {
+        actor ColdClient: LLMClient {
+            var calls = 0
+            func checkAccess() async throws {}
+            func complete(_: AIPrompt) async throws -> AIReply {
+                calls += 1
+                if calls == 1 {
+                    throw LLMError.invalidResponse
+                }
+                return AIReply(text: "ready", usage: .init(inputTokens: 1, outputTokens: 1))
+            }
+        }
+        let client = ColdClient()
+        if provider.isOnDevice {
+            let reply = try await client.completeReport(prompt, provider: provider)
+            #expect(reply.text == "ready")
+            #expect(await client.calls == 2)
+        } else {
+            await #expect(throws: LLMError.invalidResponse) {
+                try await client.completeReport(prompt, provider: provider)
+            }
+            #expect(await client.calls == 1)
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func reportPermissionsApplyToEveryRequest(_ provider: LLMProvider) async throws {
+        let row = Transaction(id: "PrivateID", accountId: "PrivateBank", date: 20_260_102, amount: -12345,
+                              payeeName: "PrivateMerchant", categoryName: "PrivateDining", notes: "PrivateNotes",
+                              cleared: true, reconciled: false, isParent: false, tombstone: false)
+        let review = MonthlyReview(month: "2026-01", transactions: [row], offBudgetAccountIds: [], categories: [])
+        let report = AIReport(currency: "AUD", period: "January", current: [row], previous: [],
+                              balances: [998_877], questions: ["PrivateHistory"])
+        let budget = StubBudget([])
+        for feature in [AIFeature.askActuali, .monthlyReview] {
+            let access = AIDataAccess(feature: feature, withheld: [.reportCategories, .reportPayees, .recentQuestions, .balances])
+            let provided = AIProvided(monthlyTrends: .init(review), question: "Where did my money go?")
+            let limited = AIContext(access: access, provided: provided, budget: budget, report: report)
+            let prompts = try feature == .askActuali
+                ? [AskActualiAI.lookupPrompt(limited, today: .today()), AskActualiAI.answerPrompt(limited, locale: .current)]
+                : [MonthlyReviewAI.prompt(limited, locale: .current)]
+            for prompt in prompts {
+                let text = try await requestText(prompt, provider: provider)
+                #expect(!text.contains("Private"))
+                #expect(!text.contains("9988.77"))
+                #expect(text.contains("123.45") == (prompt.schemaName != "report_lookup"))
+            }
+            let full = AIContext(access: .init(feature: feature), provided: provided, budget: budget, report: report)
+            #expect(full.reportText.contains("PrivateDining"))
+            #expect(full.reportText.contains("PrivateMerchant"))
+            #expect(full.reportText.contains("PrivateHistory") == (feature == .askActuali))
+            #expect(!full.reportText.contains("PrivateNotes"))
+            #expect(!full.reportText.contains("PrivateID"))
+            #expect(!full.reportText.contains("PrivateBank"))
+            let names = AIContext(access: .init(feature: feature, withheld: [.reportTransactions, .cashFlow, .balances]),
+                                  provided: provided, budget: budget, report: report)
+            #expect(!names.reportText.contains("123.45"))
+            #expect(!names.reportText.contains("20260102"))
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
     func askSendsOnlyCurrentQuestion(_ provider: LLMProvider) async throws {
         let budget = StubBudget([hidden] + categories)
         let access = AIDataAccess(feature: .askActuali)

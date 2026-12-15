@@ -9,6 +9,7 @@ enum AIData: String, CaseIterable, Sendable {
     case rulePair
     case inboxCounts
     case monthlyTrends
+    case cashFlow, reportPayees, reportCategories, reportTransactions, balances, allocations, payments, recentQuestions
     case question
     case transactionDescription, payeeNames, accountNames
 
@@ -17,7 +18,15 @@ enum AIData: String, CaseIterable, Sendable {
         case .rulePair: String(localized: "Suggested payee and category")
         case .inboxCounts: String(localized: "Suggestion counts")
         case .monthlyTrends: String(localized: "Monthly trends")
-        case .question: String(localized: "Question in English")
+        case .question: String(localized: "Ask a question")
+        case .cashFlow: String(localized: "Cash Flow")
+        case .reportPayees: String(localized: "Payee Names")
+        case .reportCategories: String(localized: "Category Names")
+        case .reportTransactions: String(localized: "Transactions")
+        case .balances: String(localized: "Account balances")
+        case .allocations: String(localized: "Budget and goals")
+        case .payments: String(localized: "Upcoming bills")
+        case .recentQuestions: String(localized: "Recent questions")
         case .transactionDescription: String(localized: "Transaction Description")
         case .payeeNames: String(localized: "Payee Names")
         case .accountNames: String(localized: "Account Names")
@@ -101,6 +110,18 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     /// each one looks its strings up in the catalog.
     private static let definitions = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.built) })
 
+    private var reportOptions: KeyValuePairs<AIData, String> {
+        [
+            .cashFlow: String(localized: "Compare income, spending and net cash flow."),
+            .reportPayees: String(localized: "Identify merchants behind changes and scheduled bills."),
+            .reportCategories: String(localized: "Explain changes by category."),
+            .reportTransactions: String(localized: "Include dates and amounts for selected transactions."),
+            .balances: String(localized: "Include current balances for active budget accounts without account names."),
+            .allocations: String(localized: "Include allocations, remaining amounts and goal targets."),
+            .payments: String(localized: "Include upcoming payment dates and amounts."),
+        ]
+    }
+
     private var built: Definition {
         switch self {
         case .ruleSuggestions:
@@ -145,28 +166,28 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
         case .monthlyReview:
             Definition(
                 title: String(localized: "Monthly review"),
-                required: [.monthlyTrends], optional: [:],
-                // Estimated for 300 input and 90 output tokens.
+                required: [.monthlyTrends], optional: reportOptions,
+                // Estimated for 1500 input and 300 output tokens.
                 models: Definition.Models(
-                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.0015),
-                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.00008)
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.009),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.00045)
                 ),
                 usesLabel: String(localized: "Reviews"),
                 costLabel: String(localized: "Estimated cost per review"),
-                neverSent: String(localized: "AI uses cash flow trends and goal status. Amounts, names and transactions stay on this device.")
+                neverSent: String(localized: "Actuali uses monthly trends and the report data you select. Transaction notes and account names stay private.")
             )
         case .askActuali:
             Definition(
                 title: String(localized: "Ask Actuali"),
-                required: [.question], optional: [:],
-                // Estimated for 500 input and 100 output tokens.
+                required: [.question], optional: reportOptions,
+                // Estimated for 2200 input and 400 output tokens across two requests.
                 models: Definition.Models(
-                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.002),
-                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.0001)
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.0126),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.00065)
                 ),
                 usesLabel: String(localized: "Questions"),
                 costLabel: String(localized: "Estimated cost per question"),
-                neverSent: String(localized: "Only your current question goes to the model. Actuali calculates totals on this device.")
+                neverSent: String(localized: "Actuali uses your question and the report data you select. It may request a second, read-only lookup. Transaction notes and account names stay private.")
             )
         case .transactionEntry:
             Definition(
@@ -222,7 +243,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     }
 
     var optional: [AIData] {
-        definition.optional.map(\.key)
+        definition.optional.map(\.key) + (self == .askActuali ? [.recentQuestions] : [])
     }
 
     func model(for provider: LLMProvider) -> String {
@@ -244,7 +265,10 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     }
 
     func note(for data: AIData) -> String? {
-        definition.optional.first { $0.key == data }?.value
+        if self == .askActuali, data == .recentQuestions {
+            return String(localized: "Use recent questions in this chat to understand follow-ups.")
+        }
+        return definition.optional.first { $0.key == data }?.value
     }
 
     var note: String {

@@ -81,6 +81,32 @@ struct AskActualiTests {
         #expect(AskActuali.questionTags("Without (#work-travel), or #team.lunch!") == ["#work-travel", "#team.lunch"])
     }
 
+    @Test func readOnlyLookupScopesHistoryAndExclusions() async throws {
+        let row = Transaction(id: "coffee", accountId: "a", date: 20_260_102, amount: -630, payeeName: "Café Downtown",
+                              categoryName: "Dining", cleared: true, reconciled: false, isParent: false, tombstone: false)
+        var split = row
+        split.isParent = true
+        var off = row
+        off.accountId = "other"
+        var travel = row
+        travel.categoryName = "Holiday"
+        var old = row
+        old.date = 20_251_230
+        let snapshot = AskActuali.Snapshot(today: today, transactions: [row, split, off, travel, old], accounts: [account], bills: [], transfers: [])
+        let query = ReportLookup(start: "2026-01-01", end: "2026-01-12", payee: "cafe", exclude: "holiday")
+        let access = AIDataAccess(feature: .askActuali)
+        let report = try await snapshot.report(for: query, access: access, currency: "AUD", questions: [])
+        #expect(report.current.map(\.id) == ["coffee"])
+        #expect(report.previous.map(\.date) == [20_251_230])
+        #expect(ReportLookup(start: "2026-02-30", end: "2026-03-01").periods(today: today, rule: .calendarMonth) == nil)
+        #expect(ReportLookup(start: "2026-01-12", end: "2026-01-10").periods(today: today, rule: .calendarMonth) == nil)
+        await #expect(throws: LLMError.invalidResponse) {
+            try await snapshot.report(for: query, access: .init(feature: .askActuali, withheld: [.reportPayees]), currency: "AUD", questions: [])
+        }
+        #expect(try AskActualiAI.answer(#"{"answer":"You spent $6.30."}"#) == "You spent $6.30.")
+        #expect(try MonthlyReviewAI.summary(#"{"summary":"Dining rose $6.30."}"#, detailed: true) == "Dining rose $6.30.")
+    }
+
     @Test func spendingSources() throws {
         func row(_ id: String, _ amount: Int = -250, date: Int = 20_260_112, notes: String? = nil) -> Transaction {
             Transaction(id: id, accountId: "a", date: date, amount: amount, payeeName: "Coffee House", categoryName: "Dining",
