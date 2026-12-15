@@ -29,17 +29,9 @@ final class CompactBudgetParityUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["All Time"].exists)
         tapBackButton(app)
 
-        let actualiMenu = app.buttons["budget.actionsMenu"]
-        XCTAssertTrue(actualiMenu.waitForExistence(timeout: 10),
-                      "category creation lives in the Actuali menu")
-        actualiMenu.tap()
-        app.buttons["Categories & groups"].tap()
+        openBudgetMoreMenu(in: app)
         XCTAssertTrue(app.buttons["New Category"].waitForExistence(timeout: 5))
-        // The menu shows "New Group"; its accessibility label is "New
-        // Category Group" on OS versions that honour it.
-        let newGroup = app.buttons.matching(
-            NSPredicate(format: "label IN %@", ["New Group", "New Category Group"])
-        ).firstMatch
+        let newGroup = app.buttons["New Group"]
         XCTAssertTrue(newGroup.exists)
         newGroup.tap()
         XCTAssertTrue(app.navigationBars["New Group"].waitForExistence(timeout: 5))

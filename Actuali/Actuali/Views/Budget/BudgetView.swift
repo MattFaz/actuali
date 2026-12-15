@@ -95,6 +95,10 @@ struct BudgetView: View {
     @State private var editingMonthNote = false
     @State private var editingBudgetViewOptions = false
     @State private var showingSearch = false
+    @State private var budgetToUnlock: BudgetStore.RemoteBudget?
+    /// The menu action that is asking first, because it replaces amounts.
+    @State private var pendingReplacement: BudgetMenuAction?
+    @State private var confirmingReplacement = false
     // Not observed here: see DockObserver.
     @State private var dock = CompactDockTracker()
 
@@ -229,6 +233,13 @@ struct BudgetView: View {
             .sheet(isPresented: $editingBudgetViewOptions) {
                 BudgetViewSheet()
             }
+            .modifier(BudgetMenuPresentations(
+                month: selectedMonth,
+                budgetToUnlock: $budgetToUnlock,
+                confirmingReplacement: $confirmingReplacement,
+                pendingReplacement: pendingReplacement,
+                onReplace: run
+            ))
             .sheet(item: $editingBudgetAmount) { target in
                 EditBudgetAmountSheet(target: target)
             }
@@ -446,45 +457,62 @@ struct BudgetView: View {
         ToolbarItem(placement: .principal) {
             monthStepper
         }
-        ToolbarItem(placement: .topBarLeading) {
-            BudgetActionsMenu(
-                hasBudget: budgetStore.currentBudgetMonth != nil,
-                onNewCategory: { newBudgetItem = .category },
-                canAddCategory: firstSelectableGroupId != nil,
-                onNewGroup: { newBudgetItem = .group },
-                onToggleReorder: { toggleReordering() },
-                onExpandAllGroups: { expandAllGroups() },
-                onCollapseAllGroups: { collapseAllGroups() },
-                isReordering: isReordering,
-                showHiddenCategories: $budgetStore.showHiddenCategories,
-                onCopyPreviousMonthBudget: { copyPreviousMonthBudget() },
-                onSetBudgetsToZero: { setBudgetsToZero() },
-                onTemplateAction: { runTemplates($0) },
-                onCleanup: { runCleanup() },
-                monthNote: displayedMonthNote,
-                onEditMonthNote: { editingMonthNote = true },
-                onEditDisplayOptions: { editingBudgetViewOptions = true }
-            )
-            .tint(.primary)
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            // Reorder mode replaces the table, so it keeps a visible way out.
-            if isReordering {
-                Button("Done") {
-                    toggleReordering()
-                }
-                .fontWeight(.semibold)
-                .accessibilityIdentifier("budget.reorderDone")
-            } else {
-                Button {
+        // Reorder mode replaces the table, so its way out replaces the actions.
+        if isReordering {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done", action: toggleReordering)
+                    .accessibilityIdentifier("budget.reorderDone")
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Search Transactions", systemImage: "magnifyingglass") {
                     showingSearch = true
-                } label: {
-                    Image(systemName: "magnifyingglass")
                 }
                 .tint(.primary)
-                .accessibilityLabel("Search transactions")
                 .accessibilityIdentifier("budget.search")
             }
+            MoreToolbarMenu {
+                BudgetMoreMenu(
+                    canAddCategory: firstSelectableGroupId != nil,
+                    monthNote: displayedMonthNote,
+                    budgetToUnlock: $budgetToUnlock,
+                    perform: perform
+                )
+            }
+        }
+    }
+
+    /// Runs a menu action, asking first when it would replace amounts.
+    private func perform(_ action: BudgetMenuAction) {
+        if action.replacementTitle != nil, selectedMonthHasBudgetedAmounts {
+            pendingReplacement = action
+            confirmingReplacement = true
+        } else {
+            run(action)
+        }
+    }
+
+    /// Until the selected month has loaded there is no telling, so ask.
+    private var selectedMonthHasBudgetedAmounts: Bool {
+        guard let budget = budgetStore.currentBudgetMonth, budget.month == selectedMonth else { return true }
+        return budget.hasBudgetedAmounts
+    }
+
+    private func run(_ action: BudgetMenuAction) {
+        switch action {
+        case .newCategory: newBudgetItem = .category
+        case .newGroup: newBudgetItem = .group
+        case .reorder: toggleReordering()
+        case .editMonthNote: editingMonthNote = true
+        case .copyLastMonth: copyPreviousMonthBudget()
+        case .setToZero: setBudgetsToZero()
+        case .checkTemplates: runTemplates(.check)
+        case .applyTemplates: runTemplates(.apply)
+        case .overwriteWithTemplates: runTemplates(.overwrite)
+        case .cleanUpMonth: runCleanup()
+        case .expandAllGroups: expandAllGroups()
+        case .collapseAllGroups: collapseAllGroups()
+        case .showDisplayOptions: editingBudgetViewOptions = true
         }
     }
 

@@ -29,21 +29,40 @@ extension XCTestCase {
                       "add sheet did not present")
     }
 
-    /// Open the display options from the Budget tab's Actuali menu.
+    /// The Budget tab's More menu button. Looked up in the navigation bar,
+    /// because the tab bar has a More of its own.
+    @MainActor
+    func budgetMoreButton(in app: XCUIApplication) -> XCUIElement {
+        app.navigationBars.buttons["More"]
+    }
+
+    /// Open the Budget tab's More menu, and one of its submenus if named.
+    /// Match the items by label: iOS 27 drops identifiers on menu items.
+    @MainActor
+    func openBudgetMoreMenu(in app: XCUIApplication, submenu: String? = nil) {
+        let more = budgetMoreButton(in: app)
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "the Budget tab should show a More menu")
+        more.tap()
+        let view = app.buttons["View"]
+        if !view.waitForExistence(timeout: 5) {
+            // The menu occasionally misses the first tap on a cold launch.
+            more.tap()
+        }
+        XCTAssertTrue(view.waitForExistence(timeout: 5), "the More menu should open")
+        if let submenu {
+            app.buttons[submenu].tap()
+        }
+    }
+
+    /// Open the display options from the Budget tab's More menu.
     @MainActor
     func openBudgetViewMenu(in app: XCUIApplication) {
         app.tabBars.buttons["Budget"].tap()
-
-        let optionsMenu = app.buttons["Actuali menu"]
-        XCTAssertTrue(optionsMenu.waitForExistence(timeout: 10),
-                      "the Budget tab should show the Actuali menu")
-        optionsMenu.tap()
-
-        let displayOptions = app.buttons["Display options"]
-        XCTAssertTrue(displayOptions.waitForExistence(timeout: 5),
-                      "the Actuali menu should offer Display options")
+        openBudgetMoreMenu(in: app, submenu: "View")
+        let displayOptions = app.buttons["Display Options"]
+        XCTAssertTrue(displayOptions.waitForExistence(timeout: 5), "View should offer Display Options")
         displayOptions.tap()
-        XCTAssertTrue(app.navigationBars["Display options"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Display Options"].waitForExistence(timeout: 5))
     }
 
     @MainActor

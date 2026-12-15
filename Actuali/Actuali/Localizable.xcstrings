@@ -1795,94 +1795,96 @@
         }
       }
     },
-    "Show balance pills" : {
+    "Balance Pills" : {
+      "comment" : "Display Options toggle for the coloured capsule behind category balances",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saldo-Kapseln anzeigen"
+            "value" : "Saldo-Kapseln"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show balance pills"
+            "value" : "Balance Pills"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostrar píldoras de saldo"
+            "value" : "Píldoras de saldo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Afficher les pastilles de solde"
+            "value" : "Pastilles de solde"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostra pillole saldo"
+            "value" : "Pillole saldo"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saldopillen tonen"
+            "value" : "Saldopillen"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostrar pílulas de saldo"
+            "value" : "Pílulas de saldo"
           }
         }
       }
     },
-    "Show goal icons" : {
+    "Goal Icons" : {
+      "comment" : "Display Options toggle for the icon on categories with a goal",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zielsymbole anzeigen"
+            "value" : "Zielsymbole"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show goal icons"
+            "value" : "Goal Icons"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostrar iconos de objetivo"
+            "value" : "Iconos de objetivo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Afficher les icônes d’objectif"
+            "value" : "Icônes d’objectif"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostra icone obiettivo"
+            "value" : "Icone obiettivo"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Doelpictogrammen tonen"
+            "value" : "Doelpictogrammen"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostrar ícones de meta"
+            "value" : "Ícones de meta"
           }
         }
       }
@@ -2071,7 +2073,7 @@
         }
       }
     },
-    "Switch budget" : {
+    "Switch Budget" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2082,7 +2084,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch budget"
+            "value" : "Switch Budget"
           }
         },
         "es" : {
@@ -2117,53 +2119,54 @@
         }
       }
     },
-    "Categories & groups" : {
+    "View" : {
+      "comment" : "Noun. Budget More menu submenu with the choices for how the budget table looks",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kategorien & Gruppen"
+            "value" : "Darstellung"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Categories & groups"
+            "value" : "View"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Categorías y grupos"
+            "value" : "Visualización"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Catégories et groupes"
+            "value" : "Présentation"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Categorie e gruppi"
+            "value" : "Vista"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Categorieën en groepen"
+            "value" : "Weergave"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Categorias e grupos"
+            "value" : "Visualização"
           }
         }
       }
     },
-    "Month note" : {
+    "Month Note" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2174,7 +2177,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Month note"
+            "value" : "Month Note"
           }
         },
         "es" : {
@@ -2209,7 +2212,8 @@
         }
       }
     },
-    "Display options" : {
+    "Display Options" : {
+      "comment" : "Title of the Budget tab's display settings sheet",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2220,7 +2224,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Display options"
+            "value" : "Display Options"
           }
         },
         "es" : {
@@ -22505,48 +22509,49 @@
         }
       }
     },
-    "Budget actions" : {
+    "Reorder" : {
+      "comment" : "Budget More menu item that starts reordering categories and groups",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Budgetaktionen"
+            "value" : "Ordnen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Budget actions"
+            "value" : "Reorder"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acciones del presupuesto"
+            "value" : "Reordenar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actions du budget"
+            "value" : "Réorganiser"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Azioni di budget"
+            "value" : "Riordina"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Budgetacties"
+            "value" : "Herschikken"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ações do orçamento"
+            "value" : "Reordenar"
           }
         }
       }
@@ -39219,18 +39224,6 @@
         }
       }
     },
-    "Actuali menu" : {
-      "comment" : "Accessibility label for the Actuali-mark budget menu",
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Actuali-Menü" } },
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Actuali menu" } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Menú de Actuali" } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Menu Actuali" } },
-        "it" : { "stringUnit" : { "state" : "translated", "value" : "Menu Actuali" } },
-        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Actuali-menu" } },
-        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Menu Actuali" } }
-      }
-    },
     "Allow Actuali to read Wallet data in Settings to sync Apple Card, Apple Cash and Savings." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -45465,54 +45458,6 @@
         }
       }
     },
-    "Budget options" : {
-      "comment" : "Accessibility label for the budget options menu",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Budgetoptionen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Budget options"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opciones del presupuesto"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Options du budget"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opzioni di budget"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Budgetopties"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opções do orçamento"
-          }
-        }
-      }
-    },
     "Budget Progress Bars" : {
       "comment" : "Settings toggle for budget progress bars",
       "extractionState" : "stale",
@@ -46153,49 +46098,49 @@
         }
       }
     },
-    "Budget View" : {
-      "extractionState" : "stale",
+    "Templates" : {
+      "comment" : "Budget More menu submenu with the budget template actions",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Budgetansicht"
+            "value" : "Vorlagen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Budget View"
+            "value" : "Templates"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vista del presupuesto"
+            "value" : "Plantillas"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vue du budget"
+            "value" : "Modèles"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vista del budget"
+            "value" : "Modelli"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Budgetweergave"
+            "value" : "Sjablonen"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Visão do orçamento"
+            "value" : "Modelos"
           }
         }
       }
@@ -52360,49 +52305,49 @@
         }
       }
     },
-    "Check Templates" : {
-      "extractionState" : "stale",
+    "Check" : {
+      "comment" : "Verb. Item in the Budget More menu's Templates submenu: check budget templates for errors",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vorlagen prüfen"
+            "value" : "Prüfen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check Templates"
+            "value" : "Check"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comprobar plantillas"
+            "value" : "Comprobar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vérifier les modèles"
+            "value" : "Vérifier"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Controlla modelli"
+            "value" : "Controlla"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sjablonen controleren"
+            "value" : "Controleren"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verificar modelos"
+            "value" : "Verificar"
           }
         }
       }
@@ -53345,49 +53290,49 @@
         }
       }
     },
-    "Collapse Groups" : {
-      "extractionState" : "stale",
+    "Overwrite" : {
+      "comment" : "Verb. Item in the Budget More menu's Templates submenu: replace budgets with template amounts",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gruppen einklappen"
+            "value" : "Überschreiben"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Collapse Groups"
+            "value" : "Overwrite"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contraer grupos"
+            "value" : "Sobrescribir"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Réduire les groupes"
+            "value" : "Écraser"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comprimi gruppi"
+            "value" : "Sovrascrivi"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Groepen samenvouwen"
+            "value" : "Overschrijven"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recolher grupos"
+            "value" : "Substituir"
           }
         }
       }
@@ -55043,8 +54988,7 @@
         }
       }
     },
-    "Copy last month's budget" : {
-      "extractionState" : "stale",
+    "Copy Last Month's Budget" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -55055,7 +54999,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy last month's budget"
+            "value" : "Copy Last Month's Budget"
           }
         },
         "es" : {
@@ -66716,49 +66660,49 @@
         }
       }
     },
-    "Expand Groups" : {
-      "extractionState" : "stale",
+    "Apply" : {
+      "comment" : "Verb. Item in the Budget More menu's Templates submenu: fill empty budgets from templates",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gruppen ausklappen"
+            "value" : "Anwenden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Expand Groups"
+            "value" : "Apply"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Expandir grupos"
+            "value" : "Aplicar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Développer les groupes"
+            "value" : "Appliquer"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Espandi gruppi"
+            "value" : "Applica"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Groepen uitvouwen"
+            "value" : "Toepassen"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Expandir grupos"
+            "value" : "Aplicar"
           }
         }
       }
@@ -70772,53 +70716,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajuda e links"
-          }
-        }
-      }
-    },
-    "Hidden Categories" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausgeblendete Kategorien"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hidden Categories"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Categorías ocultas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Catégories masquées"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Categorie nascoste"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verborgen categorieën"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Categorias ocultas"
           }
         }
       }
@@ -75180,50 +75077,96 @@
         }
       }
     },
-    "Layout, group and amount display options" : {
-      "comment" : "Accessibility hint for the budget options menu",
-      "extractionState" : "stale",
+    "Replace" : {
+      "comment" : "Button that confirms replacing a month's budgeted amounts",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Optionen für Layout-, Gruppen- und Mengenanzeige"
+            "value" : "Ersetzen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Layout, group and amount display options"
+            "value" : "Replace"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opciones de diseño, grupos y cantidades"
+            "value" : "Reemplazar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Options d'affichage de la présentation, des groupes et des montants"
+            "value" : "Remplacer"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opzioni di visualizzazione di layout, gruppo e importo"
+            "value" : "Sostituisci"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Weergaveopties voor lay-out, groep en hoeveelheid"
+            "value" : "Vervangen"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opções de layout, grupos e valores"
+            "value" : "Substituir"
+          }
+        }
+      }
+    },
+    "This replaces the amounts already budgeted for %@." : {
+      "comment" : "Placeholder is a month and year, such as December 2026",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit werden die bereits budgetierten Beträge für %@ ersetzt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This replaces the amounts already budgeted for %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto reemplaza los importes ya presupuestados para %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cela remplace les montants déjà budgétés pour %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gli importi già a budget per %@ verranno sostituiti."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit vervangt de bedragen die al zijn gebudgetteerd voor %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isso substitui os valores já orçados para %@."
           }
         }
       }
@@ -80161,49 +80104,49 @@
         }
       }
     },
-    "New Category Group" : {
-      "extractionState" : "stale",
+    "Search Transactions" : {
+      "comment" : "Budget toolbar button that opens the transaction list ready to search",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neue Kategoriegruppe"
+            "value" : "Transaktionen suchen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New Category Group"
+            "value" : "Search Transactions"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nuevo grupo de categorías"
+            "value" : "Buscar transacciones"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nouveau groupe de catégories"
+            "value" : "Rechercher des transactions"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nuovo gruppo di categorie"
+            "value" : "Cerca transazioni"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nieuwe categoriegroep"
+            "value" : "Transacties zoeken"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Novo grupo de categorias"
+            "value" : "Buscar transações"
           }
         }
       }
@@ -99497,55 +99440,53 @@
         }
       }
     },
-    "Set budgeting goals per category with #template and #goal lines in category notes, or with the visual automations editor, then apply them from the Budget tab's options menu. Synced with the web app's Goal Templates experimental features." : {
-      "extractionState" : "stale",
+    "Set budgeting goals per category with #template and #goal lines in category notes, or with the visual automations editor, then apply them from Templates in the Budget tab's More menu. Synced with the web app's Goal Templates experimental features." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Legen Sie Budgetierungsziele pro Kategorie mit #template- und #goal-Zeilen in Kategorienotizen fest, oder verwenden Sie den visuellen Automatisierungseditor, und wenden Sie sie dann über das Optionsmenü des Budget-Tabs an. Synchronisiert mit den experimentellen Zielvorlagen-Funktionen der Web-App."
+            "value" : "Legen Sie Budgetierungsziele pro Kategorie mit #template- und #goal-Zeilen in Kategorienotizen fest, oder verwenden Sie den visuellen Automatisierungseditor, und wenden Sie sie dann über „Vorlagen“ im Menü „Mehr“ des Budget-Tabs an. Synchronisiert mit den experimentellen Zielvorlagen-Funktionen der Web-App."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set budgeting goals per category with #template and #goal lines in category notes, or with the visual automations editor, then apply them from the Budget tab's options menu. Synced with the web app's Goal Templates experimental features."
+            "value" : "Set budgeting goals per category with #template and #goal lines in category notes, or with the visual automations editor, then apply them from Templates in the Budget tab's More menu. Synced with the web app's Goal Templates experimental features."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Establezca objetivos de presupuesto por categoría con líneas #template y #goal en las notas de categoría, o con el editor visual de automatizaciones, y luego aplíquelos desde el menú de opciones de la pestaña Presupuesto. Sincronizado con las funciones experimentales de Plantillas de objetivos de la app web."
+            "value" : "Establezca objetivos de presupuesto por categoría con líneas #template y #goal en las notas de categoría, o con el editor visual de automatizaciones, y luego aplíquelos desde Plantillas en el menú Más de la pestaña Presupuesto. Sincronizado con las funciones experimentales de Plantillas de objetivos de la app web."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Définissez des objectifs de budgétisation par catégorie avec des lignes #template et #goal dans les notes de catégorie, ou avec l'éditeur visuel d'automatisations, puis appliquez-les depuis le menu d'options de l'onglet Budget. Synchronisé avec les fonctionnalités expérimentales de modèles d'objectifs de l'app web."
+            "value" : "Définissez des objectifs de budgétisation par catégorie avec des lignes #template et #goal dans les notes de catégorie, ou avec l'éditeur visuel d'automatisations, puis appliquez-les depuis Modèles dans le menu Plus de l'onglet Budget. Synchronisé avec les fonctionnalités expérimentales de modèles d'objectifs de l'app web."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Imposta obiettivi di budget per categoria con righe #template e #goal nelle note della categoria, oppure con l'editor visivo delle automazioni, quindi applicali dal menu opzioni della scheda Budget. Sincronizzato con le funzionalità sperimentali dei Modelli di obiettivo dell'app web."
+            "value" : "Imposta obiettivi di budget per categoria con righe #template e #goal nelle note della categoria, oppure con l'editor visivo delle automazioni, quindi applicali da Modelli nel menu Altro della scheda Budget. Sincronizzato con le funzionalità sperimentali dei Modelli di obiettivo dell'app web."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stel budgetteringsdoelen per categorie in met #template- en #goal-regels in categorienotities, of met de visuele automatiseringseditor, en pas ze vervolgens toe via het optiesmenu van het tabblad Budget. Gesynchroniseerd met de experimentele functie Doelsjablonen van de webapp."
+            "value" : "Stel budgetteringsdoelen per categorie in met #template- en #goal-regels in categorienotities, of met de visuele automatiseringseditor, en pas ze vervolgens toe via Sjablonen in het menu Meer van het tabblad Budget. Gesynchroniseerd met de experimentele functie Doelsjablonen van de webapp."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Defina metas de orçamento por categoria com linhas #template e #goal nas notas da categoria, ou com o editor visual de automações, e depois aplique-as no menu de opções da aba Orçamento. Sincronizado com os recursos experimentais de Modelos de Meta do app web."
+            "value" : "Defina metas de orçamento por categoria com linhas #template e #goal nas notas da categoria, ou com o editor visual de automações, e depois aplique-as em Modelos no menu Mais da aba Orçamento. Sincronizado com os recursos experimentais de Modelos de Meta do app web."
           }
         }
       }
     },
-    "Set budgets to zero" : {
-      "extractionState" : "stale",
+    "Set Budgets to Zero" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -99556,7 +99497,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set budgets to zero"
+            "value" : "Set Budgets to Zero"
           }
         },
         "es" : {
