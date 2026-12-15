@@ -348,7 +348,9 @@ struct AIContextTests {
         #expect(throws: PayeeCleanupAI.MatchError.noCandidates) {
             try PayeeCleanupAI.prompt(empty, locale: .current)
         }
-        store.payees += (1...40).map { Payee(id: String($0), name: "Store \($0)") }
+        // Fixed-width numbers keep one name from matching a substring of another.
+        let stores = (10...49).map { Payee(id: String($0), name: "Store \($0)") }
+        store.payees += stores
         let fallback = AIContext(access: access, provided: provided, budget: store)
         #expect(fallback.payees.count == 30)
         store.payees.append(Payee(id: "amazon", name: "Amazon"))
@@ -357,7 +359,9 @@ struct AIContextTests {
         #expect(context.payees.first == "Amazon")
         let text = try await requestText(PayeeCleanupAI.prompt(context, locale: .current), provider: provider)
         #expect(text.contains("Amazon"))
-        #expect(!text.contains("Store 40"))
+        for store in stores {
+            #expect(text.contains(store.name) == context.payees.contains(store.name))
+        }
         #expect(BudgetStore.entryPayees(store.payees, for: "AMZN MKTP") == [provided.transactionDescription])
         #expect(BudgetStore.entryPayees(store.payees.filter { $0.id != "raw" }, for: "AMZN MKTP").isEmpty)
     }

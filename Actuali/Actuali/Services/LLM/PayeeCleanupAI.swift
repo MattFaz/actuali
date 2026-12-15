@@ -17,8 +17,12 @@ enum PayeeCleanupAI {
         let choice: String
     }
 
+    static func isCandidate(_ name: String, for description: String) -> Bool {
+        !name.isEmpty && name.count <= 100 && name.caseInsensitiveCompare(description) != .orderedSame
+    }
+
     private static func candidates(_ context: AIContext) -> [String] {
-        context.payees.filter { !$0.isEmpty && $0.caseInsensitiveCompare(context.transactionDescription) != .orderedSame && $0.count <= 100 }
+        context.payees.filter { isCandidate($0, for: context.transactionDescription) }
     }
 
     static func prompt(_ context: AIContext, locale _: Locale) throws -> AIPrompt {

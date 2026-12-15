@@ -18,7 +18,7 @@ extension BudgetStore: AIBudgetData {
     nonisolated static func entryPayees(_ payees: [Payee], for description: String, feature: AIFeature = .transactionEntry) -> [String] {
         let names = payees.filter { !$0.tombstone && $0.transferAccountId == nil && !$0.name.isEmpty }.map(\.name)
         let cleanup = feature == .payeeCleanup
-        let eligible = cleanup ? names.filter { $0.count <= 100 && $0.caseInsensitiveCompare(description) != .orderedSame } : names
+        let eligible = cleanup ? names.filter { PayeeCleanupAI.isCandidate($0, for: description) } : names
         guard eligible.count > 30 else { return eligible }
         // ponytail: cap at 30 names and use three-letter prefixes for typos.
         // Add a search index if scanning the payee list becomes expensive.
