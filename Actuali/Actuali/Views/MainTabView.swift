@@ -152,7 +152,7 @@ struct AddTransactionSheet: View {
     @State private var showingReceiptImport = false
     /// The photo importer is only offered once an AI provider is set up, so
     /// the button can't be hit by accident by someone who doesn't use it.
-    @State private var canImportFromPhotos = false
+    @State private var photoProvider: LLMProvider?
 
     private func handleManualTransactionSaved(_ savedTransactionId: String?) {
         CategoryFundingAutomation.processIfNeeded(savedTransactionId, using: budgetStore)
@@ -169,13 +169,18 @@ struct AddTransactionSheet: View {
             AddTransactionView(
                 accountId: account.id,
                 onSaved: handleManualTransactionSaved,
-                onImportFromPhotos: canImportFromPhotos ? { showingReceiptImport = true } : nil
+                onImportFromPhotos: photoProvider == nil ? nil : { showingReceiptImport = true }
             )
-            .onAppear { canImportFromPhotos = LLMSettings().isConfigured }
+            .onAppear {
+                let settings = LLMSettings()
+                photoProvider = settings.isConfigured ? settings.provider : nil
+            }
             .sheet(isPresented: $showingReceiptImport) {
                 // A save closes this sheet too, so the toast saying what was
                 // saved isn't hidden behind an empty form.
-                ReceiptImportView { dismiss() }
+                if let photoProvider {
+                    ReceiptImportView(provider: photoProvider) { dismiss() }
+                }
             }
             // A tab-root Form carries the side bar's inset itself. The same view
             // presented as a sheet must not: a sheet stops short of the bar but

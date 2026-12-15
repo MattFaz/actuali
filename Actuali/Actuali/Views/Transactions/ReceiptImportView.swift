@@ -9,12 +9,12 @@ struct ReceiptImportView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
 
+    /// Keep disclosure, consent and the eventual request on the same provider.
+    let provider: LLMProvider
     /// Everything was saved. The host closes the importer with its own sheet.
     let onSaved: () -> Void
 
     private let settings = LLMSettings()
-    /// Keep disclosure, consent and the eventual request on the same provider.
-    @State private var provider = LLMSettings().provider
 
     private enum Phase {
         case picking
@@ -347,6 +347,7 @@ struct ReceiptImportView: View {
                 provided: AIProvided(photos: images),
                 budget: budgetStore
             )
+            guard settings.enabledProvider == provider else { throw CancellationError() }
             let analysis = try await ReceiptReader.read(context, with: client)
             LLMUsageLog(feature: .receiptImport, provider: provider).record(analysis.usage, uses: images.count)
             drafts = await ReceiptImport.drafts(for: analysis.orders) { await budgetStore.transactions(matchable: $0) }

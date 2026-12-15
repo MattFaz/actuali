@@ -15,6 +15,7 @@ struct AIReviewSection<Result, Content: View>: View {
     @Binding var result: Result?
     @ViewBuilder let content: (Result) -> Content
 
+    @AppStorage(LLMSettings.enabledKey) private var aiEnabled = false
     @State private var provider: LLMProvider?
     @State private var reportConsent = false
     @State private var approved: AIDataAccess?
@@ -27,6 +28,12 @@ struct AIReviewSection<Result, Content: View>: View {
     }
 
     var body: some View {
+        if aiEnabled {
+            section
+        }
+    }
+
+    private var section: some View {
         Section {
             if let result {
                 content(result)

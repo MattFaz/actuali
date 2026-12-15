@@ -92,6 +92,7 @@ struct LLMPrices: Sendable, Equatable {
 /// doesn't lose one. A feature uses its own model (`AIFeature.model`) unless
 /// the user names another for the provider.
 struct LLMSettings {
+    static let enabledKey = "llm.enabled"
     static let providerKey = "llm.provider"
     static let customURLKey = "llm.custom.baseURL"
 
@@ -104,9 +105,18 @@ struct LLMSettings {
         self.keychainPrefix = keychainPrefix
     }
 
-    var provider: LLMProvider {
-        get { defaults.string(forKey: Self.providerKey).flatMap(LLMProvider.init(rawValue:)) ?? .anthropic }
-        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.providerKey) }
+    /// Whether the user switched the AI features on. Off until they do, and
+    /// while it is off no client can be made.
+    var isEnabled: Bool {
+        get { defaults.bool(forKey: Self.enabledKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.enabledKey) }
+    }
+
+    /// The provider the user picked. There is no default, so nobody ends up
+    /// with one they didn't choose.
+    var provider: LLMProvider? {
+        get { defaults.string(forKey: Self.providerKey).flatMap(LLMProvider.init(rawValue:)) }
+        nonmutating set { defaults.set(newValue?.rawValue, forKey: Self.providerKey) }
     }
 
     /// The model typed for `provider`, for every feature. Empty uses each
@@ -181,7 +191,7 @@ struct LLMSettings {
     /// What `feature` may send: its declared data, less what the user
     /// switched off.
     func access(for feature: AIFeature, provider: LLMProvider? = nil) -> AIDataAccess {
-        let local = (provider ?? self.provider).isOnDevice
+        let local = (provider ?? self.provider)?.isOnDevice == true
         return AIDataAccess(feature: feature, withheld: Set(feature.optional.filter {
             let key = Self.sharingKey($0, feature)
             // Inherit existing restrictions, but never let a local opt-in expand cloud access.
@@ -194,7 +204,7 @@ struct LLMSettings {
 
     /// Switches one of a feature's optional pieces of data on or off.
     func setShared(_ shared: Bool, _ data: AIData, for feature: AIFeature, provider: LLMProvider? = nil) {
-        let local = (provider ?? self.provider).isOnDevice
+        let local = (provider ?? self.provider)?.isOnDevice == true
         defaults.set(shared, forKey: Self.sharingKey(data, feature) + (local ? ".local" : ""))
     }
 
@@ -242,9 +252,15 @@ struct LLMSettings {
         }
     }
 
-    /// Whether the selected provider can be offered.
+    /// Recheck before sending when work can outlive a settings change in another window.
+    var enabledProvider: LLMProvider? {
+        isEnabled ? provider : nil
+    }
+
+    /// Whether the AI features are on and the selected provider can be offered.
     var isConfigured: Bool {
-        switch provider {
+        guard let provider = enabledProvider else { return false }
+        return switch provider {
         case .appleIntelligence: AppleIntelligenceClient.unavailableReason == nil
         // A key is optional: a server on the local network often has none.
         case .openAICompatible: customBaseURL != nil && !model(for: .receiptImport, provider: provider).isEmpty
@@ -255,7 +271,10 @@ struct LLMSettings {
     /// The client for `feature` on the selected provider, or the reason
     /// there isn't one.
     func makeClient(for feature: AIFeature, provider: LLMProvider? = nil) throws -> any LLMClient {
-        let selected = provider ?? self.provider
+        guard let configured = enabledProvider else {
+            throw LLMError.unavailable(String(localized: "Turn on the AI Assistant and choose a provider in More → AI Assistant first."))
+        }
+        let selected = provider ?? configured
         let key = apiKey(for: selected)
         let model = model(for: feature, provider: selected)
         if selected == .openAICompatible {

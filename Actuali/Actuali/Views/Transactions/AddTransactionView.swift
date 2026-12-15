@@ -53,6 +53,7 @@ struct AddTransactionView: View {
     @State private var nearbyPayees: [NearbyPayee] = []
     @State private var showPayeePicker = false
     @State private var showCategoryPicker = false
+    @AppStorage(LLMSettings.enabledKey) private var aiEnabled = false
     @State private var showingDescription = false
     @State private var transactionText = ""
     @State private var entryProvider: LLMProvider?
@@ -642,7 +643,7 @@ struct AddTransactionView: View {
                     // Mirrors the close button on the other side of the top row.
                     .overlay(alignment: .topLeading) {
                         HStack(spacing: 8) {
-                            if let onImportFromPhotos {
+                            if aiEnabled, let onImportFromPhotos {
                                 Button {
                                     dismissKeyboard()
                                     onImportFromPhotos()
@@ -668,7 +669,7 @@ struct AddTransactionView: View {
                                 .accessibilityLabel(String(localized: "Add from Photos"))
                                 .accessibilityIdentifier("addTransaction.importFromPhotos")
                             }
-                            if !isEditing, saveOverride == nil, !isTransfer {
+                            if aiEnabled, !isEditing, saveOverride == nil, !isTransfer {
                                 describeButton
                             }
                         }

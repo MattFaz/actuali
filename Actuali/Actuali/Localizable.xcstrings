@@ -16529,6 +16529,98 @@
         }
       }
     },
+    "The AI Assistant is optional. Nothing is sent until you choose a provider and use a feature." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der KI-Assistent ist optional. Es wird nichts gesendet, bis Sie einen Anbieter auswählen und eine Funktion verwenden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI Assistant is optional. Nothing is sent until you choose a provider and use a feature."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El asistente de IA es opcional. No se envía nada hasta que elija un proveedor y use una función."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’assistant IA est facultatif. Rien n’est envoyé tant que vous n’avez pas choisi un fournisseur et utilisé une fonctionnalité."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’assistente IA è facoltativo. Non viene inviato nulla finché non scegli un fornitore e usi una funzione."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De AI-assistent is optioneel. Er wordt niets verzonden totdat je een aanbieder kiest en een functie gebruikt."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O assistente de IA é opcional. Nada é enviado até que você escolha um provedor e use um recurso."
+          }
+        }
+      }
+    },
+    "Turn on the AI Assistant and choose a provider in More → AI Assistant first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivieren Sie zuerst den KI-Assistenten unter Mehr → KI-Assistent und wählen Sie einen Anbieter aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on the AI Assistant and choose a provider in More → AI Assistant first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primero active el asistente de IA y elija un proveedor en Más → Asistente de IA."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez d’abord l’assistant IA et choisissez un fournisseur dans Plus → Assistant IA."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva prima l’assistente IA e scegli un fornitore in Altro → Assistente IA."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zet eerst de AI-assistent aan en kies een aanbieder via Meer → AI-assistent."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primeiro ative o assistente de IA e escolha um provedor em Mais → Assistente de IA."
+          }
+        }
+      }
+    },
     "AI Assistant" : {
       "localizations" : {
         "de" : {

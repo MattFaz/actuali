@@ -23,9 +23,9 @@ const effectiveDate = "December 8, 2026";
         <strong>Short version:</strong> the app collects no personal data for the
         developer. Your financial data stays on your device and on the Actual Budget
         server you configure. If you turn on SimpleFIN bank sync, the app also
-        connects to SimpleFIN to download your bank transactions. If you add
-        your own AI provider key, the photos you ask it to read are sent to
-        that provider.
+        connects to SimpleFIN to download your bank transactions. If you use the
+        AI Assistant with an external provider, it receives the data you
+        approve for each feature.
       </p>
     </section>
 
@@ -83,29 +83,31 @@ const effectiveDate = "December 8, 2026";
         server.
       </p>
       <p class="text-neutral-700">
-        If you set up the AI Assistant, the app also connects to the AI
+        If you use an external AI service, the app connects to the
         provider you choose, as described below. No other network
         destinations are contacted by the app.
       </p>
       <p class="text-neutral-700">
         The developer of the app does not operate a server, does not see your
-        traffic, and does not receive your data. If your server is
-        self-hosted, your data stays entirely between you and your server.
+        traffic, and does not receive your data. You control which optional services receive your data.
       </p>
     </section>
 
     <section class="space-y-2">
       <h2 class="text-xl font-semibold">AI Assistant</h2>
       <p class="text-neutral-700">
-        The AI Assistant is off until you add an API key of your own for
+        The AI Assistant is off by default. In More → AI Assistant, you can
+        turn it on and choose a provider. Apple Intelligence runs on your
+        device. You can also use an OpenAI-compatible server, which may
+        require a key. You need your own API key for
         <a href="https://www.anthropic.com/legal/privacy" class="underline hover:text-neutral-900"
           >Anthropic</a
         > or
         <a href="https://openrouter.ai/privacy" class="underline hover:text-neutral-900"
           >OpenRouter</a
         >. OpenRouter passes each request on to the company that runs the
-        model. Before the first request to a provider, the app asks for your
-        permission and names that provider.
+        model. Before sending personal data to an external provider for the
+        first time, the app names the provider and asks for permission.
       </p>
       <p class="text-neutral-700">
         When you use Add from Photos, the app sends that provider the photos
@@ -115,8 +117,15 @@ const effectiveDate = "December 8, 2026";
         the orders the model reads are matched to your transactions.
       </p>
       <p class="text-neutral-700">
-        The request goes from your device straight to the provider under your
-        own account, and the provider handles it under its own privacy policy.
+        Other features can share questions, transaction descriptions, names,
+        suggested rules and summary figures. Reports can include transaction
+        samples, balances, goals and upcoming bills. Review each feature in
+        More → AI Assistant to see what it needs and turn off optional data.
+        Switching off the assistant keeps your provider, keys and sharing choices.
+      </p>
+      <p class="text-neutral-700">
+        External requests go directly to the provider you choose, which
+        handles them under its own privacy policy.
         The developer of the app does not see these requests or what comes
         back.
       </p>
