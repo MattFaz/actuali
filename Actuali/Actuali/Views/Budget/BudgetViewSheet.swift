@@ -63,6 +63,15 @@ struct BudgetViewSheet: View {
                         Label("Overspent Badge", systemImage: "exclamationmark.circle")
                     }
                     .accessibilityIdentifier("budgetView.showOverspentBadge")
+                    Toggle(isOn: $budgetStore.showBalancePills) {
+                        Label("Show balance pills", systemImage: "capsule")
+                    }
+                    .accessibilityIdentifier("budgetView.showBalancePills")
+                    Toggle(isOn: $budgetStore.showGoalIcons) {
+                        Label("Show goal icons", systemImage: "target")
+                    }
+                    .accessibilityIdentifier("budgetView.showGoalIcons")
+                    .disabled(!budgetStore.goalTemplatesEnabled)
                     Toggle(isOn: $budgetStore.hideIncomeGroup) {
                         Label("Hide Income Group", systemImage: "eye.slash")
                     }
@@ -113,7 +122,7 @@ struct BudgetViewSheet: View {
                 }
             }
             .readableWidth()
-            .navigationTitle(String(localized: "Budget View"))
+            .navigationTitle(String(localized: "Display options"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

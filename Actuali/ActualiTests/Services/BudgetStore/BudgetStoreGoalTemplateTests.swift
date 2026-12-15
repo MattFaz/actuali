@@ -36,6 +36,34 @@ struct BudgetStoreGoalTemplateTests {
         return (store, root)
     }
 
+    @Test func removingTemplateNoteInvalidatesIconsAndIgnoresStoredCopy() async throws {
+        let (store, root) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        #expect(await store.runGoalTemplates(month: "2026-09", action: .apply, categoryId: "cat_a") == .applied(1))
+        #expect(await store.categoryTargetSymbols()["cat_a"] == "repeat")
+        let version = store.dataVersion
+        try await store.saveNote(id: "cat_a", note: "Rent")
+        #expect(store.dataVersion > version)
+        #expect(await store.categoryTargetSymbols()["cat_a"] == nil)
+    }
+
+    @Test func changingAutomationSourceRefreshesIconsOffline() async throws {
+        let (store, root) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let version = store.dataVersion
+        let target = try GoalTemplateParser.parse("#template schedule Rent")
+        try await store.saveAutomations(categoryId: "cat_a", templates: [target], cleanup: [], cleanupGroups: [])
+        #expect(store.dataVersion > version)
+        #expect(await store.categoryTargetSymbols()["cat_a"] == "calendar")
+
+        let savedVersion = store.dataVersion
+        try await store.unmigrateAutomations(categoryId: "cat_a", note: "#template 10")
+        #expect(store.dataVersion > savedVersion)
+        #expect(await store.categoryTargetSymbols()["cat_a"] == "repeat")
+    }
+
     @Test func singleCategoryApplyChangesOnlyThatCategory() async throws {
         let (store, root) = try await makeStore()
         defer { try? FileManager.default.removeItem(at: root) }

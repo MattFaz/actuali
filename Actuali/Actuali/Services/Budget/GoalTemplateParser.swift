@@ -647,6 +647,6 @@ enum GoalTemplateNotes {
     }
 
     private static func trimTrailingZeros(_ value: Double) -> String {
-        value == value.rounded() ? String(Int(value)) : String(value)
+        Int(exactly: value).map(String.init) ?? String(value)
     }
 }

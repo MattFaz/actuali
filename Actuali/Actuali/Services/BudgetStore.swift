@@ -734,6 +734,41 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// The goal icon for each expense category with a target, from its note's
+    /// template lines or its stored automations. Needs no template run.
+    func categoryTargetSymbols() async -> [String: String] {
+        guard let database, let rows = try? await database.fetchGoalTemplateCategories() else { return [:] }
+        var symbols: [String: String] = [:]
+        for row in rows where !row.isIncome {
+            let templates: [GoalTemplate] = if row.sourceIsUI {
+                row.goalDef.flatMap(GoalTemplate.decodeArray(fromJSON:)) ?? []
+            } else if let note = row.note, GoalTemplateNotes.noteHasTemplates(note) {
+                GoalTemplateNotes.parseTemplates(fromNote: note)
+            } else {
+                []
+            }
+            let targets = templates.filter { $0.directive != .error }
+            if let first = targets.first {
+                symbols[row.id] = targets.count > 1 ? "target" : Self.targetSymbol(first.type)
+            }
+        }
+        return symbols
+    }
+
+    nonisolated static func targetSymbol(_ kind: GoalTemplate.Kind) -> String {
+        switch kind {
+        case .periodic, .simple: "repeat"
+        case .schedule: "calendar"
+        case .by, .spend: "calendar.badge.clock"
+        case .percentage: "percent"
+        case .average, .copy: "clock.arrow.circlepath"
+        case .refill: "arrow.counterclockwise"
+        case .remainder: "banknote"
+        case .limit: "arrow.up.to.line"
+        case .goal, .error: "target"
+        }
+    }
+
     /// User-initiated budget type changes use Actual's synced `budgetType`
     /// preference. Refreshing the local budget after the write switches reads
     /// between `zero_budgets` and `reflect_budgets` immediately.
@@ -1066,6 +1101,18 @@ final class BudgetStore: ObservableObject {
     @Published var showOverspentBadge: Bool = true {
         didSet {
             UserDefaults.standard.set(showOverspentBadge, forKey: "showOverspentBadge")
+        }
+    }
+
+    @Published var showBalancePills: Bool = true {
+        didSet {
+            UserDefaults.standard.set(showBalancePills, forKey: "showBalancePills")
+        }
+    }
+
+    @Published var showGoalIcons: Bool = true {
+        didSet {
+            UserDefaults.standard.set(showGoalIcons, forKey: "showGoalIcons")
         }
     }
 
@@ -2974,6 +3021,12 @@ final class BudgetStore: ObservableObject {
         )
         _showOverspentBadge = Published(
             initialValue: persistedBool("showOverspentBadge", default: true)
+        )
+        _showBalancePills = Published(
+            initialValue: persistedBool("showBalancePills", default: true)
+        )
+        _showGoalIcons = Published(
+            initialValue: persistedBool("showGoalIcons", default: true)
         )
         _hideIncomeGroup = Published(
             initialValue: persistedBool("hideIncomeGroup", default: false)
@@ -10558,6 +10611,7 @@ final class BudgetStore: ObservableObject {
             cleanupDef: cleanup.isEmpty ? nil : CleanupTemplate.encodeArray(cleanup),
             source: "ui"
         )
+        dataVersion += 1
         try await database.tombstoneOrphanCleanupGroups()
     }
 
@@ -10641,6 +10695,7 @@ final class BudgetStore: ObservableObject {
             cleanupDef: cleanup.isEmpty ? nil : CleanupTemplate.encodeArray(cleanup),
             source: "notes"
         )
+        dataVersion += 1
         try await database?.tombstoneOrphanCleanupGroups()
     }
 
@@ -10696,6 +10751,7 @@ final class BudgetStore: ObservableObject {
             throw BudgetStoreError.syncNotConfigured
         }
         try await syncClient.setNote(id: id, note: note)
+        dataVersion += 1
     }
 
     // MARK: - Rules

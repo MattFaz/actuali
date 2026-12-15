@@ -310,6 +310,13 @@ struct GoalTemplateParserTests {
         #expect(templates[0].error?.isEmpty == false)
     }
 
+    @Test func oversizedAdjustmentBecomesError() {
+        let templates = GoalTemplateNotes.parseTemplates(
+            fromNote: "#template schedule Rent [increase 99999999999999999999%]"
+        )
+        #expect(templates.first?.directive == .error)
+    }
+
     @Test func adjustmentOutOfBoundsBecomesError() {
         let templates = GoalTemplateNotes.parseTemplates(
             fromNote: "#template schedule Rent [increase 1001%]"

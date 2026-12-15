@@ -33,6 +33,7 @@ final class CompactBudgetParityUITests: XCTestCase {
         XCTAssertTrue(actualiMenu.waitForExistence(timeout: 10),
                       "category creation lives in the Actuali menu")
         actualiMenu.tap()
+        app.buttons["Categories & groups"].tap()
         XCTAssertTrue(app.buttons["New Category"].waitForExistence(timeout: 5))
         // The menu shows "New Group"; its accessibility label is "New
         // Category Group" on OS versions that honour it.
