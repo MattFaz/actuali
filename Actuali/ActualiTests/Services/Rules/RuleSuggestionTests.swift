@@ -5,7 +5,7 @@ import Testing
 struct RuleSuggestionTests {
     private let rows = (1...3).map {
         Transaction(id: String($0), accountId: "a", date: 20_261_200 + $0, amount: -500,
-                    payeeId: "shop", categoryId: "food", cleared: true, reconciled: false,
+                    payeeId: "shop", payeeName: "Market", categoryId: "food", categoryName: "Food", cleared: true, reconciled: false,
                     isParent: false, tombstone: false)
     }
 
@@ -25,6 +25,10 @@ struct RuleSuggestionTests {
         #expect(suggestions.count == 1)
         let suggestion = try #require(suggestions.first)
         #expect(suggestion.examples == rows)
+        #expect(suggestion.pair == .init(payee: "Market", category: "Food"))
+        var opening = rows
+        opening[0].startingBalanceFlag = true
+        #expect(RuleSuggestion.candidates(edits: edits, live: opening, rules: []).isEmpty)
         var incoming = rows[0]
         incoming.categoryId = nil
         let draft = suggestion.draft()

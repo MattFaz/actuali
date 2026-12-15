@@ -4445,6 +4445,18 @@ final class BudgetStore: ObservableObject {
             stagedBankTransactions = []
             rejectedBankImportIds = [:]
             await loadLocalBudget(DemoDataSeeder.budgetId)
+            #if DEBUG
+            if CommandLine.arguments.contains("-seedRuleSuggestions"), let snapshot = try? await fetchAllLiveTransactions() {
+                let rows = Array(snapshot.transactions.filter { $0.payeeName == "Blue Bottle Coffee" && $0.categoryName == "Coffee" }.prefix(3))
+                let before = rows.map { row in
+                    var old = row
+                    old.categoryId = nil
+                    old.categoryName = nil
+                    return old
+                }
+                HistoryStore.shared.recordSnapshots(budgetID: DemoDataSeeder.budgetId, kind: .edited, before: before, after: rows)
+            }
+            #endif
             do {
                 try DemoDataSeeder.seedPendingImports(store: pendingImports)
             } catch {

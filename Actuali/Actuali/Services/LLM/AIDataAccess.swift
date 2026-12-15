@@ -6,6 +6,7 @@ enum AIData: String, CaseIterable, Sendable {
     case chosenPhotos
     /// The budget's category names, with their groups.
     case categoryNames
+    case rulePair
     case inboxCounts
     case monthlyTrends
     case question
@@ -13,6 +14,7 @@ enum AIData: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
+        case .rulePair: String(localized: "Suggested payee and category")
         case .inboxCounts: String(localized: "Suggestion counts")
         case .monthlyTrends: String(localized: "Monthly trends")
         case .question: String(localized: "Question in English")
@@ -39,6 +41,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     case receiptImport
     case transactionEntry
     case askActuali
+    case ruleSuggestions
     case payeeCleanup
     case smartInbox
     case monthlyReview
@@ -100,6 +103,19 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
 
     private var built: Definition {
         switch self {
+        case .ruleSuggestions:
+            Definition(
+                title: String(localized: "Rule Suggestions"),
+                required: [.rulePair], optional: [:],
+                // Estimated for 300 input and 90 output tokens.
+                models: Definition.Models(
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.0015),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.00008)
+                ),
+                usesLabel: String(localized: "Reviews"),
+                costLabel: String(localized: "Estimated cost per review"),
+                neverSent: String(localized: "AI receives only the suggested payee and category names. Transactions, amounts and notes stay on this device.")
+            )
         case .payeeCleanup:
             Definition(
                 title: String(localized: "Payee Cleanup"),

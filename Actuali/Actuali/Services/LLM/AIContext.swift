@@ -32,6 +32,7 @@ protocol AIBudgetData {
 /// What the user handed to a feature for one use, as opposed to what the
 /// budget holds.
 struct AIProvided: Sendable, Equatable {
+    var rulePair: RuleSuggestionAI.Pair?
     var inboxCounts: [SmartInboxAI.Kind: Int] = [:]
     var monthlyTrends: MonthlyReviewAI.Trends?
     var question = ""
@@ -54,6 +55,7 @@ struct AIProvided: Sendable, Equatable {
 /// a kind with a scope (which accounts) are resolved.
 struct AIContext: Sendable, Equatable {
     let feature: AIFeature
+    let rulePair: RuleSuggestionAI.Pair?
     let inboxCounts: [SmartInboxAI.Kind: Int]
     let monthlyTrends: MonthlyReviewAI.Trends?
     let question: String
@@ -66,6 +68,7 @@ struct AIContext: Sendable, Equatable {
     @MainActor
     init(access: AIDataAccess, provided: AIProvided, budget: some AIBudgetData) {
         feature = access.feature
+        rulePair = access.sharing(.rulePair, provided.rulePair) ?? nil
         inboxCounts = access.sharing(.inboxCounts, provided.inboxCounts) ?? [:]
         monthlyTrends = access.sharing(.monthlyTrends, provided.monthlyTrends) ?? nil
         question = access.sharing(.question, provided.question) ?? ""
@@ -91,6 +94,7 @@ struct AIManifest: Sendable, Equatable {
         // Keep the disclosure exhaustive as new kinds of data are added.
         let counts = Dictionary(uniqueKeysWithValues: AIData.allCases.map { data in
             switch data {
+            case .rulePair: (data, context.rulePair == nil ? 0 : 1)
             case .inboxCounts: (data, context.inboxCounts.count)
             case .monthlyTrends: (data, context.monthlyTrends == nil ? 0 : 1)
             case .question: (data, context.question.isEmpty ? 0 : 1)

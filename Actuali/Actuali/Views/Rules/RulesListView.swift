@@ -27,7 +27,7 @@ struct RulesListView: View {
     @State private var searchText = ""
     @State private var editingRule: Rule?
     @State private var suggestions: [RuleSuggestion] = []
-    @State private var suggestedRule: Rule?
+    @State private var selectedSuggestion: RuleSuggestion?
     @State private var isCreating = false
     @State private var failureMessage: String?
     @State private var hasLoaded = false
@@ -82,8 +82,8 @@ struct RulesListView: View {
         .sheet(item: $editingRule) { rule in
             NavigationStack { RuleEditorView(rule: rule) }
         }
-        .sheet(item: $suggestedRule) { rule in
-            NavigationStack { RuleEditorView(rule: rule, isSuggestion: true) }
+        .sheet(item: $selectedSuggestion) { suggestion in
+            NavigationStack { RuleEditorView(rule: suggestion.draft(), isSuggestion: true, rulePair: suggestion.pair) }
         }
         .sheet(isPresented: $isCreating) {
             NavigationStack { RuleEditorView(rule: .empty()) }
@@ -122,7 +122,7 @@ struct RulesListView: View {
                 Section("Suggested rules from recent category changes") {
                     ForEach(suggestions) { suggestion in
                         Button {
-                            suggestedRule = suggestion.draft()
+                            selectedSuggestion = suggestion
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 RuleRow(rule: suggestion.draft(), summary: summary, isOwnedBySchedule: false)

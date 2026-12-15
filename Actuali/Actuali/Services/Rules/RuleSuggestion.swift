@@ -5,6 +5,11 @@ struct RuleSuggestion: Identifiable {
     let categoryId: String
     let examples: [Transaction]
 
+    var pair: RuleSuggestionAI.Pair? {
+        guard let row = examples.first, let payee = row.payeeName, let category = row.categoryName else { return nil }
+        return .init(payee: payee, category: category)
+    }
+
     func draft() -> Rule {
         var rule = Rule.empty()
         rule.conditions = [.init(op: "is", field: "payee", value: .string(id))]
@@ -29,7 +34,7 @@ struct RuleSuggestion: Identifiable {
     static func candidates(edits: [String: Transaction], live: [Transaction], rules: [Rule]) -> [RuleSuggestion] {
         let rows = live.filter {
             $0.payeeId != nil && $0.payeeId == edits[$0.id]?.payeeId &&
-                !$0.tombstone && !$0.isParent && $0.parentId == nil &&
+                !$0.tombstone && !$0.startingBalanceFlag && !$0.isParent && $0.parentId == nil &&
                 $0.transferId == nil && $0.transferAcct == nil && $0.schedule == nil
         }
         let categoryRules = rules.filter { !$0.tombstone && $0.actions.contains { $0.field == "category" } }
