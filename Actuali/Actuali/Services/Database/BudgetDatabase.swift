@@ -1036,33 +1036,27 @@ final class BudgetDatabase: Sendable {
       AND (a.tombstone = 0 OR a.tombstone IS NULL)
     """
 
-    /// SELECT + display-name joins + liveness filter shared by the
-    /// creation-detection and single-id transaction queries. The list query
-    /// (fetchTransactions) carries additional split-aware joins of its own.
-    private static let transactionSelect = """
+    /// Payee history includes split lines. They can inherit the parent's payee
+    /// and must be excluded when that parent is missing or tombstoned.
+    private static let splitAwareTransactionSelect = """
     SELECT
         t.id, t.isParent, t.isChild, t.acct, t.category, t.amount,
-        t.description, t.notes, t.date, t.imported_description,
+        COALESCE(t.description, par.description) AS description, t.notes, t.date, t.imported_description,
         t.schedule,
         t.transferred_id, t.cleared, t.reconciled, t.sort_order,
         t.tombstone, t.parent_id, t.starting_balance_flag,
-        COALESCE(pa.name, p.name) as payee_name,
+        COALESCE(pa.name, p.name, ppa.name, pp.name) as payee_name,
         c.name as category_name,
-        p.transfer_acct as transfer_acct
-    FROM transactions t
-    LEFT JOIN payee_mapping pm ON pm.id = t.description
-    LEFT JOIN payees p ON p.id = pm.targetId
-    -- Transfer payees carry no name; their display name is the
-    -- linked account's name (matches Actual's v_payees view).
-    LEFT JOIN accounts pa ON pa.id = p.transfer_acct
-        AND (pa.tombstone = 0 OR pa.tombstone IS NULL)
-    LEFT JOIN category_mapping cm ON cm.id = t.category
-    LEFT JOIN categories c ON c.id = COALESCE(cm.transferId, t.category)
+        CASE WHEN t.description IS NULL THEN pp.transfer_acct ELSE p.transfer_acct END AS transfer_acct
+    \(splitAwareJoins)
     WHERE (t.tombstone = 0 OR t.tombstone IS NULL)
-      AND (t.isChild = 0 OR t.isChild IS NULL)
       AND t.date IS NOT NULL
       AND t.acct IS NOT NULL
+      AND \(aliveChildPredicate(parent: "par"))
     """
+
+    /// Whole-transaction reads exclude children to avoid counting split amounts twice.
+    private static let transactionSelect = splitAwareTransactionSelect + " AND (t.isChild = 0 OR t.isChild IS NULL)"
 
     private static func mapTransaction(_ row: Row) -> Transaction {
         Transaction(
@@ -1104,11 +1098,20 @@ final class BudgetDatabase: Sendable {
 
     /// The live transactions among `ids`, newest first, with display names.
     func fetchTransactions(ids: [String]) async throws -> [Transaction] {
+        try await fetchTransactions(ids: ids, query: Self.transactionSelect + " AND t.id")
+    }
+
+    func fetchTransactions(payeeIds: [String]) async throws -> [Transaction] {
+        let query = Self.splitAwareTransactionSelect + " AND COALESCE(t.description, par.description)"
+        return try await fetchTransactions(ids: payeeIds, query: query)
+    }
+
+    private func fetchTransactions(ids: [String], query: String) async throws -> [Transaction] {
         guard !ids.isEmpty else { return [] }
         return try await dbQueue.read { db in
             let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ", ")
-            return try Row.fetchAll(db, sql: Self.transactionSelect + """
-             AND t.id IN (\(placeholders))
+            return try Row.fetchAll(db, sql: query + """
+             IN (\(placeholders))
             ORDER BY t.date DESC, t.sort_order DESC
             """, arguments: StatementArguments(ids)).map(Self.mapTransaction)
         }

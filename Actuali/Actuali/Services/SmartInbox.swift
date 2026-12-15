@@ -27,7 +27,7 @@ struct SmartInboxItem: Identifiable, Equatable {
         case .payee(let payee): "payee:\(transaction.id):\(payee.id)"
         case .duplicate(let other): "duplicate:" + [transaction.id, other.id].sorted().joined(separator: ":")
         case .priceRise(let previous): "rise:\(transaction.id):\(previous.id)"
-        case .rule(let category): "rule:\(transaction.payeeId ?? ""):\(category.id)"
+        case .rule(let category): RuleSuggestion.dismissalId(payee: transaction.payeeId ?? "", categoryId: category.id)
         }
     }
 
@@ -36,7 +36,11 @@ struct SmartInboxItem: Identifiable, Equatable {
     }
 
     func dismiss(in budgetId: String, defaults: UserDefaults = .standard) {
-        let ids = Self.dismissed(in: budgetId, defaults: defaults).union([id])
+        Self.dismiss(id, in: budgetId, defaults: defaults)
+    }
+
+    static func dismiss(_ id: String, in budgetId: String, defaults: UserDefaults = .standard) {
+        let ids = dismissed(in: budgetId, defaults: defaults).union([id])
         defaults.set(Array(ids), forKey: "smartInbox.dismissed." + budgetId)
     }
 
@@ -46,10 +50,7 @@ struct SmartInboxItem: Identifiable, Equatable {
             return suggestedRule
         }
         guard let payee = transaction.payeeId else { return nil }
-        var rule = Rule.empty()
-        rule.conditions = [.init(op: "is", field: "payee", value: .string(payee), options: nil)]
-        rule.actions = [.init(op: "set", field: "category", value: .string(category.id), options: nil)]
-        return rule
+        return RuleSuggestion.draft(payee: payee, categoryId: category.id)
     }
 
     private struct Charge: Hashable {
@@ -97,7 +98,8 @@ struct SmartInboxItem: Identifiable, Equatable {
             }
         }
 
-        for (payee, purchases) in history {
+        let categoryRules = rules.map(RuleSuggestion.categoryRules(in:))
+        for purchases in history.values {
             let categorized = purchases.filter { $0.categoryId != nil }
             guard categorized.count >= 2, let latest = categorized.first,
                   categorized.allSatisfy({ $0.categoryId == latest.categoryId }),
@@ -105,9 +107,7 @@ struct SmartInboxItem: Identifiable, Equatable {
             for row in purchases where row.categoryId == nil && !row.reconciled {
                 items.append(Self(transaction: row, suggestion: .category(category)))
             }
-            if categorized.count >= 3, let rules, !rules.contains(where: { rule in
-                rule.conditions.contains { $0.field == "payee" && $0.value == .string(payee) }
-            }) {
+            if categorized.count >= 3, let categoryRules, !RuleSuggestion.isCovered(categorized, by: categoryRules) {
                 items.append(Self(transaction: latest, suggestion: .rule(category)))
             }
         }

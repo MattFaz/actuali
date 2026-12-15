@@ -337,6 +337,32 @@ struct OpenRouterClientTests {
 @MainActor
 struct AIContextTests {
     @Test(arguments: LLMProvider.allCases)
+    func ruleReviewOnlySharesTheSelectedPair(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden])
+        let access = AIDataAccess(feature: .ruleSuggestions)
+        let provided = AIProvided(rulePair: .init(payee: "Blue Bottle Coffee", category: "Cafes"),
+                                  question: "Secret question", transactionDescription: "Secret note", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .rulePair, count: 1)])
+        let prompt = try RuleSuggestionAI.prompt(context, locale: .current)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(prompt.images.isEmpty)
+        #expect(text.contains("Blue Bottle Coffee") && text.contains("Cafes"))
+        for secret in ["Secret question", "Secret note", "Private Merchant", "Private Checking", "Surprise Party"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .smartInbox), provided: provided, budget: budget)
+        #expect(other.rulePair == nil)
+        #expect(throws: LLMError.invalidResponse) { try RuleSuggestionAI.prompt(other, locale: .current) }
+        let result = try RuleSuggestionAI.review(#"{"scope":"mixed","reason":"Check for other purchases."}"#, in: context)
+        #expect(result.scope == .mixed)
+        for reply in ["{}", #"{"scope":"save","reason":"OK"}"#, #"{"scope":"mixed","reason":" "}"#] {
+            #expect(throws: LLMError.invalidResponse) { try RuleSuggestionAI.review(reply, in: context) }
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
     func cleanupRanksAbbreviationsBeyondTheFirstThirty(_ provider: LLMProvider) async throws {
         let (database, path) = try await makeTestDatabase(TestSchema.core)
         defer { cleanup(path) }

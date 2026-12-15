@@ -134,6 +134,37 @@ final class SettingsNavigationUITests: XCTestCase {
     }
 
     @MainActor
+    func testSuggestedRuleOpensForAIReviewAndCanBeCancelled() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-seedRuleSuggestions", "-initialTab", "4",
+            "-llm.provider", "openAICompatible", "-llm.custom.baseURL", "https://example.invalid/v1",
+            "-llm.model.openAICompatible", "test-model",
+        ]
+        app.launch()
+        let rules = rowOnHub("Rules", in: app)
+        XCTAssertTrue(rules.waitForExistence(timeout: 8))
+        rules.tap()
+        let suggestion = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'ruleSuggestion.'")).firstMatch
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 8))
+        suggestion.tap()
+        let review = app.buttons["ruleSuggestion.review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        review.tap()
+        let confirm = app.alerts.firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.buttons["Cancel"].tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        suggestion.swipeLeft()
+        let dismiss = app.buttons["ruleSuggestion.dismiss"].firstMatch
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
+        dismiss.tap()
+        XCTAssertTrue(suggestion.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testEnglishRuleDraftOpensForReview() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "4"]

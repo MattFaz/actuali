@@ -4489,6 +4489,18 @@ final class BudgetStore: ObservableObject {
             stagedBankTransactions = []
             rejectedBankImportIds = [:]
             await loadLocalBudget(DemoDataSeeder.budgetId)
+            #if DEBUG
+            if CommandLine.arguments.contains("-seedRuleSuggestions"), let snapshot = try? await fetchAllLiveTransactions() {
+                let rows = Array(snapshot.transactions.filter { $0.payeeName == "Blue Bottle Coffee" && $0.categoryName == "Coffee" }.prefix(3))
+                let before = rows.map { row in
+                    var old = row
+                    old.categoryId = nil
+                    old.categoryName = nil
+                    return old
+                }
+                HistoryStore.shared.recordSnapshots(budgetID: DemoDataSeeder.budgetId, kind: .edited, before: before, after: rows)
+            }
+            #endif
             do {
                 try DemoDataSeeder.seedPendingImports(store: pendingImports)
             } catch {
@@ -10836,6 +10848,29 @@ final class BudgetStore: ObservableObject {
     /// False when the open budget file predates the `rules` table, which hides
     /// the whole feature rather than failing at save time.
     @Published private(set) var rulesSupported = false
+
+    func ruleSuggestions() async -> [RuleSuggestion] {
+        guard let database, let budgetId = currentBudgetId else { return [] }
+        // Read persisted history without changing the shared undo stack.
+        let history = HistoryStore()
+        history.load(budgetID: budgetId)
+        let edits = RuleSuggestion.corrections(in: history.actions)
+        // Check the full history only for payees with enough distinct corrections.
+        let payeeIds = Dictionary(grouping: edits.values, by: \.payeeId).compactMap { id, rows in
+            rows.count >= 3 ? id : nil
+        }
+        guard !payeeIds.isEmpty, (try? database.rulesTableExists()) == true,
+              let live = try? await database.fetchTransactions(payeeIds: payeeIds),
+              let existing = try? await database.fetchRulesRanked(),
+              currentBudgetId == budgetId, self.database === database else { return [] }
+        let validPayees = Set(payees.filter { !$0.tombstone && $0.transferAccountId == nil }.map(\.id))
+        let validCategories = Set(categoryGroups.filter { !$0.hidden }.flatMap(\.categories).filter { !$0.hidden }.map(\.id))
+        let dismissed = SmartInboxItem.dismissed(in: budgetId)
+        return RuleSuggestion.candidates(edits: edits, live: live, rules: existing).filter {
+            validPayees.contains($0.id) && validCategories.contains($0.categoryId) &&
+                !dismissed.contains($0.dismissalId)
+        }
+    }
 
     func loadRules() async {
         guard let database else {

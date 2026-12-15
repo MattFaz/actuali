@@ -26,6 +26,8 @@ struct RulesListView: View {
     @Environment(\.locale) private var locale
     @State private var searchText = ""
     @State private var editingRule: Rule?
+    @State private var suggestions: [RuleSuggestion] = []
+    @State private var selectedSuggestion: RuleSuggestion?
     @State private var isCreating = false
     @State private var failureMessage: String?
     @State private var hasLoaded = false
@@ -52,7 +54,7 @@ struct RulesListView: View {
                     systemImage: "slider.horizontal.3",
                     description: Text(String(localized: "This budget file has no rules table. Open it in Actual once to add one."))
                 )
-            } else if budgetStore.rules.isEmpty {
+            } else if budgetStore.rules.isEmpty, suggestions.isEmpty {
                 ContentUnavailableView {
                     Label(String(localized: "No Rules"), systemImage: "slider.horizontal.3")
                 } description: {
@@ -80,6 +82,9 @@ struct RulesListView: View {
         .sheet(item: $editingRule) { rule in
             NavigationStack { RuleEditorView(rule: rule) }
         }
+        .sheet(item: $selectedSuggestion) { suggestion in
+            NavigationStack { RuleEditorView(rule: suggestion.draft(), isSuggestion: true, rulePair: suggestion.pair) }
+        }
         .sheet(isPresented: $isCreating) {
             NavigationStack { RuleEditorView(rule: .empty()) }
         }
@@ -95,20 +100,62 @@ struct RulesListView: View {
         } message: {
             Text(failureMessage ?? "")
         }
-        .task {
+        .task(id: budgetStore.currentBudgetId) {
+            hasLoaded = false
             await budgetStore.loadRules()
+            suggestions = await budgetStore.ruleSuggestions()
             hasLoaded = true
         }
-        .refreshable { await budgetStore.loadRules() }
+        .onChange(of: budgetStore.rules) {
+            guard hasLoaded else { return }
+            Task { suggestions = await budgetStore.ruleSuggestions() }
+        }
+        .refreshable {
+            await budgetStore.loadRules()
+            suggestions = await budgetStore.ruleSuggestions()
+        }
     }
 
     private var rulesList: some View {
         List {
-            if filteredRules.isEmpty {
+            if searchText.isEmpty, !suggestions.isEmpty {
+                Section("Suggested rules from recent category changes") {
+                    ForEach(suggestions) { suggestion in
+                        Button {
+                            selectedSuggestion = suggestion
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                RuleRow(rule: suggestion.draft(), summary: summary, isOwnedBySchedule: false)
+                                ForEach(suggestion.examples) { row in
+                                    HStack {
+                                        Text(Transaction.formattedDate(from: row.date))
+                                        Spacer()
+                                        Text(budgetStore.formatCurrency(row.amount, locale: locale))
+                                    }
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("ruleSuggestion.\(suggestion.id)")
+                        .swipeActions(allowsFullSwipe: false) {
+                            Button("Dismiss") {
+                                guard let budgetId = budgetStore.currentBudgetId else { return }
+                                SmartInboxItem.dismiss(suggestion.dismissalId, in: budgetId)
+                                suggestions.removeAll { $0.id == suggestion.id }
+                            }
+                            .accessibilityIdentifier("ruleSuggestion.dismiss")
+                        }
+                    }
+                }
+            }
+            if filteredRules.isEmpty, !searchText.isEmpty {
                 // Searching past every rule shouldn't leave a blank screen.
                 ContentUnavailableView.search(text: searchText)
                     .listRowBackground(Color.clear)
-            } else {
+            } else if !filteredRules.isEmpty {
                 Section {
                     ForEach(filteredRules) { rule in
                         Button {

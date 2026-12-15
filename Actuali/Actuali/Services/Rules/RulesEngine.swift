@@ -106,7 +106,7 @@ enum RulesEngine {
 
     // MARK: - Condition evaluation
 
-    private static func evalConditions(_ rule: Rule, bag: TransactionBag) -> Bool {
+    static func evalConditions(_ rule: Rule, bag: TransactionBag) -> Bool {
         guard !rule.conditions.isEmpty else { return false }
         switch rule.conditionsOp {
         case .and: return rule.conditions.allSatisfy { eval($0, bag: bag) }
