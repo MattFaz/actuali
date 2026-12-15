@@ -209,7 +209,7 @@ struct AskActualiView: View {
                 guard budget == store.currentBudgetId, settings.provider == provider else { throw CancellationError() }
                 return reply.text
             }
-            if !feature.optional.contains(where: access.allows) {
+            if !access.allowsReportData {
                 let context = AIContext(access: access, provided: provided, budget: store)
                 let reply = try await send(AskActualiAI.prompt(context), uses: 1)
                 show(AskActualiAI.query(reply, question: question, after: history.first?.query,

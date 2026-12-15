@@ -522,6 +522,36 @@ struct AIContextTests {
         return text
     }
 
+    @Test func recentQuestionsAloneKeepLocalAnswers() {
+        let feature = AIFeature.askActuali
+        let withheld = Set(feature.optional.filter { $0 != .recentQuestions })
+        let access = AIDataAccess(feature: feature, withheld: withheld)
+        #expect(access.allows(.recentQuestions))
+        #expect(!access.allowsReportData)
+        #expect(!AIDataAccess(feature: feature, withheld: Set(feature.optional)).allowsReportData)
+        #expect(AIDataAccess(feature: feature, withheld: withheld.subtracting([.cashFlow])).allowsReportData)
+        let source = AIReport(currency: "AUD", period: "January", current: [], previous: [], questions: ["Earlier"])
+        let context = AIContext(access: access, provided: .init(), budget: StubBudget([]), report: source)
+        #expect(!context.reportText.contains("AUD"))
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func reportCurrencyIsSeparateFromNamesAndAbsentFromLookup(_ provider: LLMProvider) async throws {
+        let row = Transaction(id: "t", accountId: "a", date: 20_260_102, amount: -500, payeeName: "Café",
+                              cleared: true, reconciled: false, isParent: false, tombstone: false)
+        var source = AIReport(currency: "AUD", period: "January", current: [row], previous: [])
+        let access = AIDataAccess(feature: .askActuali, withheld: [.cashFlow])
+        let context = AIContext(access: access, provided: .init(), budget: StubBudget([]), report: source)
+        #expect(context.reportText.hasPrefix("Currency AUD\nreportPayees:"))
+        #expect(context.report[.reportPayees] == [String(reflecting: "Café")])
+        let answer = try await requestText(AskActualiAI.answerPrompt(context, locale: .current), provider: provider)
+        #expect(answer.contains("Currency AUD"))
+        source.planning = true
+        let plan = AIContext(access: access, provided: .init(), budget: StubBudget([]), report: source)
+        let lookup = try await requestText(AskActualiAI.lookupPrompt(plan, today: .today()), provider: provider)
+        #expect(!lookup.contains("AUD"))
+    }
+
     @Test func reportDefinitionsDiscloseHistoryAndEstimateBothRequests() throws {
         let chat = AIFeature.askActuali
         #expect(chat.definition.optional.contains { $0.data == .recentQuestions && !$0.note.isEmpty })

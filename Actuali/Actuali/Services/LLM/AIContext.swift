@@ -51,6 +51,7 @@ struct AIProvided: Sendable, Equatable {
 struct AIContext: Sendable, Equatable {
     let feature: AIFeature
     let access: AIDataAccess
+    private(set) var reportCurrency: String?
     private(set) var report: [AIData: [String]] = [:]
     let rulePair: RuleSuggestionAI.Pair?
     let inboxCounts: [SmartInboxAI.Kind: Int]
@@ -67,6 +68,9 @@ struct AIContext: Sendable, Equatable {
         self.access = access
         if let source {
             report = source.facts(access)
+            if !source.planning, report.keys.contains(where: { $0 != .recentQuestions }) {
+                reportCurrency = source.currency
+            }
         }
         feature = access.feature
         rulePair = access.sharing(.rulePair, provided.rulePair) ?? nil

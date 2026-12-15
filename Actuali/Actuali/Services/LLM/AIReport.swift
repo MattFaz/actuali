@@ -138,17 +138,22 @@ struct AIReport: Sendable {
         if access.allows(.recentQuestions) {
             lines[.recentQuestions] = questions.suffix(3).map { String(reflecting: $0) }
         }
-        lines = lines.filter { !$0.value.isEmpty }
-        if !planning, let key = access.feature.optional.first(where: { lines[$0] != nil && $0 != .recentQuestions }) {
-            lines[key]?.insert("Currency \(currency)", at: 0)
-        }
-        return lines
+        return lines.filter { !$0.value.isEmpty }
+    }
+}
+
+extension AIDataAccess {
+    var allowsReportData: Bool {
+        feature.optional.contains { $0 != .recentQuestions && allows($0) }
     }
 }
 
 extension AIContext {
     var reportText: String {
         PromptText {
+            if let reportCurrency {
+                "Currency \(reportCurrency)"
+            }
             for kind in feature.optional {
                 if let lines = report[kind], !lines.isEmpty {
                     "\(kind.rawValue):"
