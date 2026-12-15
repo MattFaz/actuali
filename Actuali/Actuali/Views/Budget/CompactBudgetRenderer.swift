@@ -600,6 +600,7 @@ struct CompactCategoryBudgetRow: View {
                 if showsStatusDots {
                     CompactCategoryStatusDot(state: category.progressState)
                 }
+                CategoryIcon(id: category.categoryId, compact: true)
                 Text(category.categoryName)
                     .font(.subheadline)
                     .foregroundStyle(.primary)
@@ -912,6 +913,7 @@ struct CompactIncomeCategoryRow: View {
         .accessibilityIdentifier("compactIncomeCategory.\(income.categoryId)")
         .opacity(isDimmed ? 0.5 : 1)
         .contextMenu {
+            PickCategoryIconButton(id: income.categoryId)
             if let onSetHidden {
                 Button {
                     onSetHidden(!isHidden)
@@ -932,11 +934,14 @@ struct CompactIncomeCategoryRow: View {
         Button {
             onShowTransactions(income, nil)
         } label: {
-            Text(income.categoryName)
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                CategoryIcon(id: income.categoryId, compact: true)
+                Text(income.categoryName)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(ReportStrings.format(
