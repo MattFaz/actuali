@@ -93,6 +93,9 @@ struct SignatureTheme {
     let redText: Color
     let orange: Color
     let grey: Color
+    /// The bar fill on glass (the spending panel), whose track sits lighter
+    /// than the ground's; nil keeps `bar` there too.
+    var glassBar: [Color]?
 
     static func make(_ variant: SignatureVariant, accented: Bool, colorScheme: ColorScheme) -> SignatureTheme {
         if accented {
@@ -145,7 +148,11 @@ struct SignatureTheme {
             // the ground, 3.30:1 on glass, over the 3:1 large-text floor. The
             // bar fill and the red and grey state colours are lifted in their
             // hues to hold 3:1 on the bar track and on the ground (bar 3.05,
-            // red 3.07 on the track; grey dots 4.41 on the ground).
+            // red 3.07 on the track; grey dots 4.41 on the ground). The track
+            // over glass is lighter, so the spending bar there takes its own
+            // gold, lifted again in the same hue: #e0c06d, 3.05:1 on that
+            // track (the ground's gold measured 2.54). Red never fills a bar
+            // on glass, so it keeps one value.
             let emerald = Color(hex: 0x14532d), brass = Color(hex: 0xa37f22), ivory = Color(hex: 0xf7f3e8)
             return SignatureTheme(
                 ground: [emerald],
@@ -155,7 +162,7 @@ struct SignatureTheme {
                 activeTabFill: ivory, activeTabText: emerald,
                 bar: [Color(hex: 0xd7ad3f)], barTrack: ivory.opacity(0.14), divider: ivory.opacity(0.16),
                 serifAmounts: true, accented: false, red: Color(hex: 0xf29ba2), redText: Color(hex: 0xf8bcc2), orange: orange,
-                grey: Color(hex: 0xb0b5ba)
+                grey: Color(hex: 0xb0b5ba), glassBar: [Color(hex: 0xe0c06d)]
             )
         case (.oldMoney, _):
             let emerald = Color(hex: 0x14532d), brass = Color(hex: 0xa37f22)
@@ -970,7 +977,7 @@ struct SignatureParts {
                             .foregroundStyle(theme.muted)
                             .lineLimit(1)
                     }
-                    bar(figures.spentFraction, over: false)
+                    bar(figures.spentFraction, over: false, onGlass: true)
                     HStack {
                         Text(String(format: String(localized: "%@ spent", locale: locale), money.amount(figures.spending)))
                             .privacySensitive()
@@ -988,7 +995,7 @@ struct SignatureParts {
                 HStack(spacing: 10) {
                     sectionLabel(title)
                         .fixedSize()
-                    bar(figures.spentFraction, over: false)
+                    bar(figures.spentFraction, over: false, onGlass: true)
                     Text(hidden ? SignatureMoney.mask : percent)
                         .font(.system(size: SignatureToken.secondary))
                         .foregroundStyle(theme.muted)
@@ -1047,10 +1054,11 @@ struct SignatureParts {
             .lineLimit(1)
     }
 
-    private func bar(_ fraction: Double, over: Bool) -> some View {
-        SignatureBar(
+    private func bar(_ fraction: Double, over: Bool, onGlass: Bool = false) -> some View {
+        let fill = onGlass ? theme.glassBar ?? theme.bar : theme.bar
+        return SignatureBar(
             fraction: fraction, track: theme.barTrack,
-            fill: over ? AnyShapeStyle(theme.red) : AnyShapeStyle(LinearGradient(colors: theme.bar, startPoint: .leading, endPoint: .trailing))
+            fill: over ? AnyShapeStyle(theme.red) : AnyShapeStyle(LinearGradient(colors: fill, startPoint: .leading, endPoint: .trailing))
         )
     }
 
