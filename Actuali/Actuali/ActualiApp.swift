@@ -74,13 +74,17 @@ struct ActualiApp: App {
                     budgetStore.transactionStatusFilter = .all
                     budgetStore.showTransactionStatusFilters = true
                 }
+                // A launch argument can only blank the id, not remove it, so a
+                // blank one stands for "no budget open".
+                if budgetStore.currentBudgetId?.isEmpty == true {
+                    budgetStore.currentBudgetId = nil
+                }
                 if CommandLine.arguments.contains("-connectedServerSettings") {
                     // Seed the view state directly: fetchRemoteBudgets owns
                     // the single test seam that suppresses network work.
                     budgetStore.serverURL = "https://primary.example.com"
                     budgetStore.fallbackServerURL = ""
                     budgetStore.isConnected = true
-                    budgetStore.budgetSelectionPromptPending = true
                 }
                 if CommandLine.arguments.contains("-budgetSelectionFixture") {
                     var fixtureBudgets = [
@@ -97,10 +101,6 @@ struct ActualiApp: App {
                             isEncrypted: true
                         ),
                     ]
-                    // A launch argument can only blank the id, not remove it.
-                    if budgetStore.currentBudgetId?.isEmpty == true {
-                        budgetStore.currentBudgetId = nil
-                    }
                     if let budgetId = budgetStore.currentBudgetId,
                        let local = BudgetFileManager.shared.listLocalBudgets().first(where: { $0.id == budgetId }) {
                         // The demo budget is local-only, so stamp a cloud file id on first.
@@ -130,8 +130,8 @@ struct ActualiApp: App {
                             at: 0
                         )
                     }
-                    // With no budget open, the server list alone drives the
-                    // post-connect "Select a Budget" prompt.
+                    // With no budget open, the server list alone fills
+                    // onboarding's Choose a Budget.
                     budgetStore.remoteBudgets = fixtureBudgets
                 }
 
