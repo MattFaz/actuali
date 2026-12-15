@@ -143,6 +143,10 @@ struct BudgetStoreBalanceVisibilityTests {
         NotificationCenter.default.post(name: UIWindow.didBecomeKeyNotification, object: window)
         #expect(field.isFirstResponder)
         #expect(!responder.isFirstResponder)
+
+        try #require(field.resignFirstResponder())
+        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+        #expect(responder.isFirstResponder)
     }
 
     @Test func shakeResponderRoutesOnlyWhileEnabled() {
