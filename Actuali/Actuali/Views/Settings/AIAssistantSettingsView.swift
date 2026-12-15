@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// Bring-your-own-key setup for the AI features: which provider reads receipt
+/// Provider setup for the AI features: which provider reads receipt
 /// photos, and what that has cost this month.
 struct AIAssistantSettingsView: View {
     private let settings = LLMSettings()
 
     @State private var provider = LLMSettings().provider
     @State private var apiKey = ""
+    @State private var customURL = LLMSettings().customURL
+    @State private var modelName = LLMSettings().modelName(for: LLMSettings().provider)
     @State private var keySaveFailed = false
     @State private var check = ConnectionCheck.idle
     @State private var checkTask: Task<Void, Never>?
@@ -27,14 +29,42 @@ struct AIAssistantSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("aiAssistant.provider")
-                SecureField(String(localized: "API Key"), text: $apiKey)
+                if provider == .openAICompatible {
+                    TextField(String(localized: "Server URL"), text: $customURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("aiAssistant.serverURL")
+                }
+                if !provider.isOnDevice {
+                    modelField
+                    SecureField(
+                        provider == .openAICompatible
+                            ? String(localized: "API Key (optional)")
+                            : String(localized: "API Key"),
+                        text: $apiKey
+                    )
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    // A custom key is kept for its server, so the address comes first.
+                    .disabled(provider == .openAICompatible && settings.customBaseURL == nil)
                     .accessibilityIdentifier("aiAssistant.apiKey")
+                }
             } footer: {
-                Text(keySaveFailed
-                    ? String(localized: "Couldn't save the API key.")
-                    : String(localized: "Requests go to this provider with your own API key. Nothing is sent until you pick photos."))
+                if provider.isOnDevice {
+                    Text(String(localized: "Apple Intelligence processes data on this device. No API key or fees."))
+                    if let reason = AppleIntelligenceClient.unavailableReason {
+                        Text(verbatim: reason)
+                    }
+                } else if provider == .openAICompatible {
+                    Text(keySaveFailed
+                        ? String(localized: "Couldn't save the API key.")
+                        : String(localized: "For OpenAI or a compatible server such as Ollama or LM Studio. Enter the address up to /v1."))
+                } else {
+                    Text(keySaveFailed
+                        ? String(localized: "Couldn't save the API key.")
+                        : String(localized: "Requests use your API key. You choose when to send photos or a transaction description."))
+                }
             }
 
             // Each AI feature is a row, with the model it uses beside it,
@@ -45,7 +75,7 @@ struct AIAssistantSettingsView: View {
                     NavigationLink {
                         AIFeatureSettingsView(feature: feature, provider: provider)
                     } label: {
-                        LabeledContent(feature.title, value: feature.model(for: provider))
+                        LabeledContent(feature.title, value: shownModel(feature))
                     }
                     .accessibilityIdentifier("aiAssistant.feature.\(feature.rawValue)")
                 }
@@ -53,27 +83,32 @@ struct AIAssistantSettingsView: View {
                 Text(String(localized: "Features"))
             }
 
-            Section {
-                Button(String(localized: "Test Connection")) {
-                    checkTask = Task { await testConnection() }
-                }
-                .disabled(check == .running)
-                .accessibilityIdentifier("aiAssistant.testConnection")
-            } footer: {
-                switch check {
-                case .idle: EmptyView()
-                case .running: ProgressView()
-                case .passed:
-                    Label(String(localized: "Connected. The key works."), systemImage: "checkmark.circle")
+            if !provider.isOnDevice {
+                Section {
+                    Button(String(localized: "Test Connection")) {
+                        checkTask = Task { await testConnection() }
+                    }
+                    .disabled(check == .running)
+                    .accessibilityIdentifier("aiAssistant.testConnection")
+                } footer: {
+                    switch check {
+                    case .idle: EmptyView()
+                    case .running: ProgressView()
+                    case .passed:
+                        Label(
+                            apiKey.isEmpty ? String(localized: "Connected.") : String(localized: "Connected. The key works."),
+                            systemImage: "checkmark.circle"
+                        )
                         .foregroundStyle(.green)
-                case .failed(let message):
-                    Label(message, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
+                    case .failed(let message):
+                        Label(message, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.red)
+                    }
                 }
-            }
 
-            Section {} footer: {
-                Text(String(localized: "Costs shown here are estimates. Your provider bills you directly, so check its dashboard for what you actually spend."))
+                Section {} footer: {
+                    Text(String(localized: "Costs shown here are estimates. Your provider bills you directly, so check its dashboard for what you actually spend."))
+                }
             }
         }
         .readableWidth()
@@ -84,6 +119,17 @@ struct AIAssistantSettingsView: View {
             checkTask?.cancel()
             check = .idle
             settings.provider = provider
+            load()
+        }
+        .onChange(of: modelName) {
+            checkTask?.cancel()
+            check = .idle
+            settings.setModelName(modelName, for: provider)
+        }
+        .onChange(of: customURL) {
+            checkTask?.cancel()
+            check = .idle
+            settings.customURL = customURL
             load()
         }
         .onChange(of: apiKey) {
@@ -104,9 +150,15 @@ struct AIAssistantSettingsView: View {
     private func testConnection() async {
         check = .running
         do {
-            // Each feature may use a model of its own, so each is checked.
+            // Only Anthropic checks access to individual models.
+            var checked = Set<String>()
             for feature in AIFeature.allCases {
+                guard checked.insert(settings.model(for: feature, provider: provider)).inserted else { continue }
                 try await settings.makeClient(for: feature).checkAccess()
+                try Task.checkCancellation()
+                if provider != .anthropic {
+                    break
+                }
             }
             check = .passed
         } catch is CancellationError {
@@ -116,7 +168,47 @@ struct AIAssistantSettingsView: View {
         }
     }
 
+    /// Any model ID can be typed, so a newer one needs no update. Anthropic
+    /// also lists the Claude models to pick from.
+    private var modelField: some View {
+        HStack(spacing: 12) {
+            LabeledContent(String(localized: "Model")) {
+                TextField(
+                    AIFeature.receiptImport.model(for: provider).isEmpty
+                        ? String(localized: "Model Name")
+                        : AIFeature.receiptImport.model(for: provider),
+                    text: $modelName
+                )
+                .multilineTextAlignment(.trailing)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("aiAssistant.modelName")
+            }
+            if provider == .anthropic {
+                Menu {
+                    ForEach(ClaudeModel.allCases) { model in
+                        Button(model.displayName) { modelName = model.rawValue }
+                    }
+                } label: {
+                    Image(systemName: "chevron.up.chevron.down")
+                        // Room to tap without catching the field beside it.
+                        .frame(minWidth: 32, minHeight: 32, alignment: .trailing)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(String(localized: "Model"))
+                .accessibilityIdentifier("aiAssistant.claudeModels")
+            }
+        }
+    }
+
+    /// Worked out from the field's own state, so a row redraws as it changes.
+    private func shownModel(_ feature: AIFeature) -> String {
+        let typed = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return provider.isOnDevice || typed.isEmpty ? feature.model(for: provider) : typed
+    }
+
     private func load() {
+        modelName = settings.modelName(for: provider)
         apiKey = settings.apiKey(for: provider)
     }
 
@@ -142,17 +234,19 @@ private struct AIFeatureSettingsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent(String(localized: "Provider"), value: provider.displayName)
+                LabeledContent(String(localized: "Provider"), value: settings.recipientName(for: provider))
                 LabeledContent(String(localized: "Model")) {
-                    Text(verbatim: feature.model(for: provider))
+                    Text(verbatim: settings.model(for: feature, provider: provider))
                 }
                 .accessibilityIdentifier("aiAssistant.model.\(feature.rawValue)")
-                LabeledContent(
-                    feature.costLabel,
-                    value: AIAssistantSettingsView.dollars(
-                        LLMUsageLog(feature: feature, provider: provider).estimatedCostPerUse()
+                if settings.hasCostEstimate(for: feature, provider: provider) {
+                    LabeledContent(
+                        feature.costLabel,
+                        value: AIAssistantSettingsView.dollars(
+                            LLMUsageLog(feature: feature, provider: provider).estimatedCostPerUse()
+                        )
                     )
-                )
+                }
             }
             Section {
                 ForEach(feature.required, id: \.self) { data in
@@ -172,17 +266,22 @@ private struct AIFeatureSettingsView: View {
                     .accessibilityIdentifier("aiAssistant.share.\(feature.rawValue).\(data.rawValue)")
                 }
             } header: {
-                Text(String(localized: "Data Sent to the AI"))
+                Text(provider.isOnDevice ? String(localized: "Data Used on This Device") : String(localized: "Data Sent to the AI"))
             } footer: {
                 Text(verbatim: feature.note)
+                if provider.isOnDevice {
+                    Text(String(localized: "Changes here apply only to Apple Intelligence. They don’t change what you share with cloud providers."))
+                }
             }
             Section(String(localized: "This Month")) {
                 let month = LLMUsageLog(feature: feature, provider: provider).month()
                 LabeledContent(feature.usesLabel, value: month.uses.formatted())
-                LabeledContent(
-                    String(localized: "Tokens"),
-                    value: (month.inputTokens + month.outputTokens).formatted()
-                )
+                if !provider.isOnDevice || month.inputTokens > 0 || month.outputTokens > 0 {
+                    LabeledContent(
+                        String(localized: "Tokens"),
+                        value: (month.inputTokens + month.outputTokens).formatted()
+                    )
+                }
             }
         }
         .readableWidth()
@@ -194,9 +293,9 @@ private struct AIFeatureSettingsView: View {
         Binding {
             // Read so the switch redraws after a change.
             _ = sharingRevision
-            return settings.access(for: feature).allows(data)
+            return settings.access(for: feature, provider: provider).allows(data)
         } set: {
-            settings.setShared($0, data, for: feature)
+            settings.setShared($0, data, for: feature, provider: provider)
             sharingRevision += 1
         }
     }

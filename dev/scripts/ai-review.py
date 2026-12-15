@@ -65,8 +65,10 @@ query($owner: String!, $name: String!, $pr: Int!) {
 def gh(*args: str, stdin: str = "") -> str:
     # Bytes, not text mode: text mode turns a lone \r inside a diff line into a
     # line break, and every line number after it would be one too high.
-    # stderr is not captured, so a refusal from GitHub shows in the job log.
-    result = subprocess.run(["gh", *args], input=stdin.encode(), stdout=subprocess.PIPE, check=True)
+    result = subprocess.run(["gh", *args], input=stdin.encode(), capture_output=True)
+    if result.stderr:
+        print(result.stderr.decode(errors="replace"), end="", file=sys.stderr)
+    result.check_returncode()
     return result.stdout.decode(errors="replace")
 
 
@@ -286,13 +288,34 @@ def build(
     }
 
 
+def pr_diff(repo: str, pr: str, base_branch: str, head: str) -> str:
+    try:
+        return gh("pr", "diff", pr, "--repo", repo)
+    except subprocess.CalledProcessError as error:
+        if b"HTTP 406" not in (error.stderr or b""):
+            raise
+
+    # GitHub caps diff responses at 300 files. The depth-one workflow checkout
+    # needs history for the merge base. Never check out the fork's tree.
+    print("GitHub refused the diff, computing it locally", file=sys.stderr)
+    fetch = ["git", "fetch", "--no-tags", "--no-recurse-submodules"]
+    if subprocess.check_output(["git", "rev-parse", "--is-shallow-repository"]).strip() == b"true":
+        fetch.append("--unshallow")
+    # Use the current base branch to exclude changes already merged into the topic.
+    base = "refs/ai-review/base"
+    subprocess.run([*fetch, "origin", f"+refs/heads/{base_branch}:{base}", head], check=True)
+    diff = subprocess.check_output(["git", "diff", "--no-ext-diff", "--no-textconv", f"{base}...{head}", "--"])
+    return diff.decode(errors="replace")
+
+
 def snapshot(repo: str, pr: str) -> None:
     owner, name = repo.split("/")
     # ponytail: the head can move between these two calls. The comments then
     # carry line numbers from a newer diff than `sha`; GitHub either refuses
     # them (post() falls back) or shows them a few lines off.
-    sha = gh("pr", "view", pr, "--repo", repo, "--json", "headRefOid", "--jq", ".headRefOid").strip()
-    DIFF.write_bytes(number(gh("pr", "diff", pr, "--repo", repo)).encode())
+    refs = json.loads(gh("pr", "view", pr, "--repo", repo, "--json", "baseRefName,headRefOid"))
+    sha = refs["headRefOid"]
+    DIFF.write_bytes(number(pr_diff(repo, pr, refs["baseRefName"], sha)).encode())
     fields = ["-f", f"query={THREADS_QUERY}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"pr={pr}"]
     graphql = gh("api", "graphql", *fields)
     THREADS.write_text(json.dumps(threads(json.loads(graphql)), indent=2))

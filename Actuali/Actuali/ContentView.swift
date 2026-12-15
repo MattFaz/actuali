@@ -141,7 +141,8 @@ struct ContentView: View {
                         notes: prefill.notes,
                         categoryId: prefill.categoryId,
                         isIncome: prefill.isIncome,
-                        cleared: prefill.cleared
+                        cleared: prefill.cleared,
+                        splitLines: prefill.splitLines
                     )
                 } else {
                     ContentUnavailableView(

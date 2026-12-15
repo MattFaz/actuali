@@ -7,43 +7,43 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actuali verwendet die Kamera, um Belege zu fotografieren, die du als Transaktionen hinzufügen möchtest."
+            "value" : "Actuali verwendet die Kamera, um Belege und Rechnungen für Transaktionen und geplante Zahlungen zu fotografieren."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actuali uses the camera to photograph receipts you choose to add as transactions."
+            "value" : "Actuali uses the camera to photograph receipts and bills for transactions and schedules."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actuali usa la cámara para fotografiar los recibos que quieras añadir como transacciones."
+            "value" : "Actuali usa la cámara para fotografiar recibos y facturas para transacciones y pagos programados."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actuali utilise l’appareil photo pour photographier les reçus que vous souhaitez ajouter comme transactions."
+            "value" : "Actuali utilise l’appareil photo pour photographier les reçus et les factures pour les opérations et les paiements planifiés."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actuali usa la fotocamera per fotografare le ricevute che vuoi aggiungere come transazioni."
+            "value" : "Actuali usa la fotocamera per fotografare ricevute e fatture per transazioni e pagamenti programmati."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actuali gebruikt de camera om bonnen te fotograferen die je als transacties wilt toevoegen."
+            "value" : "Actuali gebruikt de camera om bonnen en rekeningen te fotograferen voor transacties en geplande betalingen."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Actuali usa a câmera para fotografar os recibos que você quer adicionar como transações."
+            "value" : "O Actuali usa a câmera para fotografar recibos e contas para transações e pagamentos agendados."
           }
         }
       }

@@ -71,6 +71,7 @@ struct BudgetView: View {
     @EnvironmentObject var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
     @Environment(\.sideMargin) private var sideMargin
+    @State private var targetSymbols: [String: String] = [:]
     @State private var selectedMonth = currentMonthString()
     @State private var editingBudgetAmount: EditBudgetAmountTarget?
     @State private var editingCategoryGroup: CategoryGroup?
@@ -93,6 +94,7 @@ struct BudgetView: View {
     @State private var monthNoteMonth: String?
     @State private var editingMonthNote = false
     @State private var editingBudgetViewOptions = false
+    @State private var showingSearch = false
     // Not observed here: see DockObserver.
     @State private var dock = CompactDockTracker()
 
@@ -163,7 +165,19 @@ struct BudgetView: View {
         NavigationStack {
             Group {
                 if let budget = budgetStore.currentBudgetMonth {
+                    let showGoals = budgetStore.goalTemplatesEnabled && budgetStore.showGoalIcons
                     loadedBudgetContent(budget)
+                        .modifier(CategoryIconPicker(budgetID: budgetStore.currentBudgetId))
+                        .environment(\.targetSymbols, targetSymbols)
+                        .task(id: showGoals ? budgetStore.dataVersion : nil) {
+                            guard showGoals else {
+                                targetSymbols = [:]
+                                return
+                            }
+                            let symbols = await budgetStore.categoryTargetSymbols()
+                            guard !Task.isCancelled else { return }
+                            targetSymbols = symbols
+                        }
                 } else if !budgetStore.isLoading {
                     if budgetStore.isConnected, budgetStore.currentBudgetId == nil {
                         ContentUnavailableView(
@@ -271,6 +285,9 @@ struct BudgetView: View {
                 case .group:
                     CategoryGroupSheet()
                 }
+            }
+            .navigationDestination(isPresented: $showingSearch) {
+                TransactionsListView(startsSearching: true)
             }
             .navigationDestination(item: $transactionsDestination) { destination in
                 CategoryTransactionsView(destination: destination)
@@ -438,47 +455,44 @@ struct BudgetView: View {
             monthStepper
         }
         ToolbarItem(placement: .topBarLeading) {
-            // Reorder mode replaces the table, so it keeps a visible way out
-            // beside the menu item that turned it on.
+            BudgetActionsMenu(
+                hasBudget: budgetStore.currentBudgetMonth != nil,
+                onNewCategory: { newBudgetItem = .category },
+                canAddCategory: firstSelectableGroupId != nil,
+                onNewGroup: { newBudgetItem = .group },
+                onToggleReorder: { toggleReordering() },
+                onExpandAllGroups: { expandAllGroups() },
+                onCollapseAllGroups: { collapseAllGroups() },
+                isReordering: isReordering,
+                showHiddenCategories: $budgetStore.showHiddenCategories,
+                onCopyPreviousMonthBudget: { copyPreviousMonthBudget() },
+                onSetBudgetsToZero: { setBudgetsToZero() },
+                onTemplateAction: { runTemplates($0) },
+                onCleanup: { runCleanup() },
+                monthNote: displayedMonthNote,
+                onEditMonthNote: { editingMonthNote = true },
+                onEditDisplayOptions: { editingBudgetViewOptions = true }
+            )
+            .tint(.primary)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            // Reorder mode replaces the table, so it keeps a visible way out.
             if isReordering {
                 Button("Done") {
                     toggleReordering()
                 }
                 .fontWeight(.semibold)
                 .accessibilityIdentifier("budget.reorderDone")
-            }
-        }
-        ToolbarItem(placement: .topBarLeading) {
-            if budgetStore.currentBudgetMonth != nil {
-                BudgetActionsMenu(
-                    onNewCategory: { newBudgetItem = .category },
-                    canAddCategory: firstSelectableGroupId != nil,
-                    onNewGroup: { newBudgetItem = .group },
-                    onToggleReorder: { toggleReordering() },
-                    onExpandAllGroups: { expandAllGroups() },
-                    onCollapseAllGroups: { collapseAllGroups() },
-                    isReordering: isReordering,
-                    showHiddenCategories: $budgetStore.showHiddenCategories
-                )
+            } else {
+                Button {
+                    showingSearch = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
                 .tint(.primary)
+                .accessibilityLabel("Search transactions")
+                .accessibilityIdentifier("budget.search")
             }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            let hasBudget = budgetStore.currentBudgetMonth != nil
-            BudgetOptionsMenu(
-                onCopyPreviousMonthBudget: hasBudget ? { copyPreviousMonthBudget() } : nil,
-                onSetBudgetsToZero: hasBudget ? { setBudgetsToZero() } : nil,
-                // Keep template actions visible in the ellipsis, but disabled until
-                // the synced Goal Templates feature is enabled in More → Transactions & Automation.
-                onTemplateAction: hasBudget ? { runTemplates($0) } : nil,
-                onCleanup: hasBudget && budgetStore.currentBudgetMonth?.isTrackingBudget == false
-                    ? { runCleanup() } : nil,
-                monthNote: displayedMonthNote,
-                onEditMonthNote: hasBudget ? { editingMonthNote = true } : nil,
-                onEditBudgetViewOptions: { editingBudgetViewOptions = true }
-            )
-            .tint(.primary)
-            .accessibilityIdentifier("budget.optionsMenu")
         }
     }
 
@@ -1434,6 +1448,7 @@ struct CleanCategoryBudgetRow: View {
                         if budgetStore.showCategoryStatusDots {
                             CompactCategoryStatusDot(state: category.progressState)
                         }
+                        CategoryIcon(id: category.categoryId)
                         Text(category.categoryName)
                             .font(.body)
                             .lineLimit(2)
@@ -1447,9 +1462,18 @@ struct CleanCategoryBudgetRow: View {
                 Button {
                     onMoveMoney(category)
                 } label: {
-                    Text(budgetStore.displayBalance(category.available))
-                        .foregroundColor(balanceTint)
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        GoalIcon(category: category)
+                        Text(budgetStore.displayBalance(category.available))
+                    }
+                    .fontWeight(budgetStore.showBalancePills ? .semibold : .regular)
+                    .foregroundColor(balanceTint)
+                    .lineLimit(1)
+                    .balancePill(
+                        balanceTint,
+                        isMasked: budgetStore.hideBalances,
+                        active: budgetStore.showBalancePills
+                    )
                 }
                 // The figure keeps its width and the name gives way: a
                 // balance growing a digit must not break onto two lines.
@@ -1569,6 +1593,7 @@ struct CategoryRowContextMenu: ViewModifier {
                 Label("Rename Category", systemImage: "pencil")
             }
             .accessibilityIdentifier("categoryRename.action")
+            PickCategoryIconButton(id: category.categoryId)
             Button { onEditBudget(category) } label: {
                 Label("Edit Budgeted Amount", systemImage: "pencil")
             }
@@ -2004,11 +2029,14 @@ struct IncomeCategoryRow: View {
                 Button {
                     onShowTransactions(income, nil)
                 } label: {
-                    TwoLineName(
-                        text: income.categoryName,
-                        font: .body,
-                        minimumScaleFactor: 0.85
-                    )
+                    HStack(spacing: 6) {
+                        CategoryIcon(id: income.categoryId)
+                        TwoLineName(
+                            text: income.categoryName,
+                            font: .body,
+                            minimumScaleFactor: 0.85
+                        )
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(ReportStrings.format("All transactions for %@", income.categoryName, locale: locale, bundle: .main))
@@ -2057,6 +2085,7 @@ struct IncomeCategoryRow: View {
         // swipe swallows the table's horizontal month navigation (GH #425),
         // and Compact's income row already works this way.
         .contextMenu {
+            PickCategoryIconButton(id: income.categoryId)
             if let onSetHidden {
                 Button {
                     onSetHidden(!isHidden)

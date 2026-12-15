@@ -30,17 +30,6 @@ struct AccountIconPickerSheet: View {
         ("3478F6", .blue, "Blue"), ("8E5AE8", .purple, "Purple"), ("28A879", .green, "Green"),
         ("F28C28", .orange, "Orange"), ("E34D59", .red, "Red"), ("5D6B7A", .gray, "Gray"),
     ]
-    private let symbols: [(symbol: String, name: LocalizedStringResource)] = [
-        ("banknote.fill", "Cash"), ("building.columns.fill", "Bank"), ("creditcard.fill", "Credit Card"),
-        ("lock.fill", "Privacy"), ("house.fill", "Home"), ("exclamationmark.triangle.fill", "Warning"),
-        ("chart.line.uptrend.xyaxis", "Investments"), ("dollarsign.circle.fill", "Money"),
-        ("wallet.pass.fill", "Wallet"), ("briefcase.fill", "Work"), ("car.fill", "Car"),
-        ("airplane", "Travel"), ("gift.fill", "Gift"), ("heart.fill", "Heart"),
-        ("star.fill", "Favorite"), ("leaf.fill", "Nature"), ("bolt.fill", "Power"),
-        ("cart.fill", "Shopping Cart"), ("bag.fill", "Shopping Bag"), ("graduationcap.fill", "Education"),
-        ("music.note", "Music"), ("gamecontroller.fill", "Games"), ("pawprint.fill", "Pets"),
-        ("globe.americas.fill", "World"),
-    ]
 
     var body: some View {
         NavigationStack {
@@ -69,23 +58,11 @@ struct AccountIconPickerSheet: View {
                     }
                 }
             }
-            .navigationTitle(mode == .icons ? "Icons" : "Upload")
+            .navigationTitle(mode == .icons ? "Account icon" : "Upload")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
-                }
-                ToolbarItem(placement: .destructiveAction) {
-                    if mode == .icons,
-                       iconStore.customization(for: budgetID, accountID: account.id) != nil {
-                        Button(role: .destructive) {
-                            iconStore.clear(accountID: account.id, budgetID: budgetID)
-                            dismiss()
-                        } label: {
-                            Label("Use Default Icon", systemImage: "arrow.uturn.backward")
-                        }
-                        .accessibilityIdentifier("accountIcon.reset")
-                    }
                 }
             }
             .onAppear {
@@ -93,6 +70,7 @@ struct AccountIconPickerSheet: View {
                     ?? AccountIconCustomization.defaultTint
             }
         }
+        .presentationDragIndicator(.visible)
     }
 
     private var uploadPicker: some View {
@@ -134,26 +112,19 @@ struct AccountIconPickerSheet: View {
     }
 
     private var iconGrid: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 16)], spacing: 18) {
-                ForEach(symbols, id: \.symbol) { icon in
-                    Button {
-                        iconStore.setSymbol(icon.symbol, tintHex: tintHex, budgetID: budgetID, accountID: account.id)
-                        dismiss()
-                    } label: {
-                        Image(systemName: icon.symbol)
-                            .font(.system(size: 21, weight: .medium))
-                            .foregroundStyle(Color(hex: tintHex) ?? .blue)
-                            .frame(width: 54, height: 54)
-                            .background((Color(hex: tintHex) ?? .blue).opacity(0.13), in: Circle())
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(icon.name))
-                    .accessibilityIdentifier("accountIcon.icon.\(icon.symbol)")
-                }
+        IconPicker(
+            current: iconStore.customization(for: budgetID, accountID: account.id)?.symbolName,
+            tint: Color(hex: tintHex) ?? .blue,
+            identifier: "accountIcon",
+            resetTab: "Default",
+            resetAction: "Use Default Icon"
+        ) { name in
+            if let name {
+                iconStore.setSymbol(name, tintHex: tintHex, budgetID: budgetID, accountID: account.id)
+            } else {
+                iconStore.clear(accountID: account.id, budgetID: budgetID)
             }
-            .padding()
+            dismiss()
         }
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 22) {

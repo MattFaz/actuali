@@ -734,6 +734,41 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// The goal icon for each expense category with a target, from its note's
+    /// template lines or its stored automations. Needs no template run.
+    func categoryTargetSymbols() async -> [String: String] {
+        guard let database, let rows = try? await database.fetchGoalTemplateCategories() else { return [:] }
+        var symbols: [String: String] = [:]
+        for row in rows where !row.isIncome {
+            let templates: [GoalTemplate] = if row.sourceIsUI {
+                row.goalDef.flatMap(GoalTemplate.decodeArray(fromJSON:)) ?? []
+            } else if let note = row.note, GoalTemplateNotes.noteHasTemplates(note) {
+                GoalTemplateNotes.parseTemplates(fromNote: note)
+            } else {
+                []
+            }
+            let targets = templates.filter { $0.directive != .error }
+            if let first = targets.first {
+                symbols[row.id] = targets.count > 1 ? "target" : Self.targetSymbol(first.type)
+            }
+        }
+        return symbols
+    }
+
+    nonisolated static func targetSymbol(_ kind: GoalTemplate.Kind) -> String {
+        switch kind {
+        case .periodic, .simple: "repeat"
+        case .schedule: "calendar"
+        case .by, .spend: "calendar.badge.clock"
+        case .percentage: "percent"
+        case .average, .copy: "clock.arrow.circlepath"
+        case .refill: "arrow.counterclockwise"
+        case .remainder: "banknote"
+        case .limit: "arrow.up.to.line"
+        case .goal, .error: "target"
+        }
+    }
+
     /// User-initiated budget type changes use Actual's synced `budgetType`
     /// preference. Refreshing the local budget after the write switches reads
     /// between `zero_budgets` and `reflect_budgets` immediately.
@@ -793,15 +828,6 @@ final class BudgetStore: ObservableObject {
     @Published var startTab: StartTab = .accounts {
         didSet {
             UserDefaults.standard.set(startTab.rawValue, forKey: StartTab.defaultsKey)
-        }
-    }
-
-    /// Whether Budget, Accounts and Reports float an add-transaction button.
-    /// The Home Screen quick action and the widget link open the form whatever
-    /// this says. Persisted to UserDefaults, defaults to on.
-    @Published var showsQuickAddButton: Bool = true {
-        didSet {
-            UserDefaults.standard.set(showsQuickAddButton, forKey: "showsQuickAddButton")
         }
     }
 
@@ -1075,6 +1101,18 @@ final class BudgetStore: ObservableObject {
     @Published var showOverspentBadge: Bool = true {
         didSet {
             UserDefaults.standard.set(showOverspentBadge, forKey: "showOverspentBadge")
+        }
+    }
+
+    @Published var showBalancePills: Bool = true {
+        didSet {
+            UserDefaults.standard.set(showBalancePills, forKey: "showBalancePills")
+        }
+    }
+
+    @Published var showGoalIcons: Bool = true {
+        didSet {
+            UserDefaults.standard.set(showGoalIcons, forKey: "showGoalIcons")
         }
     }
 
@@ -2714,7 +2752,7 @@ final class BudgetStore: ObservableObject {
     /// Test-only: wire a database and sync client directly so write paths
     /// (e.g. `saveTransaction`) can be exercised end-to-end without the
     /// file-system and server plumbing in `loadLocalBudget`.
-    func configureForTesting(database: BudgetDatabase, syncClient: SyncClient) {
+    func configureForTesting(database: BudgetDatabase, syncClient: SyncClient?) {
         // Keep device-level staging preferences from affecting the test fixture.
         _stagesBankImports = Published(initialValue: false)
         self.database = database
@@ -2929,7 +2967,6 @@ final class BudgetStore: ObservableObject {
             _appearanceMode = Published(initialValue: mode)
         }
         _startTab = Published(initialValue: StartTab.persisted)
-        _showsQuickAddButton = Published(initialValue: persistedBool("showsQuickAddButton", default: true))
         _budgetDisplayStyle = Published(initialValue: BudgetDisplayStyle.resolved(
             from: defaults.string(forKey: "budgetDisplayStyle")
         ))
@@ -2984,6 +3021,12 @@ final class BudgetStore: ObservableObject {
         )
         _showOverspentBadge = Published(
             initialValue: persistedBool("showOverspentBadge", default: true)
+        )
+        _showBalancePills = Published(
+            initialValue: persistedBool("showBalancePills", default: true)
+        )
+        _showGoalIcons = Published(
+            initialValue: persistedBool("showGoalIcons", default: true)
         )
         _hideIncomeGroup = Published(
             initialValue: persistedBool("hideIncomeGroup", default: false)
@@ -3085,9 +3128,6 @@ final class BudgetStore: ObservableObject {
     private init(forPreview mode: PreviewMode) {
         switch mode {
         case .loadPersistedPreferences:
-            _showsQuickAddButton = Published(
-                initialValue: Self.loadPersistedBool("showsQuickAddButton", default: true, from: UserDefaults.standard)
-            )
             _categoryStatusDotColors = Published(
                 initialValue: Self.loadCategoryStatusDotColors(from: UserDefaults.standard)
             )
@@ -4682,6 +4722,34 @@ final class BudgetStore: ObservableObject {
 
     // MARK: - Payees
 
+    /// Recheck both sides of a reviewed suggestion after possible sync edits.
+    func applyPayeeCleanup(_ suggestion: PayeeCleanup.Suggestion, match: Payee? = nil) async throws -> Bool {
+        guard let database else { throw BudgetStoreError.syncNotConfigured }
+        let currentPayees = try await database.fetchPayees()
+        let original = suggestion.transaction
+        let cleanup = PayeeCleanup(payees: currentPayees)
+        guard cleanup.suggestion(for: original) == suggestion,
+              try await database.fetchTransaction(id: suggestion.id) == original,
+              self.database === database else { return false }
+        let target: Payee
+        if let match {
+            guard cleanup.matching(match.name, for: original) == match else { return false }
+            target = match
+        } else if let existing = suggestion.payee {
+            target = existing
+        } else {
+            guard existingPayee(named: suggestion.name) == nil else { return false }
+            target = try await findOrCreatePayee(name: suggestion.name)
+            guard try await database.fetchTransaction(id: suggestion.id) == original,
+                  self.database === database else { return false }
+        }
+        var updated = original
+        updated.payeeId = target.id
+        updated.payeeName = target.name
+        try await updateTransaction(updated, original: original)
+        return true
+    }
+
     /// Existing payee with this name (case-insensitive)
     func existingPayee(named name: String) -> Payee? {
         payees.first { $0.name.lowercased() == name.lowercased() }
@@ -5386,6 +5454,25 @@ final class BudgetStore: ObservableObject {
         } catch {
             self.error = error.localizedDescription
             return []
+        }
+    }
+
+    func categorySuggestions(for transactions: [Transaction]) async -> [String: Category] {
+        guard !transactions.isEmpty, let database else { return [:] }
+        do {
+            let prepared = try await syncClient?.prepareRules()
+            let history = suggestCategoryFromPayeeHistory
+                ? try await database.fetchCategorySuggestionHistory() : []
+            guard database === self.database else { return [:] }
+            let suggestions = await CategorySuggestions.suggest(
+                for: transactions, history: history, groups: categoryGroups,
+                accountIds: Set(accounts.filter { !$0.offBudget }.map(\.id)),
+                rules: prepared?.rules ?? [], context: prepared?.context ?? .empty
+            )
+            return database === self.database ? suggestions : [:]
+        } catch {
+            // Suggestions are optional. Keep manual categorization available.
+            return [:]
         }
     }
 
@@ -10552,6 +10639,7 @@ final class BudgetStore: ObservableObject {
             cleanupDef: cleanup.isEmpty ? nil : CleanupTemplate.encodeArray(cleanup),
             source: "ui"
         )
+        dataVersion += 1
         try await database.tombstoneOrphanCleanupGroups()
     }
 
@@ -10635,6 +10723,7 @@ final class BudgetStore: ObservableObject {
             cleanupDef: cleanup.isEmpty ? nil : CleanupTemplate.encodeArray(cleanup),
             source: "notes"
         )
+        dataVersion += 1
         try await database?.tombstoneOrphanCleanupGroups()
     }
 
@@ -10690,6 +10779,7 @@ final class BudgetStore: ObservableObject {
             throw BudgetStoreError.syncNotConfigured
         }
         try await syncClient.setNote(id: id, note: note)
+        dataVersion += 1
     }
 
     // MARK: - Rules
