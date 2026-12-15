@@ -989,6 +989,10 @@ struct AccountsListView: View {
                             Label(String(localized: "Hide Closed"), systemImage: "archivebox")
                         }
                         .accessibilityLabel(String(localized: "Hide Closed Accounts"))
+                        Toggle(isOn: $budgetStore.showAccountProgressBars) {
+                            Label(String(localized: "Progress Bars"), systemImage: "chart.bar.fill")
+                        }
+                        .accessibilityIdentifier("accounts.showProgressBars")
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -2006,7 +2010,7 @@ struct AccountRow: View {
                         .accessibilityValue(isSyncing ? String(localized: "Syncing...") : "")
                         .accessibilityIdentifier("accountRow.balance.\(account.id)")
                 }
-                if let p = progress {
+                if budgetStore.showAccountProgressBars, let p = progress {
                     ProgressView(value: p)
                         .progressViewStyle(.linear)
                         .tint(Self.progressBarColor(p: p, hasLoan: hasLoan, hasDeposit: hasDeposit))

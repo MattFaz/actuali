@@ -1133,6 +1133,14 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// Whether Accounts rows show the loan, credit card and deposit progress
+    /// bar. Persisted to UserDefaults, defaults to on.
+    @Published var showAccountProgressBars: Bool = true {
+        didSet {
+            UserDefaults.standard.set(showAccountProgressBars, forKey: "showAccountProgressBars")
+        }
+    }
+
     /// Whether the Budget tab leaves out the Income group. The summary card
     /// still shows income. Persisted to UserDefaults, defaults to off.
     @Published var hideIncomeGroup: Bool = false {
@@ -3044,6 +3052,9 @@ final class BudgetStore: ObservableObject {
         )
         _showGoalIcons = Published(
             initialValue: persistedBool("showGoalIcons", default: true)
+        )
+        _showAccountProgressBars = Published(
+            initialValue: persistedBool("showAccountProgressBars", default: true)
         )
         _hideIncomeGroup = Published(
             initialValue: persistedBool("hideIncomeGroup", default: false)
