@@ -1011,6 +1011,7 @@ struct CompactIncomeCategoryRow: View {
 private struct CompactAmountText: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.targetSymbols) private var targetSymbols
 
     let amount: Int
     var isBalance = false
@@ -1019,29 +1020,34 @@ private struct CompactAmountText: View {
     var goalCategory: CategoryBudget?
 
     var body: some View {
-        HStack(spacing: 3) {
-            if let goalCategory {
-                GoalIcon(category: goalCategory)
-            }
-            amountText
-        }
-        .foregroundStyle(foregroundColor)
-        .balancePill(
-            foregroundColor,
-            isMasked: budgetStore.hideBalances,
-            active: isBalance && budgetStore.showBalancePills
-        )
+        amountText
+            .foregroundStyle(foregroundColor)
+            .balancePill(
+                foregroundColor,
+                isMasked: budgetStore.hideBalances,
+                active: isBalance && budgetStore.showBalancePills
+            )
     }
 
+    /// The goal icon is part of the text run, so one scale factor shrinks it
+    /// with the amount instead of it holding its size and squeezing the digits.
     private var amountText: some View {
-        Text(budgetStore.displayBalance(amount))
-            .font(.footnote.weight(isBalance ? .semibold : .regular))
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.35)
-            .allowsTightening(!dynamicTypeSize.isAccessibilitySize)
-            .animatedAmount(budgetStore.displayBalance(amount))
-            .accessibilityLabel(budgetStore.displayBalance(amount))
+        let amountString = budgetStore.displayBalance(amount)
+        let badge = goalCategory.flatMap { GoalIcon.badge(for: $0, store: budgetStore, targetSymbols: targetSymbols) }
+        return Group {
+            if let badge {
+                Text("\(Text(Image(systemName: badge.symbol)).font(.caption)) \(amountString)")
+            } else {
+                Text(amountString)
+            }
+        }
+        .font(.footnote.weight(isBalance ? .semibold : .regular))
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.35)
+        .allowsTightening(!dynamicTypeSize.isAccessibilitySize)
+        .animatedAmount(amountString)
+        .accessibilityLabel(amountString)
     }
 
     private var foregroundColor: Color {

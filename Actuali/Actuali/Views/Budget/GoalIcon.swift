@@ -34,11 +34,16 @@ struct GoalIcon: View {
     @Environment(\.targetSymbols) private var targetSymbols
 
     var body: some View {
-        if budgetStore.showGoalIcons, budgetStore.goalTemplatesEnabled,
-           let badge = GoalBadge.make(for: category, targetSymbol: targetSymbols[category.categoryId], isMasked: budgetStore.hideBalances) {
+        if let badge = GoalIcon.badge(for: category, store: budgetStore, targetSymbols: targetSymbols) {
             Image(systemName: badge.symbol)
                 .font(.caption)
                 .accessibilityLabel(Text(badge.label))
         }
+    }
+
+    /// Nil when the user has goal icons off, goals are off, or the category has no target.
+    static func badge(for category: CategoryBudget, store: BudgetStore, targetSymbols: [String: String]) -> GoalBadge? {
+        guard store.showGoalIcons, store.goalTemplatesEnabled else { return nil }
+        return GoalBadge.make(for: category, targetSymbol: targetSymbols[category.categoryId], isMasked: store.hideBalances)
     }
 }
