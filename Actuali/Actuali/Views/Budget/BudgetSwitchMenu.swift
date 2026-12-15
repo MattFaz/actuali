@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The More menu's budget file switcher, titled with the open budget.
+/// The Budget tab's Actuali button: opens another of the server's budgets.
 struct BudgetSwitchMenu: View {
     @EnvironmentObject private var budgetStore: BudgetStore
 
@@ -15,39 +15,48 @@ struct BudgetSwitchMenu: View {
             ?? String(localized: "Current Budget")
 
         Menu {
-            if currentRemoteBudget == nil {
-                Label(currentName, systemImage: "checkmark")
-            }
-
-            if !budgetStore.remoteBudgets.isEmpty {
-                ForEach(budgetStore.remoteBudgets) { budget in
-                    let isCurrent = budget.id == currentFileID
-
-                    Button {
-                        open(budget)
-                    } label: {
-                        if isCurrent {
-                            Label(budget.name, systemImage: "checkmark")
-                        } else if budget.isEncrypted {
-                            Label(budget.name, systemImage: "lock.fill")
-                        } else {
-                            Text(budget.name)
-                        }
-                    }
-                    .accessibilityIdentifier("budgetActions.budget.\(budget.id)")
-                    .accessibilityAddTraits(isCurrent ? .isSelected : [])
-                    .disabled(isCurrent || budgetStore.downloadingBudgetId != nil)
+            Section("Switch Budget") {
+                if currentRemoteBudget == nil {
+                    Label(currentName, systemImage: "checkmark")
                 }
-            } else if budgetStore.isConnected {
-                Button("Refresh Budgets", action: refresh)
-                    .disabled(budgetStore.isLoading)
-            } else {
-                Text("Connect to server to switch budgets")
+
+                if !budgetStore.remoteBudgets.isEmpty {
+                    ForEach(budgetStore.remoteBudgets) { budget in
+                        let isCurrent = budget.id == currentFileID
+
+                        Button {
+                            open(budget)
+                        } label: {
+                            if isCurrent {
+                                Label(budget.name, systemImage: "checkmark")
+                            } else if budget.isEncrypted {
+                                Label(budget.name, systemImage: "lock.fill")
+                            } else {
+                                Text(budget.name)
+                            }
+                        }
+                        .accessibilityIdentifier("budgetActions.budget.\(budget.id)")
+                        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                        .disabled(isCurrent || budgetStore.downloadingBudgetId != nil)
+                    }
+                } else if budgetStore.isConnected {
+                    Button("Refresh Budgets", action: refresh)
+                        .disabled(budgetStore.isLoading)
+                } else {
+                    Text("Connect to server to switch budgets")
+                }
             }
         } label: {
-            Label("Switch Budget", systemImage: "arrow.left.arrow.right")
-            Text(verbatim: currentName)
+            // Not a Label: with this image as its icon, iOS 27 moved the button
+            // into the More menu and the month title disappeared.
+            Image("ActualiMark")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 23, height: 23)
         }
+        .accessibilityLabel("Switch Budget")
+        .accessibilityValue(currentName)
     }
 
     private func open(_ budget: BudgetStore.RemoteBudget) {

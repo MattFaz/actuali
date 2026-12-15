@@ -1,6 +1,7 @@
 import XCTest
 
-/// The Budget tab's More menu: category, month and budget actions.
+/// The Budget tab's two menus: More with the category, month and view actions,
+/// and the Actuali button that switches budgets.
 final class BudgetMoreMenuUITests: XCTestCase {
     @MainActor private func launchBudgetTab(
         _ app: XCUIApplication,
@@ -18,7 +19,7 @@ final class BudgetMoreMenuUITests: XCTestCase {
         openBudgetMoreMenu(in: app)
 
         for action in ["New Category", "New Group", "Reorder", "Month Note", "Copy Last Month's Budget",
-                       "Set Budgets to Zero", "Templates", "View", "Switch Budget"] {
+                       "Set Budgets to Zero", "Templates", "View"] {
             let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", action)).firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 5), "the More menu should offer '\(action)'")
             XCTAssertTrue(item.isHittable, "'\(action)' should not need scrolling")
@@ -76,10 +77,8 @@ final class BudgetMoreMenuUITests: XCTestCase {
     func testMenuCanSelectCurrentAndOtherBudgets() {
         let app = XCUIApplication()
         launchBudgetTab(app, arguments: ["-connectedServerSettings", "-budgetSelectionFixture"])
-        openBudgetMoreMenu(in: app)
-
-        let switchBudget = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Switch Budget'")).firstMatch
-        XCTAssertTrue(switchBudget.waitForExistence(timeout: 5), "the More menu should offer Switch Budget")
+        let switchBudget = app.buttons["budget.switchBudget"]
+        XCTAssertTrue(switchBudget.waitForExistence(timeout: 10), "the Budget tab should show the Actuali button")
         switchBudget.tap()
 
         // Labels, not identifiers: iOS 27 drops identifiers on menu items.
@@ -103,13 +102,12 @@ final class BudgetMoreMenuUITests: XCTestCase {
     func testSwitchBudgetNamesTheOpenBudgetWhenOffline() {
         let app = XCUIApplication()
         launchBudgetTab(app, arguments: ["-budgetSelectionFixture"])
-        openBudgetMoreMenu(in: app)
-
-        let switchBudget = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Switch Budget'")).firstMatch
-        XCTAssertTrue(switchBudget.waitForExistence(timeout: 5),
-                      "Switch Budget should stay available without a connection")
-        XCTAssertTrue(switchBudget.label.contains("Demo Budget"),
-                      "Switch Budget should name the loaded budget when offline")
+        let switchBudget = app.buttons["budget.switchBudget"]
+        XCTAssertTrue(switchBudget.waitForExistence(timeout: 10),
+                      "the Actuali button should stay available without a connection")
+        XCTAssertEqual(switchBudget.label, "Switch Budget")
+        XCTAssertEqual(switchBudget.value as? String, "Demo Budget",
+                       "it should name the loaded budget when offline")
     }
 
     @MainActor

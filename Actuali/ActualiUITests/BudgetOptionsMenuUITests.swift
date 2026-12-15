@@ -74,7 +74,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Style"].exists, "Style belongs in Display Options")
         XCTAssertFalse(app.buttons["Budget type"].exists, "the budget type is set in More → Connection & Data")
         XCTAssertFalse(app.buttons["Show Overview"].exists, "display options should be inside their sheet")
-        XCTAssertFalse(app.buttons["Actuali menu"].exists, "there is no second menu")
+        XCTAssertFalse(app.buttons["Budget options"].exists, "there is no separate options menu")
         let monthNote = app.buttons["Month Note"]
         XCTAssertTrue(monthNote.waitForExistence(timeout: 5))
         monthNote.tap()

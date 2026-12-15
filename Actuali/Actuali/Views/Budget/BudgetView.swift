@@ -94,7 +94,6 @@ struct BudgetView: View {
     @State private var monthNoteMonth: String?
     @State private var editingMonthNote = false
     @State private var editingBudgetViewOptions = false
-    @State private var showingSearch = false
     @State private var budgetToUnlock: BudgetStore.RemoteBudget?
     /// The menu action that is asking first, because it replaces amounts.
     @State private var pendingReplacement: BudgetMenuAction?
@@ -289,9 +288,6 @@ struct BudgetView: View {
                     CategoryGroupSheet()
                 }
             }
-            .navigationDestination(isPresented: $showingSearch) {
-                TransactionsListView(startsSearching: true)
-            }
             .navigationDestination(item: $transactionsDestination) { destination in
                 CategoryTransactionsView(destination: destination)
             }
@@ -465,19 +461,18 @@ struct BudgetView: View {
             }
         } else {
             // One button on each side keeps the month centered at large text
-            // sizes; with both at the end it runs out of room and moves over.
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Search Transactions", systemImage: "magnifyingglass") {
-                    showingSearch = true
+            // sizes. Two at the end push it aside.
+            if budgetStore.currentBudgetId != nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    BudgetSwitchMenu(budgetToUnlock: $budgetToUnlock)
+                        .tint(.primary)
+                        .accessibilityIdentifier("budget.switchBudget")
                 }
-                .tint(.primary)
-                .accessibilityIdentifier("budget.search")
             }
             MoreToolbarMenu {
                 BudgetMoreMenu(
                     canAddCategory: firstSelectableGroupId != nil,
                     monthNote: displayedMonthNote,
-                    budgetToUnlock: $budgetToUnlock,
                     perform: perform
                 )
             }

@@ -25,7 +25,7 @@ final class CategoryReorderModeUITests: XCTestCase {
         reorder.tap()
         XCTAssertTrue(handle(app, "Groceries").waitForExistence(timeout: 5), "reorder mode shows a handle on each category")
         XCTAssertFalse(budgetMoreButton(in: app).exists, "Done stands in for the actions while reordering")
-        XCTAssertFalse(app.buttons["budget.search"].exists)
+        XCTAssertFalse(app.buttons["budget.switchBudget"].exists)
     }
 
     @MainActor private func leaveReorderMode(_ app: XCUIApplication) {

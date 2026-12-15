@@ -8,7 +8,6 @@ struct BudgetMoreMenu: View {
 
     let canAddCategory: Bool
     let monthNote: EntityNote
-    @Binding var budgetToUnlock: BudgetStore.RemoteBudget?
     let perform: (BudgetMenuAction) -> Void
 
     var body: some View {
@@ -39,9 +38,6 @@ struct BudgetMoreMenu: View {
 
         Section {
             BudgetViewMenu(perform: perform)
-            if budgetStore.currentBudgetId != nil {
-                BudgetSwitchMenu(budgetToUnlock: $budgetToUnlock)
-            }
         }
     }
 }
@@ -51,12 +47,7 @@ struct BudgetMoreMenu: View {
         Text("Budget")
             .toolbar {
                 MoreToolbarMenu {
-                    BudgetMoreMenu(
-                        canAddCategory: true,
-                        monthNote: .unsupported,
-                        budgetToUnlock: .constant(nil),
-                        perform: { _ in }
-                    )
+                    BudgetMoreMenu(canAddCategory: true, monthNote: .unsupported, perform: { _ in })
                 }
             }
     }

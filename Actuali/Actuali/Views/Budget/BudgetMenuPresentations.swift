@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// What the Budget tab's More menu brings up: the password for an encrypted
-/// budget, and the question before a month's amounts are replaced.
+/// What the Budget tab's menus bring up: the password for an encrypted budget,
+/// and the question before a month's amounts are replaced.
 struct BudgetMenuPresentations: ViewModifier {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
