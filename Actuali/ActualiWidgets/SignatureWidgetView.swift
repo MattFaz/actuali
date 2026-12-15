@@ -140,13 +140,14 @@ struct SignatureTheme {
             // The palette after dark: its emerald becomes the ground, its
             // ivory the text; brass and the serif stay. Muted and red text
             // take the nearest values that hold 4.5:1 on the ground and on
-            // glass. The accent keeps the light form's gold as directed,
-            // though it reads at 2.05:1 on the emerald.
+            // glass. The accent (To Budget's hero and tile, its only uses) is
+            // the light form's gold lifted in the same hue: 4.03:1 on the
+            // ground, 3.30:1 on glass, over the 3:1 large-text floor.
             let emerald = Color(hex: 0x14532d), brass = Color(hex: 0xa37f22), ivory = Color(hex: 0xf7f3e8)
             return SignatureTheme(
                 ground: [emerald],
                 frame: brass.opacity(0.7), hairline: brass.opacity(0.45),
-                ink: ivory, muted: Color(hex: 0xc5d0bf), accent: Color(hex: 0x94731f),
+                ink: ivory, muted: Color(hex: 0xc5d0bf), accent: Color(hex: 0xd4a630),
                 glassFill: ivory.opacity(0.08), glassBorder: ivory.opacity(0.18),
                 activeTabFill: ivory, activeTabText: emerald,
                 bar: [brass], barTrack: ivory.opacity(0.14), divider: ivory.opacity(0.16),
