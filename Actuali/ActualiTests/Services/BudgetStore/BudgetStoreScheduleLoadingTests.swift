@@ -47,6 +47,15 @@ struct BudgetStoreScheduleLoadingTests {
         #expect(throws: LLMError.unavailable(String(localized: "Could not load reports"))) {
             try store.reportBills(today: .today())
         }
+        let source = AIReport(currency: "AUD", period: "2026-01", current: [], previous: [])
+        let review = try await store.aiReport(source, access: .init(feature: .monthlyReview), month: "2026-01",
+                                              today: .today(), transactions: [])
+        #expect(review.payments.isEmpty)
+        #expect(review.period == source.period)
+        await #expect(throws: LLMError.unavailable(String(localized: "Could not load reports"))) {
+            try await store.aiReport(source, access: .init(feature: .askActuali), month: "2026-01",
+                                     today: .today(), transactions: [])
+        }
         try await database.dbQueueForTesting.write { db in
             try db.execute(sql: "ALTER TABLE schedules_next_date RENAME COLUMN broken_date TO local_next_date")
         }

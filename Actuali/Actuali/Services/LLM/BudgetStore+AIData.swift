@@ -87,6 +87,10 @@ extension BudgetStore {
             if !schedulesLoaded {
                 await loadSchedules()
             }
+            // A historical recap can omit future bills. Affordability answers need the full schedule.
+            if access.feature == .monthlyReview, !schedulesLoaded || scheduleLoadError != nil {
+                return result
+            }
             result.payments = try AskActuali.upcoming(reportBills(today: today), accounts: Set(active.map(\.id)),
                                                       transfers: Set(payees.filter { $0.transferAccountId != nil }.map(\.id)), today: today, recurringOnly: false)
             if access.allows(.reportPayees) {
