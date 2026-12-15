@@ -14,6 +14,11 @@ struct OpenRouterClient: LLMClient {
     let apiKey: String
     let model: String
     var session: URLSession = LLMTransport.session
+    /// Overridden for other servers with the same route.
+    var endpoint = Self.endpoint
+    var maxOutputTokens: Int? = Self.maxOutputTokens
+    /// False describes the reply's shape in the instructions instead.
+    var sendsSchema = true
 
     func complete(_ prompt: AIPrompt) async throws -> AIReply {
         let imageParts: [[String: Any]] = prompt.images.enumerated().flatMap { index, image -> [[String: Any]] in
@@ -22,7 +27,10 @@ struct OpenRouterClient: LLMClient {
             return [["type": "text", "text": "Image \(index + 1):"], ["type": "image_url", "image_url": imageURL]]
         }
         let textPart: [String: Any] = ["type": "text", "text": prompt.text]
-        let systemMessage: [String: Any] = ["role": "system", "content": prompt.system]
+        let system = sendsSchema ? prompt.system : prompt.system
+            + "\nReply with only a JSON object matching this JSON Schema:\n"
+            + String(decoding: prompt.schema, as: UTF8.self)
+        let systemMessage: [String: Any] = ["role": "system", "content": system]
         let userMessage: [String: Any] = ["role": "user", "content": imageParts + [textPart]]
         let jsonSchema: [String: Any] = try [
             "name": prompt.schemaName,
@@ -30,14 +38,17 @@ struct OpenRouterClient: LLMClient {
             "schema": JSONSerialization.jsonObject(with: prompt.schema),
         ]
         let responseFormat: [String: Any] = ["type": "json_schema", "json_schema": jsonSchema]
-        let body: [String: Any] = [
-            "model": model,
-            "max_tokens": Self.maxOutputTokens,
-            "messages": [systemMessage, userMessage],
-            "response_format": responseFormat,
-        ]
+        var body: [String: Any] = ["model": model, "messages": [systemMessage, userMessage]]
+        body["max_tokens"] = maxOutputTokens
+        if sendsSchema {
+            body["response_format"] = responseFormat
+        }
         let data = try await LLMTransport.send(
-            LLMTransport.jsonRequest(url: Self.endpoint, headers: ["Authorization": "Bearer \(apiKey)"], body: body),
+            LLMTransport.jsonRequest(
+                url: endpoint,
+                headers: apiKey.isEmpty ? [:] : ["Authorization": "Bearer \(apiKey)"],
+                body: body
+            ),
             session: session
         )
 

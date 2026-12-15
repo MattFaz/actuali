@@ -1044,7 +1044,7 @@ struct AddTransactionView: View {
     }
 
     private var describeButton: some View {
-        let provider = entryProvider?.displayName ?? ""
+        let provider = entryProvider.map { LLMSettings().recipientName(for: $0) } ?? ""
         let onDevice = entryProvider?.isOnDevice == true
         return Button {
             dismissKeyboard()

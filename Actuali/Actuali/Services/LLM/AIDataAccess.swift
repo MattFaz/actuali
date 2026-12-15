@@ -57,10 +57,8 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
             }
         }
 
-        /// A model for every provider. Fixed, one good choice each instead
-        /// of a field to fill in, and chosen per feature because what reads
-        /// a photo well isn't what suits another job. Before changing one,
-        /// compare it with the feature's eval (`dev/fixtures/ai-eval`).
+        /// Defaults used when the provider has no model override. Compare
+        /// changes with the feature's eval (`dev/fixtures/ai-eval`).
         struct Models: Sendable {
             let anthropic: Model
             let openRouter: Model
@@ -69,6 +67,8 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 switch provider {
                 case .anthropic: anthropic
                 case .openRouter: openRouter
+                // The user names the model, and its price isn't known.
+                case .openAICompatible: Model("", referenceCost: 0)
                 case .appleIntelligence: Model("Apple Foundation Models", referenceCost: 0)
                 }
             }
