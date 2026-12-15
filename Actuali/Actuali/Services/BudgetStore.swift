@@ -910,6 +910,18 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// The Catppuccin accent chosen in Display settings; nil keeps the app's
+    /// purple. Persisted to UserDefaults.
+    @Published var accent: CatppuccinAccent? {
+        didSet {
+            if let accent {
+                UserDefaults.standard.set(accent.rawValue, forKey: CatppuccinAccent.defaultsKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: CatppuccinAccent.defaultsKey)
+            }
+        }
+    }
+
     /// Tab the app opens on at launch. Persisted to UserDefaults, defaults to
     /// Accounts. Read at launch via StartTab.persisted, so changes apply on
     /// the next launch.
@@ -3187,6 +3199,7 @@ final class BudgetStore: ObservableObject {
            let mode = AppearanceMode(rawValue: raw) {
             _appearanceMode = Published(initialValue: mode)
         }
+        _accent = Published(initialValue: CatppuccinAccent.persisted)
         _startTab = Published(initialValue: StartTab.persisted)
         _budgetDisplayStyle = Published(initialValue: BudgetDisplayStyle.resolved(
             from: defaults.string(forKey: "budgetDisplayStyle")
