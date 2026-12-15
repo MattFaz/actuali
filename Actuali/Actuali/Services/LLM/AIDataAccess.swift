@@ -6,9 +6,17 @@ enum AIData: String, CaseIterable, Sendable {
     case chosenPhotos
     /// The budget's category names, with their groups.
     case categoryNames
+    case monthlyTrends
+    case question
+    case transactionDescription, payeeNames, accountNames
 
     var title: String {
         switch self {
+        case .monthlyTrends: String(localized: "Monthly trends")
+        case .question: String(localized: "Question in English")
+        case .transactionDescription: String(localized: "Transaction Description")
+        case .payeeNames: String(localized: "Payee Names")
+        case .accountNames: String(localized: "Account Names")
         case .chosenPhotos: String(localized: "Photos You Choose")
         case .categoryNames: String(localized: "Category Names")
         }
@@ -27,11 +35,14 @@ enum AIData: String, CaseIterable, Sendable {
 enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     /// Reading receipt photos and order screenshots into transactions.
     case receiptImport
+    case transactionEntry
+    case askActuali
+    case monthlyReview
 
     /// What a feature declares about itself.
     struct Definition: Sendable {
         /// The model the feature uses with one provider, and what one use
-        /// cost with it, in US dollars, when we measured.
+        /// costs with it in US dollars, measured or estimated.
         struct Model: Sendable {
             let name: String
             let referenceCost: Double
@@ -54,6 +65,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 switch provider {
                 case .anthropic: anthropic
                 case .openRouter: openRouter
+                case .appleIntelligence: Model("Apple Foundation Models", referenceCost: 0)
                 }
             }
         }
@@ -84,6 +96,51 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
 
     private var built: Definition {
         switch self {
+        case .monthlyReview:
+            Definition(
+                title: String(localized: "Monthly review"),
+                required: [.monthlyTrends], optional: [:],
+                // Estimated for 300 input and 90 output tokens.
+                models: Definition.Models(
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.0015),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.00008)
+                ),
+                usesLabel: String(localized: "Reviews"),
+                costLabel: String(localized: "Estimated cost per review"),
+                neverSent: String(localized: "AI uses cash flow trends and goal status. Amounts, names and transactions stay on this device.")
+            )
+        case .askActuali:
+            Definition(
+                title: String(localized: "Ask Actuali"),
+                required: [.question], optional: [:],
+                // Estimated for 500 input and 100 output tokens.
+                models: Definition.Models(
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.002),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.0001)
+                ),
+                usesLabel: String(localized: "Questions"),
+                costLabel: String(localized: "Estimated cost per question"),
+                neverSent: String(localized: "Only your current question goes to the model. Actuali calculates totals on this device.")
+            )
+        case .transactionEntry:
+            Definition(
+                title: String(localized: "Describe Transaction"),
+                required: [.transactionDescription],
+                optional: [
+                    .categoryNames: String(localized: "Suggest categories for purchases and splits."),
+                    .payeeNames: String(localized: "Match nicknames to existing payees."),
+                    .accountNames: String(localized: "Match informal account names."),
+                ],
+                // Estimate for 750 input and 50 output tokens, including the name lists.
+                // USD per million in Dec 2026: Sonnet $2/$10, Luna $0.10/$0.50.
+                models: Definition.Models(
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.002),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.0001)
+                ),
+                usesLabel: String(localized: "Descriptions"),
+                costLabel: String(localized: "Estimated cost per description"),
+                neverSent: String(localized: "Your entire description is included. Actuali never adds balances or transaction history. Review suggestions before saving.")
+            )
         case .receiptImport:
             Definition(
                 title: String(localized: "Add from Photos"),

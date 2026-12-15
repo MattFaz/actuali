@@ -4,12 +4,16 @@ Cases with known answers for each AI feature, read by real models, with a
 report of how each model did. For checking a feature's model still works, and
 for comparing a candidate with it before switching.
 
-It calls the providers with your own keys, so it costs a little (cents on
+Cloud evaluation calls the providers with your own keys, so it costs a little (cents on
 Anthropic, a fraction of a cent on OpenRouter) and never runs in CI.
 
 ## Running
 
 ```bash
+# Keyless, on a simulator with Apple Intelligence available. On iOS 27,
+# compare native images with the Vision text path used on iOS 26.
+dev/scripts/ai-eval.sh appleIntelligence:system appleIntelligence:ocr
+
 export ANTHROPIC_API_KEY=sk-ant-...
 export OPENROUTER_API_KEY=sk-or-...
 
@@ -65,3 +69,7 @@ folder inside the feature's, which git ignores. They run with the rest.
 Add its folder here and a test beside `ReceiptImportEvalTests` that decodes
 its cases and scores a reply. `AIEval` supplies the rest: which models to run,
 the keys, the case folders and the report.
+
+AskActualiEvalTests checks month comparisons, merchant spending, purchase amounts and rejection of write requests. Only the synthetic question is sent to the provider.
+
+MonthlyReviewEvalTests checks synthetic surplus and deficit summaries and rejects numeric claims. Only qualitative trends enter the prompt.

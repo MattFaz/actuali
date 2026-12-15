@@ -7,16 +7,18 @@ struct TransactionPrefill: Identifiable, Equatable {
     /// Marker key distinguishing our payload from other notifications.
     private static let kind = "com.mfazz.Actuali.transactionPrefill"
 
-    let accountId: String?
+    var accountId: String?
     /// The intended destination; nil only for notifications from older builds.
     let budgetId: String?
-    let payee: String
+    var payee: String
     let amountCents: Int?
     let date: Date
     let notes: String
-    let categoryId: String?
+    var categoryId: String?
     let isIncome: Bool
     let cleared: Bool
+    // In-memory review only. Notification payloads never carry split drafts.
+    var splitLines: [BudgetStore.SplitLineForm] = []
 
     var id: Date {
         date
