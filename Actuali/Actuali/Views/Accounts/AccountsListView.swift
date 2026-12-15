@@ -989,6 +989,10 @@ struct AccountsListView: View {
                             Label(String(localized: "Hide Closed"), systemImage: "archivebox")
                         }
                         .accessibilityLabel(String(localized: "Hide Closed Accounts"))
+                        Toggle(isOn: $budgetStore.showAccountProgressBars) {
+                            Label(String(localized: "Progress Bars"), systemImage: "chart.bar.fill")
+                        }
+                        .accessibilityIdentifier("accounts.showProgressBars")
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -1932,13 +1936,13 @@ struct AccountRow: View {
         let hasDeposit = depositConfig != nil
         let creditCardCycle = budgetStore.activeCreditCardCycle(for: account.id)
         let hasCreditCard = creditCardCycle != nil
-        let progress = Self.progress(
+        let progress = budgetStore.showAccountProgressBars ? Self.progress(
             for: account,
             loanConfig: loanConfig,
             depositConfig: depositConfig,
             creditCardDues: budgetStore.creditCardStatementDues[account.id],
             creditCardCycle: creditCardCycle
-        )
+        ) : nil
         let unreviewedCount = budgetStore.unreviewedCount(forAccountId: account.id)
         let linked = budgetStore.bankSyncAccount(forAccountId: account.id)
         let isSyncing = linked != nil && budgetStore.bankSyncingAccountIds.contains(account.id)
