@@ -1050,7 +1050,11 @@ private struct CompactAmountText: View {
                 }
             }
         } else {
+            // fixedSize keeps the height natural: with a progress bar under
+            // it the row is short, and minimumScaleFactor would otherwise
+            // shrink the digits to fit that height, not just the width.
             amountText(size: baseSize)
+                .fixedSize(horizontal: false, vertical: true)
                 .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.35)
         }
     }
