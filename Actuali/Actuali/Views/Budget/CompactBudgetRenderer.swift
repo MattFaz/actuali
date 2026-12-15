@@ -1012,6 +1012,9 @@ private struct CompactAmountText: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.targetSymbols) private var targetSymbols
+    @ScaledMetric(relativeTo: .footnote) private var baseSize: CGFloat = 13
+
+    private static let iconScaleSteps: [CGFloat] = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4]
 
     let amount: Int
     var isBalance = false
@@ -1020,7 +1023,7 @@ private struct CompactAmountText: View {
     var goalCategory: CategoryBudget?
 
     var body: some View {
-        amountText
+        amountContent
             .foregroundStyle(foregroundColor)
             .balancePill(
                 foregroundColor,
@@ -1029,25 +1032,37 @@ private struct CompactAmountText: View {
             )
     }
 
-    /// The goal icon is part of the text run, so one scale factor shrinks it
-    /// with the amount instead of it holding its size and squeezing the digits.
-    private var amountText: some View {
-        let amountString = budgetStore.displayBalance(amount)
-        let badge = goalCategory.flatMap { GoalIcon.badge(for: $0, store: budgetStore, targetSymbols: targetSymbols) }
-        return Group {
-            if let badge {
-                Text("\(Text(Image(systemName: badge.symbol)).font(.caption)) \(amountString)")
-            } else {
-                Text(amountString)
+    /// Without a goal icon the amount just scales down to fit its column.
+    /// With one, the icon and the digits step down together (the icon
+    /// can't ride along in a minimumScaleFactor), the first size that fits
+    /// winning, so the icon never keeps its size at the digits' expense.
+    @ViewBuilder
+    private var amountContent: some View {
+        if let badge = goalCategory.flatMap({ GoalIcon.badge(for: $0, store: budgetStore, targetSymbols: targetSymbols) }) {
+            ViewThatFits(in: .horizontal) {
+                ForEach(Self.iconScaleSteps, id: \.self) { step in
+                    HStack(spacing: 3 * step) {
+                        Image(systemName: badge.symbol)
+                            .font(.system(size: baseSize * step * 0.92))
+                        amountText(size: baseSize * step)
+                            .fixedSize()
+                    }
+                }
             }
+        } else {
+            amountText(size: baseSize)
+                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.35)
         }
-        .font(.footnote.weight(isBalance ? .semibold : .regular))
-        .monospacedDigit()
-        .lineLimit(1)
-        .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.35)
-        .allowsTightening(!dynamicTypeSize.isAccessibilitySize)
-        .animatedAmount(amountString)
-        .accessibilityLabel(amountString)
+    }
+
+    private func amountText(size: CGFloat) -> some View {
+        Text(budgetStore.displayBalance(amount))
+            .font(.system(size: size, weight: isBalance ? .semibold : .regular))
+            .monospacedDigit()
+            .lineLimit(1)
+            .allowsTightening(!dynamicTypeSize.isAccessibilitySize)
+            .animatedAmount(budgetStore.displayBalance(amount))
+            .accessibilityLabel(budgetStore.displayBalance(amount))
     }
 
     private var foregroundColor: Color {
