@@ -194,8 +194,8 @@ final class SettingsNavigationUITests: XCTestCase {
         app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
         app.launch()
 
-        XCTAssertFalse(app.buttons["Budget View"].exists,
-                       "Budget View settings should be removed from the More hub")
+        XCTAssertFalse(app.buttons["Display options"].exists,
+                       "Display options belong on the Budget tab")
 
         for destination in [
             "Connection & Data",

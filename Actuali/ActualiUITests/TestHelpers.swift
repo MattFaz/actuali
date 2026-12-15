@@ -39,10 +39,21 @@ extension XCTestCase {
                       "the Budget tab should show the Actuali menu")
         optionsMenu.tap()
 
-        let budgetViewMenu = app.buttons["Display options"]
-        XCTAssertTrue(budgetViewMenu.waitForExistence(timeout: 5),
-                      "Display options should be available")
-        budgetViewMenu.tap()
+        let displayOptions = app.buttons["Display options"]
+        XCTAssertTrue(displayOptions.waitForExistence(timeout: 5),
+                      "the Actuali menu should offer Display options")
+        displayOptions.tap()
+        XCTAssertTrue(app.navigationBars["Display options"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func chooseBudgetStyle(_ style: String, in app: XCUIApplication) {
+        let picker = app.buttons["budgetView.style"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), "Display options should lead with the Style dropdown")
+        picker.tap()
+        let option = app.buttons[style]
+        XCTAssertTrue(option.waitForExistence(timeout: 5), "the Style dropdown should offer \(style)")
+        option.tap()
     }
 
     /// Tap a status chip in the Budget tab's check-in strip.

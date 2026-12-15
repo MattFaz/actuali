@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Actuali menu's Style submenu, month note and display options sheet.
+/// The Actuali menu’s month note and display options sheet.
 final class BudgetOptionsMenuUITests: XCTestCase {
     @MainActor private func launchBudgetTab(_ app: XCUIApplication) {
         app.launchArguments = [
@@ -33,14 +33,6 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         ).firstMatch
     }
 
-    @MainActor private func openBudgetViewMenu(_ app: XCUIApplication) {
-        app.buttons["Actuali menu"].tap()
-        let budgetView = app.buttons["Display options"]
-        XCTAssertTrue(budgetView.waitForExistence(timeout: 5))
-        budgetView.tap()
-        XCTAssertTrue(app.navigationBars["Display options"].waitForExistence(timeout: 5))
-    }
-
     @MainActor private func closeBudgetViewSheet(_ app: XCUIApplication) {
         let done = app.buttons["budgetView.done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
@@ -56,9 +48,9 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             app.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(toggle.waitForExistence(timeout: 5),
-                      "Budget View toggle \(identifier) should be present")
+                      "Display options toggle \(identifier) should be present")
         scrollUntilHittable(toggle, in: app, maxSwipes: 12, velocity: .slow)
-        XCTAssertTrue(toggle.isHittable, "Budget View toggle \(identifier) should be reachable")
+        XCTAssertTrue(toggle.isHittable, "Display options toggle \(identifier) should be reachable")
         return toggle
     }
 
@@ -73,11 +65,6 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         }
     }
 
-    @MainActor private func openStyleMenu(_ app: XCUIApplication) {
-        app.buttons["Actuali menu"].tap()
-        app.buttons["Style"].tap()
-    }
-
     @MainActor
     func testMenuGroupsBudgetSettings() {
         let app = XCUIApplication()
@@ -86,9 +73,8 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         let menu = app.buttons["Actuali menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
         menu.tap()
-        for item in ["Style", "Display options"] {
-            XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5), "the menu should offer '\(item)'")
-        }
+        XCTAssertTrue(app.buttons["Display options"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Style"].exists, "Style belongs in Display options")
         XCTAssertFalse(app.buttons["Show Overview"].exists, "display options should be inside their sheet")
         XCTAssertFalse(app.buttons["New Category"].exists, "category actions sit in a submenu")
         XCTAssertFalse(app.buttons["Budget options"].exists, "there is no second menu")
@@ -103,7 +89,11 @@ final class BudgetOptionsMenuUITests: XCTestCase {
     func testBudgetViewSheetOffersEveryDisplayOption() {
         let app = XCUIApplication()
         launchBudgetTab(app)
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
+        let style = app.buttons["budgetView.style"]
+        XCTAssertTrue(style.waitForExistence(timeout: 5))
+        XCTAssertLessThan(style.frame.minY, app.switches["budgetView.showOverview"].frame.minY,
+                          "the Style dropdown should lead the sheet")
 
         let expectations: [(String, String, Bool, Bool)] = [
             ("Show Overview", "budgetView.showOverview", true, true),
@@ -144,7 +134,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(statusDot.waitForExistence(timeout: 10),
                       "The demo budget should start with visible category status dots")
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let toggle = budgetViewToggle(app, "budgetView.showCategoryStatusDots")
         XCTAssertTrue(isOn(toggle), "Category Status Dots starts enabled")
         tapSwitch(toggle)
@@ -153,7 +143,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(statusDot.waitForNonExistence(timeout: 5),
                       "Turning Category Status Dots off should remove them from category rows")
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let restore = budgetViewToggle(app, "budgetView.showCategoryStatusDots")
         XCTAssertFalse(isOn(restore), "Category Status Dots should now be disabled")
         tapSwitch(restore)
@@ -171,7 +161,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         let progressBar = firstBudgetProgressBar(in: app)
         XCTAssertFalse(progressBar.exists, "Progress bars are seeded off")
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let progress = budgetViewToggle(app, "budgetView.showBudgetProgressBars")
         XCTAssertFalse(isOn(progress))
         tapSwitch(progress)
@@ -184,7 +174,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(progressBar.waitForExistence(timeout: 5),
                       "Enabling progress and inverse mode should restore category bars")
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let enabledBars = budgetViewToggle(app, "budgetView.showBudgetProgressBars")
         XCTAssertTrue(isOn(enabledBars))
         tapSwitch(enabledBars)
@@ -192,7 +182,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(progressBar.waitForNonExistence(timeout: 5),
                       "Turning Budget Progress Bars off should remove them from category rows")
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let inverseWithBarsOff = budgetViewToggle(app, "budgetView.showInverseBudgetProgressBars")
         XCTAssertTrue(inverseWithBarsOff.isEnabled, "The widgets' bars follow Inverse with the Budget tab's bars off")
         XCTAssertTrue(isOn(inverseWithBarsOff),
@@ -219,7 +209,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(incomeHeader.exists && incomeHeader.isHittable,
                       "The demo budget should display the Income group")
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let overspentBadge = budgetViewToggle(app, "budgetView.showOverspentBadge")
         XCTAssertTrue(isOn(overspentBadge))
         tapSwitch(overspentBadge)
@@ -233,7 +223,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(incomeHeader.waitForNonExistence(timeout: 5),
                       "Hiding the Income group should remove it from the Budget screen")
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let restoreIncome = budgetViewToggle(app, "budgetView.hideIncomeGroup")
         XCTAssertTrue(isOn(restoreIncome))
         tapSwitch(restoreIncome)
@@ -247,11 +237,11 @@ final class BudgetOptionsMenuUITests: XCTestCase {
     func testBudgetViewSheetContainsCategoryStatusColorPickers() {
         let app = XCUIApplication()
         launchBudgetTab(app)
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
 
         let navigationBar = app.navigationBars["Display options"]
         XCTAssertTrue(navigationBar.waitForExistence(timeout: 5),
-                      "Budget View options should open as one sheet")
+                      "Display options should open as one sheet")
 
         let pickerIds = ["unassigned", "funded", "spending", "spent", "overspent"]
         for stateId in pickerIds {
@@ -292,14 +282,12 @@ final class BudgetOptionsMenuUITests: XCTestCase {
     }
 
     @MainActor
-    func testStyleSubmenuChangesStyleAndKeepsCompactSettingsAvailable() {
+    func testStyleChoiceChangesStyleAndKeepsCompactSettingsAvailable() {
         let app = XCUIApplication()
         launchBudgetTab(app)
 
-        openStyleMenu(app)
-        app.buttons["Compact"].tap()
-
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
+        chooseBudgetStyle("Compact", in: app)
         let spent = budgetViewToggle(app, "budgetView.showCompactSpentColumn")
         XCTAssertTrue(spent.isEnabled)
         XCTAssertFalse(isOn(spent), "launch argument seeds Show Spent off")
@@ -309,9 +297,8 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Progress Indicators"].exists)
         closeBudgetViewSheet(app)
 
-        openStyleMenu(app)
-        app.buttons["Clean"].tap()
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
+        chooseBudgetStyle("Clean", in: app)
         let cleanOverview = budgetViewToggle(app, "budgetView.showOverview")
         XCTAssertTrue(isOn(cleanOverview))
         let cleanSpent = budgetViewToggle(app, "budgetView.showCompactSpentColumn")
@@ -327,8 +314,9 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         let app = XCUIApplication()
         launchBudgetTab(app)
 
-        openStyleMenu(app)
-        app.buttons["Compact"].tap()
+        openBudgetViewMenu(in: app)
+        chooseBudgetStyle("Compact", in: app)
+        closeBudgetViewSheet(app)
 
         let headerWithTotals = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH 'Essentials, expanded, budgeted '")
@@ -338,7 +326,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             "Compact group headers should include totals when Group Totals is enabled"
         )
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let totals = budgetViewToggle(app, "budgetView.showGroupTotals")
         XCTAssertTrue(isOn(totals), "Group Totals starts enabled")
         tapSwitch(totals)
@@ -354,7 +342,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             "Turning Group Totals off should remove the totals from the group header"
         )
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let restoreTotals = budgetViewToggle(app, "budgetView.showGroupTotals")
         XCTAssertFalse(isOn(restoreTotals), "Group Totals should now be disabled")
         tapSwitch(restoreTotals)
@@ -373,7 +361,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         let topBox = app.otherElements["budget.topBox"]
         XCTAssertTrue(topBox.waitForExistence(timeout: 10), "the clean summary shows by default")
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let overview = budgetViewToggle(app, "budgetView.showOverview")
         XCTAssertTrue(isOn(overview))
         tapSwitch(overview)
@@ -396,16 +384,14 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(closeSummary.waitForExistence(timeout: 5), "the row opens the budget summary")
         closeSummary.tap()
 
-        openStyleMenu(app)
-        app.buttons["Compact"].tap()
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
+        chooseBudgetStyle("Compact", in: app)
         let compactOverview = budgetViewToggle(app, "budgetView.showOverview")
         XCTAssertTrue(isOn(compactOverview), "Show Overview defaults on for Compact")
         closeBudgetViewSheet(app)
-        openStyleMenu(app)
-        app.buttons["Clean"].tap()
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
+        chooseBudgetStyle("Clean", in: app)
         let cleanOverview = budgetViewToggle(app, "budgetView.showOverview")
         XCTAssertFalse(isOn(cleanOverview), "Clean's hidden overview preference survives style changes")
         tapSwitch(cleanOverview)
@@ -429,7 +415,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let overview = budgetViewToggle(app, "budgetView.showOverview")
         tapSwitch(overview)
         closeBudgetViewSheet(app)
@@ -437,7 +423,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.hasPrefix("Overbudgeted,"), "negative funds must not read Ready to Budget")
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let restoreOverview = budgetViewToggle(app, "budgetView.showOverview")
         tapSwitch(restoreOverview)
         closeBudgetViewSheet(app)
@@ -464,7 +450,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         launchBudgetTab(app)
 
         let allChip = app.buttons["budgetFilter-all"]
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let statusFilters = budgetViewToggle(app, "budgetView.showBudgetCheckInStrip")
         let startedShown = isOn(statusFilters)
         XCTAssertEqual(allChip.exists, startedShown,
@@ -480,7 +466,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
                           "turning the toggle on should show the strip")
         }
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let toggled = budgetViewToggle(app, "budgetView.showBudgetCheckInStrip")
         tapSwitch(toggled)
         closeBudgetViewSheet(app)
@@ -499,7 +485,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             "The demo's fully spent Rent category should start visible"
         )
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let hideSpent = budgetViewToggle(app, "budgetView.hideZeroBudgetCategories")
         XCTAssertFalse(isOn(hideSpent), "Hide Spent Categories starts off")
         tapSwitch(hideSpent)
@@ -509,7 +495,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             "Enabling Hide Spent Categories should hide the fully spent Rent category"
         )
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let enabled = budgetViewToggle(app, "budgetView.hideZeroBudgetCategories")
         XCTAssertTrue(isOn(enabled), "Hide Spent Categories should now be enabled")
         tapSwitch(enabled)
@@ -531,7 +517,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             "The demo budget should start with visible Budgeted captions"
         )
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let budgeted = budgetViewToggle(app, "budgetView.showBudgetedAmounts")
         tapSwitch(budgeted)
         closeBudgetViewSheet(app)
@@ -544,7 +530,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             "Hiding budgeted amounts must not hide the category itself"
         )
 
-        openBudgetViewMenu(app)
+        openBudgetViewMenu(in: app)
         let restoreBudgeted = budgetViewToggle(app, "budgetView.showBudgetedAmounts")
         tapSwitch(restoreBudgeted)
         closeBudgetViewSheet(app)

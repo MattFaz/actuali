@@ -102959,7 +102959,7 @@
       }
     },
     "Style" : {
-      "comment": "Budget display style submenu title",
+      "comment": "Budget style picker in Display options",
       "localizations": {
         "de": {
           "stringUnit": {
