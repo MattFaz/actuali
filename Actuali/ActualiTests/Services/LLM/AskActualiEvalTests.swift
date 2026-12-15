@@ -36,7 +36,10 @@ struct AskActualiEvalTests {
             let today = DayDate(year: 2026, month: 4, day: 10)
             let row = Transaction(id: "demo", accountId: "demo", date: 20_260_402, amount: -4250, payeeName: "North Market",
                                   cleared: true, reconciled: false, isParent: false, tombstone: false)
-            let source = AIReport(currency: "AUD", period: "2026-01-01 to 2026-04-10", current: [row], previous: [])
+            let account = Account(id: "demo", name: "Bank", type: .checking, offBudget: false, closed: false, sortOrder: 0, balance: 0)
+            let snapshot = AskActuali.Snapshot(today: today, transactions: [row], accounts: [account], bills: [], transfers: [])
+            var source = try await snapshot.report(for: ReportLookup(), access: .init(feature: feature), currency: "AUD", questions: [])
+            source.planning = true
             let rich = AIContext(access: .init(feature: feature), provided: .init(question: question), budget: Budget(), report: source)
             for _ in 1...AIEval.runs {
                 let start = Date()
@@ -45,10 +48,12 @@ struct AskActualiEvalTests {
                 do {
                     let plan = try await client.completeReport(AskActualiAI.lookupPrompt(rich, today: today), provider: config.provider)
                     let lookup = try JSONDecoder().decode(ReportLookup.self, from: Data(plan.text.utf8))
-                    if lookup.start != "2026-01-01" || lookup.end != today.iso || !lookup.payee.localizedStandardContains("Market") {
-                        problems.append("Wrong year-to-date merchant lookup")
+                    if lookup.topic != .activity || lookup.start != "2026-01-01" || lookup.end != today.iso || !lookup.payee.localizedStandardContains("Market") {
+                        problems.append("Wrong year-to-date merchant lookup \(plan.text)")
                     }
-                    let reply = try await client.completeReport(AskActualiAI.answerPrompt(rich, locale: Locale(identifier: "en")), provider: config.provider)
+                    let selected = try await snapshot.report(for: lookup, access: .init(feature: feature), currency: "AUD", questions: [])
+                    let facts = AIContext(access: .init(feature: feature), provided: .init(question: question), budget: Budget(), report: selected)
+                    let reply = try await client.completeReport(AskActualiAI.answerPrompt(facts, locale: Locale(identifier: "en")), provider: config.provider)
                     let answer = try AskActualiAI.answer(reply.text)
                     if !answer.contains("42.5") {
                         problems.append("Missing local spending total")

@@ -2,6 +2,8 @@ import Foundation
 
 /// Only these filters can be requested. The model has no database handle or write operations.
 struct ReportLookup: Codable, Equatable, Sendable {
+    enum Topic: String, Codable, Sendable { case activity, planning }
+    var topic: Topic = .activity
     var start = ""
     var end = ""
     var payee = ""

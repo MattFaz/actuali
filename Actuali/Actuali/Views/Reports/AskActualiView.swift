@@ -224,11 +224,18 @@ struct AskActualiView: View {
             } else {
                 nil
             }
-            let fallback = AIReport(currency: currency, period: "", current: [], previous: [], questions: prior, planning: true)
-            let dates = lookup?.periods(today: snapshot.today, rule: snapshot.monthStartRule)?.first
-            let month = String((dates?.upperBound ?? snapshot.today).iso.prefix(7))
-            let report = try await store.aiReport(selected ?? fallback, access: access, month: month,
+            let scope = selected == nil ? ReportLookup() : lookup ?? ReportLookup()
+            let dates = scope.periods(today: snapshot.today, rule: snapshot.monthStartRule)?.first
+            var report = selected ?? initial
+            report.planning = false
+            if selected == nil {
+                report = AIReport(currency: currency, period: "Default comparison only. Requested lookup unavailable. Clarify the scope. " + initial.period,
+                                  current: initial.current, previous: initial.previous, questions: prior)
+            } else if scope.topic == .planning {
+                let month = String((dates?.upperBound ?? snapshot.today).iso.prefix(7))
+                report = try await store.aiReport(report, access: access, month: month,
                                                   today: snapshot.today, transactions: snapshot.transactions)
+            }
             let context = AIContext(access: access, provided: provided, budget: store, report: report)
             let reply = try await send(AskActualiAI.answerPrompt(context, locale: locale), uses: 0)
             let range = dates.map { "\($0.lowerBound.displayText) – \($0.upperBound.displayText)" } ?? ""
