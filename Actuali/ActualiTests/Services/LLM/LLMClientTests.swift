@@ -357,9 +357,12 @@ struct AIContextTests {
         let context = AIContext(access: access, provided: provided, budget: budget)
         #expect(budget.reads == 0)
         #expect(AIManifest(access: access, context: context).lines == [.init(data: .inboxCounts, count: 2)])
-        let prompt = try SmartInboxAI.prompt(context, locale: Locale(identifier: "en"))
+        let prompt = try SmartInboxAI.prompt(context, locale: Locale(identifier: "de_CH@currency=CHF"))
         #expect(prompt.images.isEmpty)
         let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("Response language: de"))
+        #expect(!text.contains("de_CH"))
+        #expect(!text.contains("CHF"))
         #expect(text.contains("duplicate: 1"))
         #expect(text.contains("rule: 3"))
         for secret in ["Private", "Secret", "cat-secret"] {

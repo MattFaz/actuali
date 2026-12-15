@@ -31,7 +31,7 @@ enum SmartInboxAI {
             Focus on the suggested bookkeeping task. Do not give spending advice. Suggestions are unverified. Never claim a charge is wrong or recommend merging, deleting or saving. No numbers, invented details or markdown.
             """,
             images: [], text: PromptText {
-                "Response language: \(locale.identifier)"
+                "Response language: \(locale.language.languageCode?.identifier ?? "en")"
                 for kind in available {
                     if let count = context.inboxCounts[kind] {
                         "\(kind.rawValue): \(count) (\(kind.description))"
