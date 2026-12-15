@@ -804,7 +804,7 @@ final class BudgetStore: ObservableObject {
         for row in rows where !row.isIncome {
             let targets = row.templates
             if let first = targets.first {
-                symbols[row.id] = targets.count > 1 ? "target" : Self.targetSymbol(first.type)
+                symbols[row.id] = Self.targetSymbol(first.type)
             }
         }
         return symbols

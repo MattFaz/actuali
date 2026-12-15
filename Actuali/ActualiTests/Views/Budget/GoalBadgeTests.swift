@@ -11,6 +11,7 @@ struct GoalBadgeTests {
         )
         category.goal = goal
         category.longGoal = longGoal
+        category.goalTarget = GoalProgressTarget(mode: .undecided, balanceGoal: nil)
         return category
     }
 
@@ -23,7 +24,7 @@ struct GoalBadgeTests {
         let rent = category(available: 0, goal: nil)
         #expect(store.goalBadge(for: rent, targetSymbol: "repeat") == nil)
         await store.setGoalTemplatesEnabled(true)
-        #expect(store.goalBadge(for: rent, targetSymbol: "repeat")?.symbol == "repeat")
+        #expect(store.goalBadge(for: rent, targetSymbol: "repeat")?.glyph == .symbol("repeat"))
 
         let previous = UserDefaults.standard.object(forKey: "showGoalIcons")
         defer { UserDefaults.standard.set(previous, forKey: "showGoalIcons") }
@@ -32,12 +33,30 @@ struct GoalBadgeTests {
     }
 
     @Test func savedBalanceGoalsShowTheirProgress() {
-        for (available, symbol) in [(100, "checkmark.circle"), (40, "circle.lefthalf.filled"), (0, "circle")] {
-            let badge = GoalBadge.make(
-                for: category(available: available, goal: 100, longGoal: true), targetSymbol: "repeat"
-            )
-            #expect(badge?.symbol == symbol)
-        }
+        let reached = GoalBadge.make(for: category(available: 100, goal: 100, longGoal: true), targetSymbol: "repeat")
+        #expect(reached?.glyph == .symbol("checkmark.circle"))
+        #expect(reached?.label.key == "Goal reached")
+
+        let past = GoalBadge.make(for: category(available: 150, goal: 100, longGoal: true), targetSymbol: "repeat")
+        #expect(past?.glyph == .symbol("checkmark.circle"))
+        #expect(past?.label.key == "Funded past goal")
+
+        // A pie of what is funded, like Actua's ring; none funded is an empty one.
+        #expect(GoalBadge.make(for: category(available: 40, goal: 100, longGoal: true), targetSymbol: nil)?.glyph == .ring(0.4))
+        #expect(GoalBadge.make(for: category(available: 0, goal: 100, longGoal: true), targetSymbol: nil)?.glyph == .ring(0))
+    }
+
+    @Test func aMonthlyGoalMeasuresWhatWasBudgeted() {
+        var row = category(available: 900, goal: 100)
+        row.budgeted = 25
+        #expect(GoalBadge.make(for: row, targetSymbol: "repeat")?.glyph == .ring(0.25))
+        row.budgeted = 100
+        #expect(GoalBadge.make(for: row, targetSymbol: "repeat")?.glyph == .symbol("checkmark.circle"))
+    }
+
+    @Test func anOverspentRowShowsItsTargetKind() {
+        let badge = GoalBadge.make(for: category(available: -1, goal: 100, longGoal: true), targetSymbol: "repeat")
+        #expect(badge?.glyph == .symbol("repeat"))
     }
 
     @Test func maskedBalanceNeverRevealsGoalProgress() {
@@ -45,14 +64,13 @@ struct GoalBadgeTests {
             let badge = GoalBadge.make(
                 for: category(available: available, goal: 100, longGoal: true), targetSymbol: nil, isMasked: true
             )
-            #expect(badge?.symbol == "target")
+            #expect(badge?.glyph == .symbol("target"))
             #expect(badge?.label.key == "Has a target")
         }
     }
 
     @Test func otherTargetsShowTheirKindAndPlainRowsShowNothing() {
-        #expect(GoalBadge.make(for: category(available: 0, goal: nil), targetSymbol: "repeat")?.symbol == "repeat")
-        #expect(GoalBadge.make(for: category(available: 0, goal: 100), targetSymbol: nil)?.symbol == "target")
+        #expect(GoalBadge.make(for: category(available: 0, goal: nil), targetSymbol: "repeat")?.glyph == .symbol("repeat"))
         #expect(GoalBadge.make(for: category(available: 0, goal: nil), targetSymbol: nil) == nil)
     }
 

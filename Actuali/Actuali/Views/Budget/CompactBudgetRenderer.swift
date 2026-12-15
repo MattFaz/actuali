@@ -1028,7 +1028,7 @@ struct CompactAmountText: View {
                 ViewThatFits(in: .horizontal) {
                     ForEach([1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.35], id: \.self) { scale in
                         HStack(spacing: 3 * scale) {
-                            badge.icon.font(.system(size: baseSize * scale * 0.92))
+                            GoalBadgeView(badge: badge, size: baseSize * scale * 0.92)
                             Text(value)
                                 .font(.system(size: baseSize * scale, weight: .semibold))
                                 .animatedAmount(value)

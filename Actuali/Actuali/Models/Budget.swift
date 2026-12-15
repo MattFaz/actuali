@@ -291,6 +291,30 @@ struct CategoryBudget: Identifiable, Hashable {
         return tracked == target ? .goalReached : .goalInProgress
     }
 
+    /// How far the month's target is funded, for the goal icon beside the
+    /// balance (Actua's `balanceGoalProgress`): nil without a target or while
+    /// overspent. Balance goals measure the balance; others, what was budgeted.
+    var balanceGoalProgress: BalanceGoalProgress? {
+        guard available >= 0 else { return nil }
+        let request = goal.flatMap { $0 > 0 ? $0 : nil }
+        let target: Int
+        let funded: Int
+        let canOvershoot: Bool
+        if goalTarget?.mode == .monthlyRequest {
+            guard let request else { return nil }
+            (target, funded, canOvershoot) = (request, budgeted, true)
+        } else if usesGoalProgress {
+            guard let reference = effectiveGoal ?? (budgeted > 0 ? budgeted : nil) else { return nil }
+            (target, funded, canOvershoot) = (reference, available, effectiveGoal != nil)
+        } else {
+            guard let request else { return nil }
+            (target, funded, canOvershoot) = (request, budgeted, true)
+        }
+        if funded > target, canOvershoot { return BalanceGoalProgress(status: .goalOverfunded, unfinishedFraction: nil) }
+        if funded >= target { return BalanceGoalProgress(status: .goalReached, unfinishedFraction: nil) }
+        return BalanceGoalProgress(status: .goalInProgress, unfinishedFraction: Double(max(funded, 0)) / Double(target))
+    }
+
     /// A compact, mode-neutral description of where this category stands.
     /// Views translate it into envelope or tracking language as needed.
     var progressState: CategoryProgressState {
@@ -308,6 +332,13 @@ struct CategoryBudget: Identifiable, Hashable {
         }
         return .funded
     }
+}
+
+struct BalanceGoalProgress: Equatable {
+    /// `.goalInProgress`, `.goalReached` or `.goalOverfunded`.
+    let status: CategoryProgressState
+    /// The funded share while in progress; nil once reached.
+    let unfinishedFraction: Double?
 }
 
 /// How a category's templates steer its progress bar, worked out from its
