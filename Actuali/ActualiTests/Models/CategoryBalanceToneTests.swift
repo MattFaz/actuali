@@ -33,7 +33,24 @@ struct CategoryBalanceToneTests {
         #expect(balanceTone(underfunded, goalsEnabled: false) == .positive)
     }
 
+    /// A goal's progress colors the balance as Actua does: amber while it is
+    /// funded, blue once past it, and gray at zero unless a goal is still in progress.
+    @Test func goalProgressSetsTheTone() {
+        var past = category(available: 5000)
+        past.goal = 2000
+        #expect(balanceTone(past, goalsEnabled: true) == .overfunded)
+
+        var reached = category(available: 5000)
+        reached.goal = 5000
+        #expect(balanceTone(reached, goalsEnabled: true) == .positive)
+
+        var empty = category(available: 0)
+        empty.goal = 10000
+        #expect(balanceTone(empty, goalsEnabled: true) == .warning)
+    }
+
     @Test func tonesMapToTheSystemColors() {
+        #expect(CategoryBalanceTone.overfunded.color(hidden: false) == .blue)
         #expect(CategoryBalanceTone.overspent.color(hidden: false) == .red)
         #expect(CategoryBalanceTone.warning.color(hidden: false) == .orange)
         #expect(CategoryBalanceTone.positive.color(hidden: false) == .green)
@@ -42,7 +59,7 @@ struct CategoryBalanceToneTests {
 
     /// The mask must not leak the sign through the color.
     @Test func everyToneIsNeutralWhenHidden() {
-        for tone in [CategoryBalanceTone.overspent, .warning, .positive, .muted] {
+        for tone in [CategoryBalanceTone.overspent, .warning, .overfunded, .positive, .muted] {
             #expect(tone.color(hidden: true) == .primary)
         }
     }

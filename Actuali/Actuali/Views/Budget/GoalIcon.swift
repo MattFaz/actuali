@@ -18,11 +18,6 @@ struct GoalBadge: Equatable {
     let glyph: Glyph
     let label: LocalizedStringResource
 
-    var icon: some View {
-        Image(systemName: symbol)
-            .accessibilityLabel(Text(label))
-    }
-
     static func make(for category: CategoryBudget, targetSymbol: String?, isMasked: Bool = false) -> GoalBadge? {
         // Progress would show what a masked balance hides.
         if !isMasked, let progress = category.balanceGoalProgress {

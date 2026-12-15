@@ -8,6 +8,8 @@ enum CategoryBalanceTone: String, Codable {
     case overspent
     /// Below its goal, with goal templates on.
     case warning
+    /// Funded past its goal.
+    case overfunded
     /// Money left, or its goal reached.
     case positive
     /// Exactly zero, with no goal deciding.
@@ -29,6 +31,7 @@ enum CategoryBalanceTone: String, Codable {
         switch self {
         case .overspent: return .red
         case .warning: return .orange
+        case .overfunded: return .blue
         case .positive: return .green
         case .muted: return .secondary
         }

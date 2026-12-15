@@ -315,6 +315,13 @@ struct CategoryBudget: Identifiable, Hashable {
         return BalanceGoalProgress(status: .goalInProgress, unfinishedFraction: Double(max(funded, 0)) / Double(target))
     }
 
+    /// The state that colors the balance pill (Actua's `balancePillStatus`):
+    /// overspent, else the target's progress, else the bar's own state.
+    var balancePillState: CategoryProgressState {
+        if available < 0 { return .overspent }
+        return balanceGoalProgress?.status ?? statusState
+    }
+
     /// A compact, mode-neutral description of where this category stands.
     /// Views translate it into envelope or tracking language as needed.
     var progressState: CategoryProgressState {

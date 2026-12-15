@@ -629,11 +629,7 @@ struct CompactCategoryBudgetRow: View {
     }
 
     private var categoryBalanceColor: Color {
-        balanceColor(
-            category,
-            goalsEnabled: budgetStore.goalTemplatesEnabled,
-            isMasked: budgetStore.hideBalances
-        )
+        budgetStore.categoryBalanceColor(for: category)
     }
 
     private var monthTransactionsLabel: String {
