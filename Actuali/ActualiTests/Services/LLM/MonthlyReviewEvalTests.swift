@@ -9,7 +9,7 @@ struct MonthlyReviewEvalTests {
             []
         }
 
-        func aiPayees(for _: String) -> [String] {
+        func aiPayees(for _: String, feature _: AIFeature) -> [String] {
             []
         }
 

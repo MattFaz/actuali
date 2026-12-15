@@ -9,7 +9,7 @@ struct TransactionEntryEvalTests {
             [.init(id: "card", name: "Apple Card"), .init(id: "bank", name: "Chase Checking")]
         }
 
-        func aiPayees(for _: String) -> [String] {
+        func aiPayees(for _: String, feature _: AIFeature) -> [String] {
             ["Starbucks", "Whole Foods Market", "Amazon"]
         }
 

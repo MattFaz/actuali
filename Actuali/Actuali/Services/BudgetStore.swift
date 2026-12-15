@@ -4722,6 +4722,34 @@ final class BudgetStore: ObservableObject {
 
     // MARK: - Payees
 
+    /// Recheck both sides of a reviewed suggestion after possible sync edits.
+    func applyPayeeCleanup(_ suggestion: PayeeCleanup.Suggestion, match: Payee? = nil) async throws -> Bool {
+        guard let database else { throw BudgetStoreError.syncNotConfigured }
+        let currentPayees = try await database.fetchPayees()
+        let original = suggestion.transaction
+        let cleanup = PayeeCleanup(payees: currentPayees)
+        guard cleanup.suggestion(for: original) == suggestion,
+              try await database.fetchTransaction(id: suggestion.id) == original,
+              self.database === database else { return false }
+        let target: Payee
+        if let match {
+            guard cleanup.matching(match.name, for: original) == match else { return false }
+            target = match
+        } else if let existing = suggestion.payee {
+            target = existing
+        } else {
+            guard existingPayee(named: suggestion.name) == nil else { return false }
+            target = try await findOrCreatePayee(name: suggestion.name)
+            guard try await database.fetchTransaction(id: suggestion.id) == original,
+                  self.database === database else { return false }
+        }
+        var updated = original
+        updated.payeeId = target.id
+        updated.payeeName = target.name
+        try await updateTransaction(updated, original: original)
+        return true
+    }
+
     /// Existing payee with this name (case-insensitive)
     func existingPayee(named name: String) -> Payee? {
         payees.first { $0.name.lowercased() == name.lowercased() }

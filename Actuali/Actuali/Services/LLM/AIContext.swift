@@ -26,7 +26,7 @@ extension AICategory {
 protocol AIBudgetData {
     func aiCategories() -> [AICategory]
     func aiAccounts() -> [AINamedItem]
-    func aiPayees(for description: String) -> [String]
+    func aiPayees(for description: String, feature: AIFeature) -> [String]
 }
 
 /// What the user handed to a feature for one use, as opposed to what the
@@ -71,7 +71,7 @@ struct AIContext: Sendable, Equatable {
         question = access.sharing(.question, provided.question) ?? ""
         transactionDescription = access.sharing(.transactionDescription, provided.transactionDescription) ?? ""
         accounts = access.sharing(.accountNames, budget.aiAccounts()) ?? []
-        payees = access.sharing(.payeeNames, budget.aiPayees(for: provided.transactionDescription)) ?? []
+        payees = access.sharing(.payeeNames, budget.aiPayees(for: provided.transactionDescription, feature: access.feature)) ?? []
         photos = access.sharing(.chosenPhotos, provided.photos) ?? []
         categories = access.sharing(.categoryNames, budget.aiCategories()) ?? []
     }

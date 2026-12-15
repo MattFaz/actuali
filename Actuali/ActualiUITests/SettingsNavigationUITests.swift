@@ -95,6 +95,31 @@ final class SettingsNavigationUITests: XCTestCase {
     }
 
     @MainActor
+    func testPayeeCleanupReviewCanBeCancelled() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-seedPayeeCleanup", "-initialTab", "4"]
+        app.launch()
+        let settings = rowOnHub("Transactions & Automation", in: app)
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let link = app.buttons["transactionAutomation.payeeCleanup"].firstMatch
+        scrollUntilHittable(link, in: app)
+        link.tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'payeeCleanup.review.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        XCTAssertTrue(app.buttons["payeeCleanup.saveLocal"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+
+        let reviewed = app.buttons[row.identifier]
+        row.tap()
+        app.buttons["payeeCleanup.saveLocal"].tap()
+        XCTAssertTrue(reviewed.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testSmartInboxOpensReview() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "4"]

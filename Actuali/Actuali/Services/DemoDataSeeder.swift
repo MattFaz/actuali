@@ -525,6 +525,11 @@ enum DemoDataSeeder {
         try insertPayee(db, id: bartId, name: "BART")
         try insertPayee(db, id: chipotleId, name: "Chipotle")
         try insertPayee(db, id: blueBottleId, name: "Blue Bottle Coffee")
+        var coffeeLabel = blueBottleId
+        if CommandLine.arguments.contains("-seedPayeeCleanup") {
+            coffeeLabel = UUID().uuidString
+            try insertPayee(db, id: coffeeLabel, name: "POS PURCHASE SQ *BLUE BTL #121")
+        }
         try insertPayee(db, id: netflixId, name: "Netflix")
         try insertPayee(db, id: amazonId, name: "Amazon")
         try insertPayee(db, id: fitnessId, name: "24 Hour Fitness")
@@ -623,7 +628,7 @@ enum DemoDataSeeder {
             (chipotleId, diningId, appleCardId, 5, -1450, nil),
             (chipotleId, diningId, appleCardId, 16, -2500, "Team lunch #reimbursable"),
             (chipotleId, diningId, appleCardId, 24, -1725, nil),
-            (blueBottleId, coffeeId, appleCardId, 2, -575, "Morning latte #coffee"),
+            (coffeeLabel, coffeeId, appleCardId, 2, -575, "Morning latte #coffee"),
             (blueBottleId, coffeeId, appleCardId, 8, -650, nil),
             (blueBottleId, coffeeId, appleCardId, 14, -700, "Client coffee chat #coffee #reimbursable"),
             (blueBottleId, coffeeId, appleCardId, 21, -550, nil),

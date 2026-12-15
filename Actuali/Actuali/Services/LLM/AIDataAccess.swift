@@ -39,6 +39,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     case receiptImport
     case transactionEntry
     case askActuali
+    case payeeCleanup
     case smartInbox
     case monthlyReview
 
@@ -99,6 +100,19 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
 
     private var built: Definition {
         switch self {
+        case .payeeCleanup:
+            Definition(
+                title: String(localized: "Payee Cleanup"),
+                required: [.transactionDescription, .payeeNames], optional: [:],
+                // Estimated for 500 input and 20 output tokens.
+                models: Definition.Models(
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.002),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.0001)
+                ),
+                usesLabel: String(localized: "Reviews"),
+                costLabel: String(localized: "Estimated cost per review"),
+                neverSent: String(localized: "AI receives the selected payee label and up to 30 payee names. Actuali adds no amounts, dates, notes or account details.")
+            )
         case .smartInbox:
             Definition(
                 title: String(localized: "Smart Inbox"),

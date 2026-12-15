@@ -53,7 +53,7 @@ private final class StubBudget: AIBudgetData {
         return [.init(id: "checking", name: "Private Checking")]
     }
 
-    func aiPayees(for _: String) -> [String] {
+    func aiPayees(for _: String, feature _: AIFeature) -> [String] {
         reads += 1
         return ["Private Merchant"]
     }
@@ -336,6 +336,58 @@ struct OpenRouterClientTests {
 /// only way data reaches a feature, and it carries only what is allowed.
 @MainActor
 struct AIContextTests {
+    @Test(arguments: LLMProvider.allCases)
+    func cleanupRanksAbbreviationsBeyondTheFirstThirty(_ provider: LLMProvider) async throws {
+        let (database, path) = try await makeTestDatabase(TestSchema.core)
+        defer { cleanup(path) }
+        let store = try await makeTestStore(database: database)
+        let access = AIDataAccess(feature: .payeeCleanup)
+        let provided = AIProvided(transactionDescription: "AMZN MKTP US*2H4LK")
+        store.payees = [Payee(id: "raw", name: provided.transactionDescription)]
+        let empty = AIContext(access: access, provided: provided, budget: store)
+        #expect(throws: PayeeCleanupAI.MatchError.noCandidates) {
+            try PayeeCleanupAI.prompt(empty, locale: .current)
+        }
+        // Fixed-width numbers keep one name from matching a substring of another.
+        let stores = (10...49).map { Payee(id: String($0), name: "Store \($0)") }
+        store.payees += stores
+        let fallback = AIContext(access: access, provided: provided, budget: store)
+        #expect(fallback.payees.count == 30)
+        store.payees.append(Payee(id: "amazon", name: "Amazon"))
+        let context = AIContext(access: access, provided: provided, budget: store)
+        #expect(context.payees.count == 30)
+        #expect(context.payees.first == "Amazon")
+        let text = try await requestText(PayeeCleanupAI.prompt(context, locale: .current), provider: provider)
+        #expect(text.contains("Amazon"))
+        for store in stores {
+            #expect(text.contains(store.name) == context.payees.contains(store.name))
+        }
+        #expect(BudgetStore.entryPayees(store.payees, for: "AMZN MKTP") == [provided.transactionDescription])
+        #expect(BudgetStore.entryPayees(store.payees.filter { $0.id != "raw" }, for: "AMZN MKTP").isEmpty)
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func payeeCleanupOnlySharesLabelAndNames(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .payeeCleanup)
+        let provided = AIProvided(question: "Secret question", transactionDescription: "SQ *PRVT MRCHNT", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 1)
+        let prompt = try PayeeCleanupAI.prompt(context, locale: .current)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("SQ *PRVT MRCHNT"))
+        #expect(text.contains("Private Merchant"))
+        #expect(prompt.images.isEmpty)
+        for secret in ["Private Checking", "Secret question", "cat-secret", "Groceries"] {
+            #expect(!text.contains(secret))
+        }
+        #expect(try PayeeCleanupAI.match(#"{"choice":"1"}"#, in: context).name == "Private Merchant")
+        #expect(try PayeeCleanupAI.match(#"{"choice":"none"}"#, in: context).name == nil)
+        for reply in ["{}", #"{"choice":"2"}"#, #"{"choice":"0"}"#, #"{"choice":"New Payee"}"#] {
+            #expect(throws: LLMError.invalidResponse) { try PayeeCleanupAI.match(reply, in: context) }
+        }
+    }
+
     @Test func inboxRestrictsModelToAvailableSuggestions() throws {
         for counts: [SmartInboxAI.Kind: Int] in [[.rule: 10], [.category: 2, .priceRise: 1, .duplicate: 0]] {
             let context = AIContext(access: .init(feature: .smartInbox), provided: .init(inboxCounts: counts), budget: StubBudget([]))

@@ -1045,7 +1045,7 @@ final class BudgetDatabase: Sendable {
         t.description, t.notes, t.date, t.imported_description,
         t.schedule,
         t.transferred_id, t.cleared, t.reconciled, t.sort_order,
-        t.tombstone, t.parent_id,
+        t.tombstone, t.parent_id, t.starting_balance_flag,
         COALESCE(pa.name, p.name) as payee_name,
         c.name as category_name,
         p.transfer_acct as transfer_acct
@@ -1084,6 +1084,8 @@ final class BudgetDatabase: Sendable {
             sortOrder: row["sort_order"],
             importedPayee: row["imported_description"],
             schedule: row["schedule"],
+            // Only the live transaction query selects this nullable flag.
+            startingBalanceFlag: (row["starting_balance_flag"] ?? 0) == 1,
             transferAcct: row["transfer_acct"],
             // Only selected when fetchTransactions was given an anchor; a
             // missing column reads as nil.

@@ -46,6 +46,8 @@ struct SmartInboxTests {
         row.payeeName = "Custom name"
         #expect(suggestions([row]).isEmpty)
         row.payeeId = nil
+        let transfer = Payee(id: "transfer", name: "SHOP", transferAccountId: "other")
+        #expect(SmartInboxItem.suggestions(transactions: [row], payees: [payee, transfer], categories: [], rules: []).isEmpty)
         let second = Payee(id: "two", name: "SHOP")
         #expect(SmartInboxItem.suggestions(transactions: [row], payees: [payee, second], categories: [], rules: []).isEmpty)
     }

@@ -67,7 +67,7 @@ struct SmartInboxItem: Identifiable, Equatable {
                 $0.transferAcct == nil && !$0.startingBalanceFlag && $0.amount < 0 && $0.amount != Int.min
         }.sorted { ($0.date, $0.id) > ($1.date, $1.id) }
         let merchants = payees.filter { !$0.tombstone && $0.transferAccountId == nil }
-        let names = Dictionary(grouping: merchants) { $0.name.lowercased() }
+        let cleanup = PayeeCleanup(payees: payees)
         let active = Set(merchants.map(\.id))
         var items: [Self] = []
         var charges: [Charge: Transaction] = [:]
@@ -78,9 +78,7 @@ struct SmartInboxItem: Identifiable, Equatable {
             // Bank imports can create a payee named exactly like the raw description.
             if !row.reconciled, let raw = row.importedPayee,
                row.payeeId == nil || row.payeeName == raw,
-               let matches = names[MerchantNormalizer.normalize(raw).lowercased()],
-               matches.count == 1, let match = matches.first, !match.name.isEmpty,
-               match.id != row.payeeId {
+               let match = cleanup.matching(MerchantNormalizer.normalize(raw), for: row) {
                 items.append(Self(transaction: row, suggestion: .payee(match)))
                 continue
             }

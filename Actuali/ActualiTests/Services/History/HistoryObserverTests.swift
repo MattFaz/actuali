@@ -34,6 +34,7 @@ struct HistoryObserverTests {
                 date INTEGER,
                 imported_description TEXT,
                 financial_id TEXT,
+                starting_balance_flag INTEGER DEFAULT 0,
                 transferred_id TEXT,
                 sort_order REAL,
                 tombstone INTEGER DEFAULT 0,
