@@ -1039,7 +1039,7 @@ final class BudgetDatabase: Sendable {
     /// SELECT + display-name joins + liveness filter shared by the
     /// creation-detection and single-id transaction queries. The list query
     /// (fetchTransactions) carries additional split-aware joins of its own.
-    private static let transactionSelect = """
+    private static let liveTransactionSelect = """
     SELECT
         t.id, t.isParent, t.isChild, t.acct, t.category, t.amount,
         t.description, t.notes, t.date, t.imported_description,
@@ -1059,10 +1059,11 @@ final class BudgetDatabase: Sendable {
     LEFT JOIN category_mapping cm ON cm.id = t.category
     LEFT JOIN categories c ON c.id = COALESCE(cm.transferId, t.category)
     WHERE (t.tombstone = 0 OR t.tombstone IS NULL)
-      AND (t.isChild = 0 OR t.isChild IS NULL)
       AND t.date IS NOT NULL
       AND t.acct IS NOT NULL
     """
+
+    private static let transactionSelect = liveTransactionSelect + " AND (t.isChild = 0 OR t.isChild IS NULL)"
 
     private static func mapTransaction(_ row: Row) -> Transaction {
         Transaction(
@@ -1104,19 +1105,19 @@ final class BudgetDatabase: Sendable {
 
     /// The live transactions among `ids`, newest first, with display names.
     func fetchTransactions(ids: [String]) async throws -> [Transaction] {
-        try await fetchTransactions(ids: ids, column: "t.id")
+        try await fetchTransactions(ids: ids, query: Self.transactionSelect + " AND t.id")
     }
 
     func fetchTransactions(payeeIds: [String]) async throws -> [Transaction] {
-        try await fetchTransactions(ids: payeeIds, column: "t.description")
+        try await fetchTransactions(ids: payeeIds, query: Self.liveTransactionSelect + " AND t.description")
     }
 
-    private func fetchTransactions(ids: [String], column: String) async throws -> [Transaction] {
+    private func fetchTransactions(ids: [String], query: String) async throws -> [Transaction] {
         guard !ids.isEmpty else { return [] }
         return try await dbQueue.read { db in
             let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ", ")
-            return try Row.fetchAll(db, sql: Self.transactionSelect + """
-             AND \(column) IN (\(placeholders))
+            return try Row.fetchAll(db, sql: query + """
+             IN (\(placeholders))
             ORDER BY t.date DESC, t.sort_order DESC
             """, arguments: StatementArguments(ids)).map(Self.mapTransaction)
         }

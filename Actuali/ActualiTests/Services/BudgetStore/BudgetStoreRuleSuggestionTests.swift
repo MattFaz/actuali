@@ -38,6 +38,17 @@ struct BudgetStoreRuleSuggestionTests {
         var other = try #require(try await database.fetchTransaction(id: "4"))
         other.categoryId = nil
         try database.updateTransaction(other)
+        let parent = Transaction(id: "split", accountId: "a", date: 20_261_205, amount: -900,
+                                 payeeId: "shop", cleared: true, reconciled: false, isParent: true, tombstone: false)
+        try database.insertTransaction(parent)
+        var child = Transaction(id: "line", accountId: "a", date: parent.date, amount: parent.amount,
+                                payeeId: "shop", categoryId: "other", cleared: true, reconciled: false,
+                                isParent: false, parentId: parent.id, tombstone: false)
+        try database.insertTransaction(child)
+        #expect(await store.ruleSuggestions().isEmpty)
+        #expect(try await database.fetchTransactions(ids: [child.id]).isEmpty)
+        child.categoryId = "food"
+        try database.updateTransaction(child)
         let suggestions = await store.ruleSuggestions()
         let suggestion = try #require(suggestions.first)
         #expect(suggestion.examples == rows)

@@ -41,12 +41,13 @@ struct RuleSuggestion: Identifiable {
 
     static func candidates(edits: [String: Transaction], live: [Transaction], rules: [Rule]) -> [RuleSuggestion] {
         let rows = live.filter {
-            !$0.tombstone && !$0.startingBalanceFlag && !$0.isParent && $0.parentId == nil &&
+            !$0.tombstone && !$0.startingBalanceFlag && !$0.isParent &&
                 $0.transferId == nil && $0.transferAcct == nil
         }
         let categoryRules = categoryRules(in: rules)
         return Dictionary(grouping: rows, by: \.payeeId).compactMap { payee, history -> RuleSuggestion? in
-            let group = history.filter { $0.schedule == nil && edits[$0.id]?.payeeId == $0.payeeId }
+            // Split lines can contradict a category but never count as corrections.
+            let group = history.filter { $0.parentId == nil && $0.schedule == nil && edits[$0.id]?.payeeId == $0.payeeId }
             guard let payee, !payee.isEmpty, group.count >= 3, let category = group.first?.categoryId,
                   group.allSatisfy({ $0.categoryId == category && edits[$0.id]?.categoryId == category }),
                   history.allSatisfy({ $0.categoryId == nil || $0.categoryId == category }),
@@ -60,7 +61,13 @@ struct RuleSuggestion: Identifiable {
     }
 
     static func isCovered(_ examples: [Transaction], by categoryRules: [Rule]) -> Bool {
-        guard !categoryRules.isEmpty else { return false }
+        guard !categoryRules.isEmpty, let payee = examples.first?.payeeId else { return false }
+        // A schedule targets the next occurrence, so past rows can miss its date.
+        if categoryRules.contains(where: { rule in
+            rule.conditions.contains { $0.field == "payee" && $0.op == "is" && $0.value == .string(payee) }
+        }) {
+            return true
+        }
         return examples.contains { row in
             var incoming = row
             incoming.categoryId = nil
