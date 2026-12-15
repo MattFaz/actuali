@@ -95,6 +95,20 @@ final class SettingsNavigationUITests: XCTestCase {
     }
 
     @MainActor
+    func testSmartInboxOpensReview() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
+        app.launch()
+        let inbox = rowOnHub("Smart Inbox", in: app)
+        XCTAssertTrue(inbox.waitForExistence(timeout: 5))
+        inbox.tap()
+        let review = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'smartInbox.review.'")).firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        review.tap()
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testEnglishRuleDraftOpensForReview() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "4"]

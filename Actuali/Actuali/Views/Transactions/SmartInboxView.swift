@@ -4,6 +4,7 @@ struct SmartInboxView: View {
     @EnvironmentObject private var store: BudgetStore
     let budgetId: String
     @State private var items: [SmartInboxItem] = []
+    @State private var priority: SmartInboxAI.Priority?
     @State private var loaded = false
     @State private var editing: SmartInboxItem?
     @State private var draft: Rule?
@@ -12,8 +13,12 @@ struct SmartInboxView: View {
 
     var body: some View {
         List {
+            if !items.isEmpty {
+                InboxPrioritySection(counts: Dictionary(grouping: items, by: \.kind).mapValues(\.count), priority: $priority)
+                    .id(items.map(\.id))
+            }
             Section {
-                ForEach(items) { item in
+                ForEach(orderedItems) { item in
                     row(item)
                 }
             } footer: {
@@ -46,6 +51,11 @@ struct SmartInboxView: View {
         .sheet(item: $draft, onDismiss: refresh) { rule in
             NavigationStack { RuleEditorView(rule: rule, isSuggestion: true) }
         }
+    }
+
+    private var orderedItems: [SmartInboxItem] {
+        guard let first = priority?.first else { return items }
+        return items.filter { $0.kind == first } + items.filter { $0.kind != first }
     }
 
     private func row(_ item: SmartInboxItem) -> some View {
@@ -104,6 +114,7 @@ struct SmartInboxView: View {
                 .accessibilityIdentifier("smartInbox.review.\(item.id)")
                 Spacer()
                 Button("Dismiss") {
+                    priority = nil
                     item.dismiss(in: budgetId)
                     items.removeAll { $0.id == item.id }
                 }
@@ -127,11 +138,102 @@ struct SmartInboxView: View {
         await store.loadRules()
         guard !Task.isCancelled, store.currentBudgetId == budgetId else { return }
         let dismissed = SmartInboxItem.dismissed(in: budgetId)
-        items = SmartInboxItem.suggestions(
+        let updated = SmartInboxItem.suggestions(
             transactions: rows, payees: store.payees,
             categories: store.categoryGroups.filter { !$0.hidden }.flatMap(\.categories),
             rules: store.rulesSupported ? store.rules : nil
         ).filter { !dismissed.contains($0.id) }
+        if updated != items {
+            priority = nil
+            items = updated
+        }
         loaded = true
+    }
+}
+
+private struct InboxPrioritySection: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.locale) private var locale
+    let counts: [SmartInboxAI.Kind: Int]
+    @Binding var priority: SmartInboxAI.Priority?
+    @State private var provider: LLMProvider?
+    @State private var confirming = false
+    @State private var generating = false
+    @State private var failure: String?
+
+    private let feature = AIFeature.smartInbox
+    private var name: String {
+        provider?.displayName ?? ""
+    }
+
+    var body: some View {
+        Section {
+            if let priority {
+                Text(verbatim: priority.reason)
+                    .accessibilityIdentifier("smartInbox.priority")
+            } else if generating {
+                ProgressView()
+            } else if let provider {
+                Button {
+                    if provider.isOnDevice {
+                        generating = true
+                    } else {
+                        confirming = true
+                    }
+                } label: {
+                    Label("What should I review first?", systemImage: "sparkles")
+                }
+                .accessibilityIdentifier("smartInbox.prioritize")
+                .alert(String(localized: "Send to \(name)"), isPresented: $confirming) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Send") {
+                        guard LLMSettings().provider == provider else { return }
+                        LLMSettings().recordConsent(to: provider)
+                        generating = true
+                    }
+                } message: {
+                    Text(verbatim: feature.note + "\n\n" + String(localized: "\(name)'s own privacy policy applies to what it receives."))
+                }
+                if let failure {
+                    Text(verbatim: failure).foregroundStyle(.red)
+                }
+            } else {
+                Text("Set up AI in More → AI Assistant to prioritize suggestions.")
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("AI priority")
+        } footer: {
+            if provider != nil {
+                Text(verbatim: name + " · " + feature.note)
+            }
+        }
+        .onAppear {
+            let settings = LLMSettings()
+            if !generating, priority == nil {
+                provider = settings.isConfigured ? settings.provider : nil
+            }
+        }
+        .task(id: generating) {
+            guard generating, let provider else { return }
+            defer { generating = false }
+            failure = nil
+            let settings = LLMSettings()
+            do {
+                guard settings.provider == provider, settings.hasConsented(to: provider) else { throw LLMError.invalidResponse }
+                let context = AIContext(access: settings.access(for: feature, provider: provider),
+                                        provided: .init(inboxCounts: counts), budget: store)
+                let client = try settings.makeClient(for: feature, provider: provider)
+                try Task.checkCancellation()
+                let reply = try await client.complete(SmartInboxAI.prompt(context, locale: locale))
+                LLMUsageLog(feature: feature, provider: provider).record(reply.usage, uses: 1)
+                guard !Task.isCancelled, settings.provider == provider else { return }
+                priority = try SmartInboxAI.priority(reply.text, in: context)
+            } catch {
+                if !Task.isCancelled {
+                    failure = error.localizedDescription
+                }
+            }
+        }
     }
 }
