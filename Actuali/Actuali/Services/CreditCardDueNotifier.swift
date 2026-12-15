@@ -78,10 +78,13 @@ final class CreditCardDueNotifier {
         let accountIds = Set(accounts.map(\.id)).union(cycles.keys)
             .union(previous?.accounts.map(\.id) ?? []).union(previous?.cycles.keys.map(\.self) ?? [])
         guard settings.isEnabled else {
-            // Setting is disabled: clear any pending due-date and renewal reminders for known accounts.
+            // Setting is disabled: clear any pending due-date reminders (and any configured renewal reminders).
             let allIds = accountIds.flatMap { accountId in
-                Self.reminderOffsets.map { Self.requestIdentifier(accountId: accountId, offsetDays: $0) }
-                    + Self.renewalReminderOffsets.map { Self.renewalRequestIdentifier(accountId: accountId, offsetDays: $0) }
+                let dueIds = Self.reminderOffsets.map { Self.requestIdentifier(accountId: accountId, offsetDays: $0) }
+                let hadRenewal = configs[accountId]?.annualFeeRenewalDate != nil
+                    || previous?.configs[accountId]?.annualFeeRenewalDate != nil
+                guard hadRenewal else { return dueIds }
+                return dueIds + Self.renewalReminderOffsets.map { Self.renewalRequestIdentifier(accountId: accountId, offsetDays: $0) }
             }
             if !allIds.isEmpty {
                 center.removePendingNotificationRequests(withIdentifiers: allIds)
@@ -155,7 +158,7 @@ final class CreditCardDueNotifier {
                         notifLog.error("Failed to schedule renewal notification for \(account.name): \(error.localizedDescription, privacy: .public)")
                     }
                 }
-            } else {
+            } else if previous?.configs[accountId]?.annualFeeRenewalDate != nil {
                 center.removePendingNotificationRequests(withIdentifiers: renewalIds)
             }
 
