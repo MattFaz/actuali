@@ -4,7 +4,7 @@ final class ReportDetailRangeUITests: XCTestCase {
     @MainActor
     func testExpandedReportsRequireConsentBeforeSending() {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-shakeToHideBalances", "YES",
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-shakeToHideBalances", "YES", "-llm.enabled", "YES",
                                "-llm.provider", "openAICompatible", "-llm.custom.baseURL", "https://example.invalid/v1",
                                "-llm.model.openAICompatible", "test-model"]
         app.launch()
@@ -36,7 +36,7 @@ final class ReportDetailRangeUITests: XCTestCase {
     @MainActor
     func testMonthlyReviewOpensAlongsideAskActuali() {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData", "-initialTab", "3"]
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-llm.enabled", "YES"]
         app.launch()
         let open = app.buttons["reports.monthlyReview"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
@@ -51,7 +51,7 @@ final class ReportDetailRangeUITests: XCTestCase {
     @MainActor
     func testAskActualiShowsSourcesForSpendingFollowUp() {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-shakeToHideBalances", "YES", "-llm.provider", "openAICompatible", "-llm.custom.baseURL", ""]
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-shakeToHideBalances", "YES", "-llm.enabled", "YES", "-llm.provider", "openAICompatible", "-llm.custom.baseURL", ""]
         app.launch()
 
         let open = app.buttons["askActuali.open"]

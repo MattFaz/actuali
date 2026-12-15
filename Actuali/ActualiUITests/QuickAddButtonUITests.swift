@@ -5,16 +5,16 @@ import XCTest
 /// sheet (on an account's own screen, for that account).
 final class QuickAddButtonUITests: XCTestCase {
     @MainActor
-    private func launch(initialTab: Int) -> XCUIApplication {
+    private func launch(initialTab: Int, arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData", "-initialTab", String(initialTab)]
+        app.launchArguments = ["-loadDemoData", "-initialTab", String(initialTab)] + arguments
         app.launch()
         return app
     }
 
     @MainActor
     func testDescribeStaysOnLeadingSideDuringSplit() {
-        let app = launch(initialTab: 0)
+        let app = launch(initialTab: 0, arguments: ["-llm.enabled", "YES"])
         openAddTransactionSheet(in: app)
         let describe = app.buttons["addTransaction.describe"]
         XCTAssertTrue(describe.waitForExistence(timeout: 10))

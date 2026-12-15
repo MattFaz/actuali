@@ -133,11 +133,53 @@ final class SettingsNavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
     }
 
+    /// The AI features are opt-in: off, the app shows none of them, and on,
+    /// the user still picks the provider.
+    @MainActor
+    func testAIFeaturesFollowTheSwitchAndNameNoProvider() {
+        let app = XCUIApplication()
+        // No provider, whatever an earlier run on this simulator picked. The
+        // switch can't be set here: an argument would override the tap.
+        app.launchArguments = ["-loadDemoData", "-initialTab", "4", "-llm.provider", ""]
+        app.launch()
+        let settings = rowOnHub("AI Assistant", in: app)
+        XCTAssertTrue(settings.waitForExistence(timeout: 8))
+        settings.tap()
+        let toggle = app.switches["aiAssistant.enabled"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        if toggle.value as? String == "1" {
+            tapControl(toggle) { toggle.value as? String == "0" }
+        }
+        let provider = app.descendants(matching: .any)["aiAssistant.provider"].firstMatch
+        let feature = app.buttons["aiAssistant.feature.askActuali"]
+        let ask = app.buttons["askActuali.open"]
+        XCTAssertFalse(provider.exists)
+        XCTAssertFalse(feature.exists)
+        app.tabBars.buttons["Reports"].tap()
+        XCTAssertTrue(app.buttons["reports.monthlyReview"].waitForExistence(timeout: 10))
+        XCTAssertFalse(ask.exists)
+
+        app.tabBars.buttons["More"].tap()
+        tapControl(toggle) { toggle.value as? String == "1" }
+        XCTAssertTrue(provider.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Choose"].exists || (provider.value as? String) == "Choose" || provider.label.contains("Choose"),
+                      "a provider was picked for the user")
+        XCTAssertFalse(feature.exists, "features need a provider first")
+        app.tabBars.buttons["Reports"].tap()
+        XCTAssertTrue(ask.waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["More"].tap()
+        tapControl(toggle) { toggle.value as? String == "0" }
+        XCTAssertTrue(provider.waitForNonExistence(timeout: 5))
+        app.tabBars.buttons["Reports"].tap()
+        XCTAssertTrue(ask.waitForNonExistence(timeout: 5))
+    }
+
     @MainActor
     func testSuggestedRuleOpensForAIReviewAndCanBeCancelled() {
         let app = XCUIApplication()
         app.launchArguments = [
-            "-loadDemoData", "-seedRuleSuggestions", "-initialTab", "4",
+            "-loadDemoData", "-seedRuleSuggestions", "-initialTab", "4", "-llm.enabled", "YES",
             "-llm.provider", "openAICompatible", "-llm.custom.baseURL", "https://example.invalid/v1",
             "-llm.model.openAICompatible", "test-model",
         ]

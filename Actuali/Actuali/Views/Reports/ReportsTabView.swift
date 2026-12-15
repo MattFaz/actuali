@@ -9,6 +9,7 @@ struct ReportsTabView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
     @Environment(\.sideMargin) private var sideMargin
+    @AppStorage(LLMSettings.enabledKey) private var aiEnabled = false
     @State private var showingAskActuali = false
     @State private var pages: [DashboardPage] = []
     @State private var selectedPageId: String?
@@ -59,12 +60,14 @@ struct ReportsTabView: View {
                                         .frame(width: 44, height: 44)
                                 }
                                 .accessibilityIdentifier("reports.monthlyReview")
-                                Button("Ask Actuali", systemImage: "bubble.left.and.bubble.right") {
-                                    showingAskActuali = true
+                                if aiEnabled {
+                                    Button("Ask Actuali", systemImage: "bubble.left.and.bubble.right") {
+                                        showingAskActuali = true
+                                    }
+                                    .labelStyle(.iconOnly)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .accessibilityIdentifier("askActuali.open")
                                 }
-                                .labelStyle(.iconOnly)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .accessibilityIdentifier("askActuali.open")
                             }
                             // Lined up with the dashboard cards below.
                             .padding(.horizontal, sideMargin)

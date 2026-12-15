@@ -53,6 +53,7 @@ struct CustomProviderTests {
 
     @Test func aCustomServerNeedsAnAddressAndAModelButNoKey() throws {
         let settings = try makeSettings()
+        settings.isEnabled = true
         settings.provider = .openAICompatible
         #expect(!settings.isConfigured)
         #expect(throws: LLMError.self) { try settings.makeClient(for: .receiptImport) }
