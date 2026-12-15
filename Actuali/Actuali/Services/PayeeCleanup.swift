@@ -16,6 +16,13 @@ struct PayeeCleanup {
         }
     }
 
+    func matching(_ name: String, for transaction: Transaction) -> Payee? {
+        let key = name.lowercased()
+        guard !transfers.contains(key), let target = canonical[key], target.id != transaction.payeeId,
+              byID.values.count(where: { $0.name.lowercased() == key }) == 1 else { return nil }
+        return target
+    }
+
     private var byID: [String: Payee] = [:]
     private var canonical: [String: Payee] = [:]
     private var transfers: Set<String> = []

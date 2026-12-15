@@ -55,6 +55,26 @@ struct PayeeCleanupTests {
         }
     }
 
+    @MainActor @Test func aiMatchMustStillExistAndOnlyChangesOneRow() async throws {
+        let (database, path) = try await makeTestDatabase(TestSchema.core)
+        defer { cleanup(path) }
+        let store = try await makeTestStore(database: database)
+        let target = Payee(id: "clean", name: "My Market")
+        try database.insertPayee(noisy)
+        try database.insertPayee(target)
+        try database.insertTransaction(transaction(noisy))
+        let original = try #require(try await database.fetchTransaction(id: "tx"))
+        let suggestion = try #require(PayeeCleanup(payees: [noisy, target]).suggestion(for: original))
+        #expect(try await store.applyPayeeCleanup(suggestion, match: market) == false)
+        #expect(try await database.fetchTransaction(id: "tx") == original)
+        #expect(try await store.applyPayeeCleanup(suggestion, match: target))
+        var expected = original
+        expected.payeeId = target.id
+        expected.payeeName = target.name
+        #expect(try await database.fetchTransaction(id: "tx") == expected)
+        #expect(try await store.applyPayeeCleanup(suggestion, match: target) == false)
+    }
+
     @MainActor @Test(arguments: [true, false])
     func reviewReassignsOnlyThePayeeAndRejectsStaleChanges(existing: Bool) async throws {
         let (database, path) = try await makeTestDatabase(TestSchema.core)

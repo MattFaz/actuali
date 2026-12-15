@@ -4,6 +4,7 @@ struct PayeeCleanupView: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var suggestions: [PayeeCleanup.Suggestion]?
     @State private var review: PayeeCleanup.Suggestion?
+    @State private var match: PayeeCleanupAI.Match?
     @State private var saving = false
     @State private var failure: String?
 
@@ -18,6 +19,7 @@ struct PayeeCleanupView: View {
                 } else {
                     ForEach(suggestions) { suggestion in
                         Button {
+                            match = nil
                             review = suggestion
                         } label: {
                             VStack(alignment: .leading) {
@@ -35,16 +37,51 @@ struct PayeeCleanupView: View {
         .disabled(saving)
         .navigationTitle(String(localized: "Payee Cleanup"))
         .task(id: store.dataVersion) { await load() }
-        .alert(item: $review) { suggestion in
-            Alert(
-                title: Text(verbatim: change(suggestion)),
-                message: Text(verbatim: detail(suggestion) + "\n\n" + explanation(suggestion)),
-                primaryButton: .default(Text(String(localized: "Save Changes"))) {
-                    Task { await apply(suggestion) }
-                },
-                secondaryButton: .cancel()
-            )
+        .sheet(item: $review) { suggestion in
+            NavigationStack {
+                List {
+                    Section {
+                        Text(verbatim: suggestion.source)
+                        Text(verbatim: detail(suggestion)).foregroundStyle(.secondary)
+                    }
+                    if suggestion.payee == nil, suggestion.source.count <= 200 {
+                        AIReviewSection(
+                            feature: .payeeCleanup, header: "AI Assistant", action: "Match with AI",
+                            setup: "Set up AI in More → AI Assistant to match payees.",
+                            actionID: "payeeCleanup.match", provided: .init(transactionDescription: suggestion.source),
+                            prompt: PayeeCleanupAI.prompt, parse: PayeeCleanupAI.match, result: $match
+                        ) { result in
+                            if let name = result.name, let target = PayeeCleanup(payees: store.payees).matching(name, for: suggestion.transaction) {
+                                saveSection(suggestion, target: target)
+                            } else {
+                                Text("No matching payee found.")
+                            }
+                        }
+                    }
+                    Section("Local suggestion") {
+                        saveSection(suggestion, target: nil)
+                    }
+                }
+                .navigationTitle("Payee Cleanup")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { review = nil }
+                    }
+                }
+            }
         }
+    }
+
+    @ViewBuilder private func saveSection(_ suggestion: PayeeCleanup.Suggestion, target: Payee?) -> some View {
+        Text(verbatim: target?.name ?? suggestion.name).bold()
+        Text(verbatim: target == nil ? explanation(suggestion) : String(localized: "Change the payee for this transaction only?"))
+            .foregroundStyle(.secondary)
+        Button("Save Changes") {
+            review = nil
+            Task { await apply(suggestion, match: target) }
+        }
+        .accessibilityIdentifier(target == nil ? "payeeCleanup.saveLocal" : "payeeCleanup.saveMatch")
     }
 
     private func change(_ suggestion: PayeeCleanup.Suggestion) -> String {
@@ -81,12 +118,12 @@ struct PayeeCleanupView: View {
         }
     }
 
-    private func apply(_ suggestion: PayeeCleanup.Suggestion) async {
+    private func apply(_ suggestion: PayeeCleanup.Suggestion, match: Payee?) async {
         saving = true
         defer { saving = false }
         failure = nil
         do {
-            if try await store.applyPayeeCleanup(suggestion) == false {
+            if try await store.applyPayeeCleanup(suggestion, match: match) == false {
                 failure = String(localized: "This suggestion has changed. Review the updated list.")
                 await load()
             }

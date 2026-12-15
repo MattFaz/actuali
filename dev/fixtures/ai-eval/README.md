@@ -75,3 +75,5 @@ AskActualiEvalTests checks month comparisons, merchant spending, purchase amount
 MonthlyReviewEvalTests checks synthetic surplus and deficit summaries and rejects numeric claims. Only qualitative trends enter the prompt.
 
 SmartInboxEvalTests checks which review task the model prioritizes using synthetic suggestion counts.
+
+PayeeCleanupEvalTests checks abbreviated merchant labels, store numbers and unknown merchants against synthetic payees.

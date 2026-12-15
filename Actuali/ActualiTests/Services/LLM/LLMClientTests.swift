@@ -336,6 +336,28 @@ struct OpenRouterClientTests {
 /// only way data reaches a feature, and it carries only what is allowed.
 @MainActor
 struct AIContextTests {
+    @Test(arguments: LLMProvider.allCases)
+    func payeeCleanupOnlySharesLabelAndNames(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .payeeCleanup)
+        let provided = AIProvided(question: "Secret question", transactionDescription: "SQ *PRVT MRCHNT", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 1)
+        let prompt = try PayeeCleanupAI.prompt(context, locale: .current)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("SQ *PRVT MRCHNT"))
+        #expect(text.contains("Private Merchant"))
+        #expect(prompt.images.isEmpty)
+        for secret in ["Private Checking", "Secret question", "cat-secret", "Groceries"] {
+            #expect(!text.contains(secret))
+        }
+        #expect(try PayeeCleanupAI.match(#"{"choice":"1"}"#, in: context).name == "Private Merchant")
+        #expect(try PayeeCleanupAI.match(#"{"choice":"none"}"#, in: context).name == nil)
+        for reply in ["{}", #"{"choice":"2"}"#, #"{"choice":"0"}"#, #"{"choice":"New Payee"}"#] {
+            #expect(throws: LLMError.invalidResponse) { try PayeeCleanupAI.match(reply, in: context) }
+        }
+    }
+
     @Test func inboxRestrictsModelToAvailableSuggestions() throws {
         for counts: [SmartInboxAI.Kind: Int] in [[.rule: 10], [.category: 2, .priceRise: 1, .duplicate: 0]] {
             let context = AIContext(access: .init(feature: .smartInbox), provided: .init(inboxCounts: counts), budget: StubBudget([]))
