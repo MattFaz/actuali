@@ -17,14 +17,23 @@ struct PayeeCleanup {
     }
 
     func matching(_ name: String, for transaction: Transaction) -> Payee? {
+        guard !duplicates.contains(name.lowercased()) else { return nil }
+        return proposal(name, for: transaction)?.payee
+    }
+
+    private func proposal(_ name: String, for transaction: Transaction) -> Suggestion? {
         let key = name.lowercased()
-        guard !transfers.contains(key), let target = canonical[key], target.id != transaction.payeeId,
-              byID.values.count(where: { $0.name.lowercased() == key }) == 1 else { return nil }
-        return target
+        guard name.contains(where: \.isLetter), !transfers.contains(key) else { return nil }
+        let target = canonical[key]
+        if let id = transaction.payeeId, target?.id == id {
+            return nil
+        }
+        return Suggestion(transaction: transaction, name: target?.name ?? name, payee: target)
     }
 
     private var byID: [String: Payee] = [:]
     private var canonical: [String: Payee] = [:]
+    private var duplicates: Set<String> = []
     private var transfers: Set<String> = []
 
     init(payees: [Payee]) {
@@ -36,8 +45,11 @@ struct PayeeCleanup {
             }
             byID[payee.id] = payee
             // Stable across devices even when two records have identical names.
-            if let existing = canonical[key], existing.id < payee.id {
-                continue
+            if let existing = canonical[key] {
+                duplicates.insert(key)
+                if existing.id < payee.id {
+                    continue
+                }
             }
             canonical[key] = payee
         }
@@ -66,13 +78,7 @@ struct PayeeCleanup {
             guard transaction.payeeName == nil, let imported = transaction.importedPayee else { return nil }
             source = imported
         }
-        let name = MerchantNormalizer.normalize(source)
-        let key = name.lowercased()
-        guard name.contains(where: \.isLetter), !transfers.contains(key) else { return nil }
-        let target = canonical[key]
-        if let id = transaction.payeeId, target?.id == id {
-            return nil
-        }
-        return Suggestion(transaction: transaction, name: target?.name ?? name, payee: target)
+        // Only this screen explicitly reviews reassignment between same-name records.
+        return proposal(MerchantNormalizer.normalize(source), for: transaction)
     }
 }

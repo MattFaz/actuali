@@ -7,6 +7,10 @@ struct MerchantNormalizerTests {
         #expect(MerchantNormalizer.normalize("\(label) SQ *MYMARKET #121") == MerchantNormalizer.normalize("SQ *MYMARKET #121"))
     }
 
+    @Test func stripsStackedPrefixesAndFlexibleWhitespace() {
+        #expect(MerchantNormalizer.normalize("pos purchase\t PAYPAL *SQ *SHOP #42") == "Shop")
+    }
+
     @Test func stripsSquarePrefix() {
         #expect(MerchantNormalizer.normalize("SQ *BLUE BOTTLE") == "Blue Bottle")
         #expect(MerchantNormalizer.normalize("sq *blue bottle") == "Blue Bottle")
