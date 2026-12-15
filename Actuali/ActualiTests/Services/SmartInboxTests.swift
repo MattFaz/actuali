@@ -28,6 +28,11 @@ struct SmartInboxTests {
         #expect(draft.conditions.first?.value == .string(payee.id))
         #expect(draft.actions.first?.value == .string(category.id))
         #expect(suggestions(rows, rules: [draft]) == suggestions(rows, rules: nil))
+        var broader = draft
+        broader.conditions = [.init(op: "oneOf", field: "payee", value: .list([.string(payee.id), .string("other")]))]
+        #expect(suggestions(rows, rules: [broader]) == suggestions(rows, rules: nil))
+        broader.tombstone = true
+        #expect(suggestions(rows, rules: [broader]) == items)
         var different = purchase(5)
         different.categoryId = "other"
         #expect(suggestions(rows + [different]).isEmpty)

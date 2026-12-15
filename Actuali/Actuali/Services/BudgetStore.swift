@@ -10811,14 +10811,20 @@ final class BudgetStore: ObservableObject {
         let history = HistoryStore()
         history.load(budgetID: budgetId)
         let edits = RuleSuggestion.corrections(in: history.actions)
-        guard edits.count >= 3, (try? database.rulesTableExists()) == true,
-              let live = try? await database.fetchTransactions(ids: Array(edits.keys)),
+        // Check the full history only for payees with enough distinct corrections.
+        let payeeIds = Dictionary(grouping: edits.values, by: \.payeeId).compactMap { id, rows in
+            rows.count >= 3 ? id : nil
+        }
+        guard !payeeIds.isEmpty, (try? database.rulesTableExists()) == true,
+              let live = try? await database.fetchTransactions(payeeIds: payeeIds),
               let existing = try? await database.fetchRulesRanked(),
               currentBudgetId == budgetId, self.database === database else { return [] }
         let validPayees = Set(payees.filter { !$0.tombstone && $0.transferAccountId == nil }.map(\.id))
         let validCategories = Set(categoryGroups.filter { !$0.hidden }.flatMap(\.categories).filter { !$0.hidden }.map(\.id))
+        let dismissed = SmartInboxItem.dismissed(in: budgetId)
         return RuleSuggestion.candidates(edits: edits, live: live, rules: existing).filter {
-            validPayees.contains($0.id) && validCategories.contains($0.categoryId)
+            validPayees.contains($0.id) && validCategories.contains($0.categoryId) &&
+                !dismissed.contains(RuleSuggestion.dismissalId(payee: $0.id, categoryId: $0.categoryId))
         }
     }
 

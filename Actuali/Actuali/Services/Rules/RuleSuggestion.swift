@@ -11,8 +11,16 @@ struct RuleSuggestion: Identifiable {
     }
 
     func draft() -> Rule {
+        Self.draft(payee: id, categoryId: categoryId)
+    }
+
+    static func dismissalId(payee: String, categoryId: String) -> String {
+        "rule:\(payee):\(categoryId)"
+    }
+
+    static func draft(payee: String, categoryId: String) -> Rule {
         var rule = Rule.empty()
-        rule.conditions = [.init(op: "is", field: "payee", value: .string(id))]
+        rule.conditions = [.init(op: "is", field: "payee", value: .string(payee))]
         rule.actions = [.init(op: "set", field: "category", value: .string(categoryId))]
         return rule
     }
@@ -33,24 +41,31 @@ struct RuleSuggestion: Identifiable {
 
     static func candidates(edits: [String: Transaction], live: [Transaction], rules: [Rule]) -> [RuleSuggestion] {
         let rows = live.filter {
-            $0.payeeId != nil && $0.payeeId == edits[$0.id]?.payeeId &&
-                !$0.tombstone && !$0.startingBalanceFlag && !$0.isParent && $0.parentId == nil &&
-                $0.transferId == nil && $0.transferAcct == nil && $0.schedule == nil
+            !$0.tombstone && !$0.startingBalanceFlag && !$0.isParent && $0.parentId == nil &&
+                $0.transferId == nil && $0.transferAcct == nil
         }
-        let categoryRules = rules.filter { !$0.tombstone && $0.actions.contains { $0.field == "category" } }
-        return Dictionary(grouping: rows, by: \.payeeId).compactMap { payee, group -> RuleSuggestion? in
+        let categoryRules = categoryRules(in: rules)
+        return Dictionary(grouping: rows, by: \.payeeId).compactMap { payee, history -> RuleSuggestion? in
+            let group = history.filter { $0.schedule == nil && edits[$0.id]?.payeeId == $0.payeeId }
             guard let payee, !payee.isEmpty, group.count >= 3, let category = group.first?.categoryId,
-                  group.allSatisfy({ $0.categoryId == category && edits[$0.id]?.categoryId == category }) else { return nil }
-            // A broader rule (including an OR or payee list) can already cover these examples.
-            for row in group {
-                var incoming = row
-                incoming.categoryId = nil
-                let bag = TransactionBag(incoming)
-                if categoryRules.contains(where: { RulesEngine.evalConditions($0, bag: bag) }) {
-                    return nil
-                }
-            }
+                  group.allSatisfy({ $0.categoryId == category && edits[$0.id]?.categoryId == category }),
+                  history.allSatisfy({ $0.categoryId == nil || $0.categoryId == category }),
+                  !isCovered(group, by: categoryRules) else { return nil }
             return RuleSuggestion(id: payee, categoryId: category, examples: Array(group.prefix(3)))
         }.sorted { $0.id < $1.id }
+    }
+
+    static func categoryRules(in rules: [Rule]) -> [Rule] {
+        rules.filter { !$0.tombstone && $0.actions.contains { $0.field == "category" } }
+    }
+
+    static func isCovered(_ examples: [Transaction], by categoryRules: [Rule]) -> Bool {
+        guard !categoryRules.isEmpty else { return false }
+        return examples.contains { row in
+            var incoming = row
+            incoming.categoryId = nil
+            let bag = TransactionBag(incoming)
+            return categoryRules.contains { RulesEngine.evalConditions($0, bag: bag) }
+        }
     }
 }

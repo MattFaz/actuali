@@ -9,7 +9,8 @@ struct BudgetStoreRuleSuggestionTests {
         INSERT INTO transactions (id, acct, description, category, amount, date) VALUES
             ('1', 'a', 'shop', 'food', -500, 20261201),
             ('2', 'a', 'shop', 'food', -600, 20261202),
-            ('3', 'a', 'shop', 'food', -700, 20261203);
+            ('3', 'a', 'shop', 'food', -700, 20261203),
+            ('4', 'a', 'shop', 'other', -800, 20261204);
         """])
         defer { try? FileManager.default.removeItem(at: url) }
         let store = try await makeTestStore(database: database)
@@ -32,10 +33,22 @@ struct BudgetStoreRuleSuggestionTests {
             return old
         }
         history.recordSnapshots(budgetID: budgetId, kind: .edited, before: before, after: rows)
+        // An unedited purchase in another category rules out a blanket rule.
+        #expect(await store.ruleSuggestions().isEmpty)
+        var other = try #require(try await database.fetchTransaction(id: "4"))
+        other.categoryId = nil
+        try database.updateTransaction(other)
         let suggestions = await store.ruleSuggestions()
         let suggestion = try #require(suggestions.first)
         #expect(suggestion.examples == rows)
         #expect(try database.fetchRules().isEmpty)
+        let inbox = SmartInboxItem(transaction: rows[0], suggestion: .rule(food))
+        let key = "smartInbox.dismissed." + budgetId
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        inbox.dismiss(in: budgetId)
+        #expect(await store.ruleSuggestions().isEmpty)
+        UserDefaults.standard.removeObject(forKey: key)
+        #expect(await store.ruleSuggestions().count == 1)
         try await store.saveRule(suggestion.draft())
         #expect(await store.ruleSuggestions().isEmpty)
         #expect(try database.fetchRules().count == 1)
