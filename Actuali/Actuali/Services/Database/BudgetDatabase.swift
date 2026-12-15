@@ -1036,10 +1036,9 @@ final class BudgetDatabase: Sendable {
       AND (a.tombstone = 0 OR a.tombstone IS NULL)
     """
 
-    /// SELECT + display-name joins + liveness filter shared by the
-    /// creation-detection and single-id transaction queries. The list query
-    /// (fetchTransactions) carries additional split-aware joins of its own.
-    private static let liveTransactionSelect = """
+    /// Payee history includes split lines. They can inherit the parent's payee
+    /// and must be excluded when that parent is missing or tombstoned.
+    private static let splitAwareTransactionSelect = """
     SELECT
         t.id, t.isParent, t.isChild, t.acct, t.category, t.amount,
         COALESCE(t.description, par.description) AS description, t.notes, t.date, t.imported_description,
@@ -1053,9 +1052,11 @@ final class BudgetDatabase: Sendable {
     WHERE (t.tombstone = 0 OR t.tombstone IS NULL)
       AND t.date IS NOT NULL
       AND t.acct IS NOT NULL
+      AND \(aliveChildPredicate(parent: "par"))
     """
 
-    private static let transactionSelect = liveTransactionSelect + " AND (t.isChild = 0 OR t.isChild IS NULL)"
+    /// Whole-transaction reads exclude children to avoid counting split amounts twice.
+    private static let transactionSelect = splitAwareTransactionSelect + " AND (t.isChild = 0 OR t.isChild IS NULL)"
 
     private static func mapTransaction(_ row: Row) -> Transaction {
         Transaction(
@@ -1101,10 +1102,7 @@ final class BudgetDatabase: Sendable {
     }
 
     func fetchTransactions(payeeIds: [String]) async throws -> [Transaction] {
-        let query = Self.liveTransactionSelect + """
-         AND \(Self.aliveChildPredicate(parent: "par"))
-         AND COALESCE(t.description, par.description)
-        """
+        let query = Self.splitAwareTransactionSelect + " AND COALESCE(t.description, par.description)"
         return try await fetchTransactions(ids: payeeIds, query: query)
     }
 
