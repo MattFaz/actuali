@@ -6,17 +6,13 @@ extension EnvironmentValues {
 }
 
 /// The icon beside a category's balance: how far a saved goal is, or what kind of target it has.
-struct GoalBadge: Equatable {
+struct GoalBadge {
     let symbol: String
     let label: LocalizedStringResource
 
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.symbol == rhs.symbol && lhs.label.key == rhs.label.key
-    }
-
-    static func make(for category: CategoryBudget, targetSymbol: String?) -> GoalBadge? {
+    static func make(for category: CategoryBudget, targetSymbol: String?, isMasked: Bool = false) -> GoalBadge? {
         // A saved balance goal shows how far it is funded.
-        if category.longGoal, let goal = category.goal {
+        if !isMasked, category.longGoal, let goal = category.goal {
             if category.available >= goal {
                 return GoalBadge(symbol: "checkmark.circle", label: "Goal reached")
             }
@@ -39,7 +35,7 @@ struct GoalIcon: View {
 
     var body: some View {
         if budgetStore.showGoalIcons, budgetStore.goalTemplatesEnabled,
-           let badge = GoalBadge.make(for: category, targetSymbol: targetSymbols[category.categoryId]) {
+           let badge = GoalBadge.make(for: category, targetSymbol: targetSymbols[category.categoryId], isMasked: budgetStore.hideBalances) {
             Image(systemName: badge.symbol)
                 .font(.caption)
                 .accessibilityLabel(Text(badge.label))

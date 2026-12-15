@@ -16,6 +16,8 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             "-showCategoryStatusDots", "YES",
             "-showInverseBudgetProgressBars", "NO",
             "-showOverspentBadge", "YES",
+            "-showBalancePills", "YES",
+            "-showGoalIcons", "YES",
             "-hideIncomeGroup", "NO",
             "-showGroupTotals", "YES",
             "-showBudgetCheckInStrip", "YES",
@@ -90,8 +92,11 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Show Overview"].exists, "display options should be inside their sheet")
         XCTAssertFalse(app.buttons["New Category"].exists, "category actions sit in a submenu")
         XCTAssertFalse(app.buttons["Budget options"].exists, "there is no second menu")
-        XCTAssertTrue(app.buttons["budget.monthNote"].waitForExistence(timeout: 5),
-                      "the month note should be directly in the menu")
+        // iOS 27 drops identifiers on menu actions.
+        let monthNote = app.buttons["Month note"]
+        XCTAssertTrue(monthNote.waitForExistence(timeout: 5))
+        monthNote.tap()
+        XCTAssertTrue(app.textViews["noteEditor"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -594,7 +599,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(optionsMenu.waitForExistence(timeout: 5))
         optionsMenu.tap()
         XCTAssertFalse(app.buttons["Notes"].exists)
-        XCTAssertTrue(app.buttons["budget.monthNote"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.buttons["Month note"].waitForExistence(timeout: 5),
                       "month notes should be a direct action in the menu")
     }
 }

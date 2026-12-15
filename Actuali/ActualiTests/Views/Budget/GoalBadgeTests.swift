@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Actuali
 
@@ -19,6 +20,16 @@ struct GoalBadgeTests {
                 for: category(available: available, goal: 100, longGoal: true), targetSymbol: "repeat"
             )
             #expect(badge?.symbol == symbol)
+        }
+    }
+
+    @Test func maskedBalanceNeverRevealsGoalProgress() {
+        for available in [-1, 0, 99, 100, 101] {
+            let badge = GoalBadge.make(
+                for: category(available: available, goal: 100, longGoal: true), targetSymbol: nil, isMasked: true
+            )
+            #expect(badge?.symbol == "target")
+            #expect(badge?.label.key == "Has a target")
         }
     }
 

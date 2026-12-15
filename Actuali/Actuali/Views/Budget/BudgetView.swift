@@ -165,12 +165,18 @@ struct BudgetView: View {
         NavigationStack {
             Group {
                 if let budget = budgetStore.currentBudgetMonth {
+                    let showGoals = budgetStore.goalTemplatesEnabled && budgetStore.showGoalIcons
                     loadedBudgetContent(budget)
                         .modifier(CategoryIconPicker(budgetID: budgetStore.currentBudgetId))
                         .environment(\.targetSymbols, targetSymbols)
-                        // Keyed on the data version too, so a synced note shows its target.
-                        .task(id: budgetStore.dataVersion) {
-                            targetSymbols = await budgetStore.categoryTargetSymbols()
+                        .task(id: showGoals ? budgetStore.dataVersion : nil) {
+                            guard showGoals else {
+                                targetSymbols = [:]
+                                return
+                            }
+                            let symbols = await budgetStore.categoryTargetSymbols()
+                            guard !Task.isCancelled else { return }
+                            targetSymbols = symbols
                         }
                 } else if !budgetStore.isLoading {
                     if budgetStore.isConnected, budgetStore.currentBudgetId == nil {

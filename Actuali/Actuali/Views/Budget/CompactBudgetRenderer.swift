@@ -249,7 +249,7 @@ private struct CompactOverviewAmount: View {
             .balancePill(
                 resultColor,
                 isMasked: budgetStore.hideBalances,
-                active: isResult
+                active: isResult && budgetStore.showBalancePills
             )
             .accessibilityLabel(ReportStrings.format(
                 "%@, %@",

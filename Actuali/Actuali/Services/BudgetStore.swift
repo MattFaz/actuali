@@ -740,11 +740,12 @@ final class BudgetStore: ObservableObject {
         guard let database, let rows = try? await database.fetchGoalTemplateCategories() else { return [:] }
         var symbols: [String: String] = [:]
         for row in rows where !row.isIncome {
-            let templates: [GoalTemplate] = if !row.sourceIsUI, let note = row.note,
-                                               GoalTemplateNotes.noteHasTemplates(note) {
+            let templates: [GoalTemplate] = if row.sourceIsUI {
+                row.goalDef.flatMap(GoalTemplate.decodeArray(fromJSON:)) ?? []
+            } else if let note = row.note, GoalTemplateNotes.noteHasTemplates(note) {
                 GoalTemplateNotes.parseTemplates(fromNote: note)
             } else {
-                row.goalDef.flatMap(GoalTemplate.decodeArray(fromJSON:)) ?? []
+                []
             }
             let targets = templates.filter { $0.directive != .error }
             if let first = targets.first {
@@ -10610,6 +10611,7 @@ final class BudgetStore: ObservableObject {
             cleanupDef: cleanup.isEmpty ? nil : CleanupTemplate.encodeArray(cleanup),
             source: "ui"
         )
+        dataVersion += 1
         try await database.tombstoneOrphanCleanupGroups()
     }
 
@@ -10693,6 +10695,7 @@ final class BudgetStore: ObservableObject {
             cleanupDef: cleanup.isEmpty ? nil : CleanupTemplate.encodeArray(cleanup),
             source: "notes"
         )
+        dataVersion += 1
         try await database?.tombstoneOrphanCleanupGroups()
     }
 
@@ -10748,6 +10751,7 @@ final class BudgetStore: ObservableObject {
             throw BudgetStoreError.syncNotConfigured
         }
         try await syncClient.setNote(id: id, note: note)
+        dataVersion += 1
     }
 
     // MARK: - Rules

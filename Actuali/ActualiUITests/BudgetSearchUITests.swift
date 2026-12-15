@@ -12,6 +12,11 @@ final class BudgetSearchUITests: XCTestCase {
         search.tap()
 
         XCTAssertTrue(app.navigationBars["All Accounts"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["transactions.searchField"].waitForExistence(timeout: 5), "the search field is open")
+        let field = app.textFields["transactions.searchField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        wait(for: [focused], timeout: 5)
+        field.typeText("rent")
+        XCTAssertEqual(field.value as? String, "rent")
     }
 }
