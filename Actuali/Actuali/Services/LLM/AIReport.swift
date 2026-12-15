@@ -2,8 +2,7 @@ import Foundation
 
 /// Only these filters can be requested. The model has no database handle or write operations.
 struct ReportLookup: Codable, Equatable, Sendable {
-    enum Topic: String, Codable, Sendable { case activity, planning }
-    var topic: Topic = .activity
+    var includePlanning = false
     var start = ""
     var end = ""
     var payee = ""
@@ -46,6 +45,10 @@ struct AIReport: Sendable {
     var questions: [String] = []
     var planning = false
 
+    var spending: MonthlyReview.Comparison {
+        MonthlyReview.Comparison(current: current.filter { $0.amount < 0 }, previous: previous.filter { $0.amount < 0 }, expenses: true)
+    }
+
     func facts(_ access: AIDataAccess) -> [AIData: [String]] {
         var lines = [AIData: [String]]()
         let payees = access.allows(.reportPayees)
@@ -57,14 +60,16 @@ struct AIReport: Sendable {
         func quote(_ name: String) -> String {
             String(reflecting: String(name.prefix(48)))
         }
-        if totals {
+        if totals, current.isEmpty, previous.isEmpty {
+            lines[.cashFlow] = ["No matching activity for \(period). Ask for clarification instead of reporting a zero total."]
+        } else if totals {
             let income = MonthlyReview.Comparison(current: current.filter { $0.amount > 0 }, previous: previous.filter { $0.amount > 0 })
-            let spending = MonthlyReview.Comparison(current: current.filter { $0.amount < 0 }, previous: previous.filter { $0.amount < 0 }, expenses: true)
+            let outflows = spending
             let net = MonthlyReview.Comparison(current: current, previous: previous)
-            lines[.cashFlow] = ["\(period). Matches \(current.count), prior \(previous.count). Selected / prior / change:",
-                                "Income \(money(income.amount)) / \(money(income.priorAmount)) / \(money(income.change))",
-                                "Spending \(money(spending.amount)) / \(money(spending.priorAmount)) / \(money(spending.change))",
-                                "Net \(money(net.amount)) / \(money(net.priorAmount)) / \(money(net.change))"]
+            lines[.cashFlow] = ["\(period). Matches \(current.count), prior \(previous.count).",
+                                "Income \(money(income.amount)) prior \(money(income.priorAmount)) change \(money(income.change))",
+                                "Total spent in selected period: \(currency) \(money(outflows.amount)). Prior spending: \(money(outflows.priorAmount)). Spending change: \(money(outflows.change)).",
+                                "Net \(money(net.amount)) prior \(money(net.priorAmount)) change \(money(net.change))"]
         }
 
         func drivers(_ key: KeyPath<Transaction, String?>) -> [String] {

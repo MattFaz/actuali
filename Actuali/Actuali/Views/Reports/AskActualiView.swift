@@ -12,6 +12,7 @@ struct AskActualiView: View {
         let answer: String
         let sources: [Transaction]
         let range: String
+        let spent: Int
     }
 
     @State private var turns: [Turn] = []
@@ -60,7 +61,10 @@ struct AskActualiView: View {
                                                 }
                                             }
                                         } label: {
-                                            Text(verbatim: turn.range)
+                                            VStack(alignment: .leading) {
+                                                LabeledContent("Spending", value: store.displayBalance(turn.spent, locale: locale))
+                                                Text(verbatim: turn.range).font(.caption)
+                                            }
                                         }
                                         .accessibilityIdentifier("askActuali.lookupSources")
                                     }
@@ -231,7 +235,7 @@ struct AskActualiView: View {
             if selected == nil {
                 report = AIReport(currency: currency, period: "Default comparison only. Requested lookup unavailable. Clarify the scope. " + initial.period,
                                   current: initial.current, previous: initial.previous, questions: prior)
-            } else if scope.topic == .planning {
+            } else if scope.includePlanning {
                 let month = String((dates?.upperBound ?? snapshot.today).iso.prefix(7))
                 report = try await store.aiReport(report, access: access, month: month,
                                                   today: snapshot.today, transactions: snapshot.transactions)
@@ -239,7 +243,7 @@ struct AskActualiView: View {
             let context = AIContext(access: access, provided: provided, budget: store, report: report)
             let reply = try await send(AskActualiAI.answerPrompt(context, locale: locale), uses: 0)
             let range = dates.map { "\($0.lowerBound.displayText) – \($0.upperBound.displayText)" } ?? ""
-            try turns.insert(Turn(question: question, answer: AskActualiAI.answer(reply), sources: report.current, range: range), at: 0)
+            try turns.insert(Turn(question: question, answer: AskActualiAI.answer(reply), sources: report.current, range: range, spent: report.spending.amount), at: 0)
             turns = Array(turns.prefix(8))
             questionFocused = false
             input = ""

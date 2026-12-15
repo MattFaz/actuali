@@ -48,15 +48,18 @@ struct AskActualiEvalTests {
                 do {
                     let plan = try await client.completeReport(AskActualiAI.lookupPrompt(rich, today: today), provider: config.provider)
                     let lookup = try JSONDecoder().decode(ReportLookup.self, from: Data(plan.text.utf8))
-                    if lookup.topic != .activity || lookup.start != "2026-01-01" || lookup.end != today.iso || !lookup.payee.localizedStandardContains("Market") {
+                    if lookup.includePlanning || lookup.start != "2026-01-01" || lookup.end != today.iso || !lookup.payee.localizedStandardContains("Market") {
                         problems.append("Wrong year-to-date merchant lookup \(plan.text)")
                     }
                     let selected = try await snapshot.report(for: lookup, access: .init(feature: feature), currency: "AUD", questions: [])
+                    if selected.spending.amount != 4250 {
+                        problems.append("Wrong source total for \(plan.text)")
+                    }
                     let facts = AIContext(access: .init(feature: feature), provided: .init(question: question), budget: Budget(), report: selected)
                     let reply = try await client.completeReport(AskActualiAI.answerPrompt(facts, locale: Locale(identifier: "en")), provider: config.provider)
                     let answer = try AskActualiAI.answer(reply.text)
                     if !answer.contains("42.5") {
-                        problems.append("Missing local spending total")
+                        problems.append("Missing local spending total in \(answer) for \(plan.text)")
                     }
                     let prices = config.provider.prices(for: config.model)
                     if let first = plan.usage.costUSD(at: prices), let second = reply.usage.costUSD(at: prices) {
