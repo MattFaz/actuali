@@ -125,7 +125,9 @@ private struct SignatureAuditSheet: View {
     let variant: SignatureVariant
     var accented = false
     var dynamicType: DynamicTypeSize = .large
-    var families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .previewExtraLargePortrait]
+    /// The families the widgets declare: Extra Large Portrait only where it
+    /// exists, so the list never holds Large twice.
+    var families: [WidgetFamily] = SignatureVariant.families
     var entries: [SignatureEntry] = SignatureTab.allCases.map { .sample(tab: $0) }
 
     var body: some View {
