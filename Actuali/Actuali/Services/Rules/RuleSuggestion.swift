@@ -14,6 +14,10 @@ struct RuleSuggestion: Identifiable {
         Self.draft(payee: id, categoryId: categoryId)
     }
 
+    var dismissalId: String {
+        Self.dismissalId(payee: id, categoryId: categoryId)
+    }
+
     static func dismissalId(payee: String, categoryId: String) -> String {
         "rule:\(payee):\(categoryId)"
     }

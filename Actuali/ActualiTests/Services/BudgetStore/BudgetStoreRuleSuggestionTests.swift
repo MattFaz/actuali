@@ -47,6 +47,14 @@ struct BudgetStoreRuleSuggestionTests {
         try database.insertTransaction(child)
         #expect(await store.ruleSuggestions().isEmpty)
         #expect(try await database.fetchTransactions(ids: [child.id]).isEmpty)
+        // Web-created split lines can inherit the payee from the parent.
+        child.payeeId = nil
+        try database.updateTransaction(child)
+        #expect(await store.ruleSuggestions().isEmpty)
+        child.payeeId = "another-shop"
+        try database.updateTransaction(child)
+        #expect(await store.ruleSuggestions().count == 1)
+        child.payeeId = nil
         child.categoryId = "food"
         try database.updateTransaction(child)
         let suggestions = await store.ruleSuggestions()

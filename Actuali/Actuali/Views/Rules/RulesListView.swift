@@ -140,6 +140,14 @@ struct RulesListView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("ruleSuggestion.\(suggestion.id)")
+                        .swipeActions(allowsFullSwipe: false) {
+                            Button("Dismiss") {
+                                guard let budgetId = budgetStore.currentBudgetId else { return }
+                                SmartInboxItem.dismiss(suggestion.dismissalId, in: budgetId)
+                                suggestions.removeAll { $0.id == suggestion.id }
+                            }
+                            .accessibilityIdentifier("ruleSuggestion.dismiss")
+                        }
                     }
                 }
             }

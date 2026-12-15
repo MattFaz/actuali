@@ -10868,7 +10868,7 @@ final class BudgetStore: ObservableObject {
         let dismissed = SmartInboxItem.dismissed(in: budgetId)
         return RuleSuggestion.candidates(edits: edits, live: live, rules: existing).filter {
             validPayees.contains($0.id) && validCategories.contains($0.categoryId) &&
-                !dismissed.contains(RuleSuggestion.dismissalId(payee: $0.id, categoryId: $0.categoryId))
+                !dismissed.contains($0.dismissalId)
         }
     }
 

@@ -36,7 +36,11 @@ struct SmartInboxItem: Identifiable, Equatable {
     }
 
     func dismiss(in budgetId: String, defaults: UserDefaults = .standard) {
-        let ids = Self.dismissed(in: budgetId, defaults: defaults).union([id])
+        Self.dismiss(id, in: budgetId, defaults: defaults)
+    }
+
+    static func dismiss(_ id: String, in budgetId: String, defaults: UserDefaults = .standard) {
+        let ids = dismissed(in: budgetId, defaults: defaults).union([id])
         defaults.set(Array(ids), forKey: "smartInbox.dismissed." + budgetId)
     }
 

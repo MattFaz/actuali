@@ -157,6 +157,11 @@ final class SettingsNavigationUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        suggestion.swipeLeft()
+        let dismiss = app.buttons["ruleSuggestion.dismiss"].firstMatch
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
+        dismiss.tap()
+        XCTAssertTrue(suggestion.waitForNonExistence(timeout: 5))
     }
 
     @MainActor
