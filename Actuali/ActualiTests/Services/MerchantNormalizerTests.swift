@@ -2,6 +2,11 @@ import Testing
 @testable import Actuali
 
 struct MerchantNormalizerTests {
+    @Test(arguments: ["POS PURCHASE", "debit card purchase", "VISA PURCHASE"])
+    func stripsBankLabelBeforeProcessor(_ label: String) {
+        #expect(MerchantNormalizer.normalize("\(label) SQ *MYMARKET #121") == MerchantNormalizer.normalize("SQ *MYMARKET #121"))
+    }
+
     @Test func stripsSquarePrefix() {
         #expect(MerchantNormalizer.normalize("SQ *BLUE BOTTLE") == "Blue Bottle")
         #expect(MerchantNormalizer.normalize("sq *blue bottle") == "Blue Bottle")

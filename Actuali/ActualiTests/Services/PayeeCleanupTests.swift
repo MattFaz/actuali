@@ -55,6 +55,24 @@ struct PayeeCleanupTests {
         }
     }
 
+    @MainActor @Test func openingBalanceIsExcludedOnBothReadPaths() async throws {
+        let (database, path) = try await makeTestDatabase(TestSchema.core)
+        defer { cleanup(path) }
+        let store = try await makeTestStore(database: database)
+        try database.insertPayee(noisy)
+        var opening = transaction(noisy)
+        opening.startingBalanceFlag = true
+        try database.insertTransaction(opening)
+
+        let snapshot = try await store.fetchAllLiveTransactions()
+        let single = try #require(try await database.fetchTransaction(id: opening.id))
+        let listed = try #require(snapshot.transactions.first { $0.id == opening.id })
+        for row in [single, listed] {
+            #expect(row.startingBalanceFlag)
+            #expect(PayeeCleanup(payees: [noisy]).suggestion(for: row) == nil)
+        }
+    }
+
     @MainActor @Test func aiMatchMustStillExistAndOnlyChangesOneRow() async throws {
         let (database, path) = try await makeTestDatabase(TestSchema.core)
         defer { cleanup(path) }

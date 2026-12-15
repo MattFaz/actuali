@@ -36,7 +36,9 @@ struct PayeeCleanupView: View {
         }
         .disabled(saving)
         .navigationTitle(String(localized: "Payee Cleanup"))
-        .task(id: store.dataVersion) { await load() }
+        // ponytail: scan all live rows on entry and after review. For large budgets,
+        // narrow the query to eligible transactions before loading them.
+        .task { await load() }
         .sheet(item: $review) { suggestion in
             NavigationStack {
                 List {
@@ -110,6 +112,7 @@ struct PayeeCleanupView: View {
             let result = try await PayeeCleanup.suggestions(transactions: snapshot.transactions, payees: store.payees)
             try Task.checkCancellation()
             suggestions = result
+            failure = nil
         } catch {
             if !Task.isCancelled {
                 suggestions = nil
@@ -123,9 +126,10 @@ struct PayeeCleanupView: View {
         defer { saving = false }
         failure = nil
         do {
-            if try await store.applyPayeeCleanup(suggestion, match: match) == false {
+            let applied = try await store.applyPayeeCleanup(suggestion, match: match)
+            await load()
+            if !applied, failure == nil {
                 failure = String(localized: "This suggestion has changed. Review the updated list.")
-                await load()
             }
         } catch {
             failure = error.localizedDescription

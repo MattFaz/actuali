@@ -19,9 +19,11 @@ enum MerchantNormalizer {
         try! NSRegularExpression(pattern: #"\s+#\d+\s*$"#, options: [])
 
     static func normalize(_ raw: String) -> String {
-        var s = raw.trimmingCharacters(in: .whitespaces)
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"(?i)^(?:POS PURCHASE|DEBIT CARD PURCHASE|VISA PURCHASE)\s+"#,
+                                  with: "", options: .regularExpression)
 
-        // Strip leading prefix (first match wins; case-insensitive).
+        // A bank purchase label can wrap a processor prefix.
         for prefix in leadingPrefixes {
             if s.range(of: prefix, options: [.caseInsensitive, .anchored]) != nil {
                 s = String(s.dropFirst(prefix.count))

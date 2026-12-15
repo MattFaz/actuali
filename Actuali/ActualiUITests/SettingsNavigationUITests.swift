@@ -111,6 +111,12 @@ final class SettingsNavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["payeeCleanup.saveLocal"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+
+        let reviewed = app.buttons[row.identifier]
+        row.tap()
+        app.buttons["payeeCleanup.saveLocal"].tap()
+        XCTAssertTrue(reviewed.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
     }
 
     @MainActor

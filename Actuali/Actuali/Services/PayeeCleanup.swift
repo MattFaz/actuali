@@ -66,18 +66,12 @@ struct PayeeCleanup {
             guard transaction.payeeName == nil, let imported = transaction.importedPayee else { return nil }
             source = imported
         }
-        let merchant = source.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: #"(?i)^(?:POS PURCHASE|DEBIT CARD PURCHASE|VISA PURCHASE)\s+"#,
-                                  with: "", options: .regularExpression)
-        let name = MerchantNormalizer.normalize(merchant)
+        let name = MerchantNormalizer.normalize(source)
         let key = name.lowercased()
         guard name.contains(where: \.isLetter), !transfers.contains(key) else { return nil }
         let target = canonical[key]
-        if let id = transaction.payeeId {
-            guard target?.id != id else { return nil }
-            if target == nil, source.lowercased() == key {
-                return nil
-            }
+        if let id = transaction.payeeId, target?.id == id {
+            return nil
         }
         return Suggestion(transaction: transaction, name: target?.name ?? name, payee: target)
     }
