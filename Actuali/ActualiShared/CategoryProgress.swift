@@ -10,21 +10,31 @@ enum CategoryProgressState: String, CaseIterable, Hashable, Codable {
     case spending
     case spent
     case overspent
+    /// The goal states are for categories whose bar measures the balance
+    /// against a target instead of spending (`CategoryBudget.usesGoalProgress`).
+    case goalInProgress
+    case goalReached
+    case goalOverfunded
 
     /// The status color when the user hasn't picked their own. The hues are
     /// Actua's on Android, light then dark: red for overspent, gray for
-    /// spent and unassigned, green for funded and partly spent.
+    /// spent and unassigned, green for funded, partly spent and a reached
+    /// goal, amber for a goal in progress, blue for one funded past its target.
     var tint: Color {
         switch self {
         case .overspent: Self.red
         case .spent, .unassigned: Self.gray
-        case .spending, .funded: Self.green
+        case .spending, .funded, .goalReached: Self.green
+        case .goalInProgress: Self.amber
+        case .goalOverfunded: Self.blue
         }
     }
 
     private static let red = Color(light: 0xE0201A, dark: 0xEF4444)
     private static let gray = Color(light: 0x6B7280, dark: 0x9CA3AF)
     private static let green = Color(light: 0x16A34A, dark: 0x4ADE80)
+    private static let amber = Color(light: 0xD97706, dark: 0xFBBF24)
+    private static let blue = Color(light: 0x0284C7, dark: 0x38BDF8)
 
     /// The status color: the user's pick in the Budget view options, or the
     /// tint. One rule for the Budget tab and the widgets.
@@ -35,9 +45,13 @@ enum CategoryProgressState: String, CaseIterable, Hashable, Codable {
     /// The bar's track behind a fill in `status`, in the Budget tab and the
     /// widgets alike. Inverted bars empty as money runs out, so the status
     /// color has to live in the track or an overspent row reads as a spent
-    /// one.
+    /// one. A goal bar fills as the target is funded, so it never inverts and
+    /// its track stays neutral.
     func trackColor(status: Color, inverted: Bool) -> Color {
-        inverted || self == .funded ? status.opacity(0.25) : Color(.systemFill)
+        switch self {
+        case .goalInProgress, .goalReached, .goalOverfunded: Color(.systemFill)
+        default: inverted || self == .funded ? status.opacity(0.25) : Color(.systemFill)
+        }
     }
 }
 

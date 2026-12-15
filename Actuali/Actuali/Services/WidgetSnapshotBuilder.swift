@@ -119,7 +119,7 @@ extension WidgetSnapshot {
                     progress: !balancesHidden && $0.showsProgressBar(hiding: hiddenProgressCategoryIds)
                         ? WidgetCategoryProgress(
                             fill: $0.progressFraction(inverted: progressBarsInverted),
-                            state: $0.progressState,
+                            state: $0.statusState,
                             accessibilityLabel: $0.progressAccessibilityLabel(locale: locale)
                         )
                         : nil

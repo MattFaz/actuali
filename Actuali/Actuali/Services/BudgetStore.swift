@@ -757,14 +757,7 @@ final class BudgetStore: ObservableObject {
         guard let database, let rows = try? await database.fetchGoalTemplateCategories() else { return [:] }
         var symbols: [String: String] = [:]
         for row in rows where !row.isIncome {
-            let templates: [GoalTemplate] = if row.sourceIsUI {
-                row.goalDef.flatMap(GoalTemplate.decodeArray(fromJSON:)) ?? []
-            } else if let note = row.note, GoalTemplateNotes.noteHasTemplates(note) {
-                GoalTemplateNotes.parseTemplates(fromNote: note)
-            } else {
-                []
-            }
-            let targets = templates.filter { $0.directive != .error }
+            let targets = row.templates
             if let first = targets.first {
                 symbols[row.id] = targets.count > 1 ? "target" : Self.targetSymbol(first.type)
             }

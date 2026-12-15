@@ -167,6 +167,10 @@ struct CategoryBudget: Identifiable, Hashable {
     /// from `carryover`, which is the amount that actually rolled in.
     var carryoverEnabled = false
 
+    /// What the category's templates say about its bar; nil until they are
+    /// read (previews, a budget whose templates can't be loaded).
+    var goalTarget: GoalProgressTarget?
+
     var isEffectivelyHidden: Bool {
         hidden || groupHidden
     }
@@ -215,7 +219,8 @@ struct CategoryBudget: Identifiable, Hashable {
     /// when inverted. Zero capacity stays empty either way — there is no
     /// money left to draw.
     func progressFraction(inverted: Bool) -> Double {
-        inverted && progressCapacity > 0 ? 1 - progressFraction : progressFraction
+        if usesGoalProgress { return goalFraction }
+        return inverted && progressCapacity > 0 ? 1 - progressFraction : progressFraction
     }
 
     /// Healthy but close to running out: at least 80% of what this category
@@ -225,9 +230,10 @@ struct CategoryBudget: Identifiable, Hashable {
         !isOverspent && available > 0 && spent < 0 && progressFraction >= 0.8
     }
 
-    /// A bar with no budget and no activity carries no information.
+    /// A bar with no budget and no activity carries no information, unless
+    /// it shows a goal.
     var showsProgressBar: Bool {
-        budgeted != 0 || spent != 0
+        usesGoalProgress || budgeted != 0 || spent != 0
     }
 
     /// Whether this row has a bar, given the categories whose bar the user
@@ -235,6 +241,50 @@ struct CategoryBudget: Identifiable, Hashable {
     /// with their own switch on and balances shown.
     func showsProgressBar(hiding hiddenIds: Set<String>) -> Bool {
         showsProgressBar && !hiddenIds.contains(categoryId)
+    }
+
+    /// Whether the bar measures the balance against a target, not spending
+    /// (Actua's `usesGoalProgress`). A long-term goal always does; by-date and
+    /// schedule targets do when nothing else funds the category; with no
+    /// templates read, the synced `long_goal` flag decides.
+    var usesGoalProgress: Bool {
+        switch goalTarget?.mode {
+        case .balance, .monthlyRequest: true
+        case .spending: false
+        case .undecided, nil: longGoal
+        }
+    }
+
+    /// The full balance the category works toward: its templates' target, else
+    /// the month's synced goal.
+    private var effectiveGoal: Int? {
+        goalTarget?.balanceGoal ?? goal.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// Balance share of the target, 0...1. Without a target it is the share
+    /// of this month's budgeted amount that is left.
+    private var goalFraction: Double {
+        guard let reference = effectiveGoal ?? (budgeted > 0 ? budgeted : nil) else { return 0 }
+        return min(max(Double(available) / Double(reference), 0), 1)
+    }
+
+    /// The state behind the status dot and the bar's color. Goal categories
+    /// read the balance against their target (Actua's `progressBarState`);
+    /// all others read `progressState`.
+    var statusState: CategoryProgressState {
+        guard usesGoalProgress else { return progressState }
+        if available < 0 { return .overspent }
+        // By-date and schedule targets are funded once this month's budgeted
+        // amount reaches the month's request, however far off the full target is.
+        let tracksMonthlyRequest = goalTarget?.mode == .monthlyRequest
+        let request = goal.flatMap { $0 > 0 ? $0 : nil }
+        let tracked = tracksMonthlyRequest ? budgeted : available
+        let overshootable = tracksMonthlyRequest ? request : effectiveGoal
+        if let overshootable, tracked > overshootable { return .goalOverfunded }
+        // Only a real target can be overshot; the budgeted-amount fallback just reads as reached.
+        let target = overshootable ?? (budgeted > 0 ? budgeted : nil)
+        if let target, tracked >= target { return .goalReached }
+        return .goalInProgress
     }
 
     /// A compact, mode-neutral description of where this category stands.
@@ -253,6 +303,58 @@ struct CategoryBudget: Identifiable, Hashable {
             return .spending
         }
         return .funded
+    }
+}
+
+/// How a category's templates steer its progress bar, worked out from its
+/// note or stored automations (Actua's `usesGoalProgress`,
+/// `tracksMonthlyRequest` and `targetBalanceGoal`).
+struct GoalProgressTarget: Hashable, Sendable {
+    enum Mode: Hashable, Sendable {
+        /// Funding that is more than by-date and schedule targets: the bar
+        /// stays a spending bar.
+        case spending
+        /// A long-term goal: the bar and colors follow the balance.
+        case balance
+        /// Only by-date and schedule targets: the bar follows the balance, the
+        /// colors follow this month's request.
+        case monthlyRequest
+        /// No funding templates: the synced `long_goal` flag decides.
+        case undecided
+    }
+
+    var mode: Mode
+    /// The full target, cents: the goal, else by-date amounts plus schedule amounts.
+    var balanceGoal: Int?
+
+    init(mode: Mode, balanceGoal: Int?) {
+        self.mode = mode
+        self.balanceGoal = balanceGoal
+    }
+
+    /// `scheduleAmount` is a schedule template's amount in cents, 0 where its
+    /// schedule is unknown.
+    init(templates: [GoalTemplate], scheduleAmount: (GoalTemplate) -> Int) {
+        let templates = templates.filter { $0.directive != .error }
+        // A balance cap and a long-term goal are options, not funding.
+        let funding = templates.filter {
+            $0.type != .goal && $0.type != .limit && !($0.type == .simple && $0.monthly == nil)
+        }
+        let isBalanceTarget = { (template: GoalTemplate) in template.type == .by || template.type == .schedule }
+        if let goal = templates.first(where: { $0.type == .goal }) {
+            mode = .balance
+            balanceGoal = goal.amount.map(BudgetMonthMath.amountToInteger)
+        } else {
+            mode = funding.isEmpty ? .undecided : funding.allSatisfy(isBalanceTarget) ? .monthlyRequest : .spending
+            balanceGoal = funding.reduce(0) { total, template in
+                switch template.type {
+                case .by: total + (template.amount.map(BudgetMonthMath.amountToInteger) ?? 0)
+                case .schedule: total + scheduleAmount(template)
+                default: total
+                }
+            }
+        }
+        if let amount = balanceGoal, amount <= 0 { balanceGoal = nil }
     }
 }
 

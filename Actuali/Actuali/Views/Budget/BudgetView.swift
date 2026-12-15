@@ -1463,7 +1463,7 @@ struct CleanCategoryBudgetRow: View {
                 } label: {
                     HStack(spacing: 6) {
                         if budgetStore.showCategoryStatusDots {
-                            CompactCategoryStatusDot(state: category.progressState)
+                            CompactCategoryStatusDot(state: category.statusState)
                         }
                         CategoryIcon(id: category.categoryId)
                         Text(category.categoryName)
@@ -2493,6 +2493,9 @@ extension CategoryProgressState {
         case .spending: ReportStrings.text("budget.status.partiallySpent", locale: locale, bundle: bundle)
         case .funded: ReportStrings.text("budget.status.funded", locale: locale, bundle: bundle)
         case .unassigned: ReportStrings.text("budget.status.noMoneyAssigned", locale: locale, bundle: bundle)
+        case .goalInProgress: ReportStrings.text("budget.status.goalInProgress", locale: locale, bundle: bundle)
+        case .goalReached: ReportStrings.text("budget.status.goalReached", locale: locale, bundle: bundle)
+        case .goalOverfunded: ReportStrings.text("budget.status.goalOverfunded", locale: locale, bundle: bundle)
         }
     }
 }
@@ -2501,7 +2504,15 @@ extension CategoryBudget {
     /// What VoiceOver reads for the row's progress bar. The widgets read
     /// the same words, which the app writes into their snapshot.
     func progressAccessibilityLabel(locale: Locale) -> String {
-        ReportStrings.format(
+        if usesGoalProgress {
+            return ReportStrings.format(
+                "%@, %lld percent of goal",
+                statusState.statusText(locale: locale),
+                Int64((progressFraction(inverted: false) * 100).rounded()),
+                locale: locale
+            )
+        }
+        return ReportStrings.format(
             "%@, spent %lld percent of available",
             progressState.statusText(locale: locale),
             Int64((progressFraction * 100).rounded()),
@@ -2523,11 +2534,11 @@ struct CategoryProgressBar: View {
     }
 
     private var statusColor: Color {
-        budgetStore.categoryStatusDotColor(for: category.progressState)
+        budgetStore.categoryStatusDotColor(for: category.statusState)
     }
 
     private var trackTint: Color {
-        category.progressState.trackColor(status: statusColor, inverted: budgetStore.showInverseBudgetProgressBars)
+        category.statusState.trackColor(status: statusColor, inverted: budgetStore.showInverseBudgetProgressBars)
     }
 
     var body: some View {
