@@ -336,6 +336,47 @@ struct OpenRouterClientTests {
 /// only way data reaches a feature, and it carries only what is allowed.
 @MainActor
 struct AIContextTests {
+    @Test func inboxRestrictsModelToAvailableSuggestions() throws {
+        for counts: [SmartInboxAI.Kind: Int] in [[.rule: 10], [.category: 2, .priceRise: 1, .duplicate: 0]] {
+            let context = AIContext(access: .init(feature: .smartInbox), provided: .init(inboxCounts: counts), budget: StubBudget([]))
+            let prompt = try SmartInboxAI.prompt(context, locale: .current)
+            let schema = try JSONSerialization.jsonObject(with: prompt.schema) as? [String: Any]
+            let properties = schema?["properties"] as? [String: [String: Any]]
+            let choices = try #require(properties?["first"]?["enum"] as? [String])
+            #expect(Set(choices) == Set(counts.filter { $0.value > 0 }.keys.map(\.rawValue)))
+            #expect(!prompt.text.contains("duplicate"))
+            #expect(!prompt.system.contains("duplicate"))
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func inboxOnlySharesSuggestionCounts(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .smartInbox)
+        let provided = AIProvided(inboxCounts: [.rule: 3, .duplicate: 1], question: "Secret question", transactionDescription: "Private", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .inboxCounts, count: 2)])
+        let prompt = try SmartInboxAI.prompt(context, locale: Locale(identifier: "de_CH@currency=CHF"))
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("Response language: de"))
+        #expect(!text.contains("de_CH"))
+        #expect(!text.contains("CHF"))
+        #expect(text.contains("duplicate: 1"))
+        #expect(text.contains("rule: 3"))
+        for secret in ["Private", "Secret", "cat-secret"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .monthlyReview), provided: provided, budget: budget)
+        #expect(other.inboxCounts.isEmpty)
+        #expect(throws: LLMError.invalidResponse) { try SmartInboxAI.prompt(other, locale: .current) }
+        #expect(try SmartInboxAI.priority(#"{"first":"rule","reason":"Check repeat purchases."}"#, in: context).first == .rule)
+        for reply in ["{}", #"{"first":"delete","reason":"x"}"#, #"{"first":"category","reason":"x"}"#, #"{"first":"rule","reason":" "}"#] {
+            #expect(throws: LLMError.invalidResponse) { try SmartInboxAI.priority(reply, in: context) }
+        }
+    }
+
     @Test func monthlyReviewHasOneComparisonPeriod() throws {
         let rows = [20_260_101, 20_251_201].map { date in
             Transaction(id: String(date), accountId: "demo", date: date, amount: 100, cleared: true, reconciled: false, isParent: false, tombstone: false)

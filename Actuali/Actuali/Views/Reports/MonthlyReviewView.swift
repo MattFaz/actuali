@@ -172,88 +172,19 @@ struct MonthlyReviewView: View {
 }
 
 private struct MonthlyReviewSummary: View {
-    @EnvironmentObject private var store: BudgetStore
-    @Environment(\.locale) private var locale
     let review: MonthlyReview
-    @State private var provider: LLMProvider?
-    @State private var confirming = false
-    @State private var generating = false
     @State private var summary: String?
-    @State private var failure: String?
-
-    private let feature = AIFeature.monthlyReview
-    private var name: String {
-        provider?.displayName ?? ""
-    }
 
     var body: some View {
-        Section {
-            if let summary {
-                Text(verbatim: summary)
-                    .accessibilityIdentifier("monthlyReview.summary")
-            } else if generating {
-                ProgressView()
-            } else if let provider {
-                Button {
-                    if provider.isOnDevice {
-                        generating = true
-                    } else {
-                        confirming = true
-                    }
-                } label: {
-                    Label("Generate summary", systemImage: "sparkles")
-                }
-                .accessibilityIdentifier("monthlyReview.generate")
-                .alert(String(localized: "Send to \(name)"), isPresented: $confirming) {
-                    Button("Cancel", role: .cancel) {}
-                    Button("Send") {
-                        guard LLMSettings().provider == provider else { return }
-                        LLMSettings().recordConsent(to: provider)
-                        generating = true
-                    }
-                } message: {
-                    Text(verbatim: feature.note + "\n\n" + String(localized: "\(name)'s own privacy policy applies to what it receives."))
-                }
-                if let failure {
-                    Text(verbatim: failure).foregroundStyle(.red)
-                }
-            } else {
-                Text("Set up AI in More → AI Assistant to generate a summary.")
-                    .foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("AI summary")
-        } footer: {
-            if provider != nil {
-                Text(verbatim: name + " · " + feature.note)
-            }
-        }
-        .onAppear {
-            let settings = LLMSettings()
-            if !generating, summary == nil {
-                provider = settings.isConfigured ? settings.provider : nil
-            }
-        }
-        .task(id: generating) {
-            guard generating, let provider else { return }
-            defer { generating = false }
-            failure = nil
-            let settings = LLMSettings()
-            do {
-                guard settings.provider == provider, settings.hasConsented(to: provider) else { throw LLMError.invalidResponse }
-                let context = AIContext(access: settings.access(for: feature, provider: provider),
-                                        provided: .init(monthlyTrends: .init(review)), budget: store)
-                let client = try settings.makeClient(for: feature, provider: provider)
-                try Task.checkCancellation()
-                let reply = try await client.complete(MonthlyReviewAI.prompt(context, locale: locale))
-                LLMUsageLog(feature: feature, provider: provider).record(reply.usage, uses: 1)
-                guard !Task.isCancelled, settings.provider == provider else { return }
-                summary = try MonthlyReviewAI.summary(reply.text)
-            } catch {
-                if !Task.isCancelled {
-                    failure = error.localizedDescription
-                }
-            }
+        AIReviewSection(
+            feature: .monthlyReview, header: "AI summary", action: "Generate summary",
+            setup: "Set up AI in More → AI Assistant to generate a summary.",
+            actionID: "monthlyReview.generate", provided: .init(monthlyTrends: .init(review)),
+            prompt: MonthlyReviewAI.prompt, parse: { text, _ in try MonthlyReviewAI.summary(text) },
+            result: $summary
+        ) { summary in
+            Text(verbatim: summary)
+                .accessibilityIdentifier("monthlyReview.summary")
         }
     }
 }
