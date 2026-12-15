@@ -116,6 +116,11 @@ struct SignatureTheme {
         let redOnLight = Color(hex: 0xa91e2c)
         switch (variant, colorScheme) {
         case (.dark, _), (.light, .dark):
+            // The track over glass is lighter than the ground's, and the bar's
+            // leading purple measures 1.55:1 on it at the lightest ground stop
+            // (1.67 at the midpoint, 1.80 at the darkest). On glass that stop
+            // is lifted in its own hue to #9a81d5: 3.07, 3.30 and 3.57:1. The
+            // trailing violet already holds 4.07:1 at worst and stays.
             let violet = Color(hex: 0xb794f6)
             return SignatureTheme(
                 ground: [Color(hex: 0x1d1433), Color(hex: 0x241743), Color(hex: 0x2e1a56)],
@@ -124,7 +129,8 @@ struct SignatureTheme {
                 glassFill: violet.opacity(0.10), glassBorder: violet.opacity(0.20),
                 activeTabFill: Color(hex: 0x6b46c1), activeTabText: .white,
                 bar: [Color(hex: 0x6b46c1), violet], barTrack: violet.opacity(0.14), divider: violet.opacity(0.16),
-                serifAmounts: false, accented: false, red: red, redText: Color(hex: 0xe77b86), orange: orange, grey: grey
+                serifAmounts: false, accented: false, red: red, redText: Color(hex: 0xe77b86), orange: orange, grey: grey,
+                glassBar: [Color(hex: 0x9a81d5), violet]
             )
         case (.light, _):
             let purple = Color(hex: 0x6b46c1)
@@ -172,11 +178,17 @@ struct SignatureTheme {
                 // Muted (#5D7263) and brass as text (#A37F22) take the nearest
                 // values that hold 4.5:1 and 3:1 (To Budget is large text) at the
                 // darkest stop and on glass; the frame and bars keep the brass.
+                // On the track over glass the brass end of the bar measures
+                // 2.25:1 at the darkest stop (2.48 at the midpoint, 2.62 at the
+                // lightest), so the glass bar darkens it in the same hue to
+                // #886a1c: 3.06, 3.38 and 3.56:1. The emerald stop holds 5.48 at
+                // worst and stays.
                 ink: emerald, muted: Color(hex: 0x4f6154), accent: Color(hex: 0x94731f),
                 glassFill: emerald.opacity(0.06), glassBorder: emerald.opacity(0.18),
                 activeTabFill: emerald, activeTabText: Color(hex: 0xf7f3e8),
                 bar: [emerald, brass], barTrack: emerald.opacity(0.10), divider: emerald.opacity(0.14),
-                serifAmounts: true, accented: false, red: red, redText: redOnLight, orange: orange, grey: grey
+                serifAmounts: true, accented: false, red: red, redText: redOnLight, orange: orange, grey: grey,
+                glassBar: [emerald, Color(hex: 0x886a1c)]
             )
         }
     }
