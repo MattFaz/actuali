@@ -48,13 +48,11 @@ struct AIProvided: Sendable, Equatable {
 /// A new kind of data gets a case in `AIData`, a property here, a line in
 /// `init`, a disclosure count, and for budget data a method in `AIBudgetData`.
 ///
-/// ponytail: the kinds so far don't refer to one another. Transactions will
-/// carry payee and category names, so when they are added this is where a
-/// name the user didn't allow has to be left out or replaced by a number,
-/// and where a kind that depends on another (transactions on accounts) and
-/// a kind with a scope (which accounts) are resolved.
 struct AIContext: Sendable, Equatable {
     let feature: AIFeature
+    let access: AIDataAccess
+    private(set) var reportCurrency: String?
+    private(set) var report: [AIData: [String]] = [:]
     let rulePair: RuleSuggestionAI.Pair?
     let inboxCounts: [SmartInboxAI.Kind: Int]
     let monthlyTrends: MonthlyReviewAI.Trends?
@@ -66,7 +64,14 @@ struct AIContext: Sendable, Equatable {
     private(set) var categories: [AICategory] = []
 
     @MainActor
-    init(access: AIDataAccess, provided: AIProvided, budget: some AIBudgetData) {
+    init(access: AIDataAccess, provided: AIProvided, budget: some AIBudgetData, report source: AIReport? = nil) {
+        self.access = access
+        if let source {
+            report = source.facts(access)
+            if !source.planning, report.keys.contains(where: { $0 != .recentQuestions }) {
+                reportCurrency = source.currency
+            }
+        }
         feature = access.feature
         rulePair = access.sharing(.rulePair, provided.rulePair) ?? nil
         inboxCounts = access.sharing(.inboxCounts, provided.inboxCounts) ?? [:]
@@ -96,6 +101,8 @@ struct AIManifest: Sendable, Equatable {
             switch data {
             case .rulePair: (data, context.rulePair == nil ? 0 : 1)
             case .inboxCounts: (data, context.inboxCounts.count)
+            case .cashFlow, .reportPayees, .reportCategories, .reportTransactions, .balances, .allocations, .payments, .recentQuestions:
+                (data, context.report[data]?.count ?? 0)
             case .monthlyTrends: (data, context.monthlyTrends == nil ? 0 : 1)
             case .question: (data, context.question.isEmpty ? 0 : 1)
             case .transactionDescription: (data, context.transactionDescription.isEmpty ? 0 : 1)

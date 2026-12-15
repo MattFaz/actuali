@@ -70,9 +70,9 @@ Add its folder here and a test beside `ReceiptImportEvalTests` that decodes
 its cases and scores a reply. `AIEval` supplies the rest: which models to run,
 the keys, the case folders and the report.
 
-AskActualiEvalTests checks month comparisons, merchant spending, purchase amounts and rejection of write requests. Only the synthetic question is sent to the provider.
+AskActualiEvalTests checks month comparisons, merchant spending, purchase amounts and rejection of write requests. It also checks a year-to-date merchant lookup and an answer grounded in synthetic financial data.
 
-MonthlyReviewEvalTests checks synthetic surplus and deficit summaries and rejects numeric claims. Only qualitative trends enter the prompt.
+MonthlyReviewEvalTests checks synthetic surplus and deficit summaries with qualitative trends alone and checks the exact amount in a detailed synthetic review.
 
 SmartInboxEvalTests checks which review task the model prioritizes using synthetic suggestion counts.
 

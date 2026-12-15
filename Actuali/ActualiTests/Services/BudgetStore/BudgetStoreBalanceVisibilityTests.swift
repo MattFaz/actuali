@@ -118,6 +118,37 @@ struct BudgetStoreBalanceVisibilityTests {
         #expect(!store.shakeFeedbackTrigger)
     }
 
+    @Test func shakeResponderPreservesTextFieldFocusAfterLateNotifications() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previousWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousWindow?.makeKey()
+        }
+
+        let responder = ShakeResponderView(isEnabled: true) {}
+        controller.view.addSubview(responder)
+        try #require(responder.isFirstResponder)
+        let field = UITextField()
+        controller.view.addSubview(field)
+        try #require(field.becomeFirstResponder())
+
+        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+        #expect(field.isFirstResponder)
+        NotificationCenter.default.post(name: UIWindow.didBecomeKeyNotification, object: window)
+        #expect(field.isFirstResponder)
+        #expect(!responder.isFirstResponder)
+
+        try #require(field.resignFirstResponder())
+        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+        #expect(responder.isFirstResponder)
+    }
+
     @Test func shakeResponderRoutesOnlyWhileEnabled() {
         var shakeCount = 0
         let responder = ShakeResponderView(isEnabled: true) { shakeCount += 1 }

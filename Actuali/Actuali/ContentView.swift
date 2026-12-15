@@ -273,7 +273,12 @@ final class ShakeResponderView: UIView {
     }
 
     private func updateFirstResponder() {
-        if isEnabled, window != nil {
+        if isEnabled, let window {
+            /// Keyboard and key-window notifications can arrive after a new field gained focus.
+            func hasFocusedInput(_ view: UIView) -> Bool {
+                (view.isFirstResponder && view is UITextInput) || view.subviews.contains(where: hasFocusedInput)
+            }
+            guard !isFirstResponder, !hasFocusedInput(window) else { return }
             becomeFirstResponder()
         } else if isFirstResponder {
             resignFirstResponder()
