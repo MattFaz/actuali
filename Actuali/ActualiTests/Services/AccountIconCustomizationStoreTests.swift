@@ -5,6 +5,41 @@ import UIKit
 
 @MainActor
 struct AccountIconCustomizationStoreTests {
+    @Test func categoryIconsSurviveReloadAndAccountPruningUntilResetOrBudgetRemoval() {
+        let (store, defaults, root, suite) = makeStore()
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        store.setCategoryIcon("lucide:gift", budgetID: "a", categoryID: "same")
+        store.setCategoryIcon("🎁", budgetID: "b", categoryID: "same")
+        store.setCategoryIcon("gift", budgetID: "b", categoryID: "income")
+        store.prune(accounts: [], budgetID: "a")
+        let reloaded = AccountIconCustomizationStore(defaults: defaults, applicationSupportDirectory: root)
+        #expect(reloaded.categoryIcons(for: nil).isEmpty)
+        #expect(reloaded.categoryIcons(for: "a") == ["same": "lucide:gift"])
+        reloaded.setCategoryIcon(nil, budgetID: "b", categoryID: "income")
+        reloaded.clear(budgetID: "a")
+        #expect(store.categoryIcons(for: "a").isEmpty)
+        #expect(store.categoryIcons(for: "b") == ["same": "🎁"])
+    }
+
+    @Test func accountIconsKeepTheirTintAndSupportExistingSymbolNames() {
+        let (store, defaults, root, suite) = makeStore()
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        for name in ["gift.fill", "lucide:gift", "🎁"] {
+            store.setSymbol(name, tintHex: "E34D59", budgetID: "a", accountID: "same")
+            let icon = store.customization(for: "a", accountID: "same")
+            #expect(icon?.symbolName == name)
+            #expect(icon?.tintHex == "E34D59")
+        }
+        store.clear(accountID: "same", budgetID: "a")
+        #expect(store.customization(for: "a", accountID: "same") == nil)
+    }
+
     @Test func sameAccountCustomizationIsIsolatedByBudget() {
         let (store, defaults, root, suite) = makeStore()
         defer {

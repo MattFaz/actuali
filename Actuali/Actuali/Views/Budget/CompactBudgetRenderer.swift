@@ -212,7 +212,7 @@ private struct CompactOverviewStat: View {
     }
 }
 
-private extension View {
+extension View {
     @ViewBuilder
     func balancePill(_ color: Color, isMasked: Bool, active: Bool) -> some View {
         if active {
@@ -249,7 +249,7 @@ private struct CompactOverviewAmount: View {
             .balancePill(
                 resultColor,
                 isMasked: budgetStore.hideBalances,
-                active: isResult
+                active: isResult && budgetStore.showBalancePills
             )
             .accessibilityLabel(ReportStrings.format(
                 "%@, %@",
@@ -533,7 +533,8 @@ struct CompactCategoryBudgetRow: View {
                     CompactAmountText(
                         amount: category.available,
                         isBalance: true,
-                        balanceColor: categoryBalanceColor
+                        balanceColor: categoryBalanceColor,
+                        goalCategory: category
                     )
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
@@ -600,6 +601,7 @@ struct CompactCategoryBudgetRow: View {
                 if showsStatusDots {
                     CompactCategoryStatusDot(state: category.progressState)
                 }
+                CategoryIcon(id: category.categoryId, compact: true)
                 Text(category.categoryName)
                     .font(.subheadline)
                     .foregroundStyle(.primary)
@@ -912,6 +914,7 @@ struct CompactIncomeCategoryRow: View {
         .accessibilityIdentifier("compactIncomeCategory.\(income.categoryId)")
         .opacity(isDimmed ? 0.5 : 1)
         .contextMenu {
+            PickCategoryIconButton(id: income.categoryId)
             if let onSetHidden {
                 Button {
                     onSetHidden(!isHidden)
@@ -932,11 +935,14 @@ struct CompactIncomeCategoryRow: View {
         Button {
             onShowTransactions(income, nil)
         } label: {
-            Text(income.categoryName)
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                CategoryIcon(id: income.categoryId, compact: true)
+                Text(income.categoryName)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(ReportStrings.format(
@@ -1009,21 +1015,32 @@ private struct CompactAmountText: View {
     let amount: Int
     var isBalance = false
     var balanceColor: Color?
+    /// The category whose goal icon sits inside the pill.
+    var goalCategory: CategoryBudget?
 
     var body: some View {
+        HStack(spacing: 3) {
+            if let goalCategory {
+                GoalIcon(category: goalCategory)
+            }
+            amountText
+        }
+        .foregroundStyle(foregroundColor)
+        .balancePill(
+            foregroundColor,
+            isMasked: budgetStore.hideBalances,
+            active: isBalance && budgetStore.showBalancePills
+        )
+    }
+
+    private var amountText: some View {
         Text(budgetStore.displayBalance(amount))
             .font(.footnote.weight(isBalance ? .semibold : .regular))
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.35)
             .allowsTightening(!dynamicTypeSize.isAccessibilitySize)
-            .foregroundStyle(foregroundColor)
             .animatedAmount(budgetStore.displayBalance(amount))
-            .balancePill(
-                foregroundColor,
-                isMasked: budgetStore.hideBalances,
-                active: isBalance
-            )
             .accessibilityLabel(budgetStore.displayBalance(amount))
     }
 

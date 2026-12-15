@@ -1,0 +1,95 @@
+import SwiftUI
+
+struct AIReviewSection<Result, Content: View>: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.locale) private var locale
+    let feature: AIFeature
+    let header: LocalizedStringKey
+    let action: LocalizedStringKey
+    let setup: LocalizedStringKey
+    let actionID: String
+    let provided: AIProvided
+    let prompt: (AIContext, Locale) throws -> AIPrompt
+    let parse: (String, AIContext) throws -> Result
+    @Binding var result: Result?
+    @ViewBuilder let content: (Result) -> Content
+
+    @State private var provider: LLMProvider?
+    @State private var confirming = false
+    @State private var generating = false
+    @State private var failure: String?
+
+    private var name: String {
+        provider.map { LLMSettings().recipientName(for: $0) } ?? ""
+    }
+
+    var body: some View {
+        Section {
+            if let result {
+                content(result)
+            } else if generating {
+                ProgressView()
+            } else if let provider {
+                Button {
+                    if provider.isOnDevice {
+                        generating = true
+                    } else {
+                        confirming = true
+                    }
+                } label: {
+                    Label(action, systemImage: "sparkles")
+                }
+                .accessibilityIdentifier(actionID)
+                .alert(String(localized: "Send to \(name)"), isPresented: $confirming) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Send") {
+                        guard LLMSettings().provider == provider else { return }
+                        LLMSettings().recordConsent(to: provider)
+                        generating = true
+                    }
+                } message: {
+                    Text(verbatim: feature.note + "\n\n" + String(localized: "\(name)'s own privacy policy applies to what it receives."))
+                }
+                if let failure {
+                    Text(verbatim: failure).foregroundStyle(.red)
+                }
+            } else {
+                Text(setup)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(header)
+        } footer: {
+            if provider != nil {
+                Text(verbatim: name + " · " + feature.note)
+            }
+        }
+        .onAppear {
+            let settings = LLMSettings()
+            if !generating, result == nil {
+                provider = settings.isConfigured ? settings.provider : nil
+            }
+        }
+        .task(id: generating) {
+            guard generating, let provider else { return }
+            defer { generating = false }
+            failure = nil
+            let settings = LLMSettings()
+            do {
+                guard settings.provider == provider, settings.hasConsented(to: provider) else { throw LLMError.invalidResponse }
+                let context = AIContext(access: settings.access(for: feature, provider: provider),
+                                        provided: provided, budget: store)
+                let client = try settings.makeClient(for: feature, provider: provider)
+                try Task.checkCancellation()
+                let reply = try await client.complete(prompt(context, locale))
+                LLMUsageLog(feature: feature, provider: provider).record(reply.usage, uses: 1)
+                guard !Task.isCancelled, settings.provider == provider else { return }
+                result = try parse(reply.text, context)
+            } catch {
+                if !Task.isCancelled {
+                    failure = error.localizedDescription
+                }
+            }
+        }
+    }
+}

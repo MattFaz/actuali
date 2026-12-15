@@ -17,6 +17,9 @@ struct RuleEditorView: View {
 
     private let ruleId: String
     private let isNew: Bool
+    private let original: Rule
+    private let rulePair: RuleSuggestionAI.Pair?
+    @State private var review: RuleSuggestionAI.Review?
     @State private var stage: Rule.Stage
     @State private var conditionsOp: Rule.ConditionsOp
     @State private var conditions: [Row<Rule.Condition>]
@@ -24,9 +27,11 @@ struct RuleEditorView: View {
     @State private var failureMessage: String?
     @State private var isSaving = false
 
-    init(rule: Rule) {
+    init(rule: Rule, isSuggestion: Bool = false, rulePair: RuleSuggestionAI.Pair? = nil) {
+        original = rule
+        self.rulePair = rulePair
         ruleId = rule.id
-        isNew = rule.conditions.isEmpty && rule.actions.isEmpty
+        isNew = isSuggestion || (rule.conditions.isEmpty && rule.actions.isEmpty)
         _stage = State(initialValue: rule.stage)
         _conditionsOp = State(initialValue: rule.conditionsOp)
         _conditions = State(initialValue: rule.conditions.map { Row(value: $0) })
@@ -40,6 +45,34 @@ struct RuleEditorView: View {
 
     var body: some View {
         Form {
+            if let rulePair, draft == original {
+                AIReviewSection(
+                    feature: .ruleSuggestions, header: "AI Assistant", action: "Review rule with AI",
+                    setup: "Set up AI in More → AI Assistant to review rules.",
+                    actionID: "ruleSuggestion.review", provided: .init(rulePair: rulePair),
+                    prompt: RuleSuggestionAI.prompt, parse: RuleSuggestionAI.review, result: $review
+                ) { result in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(result.scope == .consistent ? String(localized: "Likely a good fit") : String(localized: "Check for exceptions")).bold()
+                        Text(verbatim: result.reason)
+                    }
+                }
+            }
+
+            if isNew, conditions.isEmpty, actions.isEmpty {
+                NaturalLanguageDraftSection(example: "Categorize Whole Foods as Groceries except when notes contain work") { text in
+                    guard let rule = NaturalLanguageDraft.rule(
+                        text,
+                        categories: ruleChoices(for: "category", in: budgetStore),
+                        accounts: ruleChoices(for: "account", in: budgetStore)
+                    ) else { return false }
+                    conditionsOp = rule.conditionsOp
+                    conditions = rule.conditions.map { Row(value: $0) }
+                    actions = rule.actions.map { Row(value: $0) }
+                    return true
+                }
+            }
+
             Section {
                 Picker("Stage", selection: $stage) {
                     ForEach(Rule.Stage.allCases, id: \.self) { stage in

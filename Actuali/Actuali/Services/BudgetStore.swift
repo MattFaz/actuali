@@ -296,6 +296,10 @@ final class BudgetStore: ObservableObject {
     @Published var serverURL: String = "" {
         didSet {
             UserDefaults.standard.set(serverURL, forKey: "serverURL")
+            if Self.normalizedServerURL(oldValue) != Self.normalizedServerURL(serverURL) {
+                availableLoginMethods = []
+                ownerExists = true
+            }
         }
     }
 
@@ -347,22 +351,35 @@ final class BudgetStore: ObservableObject {
         !serverURL.isEmpty && !isLoading && !(passwordLoginActive && password.isEmpty)
     }
 
-    /// Set by a fresh sign-in and consumed by the budget section, so the
-    /// "select a budget" prompt appears once per connection rather than on
-    /// every visit to the screen.
-    var budgetSelectionPromptPending = false
-
-    /// Whether to show the post-connect budget prompt now. Clears the pending
-    /// flag either way: a connection that had nothing to offer shouldn't
-    /// prompt later out of the blue.
-    func consumeBudgetSelectionPrompt() -> Bool {
-        defer { budgetSelectionPromptPending = false }
-        return budgetSelectionPromptPending && currentBudgetId == nil && !remoteBudgets.isEmpty
-    }
-
     /// Whether the configured server offers OpenID/OAuth login.
     var supportsOpenIDLogin: Bool {
         availableLoginMethods.contains { $0.method == "openid" }
+    }
+
+    /// Whether OpenID is how this server signs in, so its button should lead
+    /// rather than a Connect that could only probe again.
+    var signsInWithOpenID: Bool {
+        supportsOpenIDLogin && !passwordLoginActive
+    }
+
+    /// Whether sign-in asks for a password: before the probe answers, when
+    /// password login is active, or when the first OpenID sign-in needs the
+    /// server password (no owner yet).
+    var asksForPassword: Bool {
+        availableLoginMethods.isEmpty || passwordLoginActive || requiresServerPassword
+    }
+
+    /// The password field's label. A first OpenID sign-in asks for the
+    /// server's password, which isn't the one used afterwards.
+    var passwordFieldLabel: String {
+        requiresServerPassword && !passwordLoginActive
+            ? String(localized: "Server password (first sign-in)")
+            : String(localized: "Password")
+    }
+
+    /// Custom headers that are actually sent: a row without a name is not.
+    var configuredCustomHeaderCount: Int {
+        customHeaders.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }.count
     }
 
     /// Whether the first OpenID sign-in must include the server password: the
@@ -734,6 +751,41 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// The goal icon for each expense category with a target, from its note's
+    /// template lines or its stored automations. Needs no template run.
+    func categoryTargetSymbols() async -> [String: String] {
+        guard let database, let rows = try? await database.fetchGoalTemplateCategories() else { return [:] }
+        var symbols: [String: String] = [:]
+        for row in rows where !row.isIncome {
+            let templates: [GoalTemplate] = if row.sourceIsUI {
+                row.goalDef.flatMap(GoalTemplate.decodeArray(fromJSON:)) ?? []
+            } else if let note = row.note, GoalTemplateNotes.noteHasTemplates(note) {
+                GoalTemplateNotes.parseTemplates(fromNote: note)
+            } else {
+                []
+            }
+            let targets = templates.filter { $0.directive != .error }
+            if let first = targets.first {
+                symbols[row.id] = targets.count > 1 ? "target" : Self.targetSymbol(first.type)
+            }
+        }
+        return symbols
+    }
+
+    nonisolated static func targetSymbol(_ kind: GoalTemplate.Kind) -> String {
+        switch kind {
+        case .periodic, .simple: "repeat"
+        case .schedule: "calendar"
+        case .by, .spend: "calendar.badge.clock"
+        case .percentage: "percent"
+        case .average, .copy: "clock.arrow.circlepath"
+        case .refill: "arrow.counterclockwise"
+        case .remainder: "banknote"
+        case .limit: "arrow.up.to.line"
+        case .goal, .error: "target"
+        }
+    }
+
     /// User-initiated budget type changes use Actual's synced `budgetType`
     /// preference. Refreshing the local budget after the write switches reads
     /// between `zero_budgets` and `reflect_budgets` immediately.
@@ -1066,6 +1118,18 @@ final class BudgetStore: ObservableObject {
     @Published var showOverspentBadge: Bool = true {
         didSet {
             UserDefaults.standard.set(showOverspentBadge, forKey: "showOverspentBadge")
+        }
+    }
+
+    @Published var showBalancePills: Bool = true {
+        didSet {
+            UserDefaults.standard.set(showBalancePills, forKey: "showBalancePills")
+        }
+    }
+
+    @Published var showGoalIcons: Bool = true {
+        didSet {
+            UserDefaults.standard.set(showGoalIcons, forKey: "showGoalIcons")
         }
     }
 
@@ -2975,6 +3039,12 @@ final class BudgetStore: ObservableObject {
         _showOverspentBadge = Published(
             initialValue: persistedBool("showOverspentBadge", default: true)
         )
+        _showBalancePills = Published(
+            initialValue: persistedBool("showBalancePills", default: true)
+        )
+        _showGoalIcons = Published(
+            initialValue: persistedBool("showGoalIcons", default: true)
+        )
         _hideIncomeGroup = Published(
             initialValue: persistedBool("hideIncomeGroup", default: false)
         )
@@ -3292,7 +3362,6 @@ final class BudgetStore: ObservableObject {
         do {
             let token = try await serverClient.login(password: password)
             try? Keychain.set(token, for: "authToken")
-            budgetSelectionPromptPending = true
             isConnected = true
             await fetchRemoteBudgets()
         } catch {
@@ -3301,6 +3370,25 @@ final class BudgetStore: ObservableObject {
         }
 
         isLoading = false
+    }
+
+    /// What Connect does on both sign-in screens: apply the address, find out
+    /// how the server signs in, then sign in with the password when that's
+    /// the active method. An OpenID server is left for its own button.
+    func connectAndSignIn(password: String) async {
+        await connect()
+        guard error == nil else { return }
+        // The probe can wait out a request timeout; keep Connect busy so a
+        // second tap doesn't start a second sign-in.
+        isLoading = true
+        await checkLoginMethods()
+        isLoading = false
+        // A probe that couldn't reach the server has already explained why;
+        // don't repeat the same failure as a login attempt.
+        guard error == nil else { return }
+        if passwordLoginActive, !password.isEmpty {
+            await login(password: password)
+        }
     }
 
     /// The login methods a server is assumed to offer when the probe can't tell
@@ -3373,13 +3461,15 @@ final class BudgetStore: ObservableObject {
     /// - Parameter firstTimePassword: only needed when the server also has
     ///   password auth and no users exist yet (first login).
     func loginWithOpenID(firstTimePassword: String?) async {
+        // The address or fallback may have changed since the last probe.
+        await connect()
+        guard error == nil else { return }
         isLoading = true
-        error = nil
 
         do {
             let authURL = try await serverClient.beginOpenIDLogin(
                 returnURL: OpenIDAuthenticator.returnURL,
-                firstTimePassword: firstTimePassword
+                firstTimePassword: requiresServerPassword ? firstTimePassword : nil
             )
             guard let authenticator = OpenIDAuthenticator.make() else {
                 throw OpenIDAuthError.noWindow
@@ -3388,7 +3478,6 @@ final class BudgetStore: ObservableObject {
 
             await serverClient.setToken(token)
             try? Keychain.set(token, for: "authToken")
-            budgetSelectionPromptPending = true
             isConnected = true
             await fetchRemoteBudgets()
         } catch OpenIDAuthError.cancelled {
@@ -3457,7 +3546,6 @@ final class BudgetStore: ObservableObject {
         }
 
         isConnected = false
-        budgetSelectionPromptPending = false
         // A list request still in flight is for the server being left; the
         // next sign-in must not join it.
         remoteBudgetsFetch?.cancel()
@@ -3656,6 +3744,10 @@ final class BudgetStore: ObservableObject {
     }
 
     private var remoteBudgetsFetch: Task<Void, Never>?
+
+    /// Set while `loadDemoData` swaps an open budget for the demo, when no
+    /// budget is open only in passing.
+    @Published private(set) var isReplacingBudgetWithDemo = false
 
     /// Whether the last request for the server's budget list failed, so the
     /// budget section can tell "couldn't ask" apart from "the server has none".
@@ -4361,6 +4453,11 @@ final class BudgetStore: ObservableObject {
         goalTemplatesEnabled: Bool = false,
         pendingImports: PendingImportStore = .shared
     ) async {
+        // Signing out below leaves no budget open for a moment. Say a
+        // budget is being replaced, or the root would flash onboarding
+        // between the old budget and the demo.
+        isReplacingBudgetWithDemo = currentBudgetId != nil
+        defer { isReplacingBudgetWithDemo = false }
         // Log out any active session so sync doesn't try to fire against a
         // real server — but keep local budget files: trying the demo must
         // never destroy a user's synced data.
@@ -4392,6 +4489,18 @@ final class BudgetStore: ObservableObject {
             stagedBankTransactions = []
             rejectedBankImportIds = [:]
             await loadLocalBudget(DemoDataSeeder.budgetId)
+            #if DEBUG
+            if CommandLine.arguments.contains("-seedRuleSuggestions"), let snapshot = try? await fetchAllLiveTransactions() {
+                let rows = Array(snapshot.transactions.filter { $0.payeeName == "Blue Bottle Coffee" && $0.categoryName == "Coffee" }.prefix(3))
+                let before = rows.map { row in
+                    var old = row
+                    old.categoryId = nil
+                    old.categoryName = nil
+                    return old
+                }
+                HistoryStore.shared.recordSnapshots(budgetID: DemoDataSeeder.budgetId, kind: .edited, before: before, after: rows)
+            }
+            #endif
             do {
                 try DemoDataSeeder.seedPendingImports(store: pendingImports)
             } catch {
@@ -4668,6 +4777,34 @@ final class BudgetStore: ObservableObject {
     }
 
     // MARK: - Payees
+
+    /// Recheck both sides of a reviewed suggestion after possible sync edits.
+    func applyPayeeCleanup(_ suggestion: PayeeCleanup.Suggestion, match: Payee? = nil) async throws -> Bool {
+        guard let database else { throw BudgetStoreError.syncNotConfigured }
+        let currentPayees = try await database.fetchPayees()
+        let original = suggestion.transaction
+        let cleanup = PayeeCleanup(payees: currentPayees)
+        guard cleanup.suggestion(for: original) == suggestion,
+              try await database.fetchTransaction(id: suggestion.id) == original,
+              self.database === database else { return false }
+        let target: Payee
+        if let match {
+            guard cleanup.matching(match.name, for: original) == match else { return false }
+            target = match
+        } else if let existing = suggestion.payee {
+            target = existing
+        } else {
+            guard existingPayee(named: suggestion.name) == nil else { return false }
+            target = try await findOrCreatePayee(name: suggestion.name)
+            guard try await database.fetchTransaction(id: suggestion.id) == original,
+                  self.database === database else { return false }
+        }
+        var updated = original
+        updated.payeeId = target.id
+        updated.payeeName = target.name
+        try await updateTransaction(updated, original: original)
+        return true
+    }
 
     /// Existing payee with this name (case-insensitive)
     func existingPayee(named name: String) -> Payee? {
@@ -10558,6 +10695,7 @@ final class BudgetStore: ObservableObject {
             cleanupDef: cleanup.isEmpty ? nil : CleanupTemplate.encodeArray(cleanup),
             source: "ui"
         )
+        dataVersion += 1
         try await database.tombstoneOrphanCleanupGroups()
     }
 
@@ -10641,6 +10779,7 @@ final class BudgetStore: ObservableObject {
             cleanupDef: cleanup.isEmpty ? nil : CleanupTemplate.encodeArray(cleanup),
             source: "notes"
         )
+        dataVersion += 1
         try await database?.tombstoneOrphanCleanupGroups()
     }
 
@@ -10696,6 +10835,7 @@ final class BudgetStore: ObservableObject {
             throw BudgetStoreError.syncNotConfigured
         }
         try await syncClient.setNote(id: id, note: note)
+        dataVersion += 1
     }
 
     // MARK: - Rules
@@ -10708,6 +10848,29 @@ final class BudgetStore: ObservableObject {
     /// False when the open budget file predates the `rules` table, which hides
     /// the whole feature rather than failing at save time.
     @Published private(set) var rulesSupported = false
+
+    func ruleSuggestions() async -> [RuleSuggestion] {
+        guard let database, let budgetId = currentBudgetId else { return [] }
+        // Read persisted history without changing the shared undo stack.
+        let history = HistoryStore()
+        history.load(budgetID: budgetId)
+        let edits = RuleSuggestion.corrections(in: history.actions)
+        // Check the full history only for payees with enough distinct corrections.
+        let payeeIds = Dictionary(grouping: edits.values, by: \.payeeId).compactMap { id, rows in
+            rows.count >= 3 ? id : nil
+        }
+        guard !payeeIds.isEmpty, (try? database.rulesTableExists()) == true,
+              let live = try? await database.fetchTransactions(payeeIds: payeeIds),
+              let existing = try? await database.fetchRulesRanked(),
+              currentBudgetId == budgetId, self.database === database else { return [] }
+        let validPayees = Set(payees.filter { !$0.tombstone && $0.transferAccountId == nil }.map(\.id))
+        let validCategories = Set(categoryGroups.filter { !$0.hidden }.flatMap(\.categories).filter { !$0.hidden }.map(\.id))
+        let dismissed = SmartInboxItem.dismissed(in: budgetId)
+        return RuleSuggestion.candidates(edits: edits, live: live, rules: existing).filter {
+            validPayees.contains($0.id) && validCategories.contains($0.categoryId) &&
+                !dismissed.contains($0.dismissalId)
+        }
+    }
 
     func loadRules() async {
         guard let database else {

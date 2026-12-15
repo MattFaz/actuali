@@ -29,6 +29,8 @@ enum AccountTransactionsScope: String, Hashable {
 struct TransactionsListView: View {
     @EnvironmentObject var budgetStore: BudgetStore
     var scope: AccountTransactionsScope?
+    /// Opens with the search field ready, for the Budget tab's search button.
+    var startsSearching = false
     @AppStorage("showUpcomingScheduledTransactions") private var showUpcomingSchedules = true
     @State private var pager: TransactionPager?
     @State private var searchText = ""
@@ -245,7 +247,8 @@ struct TransactionsListView: View {
             isPresented: $isTransactionSearchActive,
             isFocused: $isTransactionSearchFocused,
             prompt: "Search transactions",
-            accessibilityPrefix: "transactions"
+            accessibilityPrefix: "transactions",
+            alwaysShown: startsSearching
         )
         .task { await budgetStore.loadSchedules() }
         .toolbar {

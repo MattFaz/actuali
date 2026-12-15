@@ -836,12 +836,6 @@ struct AccountsListView: View {
                 systemImage: "dollarsign.circle",
                 description: Text(String(localized: "This budget doesn't have any accounts yet. Create one in Actual Budget, then sync."))
             )
-        } else if budgetStore.isConnected {
-            ContentUnavailableView(
-                String(localized: "Select a Budget"),
-                systemImage: "dollarsign.circle",
-                description: Text(String(localized: "You're connected. Choose a budget in More → Connection & Data to load it here."))
-            )
         } else {
             ContentUnavailableView(
                 String(localized: "No Budget Loaded"),
@@ -1669,8 +1663,12 @@ struct AccountTypeAvatar: View {
                     .scaledToFill()
                     .frame(width: size, height: size)
                     .clipShape(Circle())
+            } else if let customSymbol {
+                CustomIcon(name: customSymbol, size: size * 15 / 36)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(color)
             } else {
-                Image(systemName: customSymbol ?? Self.icon(
+                Image(systemName: Self.icon(
                     for: account.type,
                     hasDeposit: hasDeposit,
                     hasLoan: hasLoan,

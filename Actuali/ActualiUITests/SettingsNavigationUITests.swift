@@ -95,13 +95,107 @@ final class SettingsNavigationUITests: XCTestCase {
     }
 
     @MainActor
+    func testPayeeCleanupReviewCanBeCancelled() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-seedPayeeCleanup", "-initialTab", "4"]
+        app.launch()
+        let settings = rowOnHub("Transactions & Automation", in: app)
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let link = app.buttons["transactionAutomation.payeeCleanup"].firstMatch
+        scrollUntilHittable(link, in: app)
+        link.tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'payeeCleanup.review.'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.tap()
+        XCTAssertTrue(app.buttons["payeeCleanup.saveLocal"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+
+        let reviewed = app.buttons[row.identifier]
+        row.tap()
+        app.buttons["payeeCleanup.saveLocal"].tap()
+        XCTAssertTrue(reviewed.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testSmartInboxOpensReview() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
+        app.launch()
+        let inbox = rowOnHub("Smart Inbox", in: app)
+        XCTAssertTrue(inbox.waitForExistence(timeout: 5))
+        inbox.tap()
+        let review = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'smartInbox.review.'")).firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        review.tap()
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testSuggestedRuleOpensForAIReviewAndCanBeCancelled() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-seedRuleSuggestions", "-initialTab", "4",
+            "-llm.provider", "openAICompatible", "-llm.custom.baseURL", "https://example.invalid/v1",
+            "-llm.model.openAICompatible", "test-model",
+        ]
+        app.launch()
+        let rules = rowOnHub("Rules", in: app)
+        XCTAssertTrue(rules.waitForExistence(timeout: 8))
+        rules.tap()
+        let suggestion = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'ruleSuggestion.'")).firstMatch
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 8))
+        suggestion.tap()
+        let review = app.buttons["ruleSuggestion.review"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        review.tap()
+        let confirm = app.alerts.firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.buttons["Cancel"].tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        suggestion.swipeLeft()
+        let dismiss = app.buttons["ruleSuggestion.dismiss"].firstMatch
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
+        dismiss.tap()
+        XCTAssertTrue(suggestion.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testEnglishRuleDraftOpensForReview() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
+        app.launch()
+
+        let rules = rowOnHub("Rules", in: app)
+        XCTAssertTrue(rules.waitForExistence(timeout: 5))
+        rules.tap()
+        let add = app.buttons["Add Rule"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let expand = app.buttons["naturalDraft.expand"].firstMatch
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        expand.tap()
+        let input = app.descendants(matching: .any)["naturalDraft.text"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("Categorize Whole Foods as Groceries except when notes contain work")
+        app.buttons["naturalDraft.review"].tap()
+        XCTAssertTrue(app.buttons["Save"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertTrue(expand.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testHubOpensEverySettingsDestination() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
         app.launch()
 
-        XCTAssertFalse(app.buttons["Budget View"].exists,
-                       "Budget View settings should be removed from the More hub")
+        XCTAssertFalse(app.buttons["Display options"].exists,
+                       "Display options belong on the Budget tab")
 
         for destination in [
             "Connection & Data",

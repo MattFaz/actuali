@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import Actuali
@@ -565,6 +566,40 @@ struct DemoDataSeederTests {
 
         #expect(store.unreviewedTransactions.isEmpty)
         #expect(UserDefaults.standard.dictionary(forKey: key)?.isEmpty ?? true)
+    }
+
+    /// Swapping an open budget for the demo signs out first, which leaves no
+    /// budget open for a moment. The root must not take that for "no budget"
+    /// and flash onboarding between the two (#944).
+    @Test func loadDemoDataOverAnOpenBudgetNeverLooksLikeNoBudget() async throws {
+        let store = BudgetStore.previewInstance()
+        store.currentBudgetId = DemoDataSeeder.budgetId
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: tempDir)
+            store.lastViewedBudgetMonth = nil
+        }
+        let pendingImports = PendingImportStore(fileURL: tempDir.appendingPathComponent("pending.json"))
+        var showedNoBudget = false
+        let budgetChanges = store.$currentBudgetId.sink { id in
+            if id == nil, !store.isReplacingBudgetWithDemo {
+                showedNoBudget = true
+            }
+        }
+        let replacingChanges = store.$isReplacingBudgetWithDemo.sink { replacing in
+            if !replacing, store.currentBudgetId == nil {
+                showedNoBudget = true
+            }
+        }
+
+        await store.loadDemoData(pendingImports: pendingImports)
+        budgetChanges.cancel()
+        replacingChanges.cancel()
+
+        #expect(!showedNoBudget)
+        #expect(store.currentBudgetId == DemoDataSeeder.budgetId)
+        #expect(!store.isReplacingBudgetWithDemo)
     }
 
     @Test func removeSamplePendingImportKeepsOtherDemoImports() throws {

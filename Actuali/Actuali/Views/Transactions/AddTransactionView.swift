@@ -125,7 +125,7 @@ struct AddTransactionView: View {
     /// Initializer for the "Edit" flow. Transfer legs load as transfers: the
     /// opened row's account is the form's account, its sign the direction, and
     /// the partner account is read off the transfer payee (GH #104).
-    init(editing: Transaction) {
+    init(editing: Transaction, suggestedCategory: Category? = nil, suggestedPayee: Payee? = nil) {
         self.editing = editing
         self.onSaved = nil
         self.saveOverride = nil
@@ -140,8 +140,9 @@ struct AddTransactionView: View {
         _isInflow = State(initialValue: editing.amount >= 0)
         _selectedAccountId = State(initialValue: editing.accountId)
         _transferToAccountId = State(initialValue: editing.transferId != nil ? editing.transferAcct : nil)
-        _payeeName = State(initialValue: editing.payeeName ?? "")
-        _selectedCategoryId = State(initialValue: editing.categoryId)
+        _payeeName = State(initialValue: suggestedPayee?.name ?? editing.payeeName ?? "")
+        _selectedCategoryId = State(initialValue: suggestedCategory?.id ?? editing.categoryId)
+        _userPickedCategory = State(initialValue: suggestedCategory != nil)
         let purchase = PurchaseNote(editing.notes ?? "")
         _purchase = State(initialValue: purchase)
         _notes = State(initialValue: purchase.userText)
@@ -1043,7 +1044,7 @@ struct AddTransactionView: View {
     }
 
     private var describeButton: some View {
-        let provider = entryProvider?.displayName ?? ""
+        let provider = entryProvider.map { LLMSettings().recipientName(for: $0) } ?? ""
         let onDevice = entryProvider?.isOnDevice == true
         return Button {
             dismissKeyboard()

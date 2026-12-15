@@ -5,30 +5,19 @@ import Foundation
 ///
 /// Pure function — no I/O, no state.
 enum MerchantNormalizer {
-    /// Leading prefixes to strip, case-insensitive.
-    private static let leadingPrefixes: [String] = [
-        "SQ *",
-        "TST*",
-        "TST *",
-        "SP ",
-        "PAYPAL *",
-    ]
+    /// A bank purchase label can wrap a processor prefix.
+    private static let leadingPrefixes = try! NSRegularExpression(
+        pattern: #"^(?:(?:POS PURCHASE|DEBIT CARD PURCHASE|VISA PURCHASE)\s+|(?:SQ \*|TST ?\*|SP |PAYPAL \*)\s*)+"#,
+        options: .caseInsensitive
+    )
 
     /// Trailing store-number pattern: a space, `#`, then one or more digits, to end of string.
     private static let trailingStoreNumberRegex: NSRegularExpression = // swiftlint:disable:next force_try
         try! NSRegularExpression(pattern: #"\s+#\d+\s*$"#, options: [])
 
     static func normalize(_ raw: String) -> String {
-        var s = raw.trimmingCharacters(in: .whitespaces)
-
-        // Strip leading prefix (first match wins; case-insensitive).
-        for prefix in leadingPrefixes {
-            if s.range(of: prefix, options: [.caseInsensitive, .anchored]) != nil {
-                s = String(s.dropFirst(prefix.count))
-                s = s.trimmingCharacters(in: .whitespaces)
-                break
-            }
-        }
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        s = leadingPrefixes.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
 
         // Strip trailing store number.
         let nsRange = NSRange(s.startIndex..., in: s)

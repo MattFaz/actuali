@@ -11,24 +11,38 @@ extension BudgetStore: AIBudgetData {
         accounts.filter { !$0.closed }.map { AINamedItem(id: $0.id, name: $0.name) }
     }
 
-    func aiPayees(for description: String) -> [String] {
-        Self.entryPayees(payees, for: description)
+    func aiPayees(for description: String, feature: AIFeature) -> [String] {
+        Self.entryPayees(payees, for: description, feature: feature)
     }
 
-    nonisolated static func entryPayees(_ payees: [Payee], for description: String) -> [String] {
+    nonisolated static func entryPayees(_ payees: [Payee], for description: String, feature: AIFeature = .transactionEntry) -> [String] {
         let names = payees.filter { !$0.tombstone && $0.transferAccountId == nil && !$0.name.isEmpty }.map(\.name)
-        guard names.count > 30 else { return names }
+        let cleanup = feature == .payeeCleanup
+        let eligible = cleanup ? names.filter { PayeeCleanupAI.isCandidate($0, for: description) } : names
+        guard eligible.count > 30 else { return eligible }
         // ponytail: cap at 30 names and use three-letter prefixes for typos.
         // Add a search index if scanning the payee list becomes expensive.
         let words = Set<Substring>(description.lowercased().split { !$0.isLetter }.filter { $0.count >= 3 })
         let prefixes = Set(words.map { $0.prefix(3) })
-        let ranked = names.compactMap { name -> (name: String, score: Int)? in
+        // Bank labels often drop vowels (AMZN). Keep unrelated names as a last
+        // resort for the model when the label shares no recognizable words.
+        func consonants(_ word: Substring) -> String {
+            String(word.filter { !"aeiou".contains($0) })
+        }
+        let abbreviations = cleanup ? Set(words.map(consonants).filter { $0.count >= 3 }) : []
+        let ranked = eligible.compactMap { name -> (name: String, score: Int)? in
             if description.localizedStandardContains(name) {
                 return (name, 10000 + name.count)
             }
             let parts = Set<Substring>(name.lowercased().split { !$0.isLetter })
             let exact = parts.intersection(words).count
             let partial = parts.contains { prefixes.contains($0.prefix(3)) }
+            if cleanup, exact == 0 {
+                if parts.contains(where: { abbreviations.contains(consonants($0)) }) {
+                    return (name, 1)
+                }
+                return (name, partial ? 0 : -1)
+            }
             guard exact > 0 || partial else { return nil }
             return (name, exact)
         }

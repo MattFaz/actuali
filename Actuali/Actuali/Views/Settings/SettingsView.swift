@@ -6,6 +6,7 @@ struct SettingsItem {
     let title: String
     let systemImage: String
     let destination: () -> AnyView
+    var identifier: String?
 }
 
 /// Like `SettingsItem`, but for rows that open an external URL instead of
@@ -44,7 +45,7 @@ struct SettingsView: View {
         ].sorted { Self.titlePrecedes($0.title, $1.title) }
     }
 
-    static func manageItems(includeRules: Bool) -> [SettingsItem] {
+    static func manageItems(budgetId: String?) -> [SettingsItem] {
         var items = [
             SettingsItem(title: String(localized: "Bank Sync"), systemImage: "building.columns", destination: { AnyView(BankSyncSetupView()) }),
             SettingsItem(title: String(localized: "Bills & Calendar"), systemImage: "calendar", destination: { AnyView(BillsCalendarView()) }),
@@ -52,7 +53,10 @@ struct SettingsView: View {
             SettingsItem(title: String(localized: "Scheduled Transactions"), systemImage: "calendar.badge.clock", destination: { AnyView(SchedulesListView()) }),
             SettingsItem(title: String(localized: "Tags"), systemImage: "number", destination: { AnyView(TagsListView()) }),
         ]
-        if includeRules {
+        if let budgetId {
+            items.append(SettingsItem(title: String(localized: "Smart Inbox"), systemImage: "tray", destination: {
+                AnyView(SmartInboxView(budgetId: budgetId).id(budgetId))
+            }, identifier: "settings.smartInbox"))
             items.append(SettingsItem(title: String(localized: "Rules"), systemImage: "list.bullet.rectangle", destination: { AnyView(RulesListView()) }))
         }
         return items.sorted { Self.titlePrecedes($0.title, $1.title) }
@@ -122,12 +126,13 @@ struct SettingsView: View {
                     }
                 }
                 Section(String(localized: "Manage")) {
-                    ForEach(Self.manageItems(includeRules: budgetStore.currentBudgetId != nil), id: \.title) { item in
+                    ForEach(Self.manageItems(budgetId: budgetStore.currentBudgetId), id: \.title) { item in
                         NavigationLink {
                             item.destination()
                         } label: {
                             Label(item.title, systemImage: item.systemImage)
                         }
+                        .accessibilityIdentifier(item.identifier ?? item.title)
                     }
                 }
                 Section {

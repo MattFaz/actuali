@@ -203,6 +203,13 @@ struct BudgetAutomationsSheet: View {
                 }
             }
 
+            NaturalLanguageDraftSection(example: "Set aside $25 each week · Budget 10% of income") { text in
+                guard let entry = NaturalLanguageDraft.automation(text) else { return false }
+                entries.append(entry)
+                editingTarget = .entry(entry.id)
+                return true
+            }
+
             Section {
                 ForEach(contributionEntries) { entry in
                     entryRow(entry)

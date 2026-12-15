@@ -81,7 +81,12 @@ struct TransactionAutomationSettingsView: View {
                     }
                 }
 
-                if budgetStore.currentBudgetId != nil {
+                if let budgetId = budgetStore.currentBudgetId {
+                    NavigationLink(String(localized: "Payee Cleanup")) {
+                        PayeeCleanupView().id(budgetId)
+                    }
+                    .accessibilityIdentifier("transactionAutomation.payeeCleanup")
+
                     NavigationLink {
                         CardAccountMappingsView()
                     } label: {

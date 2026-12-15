@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Actuali-mark menu handles category creation, reordering and hidden-category visibility.
+/// The Actuali menu holds budget switching, budget actions and category controls.
 final class BudgetActionsMenuUITests: XCTestCase {
     @MainActor private func launchBudgetTab(_ app: XCUIApplication) {
         app.launchArguments = [
@@ -21,6 +21,13 @@ final class BudgetActionsMenuUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label IN %@", [title, accessibilityLabel])).firstMatch
     }
 
+    @MainActor private func openCategoriesMenu(_ app: XCUIApplication) {
+        app.buttons["Actuali menu"].tap()
+        let categories = app.buttons["Categories & groups"]
+        XCTAssertTrue(categories.waitForExistence(timeout: 5))
+        categories.tap()
+    }
+
     @MainActor
     func testActualiMenuOffersCreationReorderingAndHiddenCategories() {
         let app = XCUIApplication()
@@ -28,7 +35,7 @@ final class BudgetActionsMenuUITests: XCTestCase {
 
         let logoMenu = app.buttons["Actuali menu"]
         XCTAssertTrue(logoMenu.waitForExistence(timeout: 10))
-        logoMenu.tap()
+        openCategoriesMenu(app)
 
         for action in ["New Category", "Reorder Items", "Expand Groups", "Collapse Groups"] {
             XCTAssertTrue(app.buttons[action].waitForExistence(timeout: 5),
@@ -44,7 +51,7 @@ final class BudgetActionsMenuUITests: XCTestCase {
         for action in ["Copy last month's budget", "Set budgets to zero", "Check Templates",
                        "Apply Budget Template", "Overwrite with Budget Template", "End of Month Cleanup"] {
             XCTAssertFalse(app.buttons[action].exists,
-                           "'\(action)' belongs in the Actions submenu under the ellipsis")
+                           "'\(action)' belongs in the Budget actions submenu")
         }
     }
 
@@ -106,7 +113,7 @@ final class BudgetActionsMenuUITests: XCTestCase {
         let budgetPicker = app.buttons["budgetActions.budgetPicker"]
         XCTAssertTrue(budgetPicker.waitForExistence(timeout: 5),
                       "the current budget should remain selectable from the logo menu")
-        XCTAssertTrue(budgetPicker.label.hasPrefix("Current Budget"),
+        XCTAssertTrue(budgetPicker.label.hasPrefix("Switch budget"),
                       "the selector should identify itself when offline")
         XCTAssertTrue(budgetPicker.label.contains("Demo Budget"),
                       "the selector should include the loaded budget name when offline")
@@ -119,43 +126,40 @@ final class BudgetActionsMenuUITests: XCTestCase {
 
         let logoMenu = app.buttons["Actuali menu"]
         XCTAssertTrue(logoMenu.waitForExistence(timeout: 10))
-        logoMenu.tap()
+        openCategoriesMenu(app)
         let hiddenCategories = menuOption(app, "Hidden Categories", accessibilityLabel: "Show Hidden Categories")
         XCTAssertTrue(hiddenCategories.waitForExistence(timeout: 5))
         XCTAssertFalse(hiddenCategories.isSelected)
         hiddenCategories.tap()
 
-        logoMenu.tap()
+        openCategoriesMenu(app)
         let enabled = menuOption(app, "Hidden Categories", accessibilityLabel: "Show Hidden Categories")
         XCTAssertTrue(enabled.waitForExistence(timeout: 5))
         XCTAssertTrue(enabled.isSelected, "tapping the logo-menu toggle shows hidden categories")
         enabled.tap()
 
-        logoMenu.tap()
+        openCategoriesMenu(app)
         XCTAssertFalse(menuOption(
             app, "Hidden Categories", accessibilityLabel: "Show Hidden Categories"
         ).isSelected, "restore the seeded preference for other tests")
     }
 
     @MainActor
-    func testEllipsisActionsAreGroupedAndTemplateOptionsRemainVisible() {
+    func testBudgetActionsAreGroupedAndTemplateOptionsRemainVisible() {
         let app = XCUIApplication()
         launchBudgetTab(app)
 
-        let optionsMenu = app.buttons["Budget options"]
+        let optionsMenu = app.buttons["Actuali menu"]
         XCTAssertTrue(optionsMenu.waitForExistence(timeout: 10))
         optionsMenu.tap()
-        for submenu in ["Style", "Budget View", "Actions"] {
-            XCTAssertTrue(app.buttons[submenu].waitForExistence(timeout: 5),
-                          "the ellipsis should offer a '\(submenu)' submenu")
-        }
-
-        app.buttons["Actions"].tap()
+        let actions = app.buttons["Budget actions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 5))
+        actions.tap()
         for action in ["Copy last month's budget", "Set budgets to zero", "Check Templates",
                        "Apply Budget Template", "Overwrite with Budget Template", "End of Month Cleanup"] {
             let option = app.buttons[action]
             XCTAssertTrue(option.waitForExistence(timeout: 5),
-                          "'\(action)' should be available in the Actions submenu")
+                          "'\(action)' should be available in the Budget actions submenu")
         }
         for action in ["Check Templates", "Apply Budget Template", "Overwrite with Budget Template", "End of Month Cleanup"] {
             XCTAssertFalse(app.buttons[action].isEnabled,
@@ -182,10 +186,10 @@ final class BudgetActionsMenuUITests: XCTestCase {
         app.launch()
 
         app.tabBars.buttons["Budget"].tap()
-        let optionsMenu = app.buttons["Budget options"]
+        let optionsMenu = app.buttons["Actuali menu"]
         XCTAssertTrue(optionsMenu.waitForExistence(timeout: 10))
         optionsMenu.tap()
-        app.buttons["Actions"].tap()
+        app.buttons["Budget actions"].tap()
         for action in ["Copy last month's budget", "Set budgets to zero", "Check Templates",
                        "Apply Budget Template", "Overwrite with Budget Template"] {
             let option = app.buttons[action]

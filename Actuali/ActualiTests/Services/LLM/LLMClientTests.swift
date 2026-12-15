@@ -53,7 +53,7 @@ private final class StubBudget: AIBudgetData {
         return [.init(id: "checking", name: "Private Checking")]
     }
 
-    func aiPayees(for _: String) -> [String] {
+    func aiPayees(for _: String, feature _: AIFeature) -> [String] {
         reads += 1
         return ["Private Merchant"]
     }
@@ -337,12 +337,175 @@ struct OpenRouterClientTests {
 @MainActor
 struct AIContextTests {
     @Test(arguments: LLMProvider.allCases)
-    func withheldEntryNamesStayLocal(_ provider: LLMProvider) async throws {
-        let budget = StubBudget([hidden] + categories)
-        let access = AIDataAccess(feature: .transactionEntry, withheld: [.accountNames, .payeeNames, .categoryNames])
-        let context = AIContext(access: access, provided: AIProvided(transactionDescription: "10 shopping"), budget: budget)
+    func ruleReviewOnlySharesTheSelectedPair(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden])
+        let access = AIDataAccess(feature: .ruleSuggestions)
+        let provided = AIProvided(rulePair: .init(payee: "Blue Bottle Coffee", category: "Cafes"),
+                                  question: "Secret question", transactionDescription: "Secret note", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
         #expect(budget.reads == 0)
-        let prompt = TransactionEntryAI.prompt(context)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .rulePair, count: 1)])
+        let prompt = try RuleSuggestionAI.prompt(context, locale: .current)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(prompt.images.isEmpty)
+        #expect(text.contains("Blue Bottle Coffee") && text.contains("Cafes"))
+        for secret in ["Secret question", "Secret note", "Private Merchant", "Private Checking", "Surprise Party"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .smartInbox), provided: provided, budget: budget)
+        #expect(other.rulePair == nil)
+        #expect(throws: LLMError.invalidResponse) { try RuleSuggestionAI.prompt(other, locale: .current) }
+        let result = try RuleSuggestionAI.review(#"{"scope":"mixed","reason":"Check for other purchases."}"#, in: context)
+        #expect(result.scope == .mixed)
+        for reply in ["{}", #"{"scope":"save","reason":"OK"}"#, #"{"scope":"mixed","reason":" "}"#] {
+            #expect(throws: LLMError.invalidResponse) { try RuleSuggestionAI.review(reply, in: context) }
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func cleanupRanksAbbreviationsBeyondTheFirstThirty(_ provider: LLMProvider) async throws {
+        let (database, path) = try await makeTestDatabase(TestSchema.core)
+        defer { cleanup(path) }
+        let store = try await makeTestStore(database: database)
+        let access = AIDataAccess(feature: .payeeCleanup)
+        let provided = AIProvided(transactionDescription: "AMZN MKTP US*2H4LK")
+        store.payees = [Payee(id: "raw", name: provided.transactionDescription)]
+        let empty = AIContext(access: access, provided: provided, budget: store)
+        #expect(throws: PayeeCleanupAI.MatchError.noCandidates) {
+            try PayeeCleanupAI.prompt(empty, locale: .current)
+        }
+        // Fixed-width numbers keep one name from matching a substring of another.
+        let stores = (10...49).map { Payee(id: String($0), name: "Store \($0)") }
+        store.payees += stores
+        let fallback = AIContext(access: access, provided: provided, budget: store)
+        #expect(fallback.payees.count == 30)
+        store.payees.append(Payee(id: "amazon", name: "Amazon"))
+        let context = AIContext(access: access, provided: provided, budget: store)
+        #expect(context.payees.count == 30)
+        #expect(context.payees.first == "Amazon")
+        let text = try await requestText(PayeeCleanupAI.prompt(context, locale: .current), provider: provider)
+        #expect(text.contains("Amazon"))
+        for store in stores {
+            #expect(text.contains(store.name) == context.payees.contains(store.name))
+        }
+        #expect(BudgetStore.entryPayees(store.payees, for: "AMZN MKTP") == [provided.transactionDescription])
+        #expect(BudgetStore.entryPayees(store.payees.filter { $0.id != "raw" }, for: "AMZN MKTP").isEmpty)
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func payeeCleanupOnlySharesLabelAndNames(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .payeeCleanup)
+        let provided = AIProvided(question: "Secret question", transactionDescription: "SQ *PRVT MRCHNT", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 1)
+        let prompt = try PayeeCleanupAI.prompt(context, locale: .current)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("SQ *PRVT MRCHNT"))
+        #expect(text.contains("Private Merchant"))
+        #expect(prompt.images.isEmpty)
+        for secret in ["Private Checking", "Secret question", "cat-secret", "Groceries"] {
+            #expect(!text.contains(secret))
+        }
+        #expect(try PayeeCleanupAI.match(#"{"choice":"1"}"#, in: context).name == "Private Merchant")
+        #expect(try PayeeCleanupAI.match(#"{"choice":"none"}"#, in: context).name == nil)
+        for reply in ["{}", #"{"choice":"2"}"#, #"{"choice":"0"}"#, #"{"choice":"New Payee"}"#] {
+            #expect(throws: LLMError.invalidResponse) { try PayeeCleanupAI.match(reply, in: context) }
+        }
+    }
+
+    @Test func inboxRestrictsModelToAvailableSuggestions() throws {
+        for counts: [SmartInboxAI.Kind: Int] in [[.rule: 10], [.category: 2, .priceRise: 1, .duplicate: 0]] {
+            let context = AIContext(access: .init(feature: .smartInbox), provided: .init(inboxCounts: counts), budget: StubBudget([]))
+            let prompt = try SmartInboxAI.prompt(context, locale: .current)
+            let schema = try JSONSerialization.jsonObject(with: prompt.schema) as? [String: Any]
+            let properties = schema?["properties"] as? [String: [String: Any]]
+            let choices = try #require(properties?["first"]?["enum"] as? [String])
+            #expect(Set(choices) == Set(counts.filter { $0.value > 0 }.keys.map(\.rawValue)))
+            #expect(!prompt.text.contains("duplicate"))
+            #expect(!prompt.system.contains("duplicate"))
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func inboxOnlySharesSuggestionCounts(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .smartInbox)
+        let provided = AIProvided(inboxCounts: [.rule: 3, .duplicate: 1], question: "Secret question", transactionDescription: "Private", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .inboxCounts, count: 2)])
+        let prompt = try SmartInboxAI.prompt(context, locale: Locale(identifier: "de_CH@currency=CHF"))
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("Response language: de"))
+        #expect(!text.contains("de_CH"))
+        #expect(!text.contains("CHF"))
+        #expect(text.contains("duplicate: 1"))
+        #expect(text.contains("rule: 3"))
+        for secret in ["Private", "Secret", "cat-secret"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .monthlyReview), provided: provided, budget: budget)
+        #expect(other.inboxCounts.isEmpty)
+        #expect(throws: LLMError.invalidResponse) { try SmartInboxAI.prompt(other, locale: .current) }
+        #expect(try SmartInboxAI.priority(#"{"first":"rule","reason":"Check repeat purchases."}"#, in: context).first == .rule)
+        for reply in ["{}", #"{"first":"delete","reason":"x"}"#, #"{"first":"category","reason":"x"}"#, #"{"first":"rule","reason":" "}"#] {
+            #expect(throws: LLMError.invalidResponse) { try SmartInboxAI.priority(reply, in: context) }
+        }
+    }
+
+    @Test func monthlyReviewHasOneComparisonPeriod() throws {
+        let rows = [20_260_101, 20_251_201].map { date in
+            Transaction(id: String(date), accountId: "demo", date: date, amount: 100, cleared: true, reconciled: false, isParent: false, tombstone: false)
+        }
+        for month in [1, 2] {
+            let review = MonthlyReview(month: "2026-01", today: .init(year: 2026, month: month, day: 3), transactions: rows, offBudgetAccountIds: [], categories: [])
+            let context = AIContext(access: .init(feature: .monthlyReview), provided: .init(monthlyTrends: .init(review)), budget: StubBudget([]))
+            let text = try MonthlyReviewAI.prompt(context, locale: .current).text
+            #expect(text.contains("previous calendar month") == (month == 2))
+            #expect(text.contains("same elapsed days") == (month == 1))
+            #expect(text.contains("month-to-date") == (month == 1))
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func monthlyReviewSendsTrendsOnly(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .monthlyReview)
+        let row = Transaction(id: "secret", accountId: "Private", date: 20_260_102, amount: -123_456,
+                              payeeName: "Surprise Party", categoryName: "Private", notes: "Secret notes",
+                              cleared: true, reconciled: false, isParent: false, tombstone: false)
+        let review = MonthlyReview(month: "2026-01", transactions: [row], offBudgetAccountIds: [], categories: [])
+        let provided = AIProvided(monthlyTrends: .init(review), question: "Secret question", transactionDescription: "Private", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .monthlyTrends, count: 1)])
+        let prompt = try MonthlyReviewAI.prompt(context, locale: Locale(identifier: "en"))
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("deficit"))
+        #expect(!text.contains("Compared with the previous calendar month"))
+        for secret in ["123456", "Surprise Party", "Private", "Secret", "cat-secret", "2026-01"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .askActuali), provided: provided, budget: budget)
+        #expect(other.monthlyTrends == nil)
+        #expect(throws: LLMError.invalidResponse) { try MonthlyReviewAI.prompt(other, locale: .current) }
+    }
+
+    private func cloudClient(_ provider: LLMProvider, session: URLSession) throws -> any LLMClient {
+        switch provider {
+        case .anthropic: AnthropicClient(apiKey: "k", model: "m", session: session)
+        case .openRouter: OpenRouterClient(apiKey: "k", model: "m", session: session)
+        case .openAICompatible: try OpenAICompatibleClient(
+                baseURL: #require(URL(string: "https://llm.example/v1")), apiKey: "", model: "m", session: session
+            )
+        case .appleIntelligence: throw LLMError.invalidResponse
+        }
+    }
+
+    private func requestText(_ prompt: AIPrompt, provider: LLMProvider) async throws -> String {
         let captured = CapturedRequests()
         let session = stubSession(body: "{}", captured: captured)
         let text: String
@@ -352,12 +515,37 @@ struct AIContextTests {
             }
             text = prompt.system + prompt.text + String(decoding: prompt.schema, as: UTF8.self)
         } else {
-            let client: any LLMClient = provider == .anthropic
-                ? AnthropicClient(apiKey: "k", model: "m", session: session)
-                : OpenRouterClient(apiKey: "k", model: "m", session: session)
+            let client = try cloudClient(provider, session: session)
             _ = try? await client.complete(prompt)
             text = try String(decoding: #require(captured.all.withLock { $0.first?.body }), as: UTF8.self)
         }
+        return text
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func askSendsOnlyCurrentQuestion(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .askActuali)
+        let context = AIContext(access: access, provided: .init(question: "How did lunch compare?", transactionDescription: "Private", photos: images), budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .question, count: 1)])
+        let prompt = AskActualiAI.prompt(context)
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("How did lunch compare?"))
+        #expect(!text.contains("Private"))
+        #expect(!text.contains("Surprise Party"))
+        #expect(!text.contains("cat-secret"))
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func withheldEntryNamesStayLocal(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .transactionEntry, withheld: [.accountNames, .payeeNames, .categoryNames])
+        let context = AIContext(access: access, provided: AIProvided(transactionDescription: "10 shopping"), budget: budget)
+        #expect(budget.reads == 0)
+        let prompt = TransactionEntryAI.prompt(context)
+        let text = try await requestText(prompt, provider: provider)
         #expect(text.contains("10 shopping"))
         #expect(!text.contains("Private"))
         #expect(!text.contains("Groceries"))
@@ -488,9 +676,7 @@ struct AIContextTests {
     func withheldCategoryNamesAreInNoRequest(_ provider: LLMProvider) async throws {
         let captured = CapturedRequests()
         let context = AIContext(access: closed, provided: AIProvided(photos: images), budget: StubBudget([hidden]))
-        let client: any LLMClient
-        switch provider {
-        case .appleIntelligence:
+        if provider.isOnDevice {
             let prompt = try ReceiptPrompt.prompt(for: context)
             #expect(prompt.images == images)
             #expect(!prompt.text.contains("Surprise Party"))
@@ -499,10 +685,8 @@ struct AIContextTests {
                 _ = try JSONDecoder().decode(GenerationSchema.self, from: prompt.schema)
             }
             return
-        case .anthropic: client = AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
-        case .openRouter: client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
         }
-
+        let client = try cloudClient(provider, session: stubSession(body: "{}", captured: captured))
         _ = try? await ReceiptReader.read(context, with: client)
 
         let sent = try #require(captured.all.withLock { $0.first?.body })
@@ -510,5 +694,90 @@ struct AIContextTests {
         #expect(!text.contains("Surprise Party"))
         #expect(!text.contains("cat-secret"))
         #expect(text.contains(Data("first".utf8).base64EncodedString()))
+    }
+}
+
+struct OpenAICompatibleClientTests {
+    private let answer = #"{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}"#
+
+    private func client(_ session: URLSession) throws -> OpenAICompatibleClient {
+        let base = try #require(URL(string: "http://llm.example:11434/v1"))
+        return OpenAICompatibleClient(baseURL: base, apiKey: "", model: "llama", session: session)
+    }
+
+    @Test func redirectsStayOnTheConsentedServer() async throws {
+        let session = LLMTransport.session
+        let policy = try #require(session.delegate as? LLMTransport.RedirectPolicy)
+        let url = try #require(URL(string: "https://one.example/v1/chat/completions"))
+        let task = session.dataTask(with: url)
+        defer { task.cancel() }
+        let response = try #require(HTTPURLResponse(url: url, statusCode: 307, httpVersion: nil, headerFields: nil))
+        for target in ["https://two.example", "http://one.example", "https://one.example:8443", "https://ONE.example:443/new"] {
+            let request = try URLRequest(url: #require(URL(string: target)))
+            let next: URLRequest? = await withCheckedContinuation { continuation in
+                policy.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request) {
+                    continuation.resume(returning: $0)
+                }
+            }
+            #expect((next != nil) == target.hasSuffix("/new"))
+        }
+    }
+
+    @Test func asksTheServerWithoutAKeyOrATokenLimit() async throws {
+        let captured = CapturedRequests()
+        _ = try await client(stubSession(body: answer, captured: captured)).complete(prompt)
+
+        let (request, body) = try captured.first()
+        #expect(request.url?.absoluteString == "http://llm.example:11434/v1/chat/completions")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(body["model"] as? String == "llama")
+        #expect(body["max_tokens"] == nil)
+        #expect(body["response_format"] != nil)
+    }
+
+    @Test func schemaRetryReturnsUnfencedJSON() async throws {
+        let session = StubTransport.session { request in
+            let body = try JSONSerialization.jsonObject(with: request.bodyData) as? [String: Any]
+            if body?["response_format"] != nil {
+                return .init(status: 422)
+            }
+            let answer = #"{"choices":[{"message":{"content":"```json\n{}\n```"}}]}"#
+            return .init(body: Data(answer.utf8))
+        }
+        let reply = try await client(session).complete(prompt)
+        #expect(reply.text == "{}")
+    }
+
+    @Test func aServerThatRejectsTheSchemaIsAskedInWords() async throws {
+        let captured = CapturedRequests()
+        let session = stubSession(status: 400, body: "{}", captured: captured)
+        await #expect(throws: LLMError.self) { try await client(session).complete(prompt) }
+
+        let sent = captured.all.withLock { $0 }
+        #expect(sent.count == 2)
+        let retry = try #require(JSONSerialization.jsonObject(with: sent[1].body) as? [String: Any])
+        #expect(retry["response_format"] == nil)
+        let system = (retry["messages"] as? [[String: Any]])?.first?["content"] as? String
+        #expect(system?.contains("JSON Schema") == true)
+    }
+}
+
+struct ClaudeRefusalFallbackTests {
+    @Test func fallbackUsesTheServingModelsPrice() async throws {
+        let body = #"{"model":"claude-opus-5-5","content":[],"stop_reason":"end_turn","usage":{"input_tokens":1000,"output_tokens":100}}"#
+        let client = AnthropicClient(apiKey: "k", model: ClaudeModel.sonnet.rawValue, session: stubSession(body: body))
+        let reply = try await client.complete(prompt)
+        #expect(reply.usage.costUSD(at: LLMProvider.anthropic.prices(for: client.model)) == 0.006)
+    }
+
+    @Test(arguments: ClaudeModel.allCases)
+    func isRequestedForModelsThatHaveOne(_ model: ClaudeModel) async throws {
+        let captured = CapturedRequests()
+        let client = AnthropicClient(apiKey: "k", model: model.rawValue, session: stubSession(body: "{}", captured: captured))
+        _ = try? await client.complete(prompt)
+
+        let (request, body) = try captured.first()
+        #expect((body["fallbacks"] as? String == "default") == model.hasRefusalFallback)
+        #expect((request.value(forHTTPHeaderField: "anthropic-beta") != nil) == model.hasRefusalFallback)
     }
 }

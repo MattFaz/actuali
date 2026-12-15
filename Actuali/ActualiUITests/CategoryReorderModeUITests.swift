@@ -22,11 +22,13 @@ final class CategoryReorderModeUITests: XCTestCase {
         let menu = app.buttons["Actuali menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
         menu.tap()
+        app.buttons["Categories & groups"].tap()
         // Labels, not identifiers: iOS 27 drops identifiers on menu items.
         let reorder = app.buttons["Reorder Items"]
         if !reorder.waitForExistence(timeout: 5) {
             // The menu occasionally misses the first tap on a cold launch.
             menu.tap()
+            app.buttons["Categories & groups"].tap()
         }
         XCTAssertTrue(reorder.waitForExistence(timeout: 5), "the Actuali menu offers Reorder Items")
         reorder.tap()
