@@ -138,11 +138,14 @@ struct SignatureTheme {
             )
         case (.oldMoney, .dark):
             // The palette after dark: its emerald becomes the ground, its
-            // ivory the text; brass and the serif stay. Muted and red text
-            // take the nearest values that hold 4.5:1 on the ground and on
-            // glass. The accent (To Budget's hero and tile, its only uses) is
-            // the light form's gold lifted in the same hue: 4.03:1 on the
-            // ground, 3.30:1 on glass, over the 3:1 large-text floor.
+            // ivory the text; the frame's brass and the serif stay. Muted and
+            // red text take the nearest values that hold 4.5:1 on the ground
+            // and on glass. The accent (To Budget's hero and tile, its only
+            // uses) is the light form's gold lifted in the same hue: 4.03:1 on
+            // the ground, 3.30:1 on glass, over the 3:1 large-text floor. The
+            // bar fill and the red and grey state colours are lifted in their
+            // hues to hold 3:1 on the bar track and on the ground (bar 3.05,
+            // red 3.07 on the track; grey dots 4.41 on the ground).
             let emerald = Color(hex: 0x14532d), brass = Color(hex: 0xa37f22), ivory = Color(hex: 0xf7f3e8)
             return SignatureTheme(
                 ground: [emerald],
@@ -150,8 +153,9 @@ struct SignatureTheme {
                 ink: ivory, muted: Color(hex: 0xc5d0bf), accent: Color(hex: 0xd4a630),
                 glassFill: ivory.opacity(0.08), glassBorder: ivory.opacity(0.18),
                 activeTabFill: ivory, activeTabText: emerald,
-                bar: [brass], barTrack: ivory.opacity(0.14), divider: ivory.opacity(0.16),
-                serifAmounts: true, accented: false, red: red, redText: Color(hex: 0xf8bcc2), orange: orange, grey: grey
+                bar: [Color(hex: 0xd7ad3f)], barTrack: ivory.opacity(0.14), divider: ivory.opacity(0.16),
+                serifAmounts: true, accented: false, red: Color(hex: 0xf29ba2), redText: Color(hex: 0xf8bcc2), orange: orange,
+                grey: Color(hex: 0xb0b5ba)
             )
         case (.oldMoney, _):
             let emerald = Color(hex: 0x14532d), brass = Color(hex: 0xa37f22)
