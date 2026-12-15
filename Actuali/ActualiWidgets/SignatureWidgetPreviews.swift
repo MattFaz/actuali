@@ -170,6 +170,18 @@ private struct SignatureAuditSheet: View {
     SignatureAuditSheet(variant: .oldMoney, dynamicType: .accessibility5)
 }
 
+// The dark forms pinned, whatever the canvas appearance: Light takes Dark's
+// values, Old Money its emerald form.
+#Preview("Audit Light Dark Mode", traits: .sizeThatFitsLayout) {
+    SignatureAuditSheet(variant: .light)
+        .environment(\.colorScheme, .dark)
+}
+
+#Preview("Audit Old Money Dark Mode", traits: .sizeThatFitsLayout) {
+    SignatureAuditSheet(variant: .oldMoney)
+        .environment(\.colorScheme, .dark)
+}
+
 #Preview("Audit accented Dark", traits: .sizeThatFitsLayout) {
     SignatureAuditSheet(variant: .dark, accented: true)
 }
