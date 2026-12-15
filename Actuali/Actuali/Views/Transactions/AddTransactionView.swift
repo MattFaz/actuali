@@ -1868,7 +1868,6 @@ struct AmountInputField: UIViewRepresentable {
                 onType: { [weak coordinator] in coordinator?.type($0) },
                 onOperator: { [weak coordinator] in coordinator?.pushOperator($0) },
                 onToggleSign: allowsNegative || onToggleSign != nil ? { [weak coordinator] in coordinator?.toggleSign() } : nil,
-                onEvaluate: { [weak coordinator] in coordinator?.evaluate() },
                 onPaste: { [weak coordinator] in coordinator?.paste($0) ?? false },
                 onDone: { [weak field] in field?.resignFirstResponder() }
             )
@@ -2181,14 +2180,6 @@ struct AmountInputField: UIViewRepresentable {
                 resetOperand()
             }
             pendingOperator = op
-            if let textField {
-                applyDisplay(to: textField)
-            }
-        }
-
-        /// The = key: shows the result and keeps the keypad up.
-        func evaluate() {
-            finalizeExpression()
             if let textField {
                 applyDisplay(to: textField)
             }

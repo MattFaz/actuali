@@ -95,18 +95,17 @@ struct AmountInputFieldTests {
             onType: { coordinator.type($0) },
             onOperator: { coordinator.pushOperator($0) },
             onToggleSign: hasSign ? { coordinator.toggleSign() } : nil,
-            onEvaluate: { coordinator.evaluate() },
             onPaste: { coordinator.paste($0) },
             onDone: {}
         )
     }
 
-    /// The keypad's keys run the same entry logic as typing: 100 + 200 is 3.00, and delete
+    /// The keypad's keys run the same entry logic as typing: 1 00 + 2 00 is 3.00, and delete
     /// trims the operand being typed.
     @Test func keypadKeysRunTheFieldsEntryLogic() {
         let (coordinator, textField, box) = makeField()
         let keypad = makeKeypad(for: coordinator)
-        for key in ["1", "0", "0", "Add", "2", "0", "0"] {
+        for key in ["1", "00", "Add", "2", "00"] {
             press(key, on: keypad)
         }
         #expect(box.value == "3.00")
@@ -117,14 +116,14 @@ struct AmountInputFieldTests {
     }
 
     /// ± flips a signed field's own text, and on an unsigned field hands the
-    /// flip to the caller's sign. A field with no sign has a dead ±.
+    /// flip to the caller's sign. 00 stays either way.
     @Test func keypadSignFlipsTheFieldOrTheCallersSign() {
         func labels(in view: UIView) -> [String] {
             view.subviews.flatMap { ($0 as? UIButton).map { [$0.accessibilityLabel ?? ""] } ?? labels(in: $0) }
         }
         let (coordinator, textField, box) = makeField(initial: "5.00", allowsNegative: true)
         let keypad = makeKeypad(for: coordinator, hasSign: true)
-        #expect(labels(in: keypad).contains("Paste amount"))
+        #expect(labels(in: keypad).contains("00"))
         press("Flip sign", on: keypad)
         #expect(box.value == "-5.00")
         #expect(textField.text == "-5.00")
@@ -137,20 +136,15 @@ struct AmountInputFieldTests {
         #expect(unsignedField.text == "5.00")
 
         let (plain, _, _) = makeField()
-        #expect(button(withIdentifier: "amountKeypad.key.sign", in: makeKeypad(for: plain))?.isEnabled == false)
+        #expect(!labels(in: makeKeypad(for: plain)).contains("Flip sign"))
     }
 
-    /// = shows the result without leaving the field, and Paste replaces it.
-    @Test func equalsAndPasteKeys() {
-        let (coordinator, textField, box) = makeField()
-        let keypad = makeKeypad(for: coordinator)
-        for key in ["5", "0", "0", "Multiply", "3", "0", "0"] {
-            press(key, on: keypad)
-        }
-        press("Equals", on: keypad)
-        #expect(textField.text == "15.00")
+    /// Paste replaces the entry with the clipboard's amount and refuses anything else.
+    @Test func pasteReplacesTheEntryWithAValidAmount() {
+        let (coordinator, textField, box) = makeField(initial: "5.00")
         #expect(coordinator.paste("1,234.50"))
         #expect(box.value == "1234.50")
+        #expect(textField.text == "1,234.50")
         #expect(!coordinator.paste("not an amount"))
         #expect(box.value == "1234.50")
     }

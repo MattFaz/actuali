@@ -77,43 +77,6 @@ private struct AmountKeypadKey {
     }
 }
 
-/// Builds the calculator keypad's equally sized rows.
-@MainActor
-private func installKeypadRows(_ rows: [[AmountKeypadKey]], in inputView: UIInputView) {
-    let spacing: CGFloat = 6
-    let rowStacks = rows.map { keys in
-        let stack = UIStackView(arrangedSubviews: keys.map(\.button))
-        stack.spacing = spacing
-        stack.distribution = .fillEqually
-        return stack
-    }
-    let keys = UIStackView(arrangedSubviews: rowStacks)
-    keys.axis = .vertical
-    keys.spacing = spacing
-    keys.distribution = .fillEqually
-    keys.translatesAutoresizingMaskIntoConstraints = false
-    inputView.addSubview(keys)
-
-    // Same sizing rules as installKeypadColumns: just-under-required key height
-    // so the keys give way while the input view animates in, and a width cap on iPad.
-    let keyHeight = rows[0][0].button.heightAnchor.constraint(equalToConstant: 48)
-    keyHeight.priority = UILayoutPriority(999)
-    let fullWidth = keys.widthAnchor.constraint(
-        equalTo: inputView.safeAreaLayoutGuide.widthAnchor,
-        constant: -2 * spacing
-    )
-    fullWidth.priority = .defaultHigh
-    NSLayoutConstraint.activate([
-        keyHeight,
-        keys.topAnchor.constraint(equalTo: inputView.topAnchor, constant: spacing),
-        keys.bottomAnchor.constraint(equalTo: inputView.safeAreaLayoutGuide.bottomAnchor, constant: -spacing),
-        keys.centerXAnchor.constraint(equalTo: inputView.safeAreaLayoutGuide.centerXAnchor),
-        keys.widthAnchor.constraint(lessThanOrEqualToConstant: 540),
-        fullWidth,
-    ])
-}
-
-
 /// Builds equally sized keypad columns. The calculator's last column reserves
 /// fixed-size rows for delete and sign, letting Done fill the remaining space.
 @MainActor
@@ -160,24 +123,25 @@ private func installKeypadColumns(
     ])
 }
 
-/// The amount field's keyboard, in the calculator layout from Actua:
+/// The amount field's keyboard, laid out like a calculator (and like YNAB's):
 ///
-///     7  8  9  ×  ÷
-///     4  5  6  +  −
-///     1  2  3  ⌫  =
-///     .  0  ±  Paste  ✓
+///     1  2  3   ÷  ⌫
+///     4  5  6   ×  ±
+///     7  8  9   −  Done
+///     .  0  00  +
 ///
-/// The system decimal pad can't carry operator or Done keys. ± stays in place
-/// but is dead where the field has no sign to flip. Holding 0 types 00. On
-/// iOS 26 the keys are Liquid Glass.
+/// The last column stacks delete, ± (where the field has a sign), Paste and
+/// Done. On iOS 26 the keys are Liquid Glass.
+///
+/// The system decimal pad can't carry operator or Done keys, and a bar of
+/// them floating above it read as a second keyboard. ± only shows where the
+/// field has a sign to flip; without it Paste and Done take its row.
 ///
 /// The keypad only reports keys; the field's coordinator applies them, so the
 /// entry logic (cent shifting, replacing a selected amount) stays in one place.
 final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
     private var decimalKey: UIButton?
     private var signKey: UIButton?
-    private var hasSign = false
-    private var typeZero: (@MainActor () -> Void)?
 
     /// Follows the budget's number format, so the key matches what the
     /// field shows. The field accepts either separator.
@@ -191,7 +155,7 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
     /// Follows the caller's own sign control, so ± can't sit live while the
     /// button beside the field refuses to flip.
     var isSignEnabled = true {
-        didSet { signKey?.isEnabled = isSignEnabled && hasSign }
+        didSet { signKey?.isEnabled = isSignEnabled }
     }
 
     var enableInputClicksWhenVisible: Bool {
@@ -204,7 +168,6 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         onType: @escaping @MainActor (String) -> Void,
         onOperator: @escaping @MainActor (AmountInputField.Coordinator.Operator) -> Void,
         onToggleSign: (@MainActor () -> Void)?,
-        onEvaluate: @escaping @MainActor () -> Void,
         onPaste: @escaping @MainActor (String) -> Bool,
         onDone: @escaping @MainActor () -> Void
     ) {
@@ -213,67 +176,88 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         allowsSelfSizing = true
         accessibilityIdentifier = "amountKeypad"
 
-        func key(
-            _ id: String,
-            title: String? = nil,
-            symbol: String? = nil,
-            label: String,
-            style: AmountKeypadKey.Style,
-            typesText: Bool = false,
-            action: @escaping @MainActor () -> Void
-        ) -> AmountKeypadKey {
-            let key = AmountKeypadKey(
-                title: title, symbol: symbol, label: label, style: style, typesText: typesText, glass: true, action: action
-            )
-            key.button.accessibilityIdentifier = "amountKeypad.key.\(id)"
+        func type(_ text: String) -> AmountKeypadKey {
+            let key = AmountKeypadKey(title: text, label: text, style: .digit, typesText: true, glass: true) {
+                // 00 is two keystrokes: one replacement string longer than a
+                // character reads as a paste.
+                for character in text {
+                    onType(String(character))
+                }
+            }
+            key.button.accessibilityIdentifier = "amountKeypad.key.\(text)"
             return key
         }
-        func type(_ text: String) -> AmountKeypadKey {
-            key(text, title: text, label: text, style: .digit, typesText: true) { onType(text) }
-        }
-        func operation(_ op: AmountInputField.Coordinator.Operator) -> AmountKeypadKey {
-            key("op.\(op.rawValue)", symbol: op.symbolName, label: op.accessibilityLabel, style: .function) { onOperator(op) }
-        }
-        let decimal = key("decimal", title: decimalSeparator, label: decimalSeparator, style: .digit, typesText: true) {
+        let decimal = AmountKeypadKey(
+            title: decimalSeparator,
+            label: decimalSeparator,
+            style: .digit,
+            typesText: true,
+            glass: true
+        ) {
             onType(".")
         }
-        let delete = key("delete", symbol: "delete.left", label: String(localized: "Delete"), style: .digit, typesText: true) {
+        decimal.button.accessibilityIdentifier = "amountKeypad.key.decimal"
+        let operators: [AmountInputField.Coordinator.Operator] = [.divide, .multiply, .subtract, .add]
+        let delete = AmountKeypadKey(
+            symbol: "delete.left",
+            label: String(localized: "Delete"),
+            style: .function,
+            typesText: true,
+            glass: true
+        ) {
             onType("")
         }
-        let equals = key("equals", symbol: "equal", label: String(localized: "Equals"), style: .function, action: onEvaluate)
-        let sign = key("sign", symbol: "plus.forwardslash.minus", label: String(localized: "Flip sign"), style: .digit) {
-            onToggleSign?()
+        delete.button.accessibilityIdentifier = "amountKeypad.key.delete"
+        let sign = onToggleSign.map {
+            AmountKeypadKey(
+                symbol: "plus.forwardslash.minus",
+                label: String(localized: "Flip sign"),
+                style: .function,
+                glass: true,
+                action: $0
+            )
         }
-        let paste = key("paste", symbol: "doc.on.clipboard", label: String(localized: "Paste amount"), style: .digit) {
+        sign?.button.accessibilityIdentifier = "amountKeypad.key.sign"
+        let done = AmountKeypadKey(
+            title: String(localized: "Done"),
+            label: String(localized: "Done"),
+            style: .done,
+            glass: true,
+            action: onDone
+        )
+        let paste = AmountKeypadKey(
+            symbol: "doc.on.clipboard",
+            label: String(localized: "Paste amount"),
+            style: .function,
+            glass: true
+        ) {
             // The clipboard is read only on tap; iOS asks the first time.
             if !onPaste(UIPasteboard.general.string ?? "") {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
             }
         }
-        let done = key("done", symbol: "checkmark", label: String(localized: "Done"), style: .done, action: onDone)
-        let zero = type("0")
-        // 00 is two keystrokes: one replacement string longer than a
-        // character reads as a paste.
-        zero.button.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(typeDoubleZero(_:))))
-        typeZero = { onType("0") }
-
-        let rows: [[AmountKeypadKey]] = [
-            [type("7"), type("8"), type("9"), operation(.multiply), operation(.divide)],
-            [type("4"), type("5"), type("6"), operation(.add), operation(.subtract)],
-            [type("1"), type("2"), type("3"), delete, equals],
-            [decimal, zero, sign, paste, done],
+        paste.button.accessibilityIdentifier = "amountKeypad.key.paste"
+        let operatorColumn = operators.map { op in
+            AmountKeypadKey(
+                symbol: op.symbolName,
+                label: op.accessibilityLabel,
+                style: .function,
+                glass: true
+            ) {
+                onOperator(op)
+            }
+        }
+        let lastColumn = [delete] + (sign.map { [$0] } ?? []) + [paste, done]
+        let columns: [[AmountKeypadKey]] = [
+            [type("1"), type("4"), type("7"), decimal],
+            [type("2"), type("5"), type("8"), type("0")],
+            [type("3"), type("6"), type("9"), type("00")],
+            operatorColumn,
+            lastColumn,
         ]
         decimalKey = decimal.button
-        signKey = sign.button
-        hasSign = onToggleSign != nil
-        sign.button.isEnabled = hasSign
-        installKeypadRows(rows, in: self)
-    }
-
-    @objc private func typeDoubleZero(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began else { return }
-        typeZero?()
-        typeZero?()
+        signKey = sign?.button
+        installKeypadColumns(columns, fixedRowsInLastColumn: 2 + (sign == nil ? 0 : 1), in: self)
     }
 
     @available(*, unavailable)
