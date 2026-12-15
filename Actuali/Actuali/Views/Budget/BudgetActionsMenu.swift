@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The Budget tab's Actuali-mark menu for budget selection and budget item actions.
+/// The Budget tab's menu, opened from the app mark: every budget-wide control in one place.
 struct BudgetActionsMenu: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @State private var budgetToUnlock: BudgetStore.RemoteBudget?
 
+    var hasBudget = true
     var onNewCategory: () -> Void
     var canAddCategory = true
     var onNewGroup: () -> Void
@@ -13,6 +14,13 @@ struct BudgetActionsMenu: View {
     var onCollapseAllGroups: () -> Void
     var isReordering = false
     var showHiddenCategories: Binding<Bool>
+    var onCopyPreviousMonthBudget: () -> Void
+    var onSetBudgetsToZero: () -> Void
+    var onTemplateAction: (BudgetStore.GoalTemplateAction) -> Void
+    var onCleanup: () -> Void
+    var monthNote: EntityNote = .unsupported
+    var onEditMonthNote: () -> Void
+    var onEditDisplayOptions: () -> Void
 
     var body: some View {
         let currentLocalBudget = budgetStore.currentLocalBudget
@@ -29,18 +37,124 @@ struct BudgetActionsMenu: View {
                 )
             }
 
-            Section {
-                Button(action: onExpandAllGroups) {
-                    Label("Expand Groups", systemImage: "chevron.down")
-                }
-                .accessibilityIdentifier("budgetActions.expandGroups")
-
-                Button(action: onCollapseAllGroups) {
-                    Label("Collapse Groups", systemImage: "chevron.right")
-                }
-                .accessibilityIdentifier("budgetActions.collapseGroups")
+            if hasBudget {
+                Section { budgetTypeMenu }
+                Section { budgetActionsMenu }
             }
 
+            Section {
+                styleMenu
+                if hasBudget {
+                    categoriesMenu
+                }
+            }
+
+            Section {
+                if hasBudget, monthNote.supported {
+                    Button(action: onEditMonthNote) {
+                        Label("Month note", systemImage: "note.text")
+                        if !monthNote.isEmpty {
+                            Text(monthNote.text)
+                        }
+                    }
+                    .accessibilityIdentifier("budget.monthNote")
+                }
+                Button(action: onEditDisplayOptions) {
+                    Label("Display options", systemImage: "slider.horizontal.3")
+                }
+                .accessibilityIdentifier("budgetOptions.budgetView")
+            }
+        } label: {
+            Image("ActualiMark")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 23, height: 23)
+        }
+        .accessibilityLabel("Actuali menu")
+        .accessibilityIdentifier("budget.actionsMenu")
+        .sheet(item: $budgetToUnlock) { budget in
+            EncryptionPasswordSheet(budget: budget, budgetStore: budgetStore)
+        }
+        .task(id: budgetStore.isConnected) {
+            guard budgetStore.isConnected, budgetStore.remoteBudgets.isEmpty else { return }
+            await budgetStore.fetchRemoteBudgets()
+        }
+    }
+
+    private var styleMenu: some View {
+        Menu {
+            Picker("Style", selection: $budgetStore.budgetDisplayStyle) {
+                Label("Clean", systemImage: "list.bullet.rectangle")
+                    .tag(BudgetDisplayStyle.clean)
+                Label("Compact", systemImage: "list.bullet")
+                    .tag(BudgetDisplayStyle.compact)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("Style", systemImage: "rectangle.grid.1x2")
+        }
+    }
+
+    private var budgetTypeMenu: some View {
+        Menu {
+            Picker("Budget type", selection: Binding(
+                get: { budgetStore.budgetType },
+                set: { type in Task { await budgetStore.setBudgetType(type) } }
+            )) {
+                Text("Envelope budget").tag(BudgetType.envelope)
+                Text("Tracking budget").tag(BudgetType.tracking)
+            }
+        } label: {
+            Label("Budget type", systemImage: "wallet.bifold")
+            Text(budgetStore.budgetType == .envelope ? "Envelope budget" : "Tracking budget")
+        }
+        .disabled(budgetStore.isLoading)
+        .accessibilityIdentifier("budgetMenu.budgetType")
+    }
+
+    private var budgetActionsMenu: some View {
+        Menu {
+            Section {
+                Button(action: onCopyPreviousMonthBudget) {
+                    Label("Copy last month's budget", systemImage: "doc.on.doc")
+                }
+                .accessibilityIdentifier("budget.copyPreviousMonthBudget")
+                Button(action: onSetBudgetsToZero) {
+                    Label("Set budgets to zero", systemImage: "0.circle")
+                }
+            }
+
+            if budgetStore.currentBudgetMonth?.isTrackingBudget == false {
+                Section {
+                    Button(action: onCleanup) {
+                        Label("End of Month Cleanup", systemImage: "arrow.3.trianglepath")
+                    }
+                    .disabled(!budgetStore.goalTemplatesEnabled)
+                }
+            }
+
+            // Visible but disabled until Goal Templates is enabled in More.
+            Section {
+                Button { onTemplateAction(.check) } label: {
+                    Label("Check Templates", systemImage: "checkmark.seal")
+                }
+                Button { onTemplateAction(.apply) } label: {
+                    Label("Apply Budget Template", systemImage: "wand.and.stars")
+                }
+                Button { onTemplateAction(.overwrite) } label: {
+                    Label("Overwrite with Budget Template", systemImage: "wand.and.stars.inverse")
+                }
+            }
+            .disabled(!budgetStore.goalTemplatesEnabled)
+        } label: {
+            Label("Budget actions", systemImage: "sparkles")
+        }
+        .accessibilityIdentifier("budgetMenu.actions")
+    }
+
+    private var categoriesMenu: some View {
+        Menu {
             Section {
                 Button(action: onNewCategory) {
                     Label("New Category", systemImage: "tag")
@@ -62,6 +176,18 @@ struct BudgetActionsMenu: View {
             }
 
             Section {
+                Button(action: onExpandAllGroups) {
+                    Label("Expand Groups", systemImage: "chevron.down")
+                }
+                .accessibilityIdentifier("budgetActions.expandGroups")
+
+                Button(action: onCollapseAllGroups) {
+                    Label("Collapse Groups", systemImage: "chevron.right")
+                }
+                .accessibilityIdentifier("budgetActions.collapseGroups")
+            }
+
+            Section {
                 Toggle(isOn: showHiddenCategories) {
                     Label("Hidden Categories", systemImage: "eye")
                 }
@@ -69,21 +195,9 @@ struct BudgetActionsMenu: View {
                 .accessibilityIdentifier("budgetActions.showHiddenCategories")
             }
         } label: {
-            Image("ActualiMark")
-                .renderingMode(.template)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 23, height: 23)
+            Label("Categories & groups", systemImage: "tag")
         }
-        .accessibilityLabel("Actuali menu")
-        .accessibilityIdentifier("budget.actionsMenu")
-        .sheet(item: $budgetToUnlock) { budget in
-            EncryptionPasswordSheet(budget: budget, budgetStore: budgetStore)
-        }
-        .task(id: budgetStore.isConnected) {
-            guard budgetStore.isConnected, budgetStore.remoteBudgets.isEmpty else { return }
-            await budgetStore.fetchRemoteBudgets()
-        }
+        .accessibilityIdentifier("budgetMenu.categories")
     }
 
     private func budgetSelectionMenu(
@@ -136,15 +250,8 @@ struct BudgetActionsMenu: View {
                 }
             }
         } label: {
-            Label {
-                // Keep the selector identity in the label's actual text.
-                // SwiftUI can drop accessibilityLabel modifiers on nested Menu
-                // controls, so the underlying label must carry both values.
-                (Text("Current Budget") + Text(verbatim: ": \(currentBudgetName)"))
-                    .lineLimit(1)
-            } icon: {
-                Image(systemName: "wallet.pass")
-            }
+            Label("Switch budget", systemImage: "folder")
+            Text(verbatim: currentBudgetName)
         }
         .accessibilityIdentifier("budgetActions.budgetPicker")
     }
@@ -161,7 +268,13 @@ struct BudgetActionsMenu: View {
                         onToggleReorder: {},
                         onExpandAllGroups: {},
                         onCollapseAllGroups: {},
-                        showHiddenCategories: .constant(false)
+                        showHiddenCategories: .constant(false),
+                        onCopyPreviousMonthBudget: {},
+                        onSetBudgetsToZero: {},
+                        onTemplateAction: { _ in },
+                        onCleanup: {},
+                        onEditMonthNote: {},
+                        onEditDisplayOptions: {}
                     )
                 }
             }

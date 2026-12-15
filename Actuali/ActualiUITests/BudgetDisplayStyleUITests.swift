@@ -63,10 +63,9 @@ final class BudgetDisplayStyleUITests: XCTestCase {
         XCTAssertTrue(budgetedCaption(in: app).waitForExistence(timeout: 10),
                       "starts in the clean layout")
 
-        let optionsMenu = app.buttons["Budget options"]
-        XCTAssertTrue(optionsMenu.waitForExistence(timeout: 10),
-                      "the budget toolbar should offer the options menu")
-        optionsMenu.tap()
+        let menu = app.buttons["Actuali menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "the budget toolbar should offer the menu")
+        menu.tap()
         app.buttons["Style"].tap()
         app.buttons["Compact"].tap()
         XCTAssertTrue(
@@ -75,7 +74,7 @@ final class BudgetDisplayStyleUITests: XCTestCase {
             "switching to Compact replaces the Clean presentation live"
         )
 
-        optionsMenu.tap()
+        menu.tap()
         app.buttons["Style"].tap()
         // Wait for the submenu before asserting an option is absent, so the
         // check cannot pass on an empty snapshot.

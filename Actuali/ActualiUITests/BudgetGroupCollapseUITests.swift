@@ -70,6 +70,7 @@ final class BudgetGroupCollapseUITests: XCTestCase {
         let logoMenu = app.buttons["Actuali menu"]
         XCTAssertTrue(logoMenu.waitForExistence(timeout: 10))
         logoMenu.tap()
+        app.buttons["Categories & groups"].tap()
 
         // Labels, not identifiers: iOS 27 drops identifiers on menu items.
         let collapseAll = app.buttons["Collapse Groups"]
@@ -83,6 +84,7 @@ final class BudgetGroupCollapseUITests: XCTestCase {
         XCTAssertFalse(groceries.exists, "Collapse Groups should hide category rows")
 
         logoMenu.tap()
+        app.buttons["Categories & groups"].tap()
         let expandAll = app.buttons["Expand Groups"]
         XCTAssertTrue(expandAll.waitForExistence(timeout: 5),
                       "the Actuali menu should offer Expand Groups")
@@ -137,6 +139,7 @@ final class BudgetGroupCollapseUITests: XCTestCase {
         let logoMenu = app.buttons["Actuali menu"]
         XCTAssertTrue(logoMenu.waitForExistence(timeout: 5))
         logoMenu.tap()
+        app.buttons["Categories & groups"].tap()
         let showHidden = app.buttons.matching(
             NSPredicate(
                 format: "label IN %@",
@@ -150,6 +153,7 @@ final class BudgetGroupCollapseUITests: XCTestCase {
         setGroupHidden(false, app: app, group: essentials)
 
         logoMenu.tap()
+        app.buttons["Categories & groups"].tap()
         XCTAssertTrue(showHidden.waitForExistence(timeout: 5))
         showHidden.tap()
         XCTAssertTrue(essentials.waitForExistence(timeout: 5),

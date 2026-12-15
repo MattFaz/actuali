@@ -29,19 +29,19 @@ extension XCTestCase {
                       "add sheet did not present")
     }
 
-    /// Open the Budget View submenu from the Budget tab's ellipsis menu.
+    /// Open the display options from the Budget tab's Actuali menu.
     @MainActor
     func openBudgetViewMenu(in app: XCUIApplication) {
         app.tabBars.buttons["Budget"].tap()
 
-        let optionsMenu = app.buttons["Budget options"]
+        let optionsMenu = app.buttons["Actuali menu"]
         XCTAssertTrue(optionsMenu.waitForExistence(timeout: 10),
-                      "the Budget tab should show its options menu")
+                      "the Budget tab should show the Actuali menu")
         optionsMenu.tap()
 
-        let budgetViewMenu = app.buttons["Budget View"]
+        let budgetViewMenu = app.buttons["Display options"]
         XCTAssertTrue(budgetViewMenu.waitForExistence(timeout: 5),
-                      "the Budget View submenu should be available")
+                      "Display options should be available")
         budgetViewMenu.tap()
     }
 
