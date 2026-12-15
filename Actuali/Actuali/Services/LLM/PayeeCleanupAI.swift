@@ -5,6 +5,14 @@ enum PayeeCleanupAI {
         let name: String?
     }
 
+    enum MatchError: LocalizedError {
+        case noCandidates
+
+        var errorDescription: String? {
+            String(localized: "No matching payee found.")
+        }
+    }
+
     private struct Reply: Decodable {
         let choice: String
     }
@@ -16,7 +24,8 @@ enum PayeeCleanupAI {
     static func prompt(_ context: AIContext, locale _: Locale) throws -> AIPrompt {
         let names = candidates(context)
         guard context.feature == .payeeCleanup, !context.transactionDescription.isEmpty,
-              context.transactionDescription.count <= 200, !names.isEmpty else { throw LLMError.invalidResponse }
+              context.transactionDescription.count <= 200 else { throw LLMError.invalidResponse }
+        guard !names.isEmpty else { throw MatchError.noCandidates }
         let choices = try String(decoding: JSONEncoder().encode(["none"] + names.indices.map { String($0 + 1) }), as: UTF8.self)
         return AIPrompt(
             system: """

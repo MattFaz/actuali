@@ -9,8 +9,9 @@ struct PayeeCleanupEvalTests {
             [.init(id: "card", name: "Apple Card"), .init(id: "bank", name: "Chase Checking")]
         }
 
-        func aiPayees(for _: String) -> [String] {
-            ["Starbucks", "Whole Foods Market", "Amazon"]
+        func aiPayees(for description: String, feature: AIFeature) -> [String] {
+            let names = (1...35).map { "Store \($0)" } + ["Starbucks", "Whole Foods Market", "Amazon"]
+            return BudgetStore.entryPayees(names.map { Payee(id: $0, name: $0) }, for: description, feature: feature)
         }
 
         func aiCategories() -> [AICategory] {
@@ -24,6 +25,7 @@ struct PayeeCleanupEvalTests {
         let cases: [(String, String?)] = [
             ("POS PURCHASE SQ *WHOLE FDS #123", "Whole Foods Market"),
             ("TST *STARBUCKS #42", "Starbucks"),
+            ("AMZN MKTP US*2H4LK", "Amazon"),
             ("NORTHSIDE PHARMACY", nil),
         ]
         var readings: [AIEval.Reading] = []
