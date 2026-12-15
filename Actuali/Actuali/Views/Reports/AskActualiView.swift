@@ -54,7 +54,7 @@ struct AskActualiView: View {
                                         DisclosureGroup {
                                             ForEach(turn.sources) { row in
                                                 LabeledContent {
-                                                    Text(store.displayBalance(row.amount, locale: locale))
+                                                    Text(store.displayBalance(-row.amount, locale: locale))
                                                 } label: {
                                                     Text(verbatim: row.payeeName ?? String(localized: "No payee"))
                                                     Text(verbatim: [row.dateFormatted, row.categoryName].compactMap(\.self).joined(separator: " · "))
@@ -243,7 +243,8 @@ struct AskActualiView: View {
             let context = AIContext(access: access, provided: provided, budget: store, report: report)
             let reply = try await send(AskActualiAI.answerPrompt(context, locale: locale), uses: 0)
             let range = dates.map { "\($0.lowerBound.displayText) – \($0.upperBound.displayText)" } ?? ""
-            try turns.insert(Turn(question: question, answer: AskActualiAI.answer(reply), sources: report.current, range: range, spent: report.spending.amount), at: 0)
+            let spending = report.spending
+            try turns.insert(Turn(question: question, answer: AskActualiAI.answer(reply), sources: spending.current, range: range, spent: spending.amount), at: 0)
             turns = Array(turns.prefix(8))
             questionFocused = false
             input = ""
@@ -338,11 +339,8 @@ struct AskActualiView: View {
             guard store.databaseForLogger === database else { return }
             await store.loadSchedules()
             try Task.checkCancellation()
-            guard store.databaseForLogger === database, provider != nil || (store.scheduleLoadError == nil && store.schedulesLoaded) else {
-                failed = true
-                return
-            }
-            let bills = store.reportBills(today: today)
+            guard store.databaseForLogger === database else { return }
+            let bills = try store.reportBills(today: today)
             snapshot = .init(today: today, transactions: rows, accounts: store.accounts, bills: bills,
                              transfers: Set(store.payees.filter { $0.transferAccountId != nil }.map(\.id)), monthStartRule: store.monthStartRule)
         } catch {

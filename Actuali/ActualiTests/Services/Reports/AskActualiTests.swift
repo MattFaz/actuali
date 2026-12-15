@@ -92,7 +92,9 @@ struct AskActualiTests {
         travel.categoryName = "Holiday"
         var old = row
         old.date = 20_251_230
-        let snapshot = AskActuali.Snapshot(today: today, transactions: [row, split, off, travel, old], accounts: [account], bills: [], transfers: [])
+        let refund = Transaction(id: "refund", accountId: "a", date: row.date, amount: 100, payeeName: row.payeeName,
+                                 cleared: true, reconciled: false, isParent: false, tombstone: false)
+        let snapshot = AskActuali.Snapshot(today: today, transactions: [row, split, off, travel, old, refund], accounts: [account], bills: [], transfers: [])
         let query = ReportLookup(start: "2026-01-01", end: "2026-01-12", payee: "cafe", exclude: "holiday")
         let access = AIDataAccess(feature: .askActuali)
         let report = try await snapshot.report(for: query, access: access, currency: "AUD", questions: [])
@@ -101,7 +103,9 @@ struct AskActualiTests {
         #expect(lines.contains { $0.contains("No matching activity") })
         #expect(!lines.contains { $0.contains("Total spent") })
         #expect(report.spending.amount == 630)
-        #expect(report.current.map(\.id) == ["coffee"])
+        #expect(report.current.map(\.id) == ["coffee", "refund"])
+        #expect(report.spending.current.map(\.id) == ["coffee"])
+        #expect(report.spending.current.reduce(0) { $0 - $1.amount } == report.spending.amount)
         #expect(report.previous.map(\.date) == [20_251_230])
         #expect(ReportLookup(start: "2026-02-30", end: "2026-03-01").periods(today: today, rule: .calendarMonth) == nil)
         #expect(ReportLookup(start: "2026-01-12", end: "2026-01-10").periods(today: today, rule: .calendarMonth) == nil)

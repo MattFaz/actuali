@@ -51,7 +51,10 @@ extension BudgetStore: AIBudgetData {
 }
 
 extension BudgetStore {
-    func reportBills(today: DayDate) -> [BillCalendarItem] {
+    func reportBills(today: DayDate) throws -> [BillCalendarItem] {
+        guard schedulesLoaded, scheduleLoadError == nil else {
+            throw LLMError.unavailable(String(localized: "Could not load reports"))
+        }
         var bills: [BillCalendarItem] = []
         var month = DayDate(year: today.year, month: today.month, day: 1)
         while month <= today.adding(days: 29) {
@@ -84,13 +87,11 @@ extension BudgetStore {
             if !schedulesLoaded {
                 await loadSchedules()
             }
-            if schedulesLoaded, scheduleLoadError == nil {
-                result.payments = AskActuali.upcoming(reportBills(today: today), accounts: Set(active.map(\.id)),
+            result.payments = try AskActuali.upcoming(reportBills(today: today), accounts: Set(active.map(\.id)),
                                                       transfers: Set(payees.filter { $0.transferAccountId != nil }.map(\.id)), today: today, recurringOnly: false)
-                if access.allows(.reportPayees) {
-                    for payee in payees where !payee.tombstone {
-                        result.merchants[payee.id] = payee.name
-                    }
+            if access.allows(.reportPayees) {
+                for payee in payees where !payee.tombstone {
+                    result.merchants[payee.id] = payee.name
                 }
             }
         }

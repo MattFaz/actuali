@@ -92,7 +92,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
         /// What the feature sends unless the user switches it off, each with
         /// what it is for and what switching it off costs, shown under its
         /// switch.
-        let optional: KeyValuePairs<AIData, String>
+        let optional: [(data: AIData, note: String)]
         let models: Models
         /// What one use is, as a count's label: "Photos".
         let usesLabel: String
@@ -110,15 +110,15 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     /// each one looks its strings up in the catalog.
     private static let definitions = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.built) })
 
-    private var reportOptions: KeyValuePairs<AIData, String> {
+    private var reportOptions: [(data: AIData, note: String)] {
         [
-            .cashFlow: String(localized: "Compare income, spending and net cash flow."),
-            .reportPayees: String(localized: "Identify merchants behind changes and scheduled bills."),
-            .reportCategories: String(localized: "Explain changes by category."),
-            .reportTransactions: String(localized: "Include dates and amounts for selected transactions."),
-            .balances: String(localized: "Include current balances for active budget accounts without account names."),
-            .allocations: String(localized: "Include allocations, remaining amounts and goal targets."),
-            .payments: String(localized: "Include upcoming payment dates and amounts."),
+            (.cashFlow, String(localized: "Compare income, spending and net cash flow.")),
+            (.reportPayees, String(localized: "Identify merchants behind changes and scheduled bills.")),
+            (.reportCategories, String(localized: "Explain changes by category.")),
+            (.reportTransactions, String(localized: "Include dates and amounts for selected transactions.")),
+            (.balances, String(localized: "Include current balances for active budget accounts without account names.")),
+            (.allocations, String(localized: "Include allocations, remaining amounts and goal targets.")),
+            (.payments, String(localized: "Include upcoming payment dates and amounts.")),
         ]
     }
 
@@ -127,7 +127,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
         case .ruleSuggestions:
             Definition(
                 title: String(localized: "Rule Suggestions"),
-                required: [.rulePair], optional: [:],
+                required: [.rulePair], optional: [],
                 // Estimated for 300 input and 90 output tokens.
                 models: Definition.Models(
                     anthropic: .init("claude-sonnet-5-5", referenceCost: 0.0015),
@@ -140,7 +140,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
         case .payeeCleanup:
             Definition(
                 title: String(localized: "Payee Cleanup"),
-                required: [.transactionDescription, .payeeNames], optional: [:],
+                required: [.transactionDescription, .payeeNames], optional: [],
                 // Estimated for 500 input and 20 output tokens.
                 models: Definition.Models(
                     anthropic: .init("claude-sonnet-5-5", referenceCost: 0.002),
@@ -153,7 +153,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
         case .smartInbox:
             Definition(
                 title: String(localized: "Smart Inbox"),
-                required: [.inboxCounts], optional: [:],
+                required: [.inboxCounts], optional: [],
                 // Estimated for 300 input and 90 output tokens.
                 models: Definition.Models(
                     anthropic: .init("claude-sonnet-5-5", referenceCost: 0.0015),
@@ -169,8 +169,8 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 required: [.monthlyTrends], optional: reportOptions,
                 // Estimated for 1500 input and 300 output tokens.
                 models: Definition.Models(
-                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.009),
-                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.00045)
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.006),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.0003)
                 ),
                 usesLabel: String(localized: "Reviews"),
                 costLabel: String(localized: "Estimated cost per review"),
@@ -179,11 +179,12 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
         case .askActuali:
             Definition(
                 title: String(localized: "Ask Actuali"),
-                required: [.question], optional: reportOptions,
+                required: [.question],
+                optional: reportOptions + [(.recentQuestions, String(localized: "Use recent questions in this chat to understand follow-ups."))],
                 // Estimated for 2200 input and 400 output tokens across two requests.
                 models: Definition.Models(
-                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.0126),
-                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.00065)
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.0084),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.00042)
                 ),
                 usesLabel: String(localized: "Questions"),
                 costLabel: String(localized: "Estimated cost per question"),
@@ -194,9 +195,9 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 title: String(localized: "Describe Transaction"),
                 required: [.transactionDescription],
                 optional: [
-                    .categoryNames: String(localized: "Suggest categories for purchases and splits."),
-                    .payeeNames: String(localized: "Match nicknames to existing payees."),
-                    .accountNames: String(localized: "Match informal account names."),
+                    (.categoryNames, String(localized: "Suggest categories for purchases and splits.")),
+                    (.payeeNames, String(localized: "Match nicknames to existing payees.")),
+                    (.accountNames, String(localized: "Match informal account names.")),
                 ],
                 // Estimate for 750 input and 50 output tokens, including the name lists.
                 // USD per million in Dec 2026: Sonnet $2/$10, Luna $0.10/$0.50.
@@ -213,7 +214,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 title: String(localized: "Add from Photos"),
                 required: [.chosenPhotos],
                 optional: [
-                    .categoryNames: String(localized: "Lets the AI suggest a category for each item. When off, it still reads each order and you pick the categories yourself."),
+                    (.categoryNames, String(localized: "Lets the AI suggest a category for each item. When off, it still reads each order and you pick the categories yourself.")),
                 ],
                 // Measured in December 2026 per photo: Anthropic on a
                 // four-item order screenshot (1179 x 2556 px, twelve
@@ -243,7 +244,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     }
 
     var optional: [AIData] {
-        definition.optional.map(\.key) + (self == .askActuali ? [.recentQuestions] : [])
+        definition.optional.map(\.data)
     }
 
     func model(for provider: LLMProvider) -> String {
@@ -265,10 +266,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     }
 
     func note(for data: AIData) -> String? {
-        if self == .askActuali, data == .recentQuestions {
-            return String(localized: "Use recent questions in this chat to understand follow-ups.")
-        }
-        return definition.optional.first { $0.key == data }?.value
+        definition.optional.first { $0.data == data }?.note
     }
 
     var note: String {

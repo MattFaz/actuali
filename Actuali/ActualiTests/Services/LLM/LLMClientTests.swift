@@ -522,6 +522,19 @@ struct AIContextTests {
         return text
     }
 
+    @Test func reportDefinitionsDiscloseHistoryAndEstimateBothRequests() throws {
+        let chat = AIFeature.askActuali
+        #expect(chat.definition.optional.contains { $0.data == .recentQuestions && !$0.note.isEmpty })
+        #expect(!AIFeature.monthlyReview.optional.contains(.recentQuestions))
+        for (feature, input, output) in [(chat, 2200, 400), (.monthlyReview, 1500, 300)] {
+            let prices = try #require(LLMProvider.anthropic.prices(for: feature.model(for: .anthropic)))
+            let usage = LLMUsage(inputTokens: input, outputTokens: output)
+            let cost = try #require(usage.costUSD(at: prices))
+            #expect(abs(feature.referenceCost(for: .anthropic) - cost) < 0.0000001)
+            #expect(abs(feature.referenceCost(for: .openRouter) - cost / 20) < 0.0000001)
+        }
+    }
+
     @Test(arguments: LLMProvider.allCases)
     func reportRetryIsLocalOnly(_ provider: LLMProvider) async throws {
         actor ColdClient: LLMClient {

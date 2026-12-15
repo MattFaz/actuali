@@ -44,6 +44,9 @@ struct BudgetStoreScheduleLoadingTests {
         #expect(store.schedulePaymentDates.isEmpty)
         #expect(store.schedulesLoaded)
         #expect(store.scheduleLoadError != nil)
+        #expect(throws: LLMError.unavailable(String(localized: "Could not load reports"))) {
+            try store.reportBills(today: .today())
+        }
         try await database.dbQueueForTesting.write { db in
             try db.execute(sql: "ALTER TABLE schedules_next_date RENAME COLUMN broken_date TO local_next_date")
         }
