@@ -186,6 +186,37 @@ struct BudgetStoreConnectTests {
         }
     }
 
+    @Test(arguments: [true, false])
+    func openIDOnlySendsThePasswordForFirstSignIn(ownerExists: Bool) async throws {
+        try await restoringSession {
+            let logins = RequestCounter()
+            let session = StubTransport.session { request in
+                let body = try JSONDecoder().decode([String: String].self, from: request.bodyData)
+                #expect(request.url?.host == "budget.example.com")
+                #expect(body["loginMethod"] == "openid")
+                #expect(body["password"] == (ownerExists ? nil : "first-password"))
+                logins.increment()
+                // Stop before presenting the browser.
+                return StubTransport.Response(status: 400)
+            }
+            let client = ActualServerClient(session: session)
+            try await client.configure(serverURL: "https://previous.example.com")
+            let store = BudgetStore.previewInstance()
+            store.setServerClientForTesting(client)
+            store.serverURL = "budget.example.com"
+            store.availableLoginMethods = [
+                LoginMethod(method: "openid", displayName: "OpenID", active: 1),
+                LoginMethod(method: "password", displayName: "Password", active: 0),
+            ]
+            store.ownerExists = ownerExists
+
+            await store.loginWithOpenID(firstTimePassword: "first-password")
+
+            #expect(logins.value == 1)
+            #expect(!store.isConnected)
+        }
+    }
+
     /// A server that can't be reached is reported once, by the probe, rather
     /// than again as a failed password sign-in.
     @Test func connectStopsAfterAnUnreachableServerIsReported() async throws {

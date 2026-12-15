@@ -40,6 +40,9 @@ struct OnboardingView: View {
                 }
             }
         }
+        .onChange(of: budgetStore.isConnected) { _, _ in
+            path.removeAll()
+        }
         .animation(.default, value: budgetStore.isConnected)
     }
 }
@@ -187,19 +190,17 @@ private struct OnboardingGetStartedView: View {
             }
 
             Section {
-                Menu {
+                DisclosureGroup {
                     Button {
                         Task { await budgetStore.loadDemoData() }
                     } label: {
-                        Text("Envelope budget")
-                        Text("Give the money you have a job.")
+                        LabeledContent("Envelope budget", value: String(localized: "Give the money you have a job."))
                     }
                     .accessibilityIdentifier("onboarding.demo.envelope")
                     Button {
                         Task { await budgetStore.loadDemoData(tracking: true) }
                     } label: {
-                        Text("Tracking budget")
-                        Text("Compare spending with your plan.")
+                        LabeledContent("Tracking budget", value: String(localized: "Compare spending with your plan."))
                     }
                     .accessibilityIdentifier("onboarding.demo.tracking")
                 } label: {
@@ -208,11 +209,11 @@ private struct OnboardingGetStartedView: View {
                         tile: .gray,
                         title: "Try Demo",
                         text: "Look around with sample data before you connect.",
-                        accessory: "chevron.up.chevron.down"
+                        showsChevron: false
                     )
+                    .accessibilityIdentifier("onboarding.tryDemo")
                 }
                 .disabled(budgetStore.isLoading)
-                .accessibilityIdentifier("onboarding.tryDemo")
             } footer: {
                 Text("The demo runs entirely on this device. It never connects to a server or touches a real budget.")
             }
@@ -227,8 +228,7 @@ private struct OnboardingOptionRow: View {
     let tile: Color
     let title: LocalizedStringKey
     let text: LocalizedStringKey
-    /// A chevron for a push, the up-and-down one for a menu.
-    var accessory = "chevron.right"
+    var showsChevron = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title3) private var tileSize = 40.0
 
@@ -257,10 +257,10 @@ private struct OnboardingOptionRow: View {
                     .foregroundStyle(Color.secondary)
             }
             .multilineTextAlignment(.leading)
-            if !stacked {
+            if !stacked, showsChevron {
                 Spacer(minLength: 0)
                 // A list tints a button's label; a disclosure chevron is grey.
-                Image(systemName: accessory)
+                Image(systemName: "chevron.right")
                     .font(.footnote.bold())
                     .foregroundStyle(Color(.tertiaryLabel))
                     .accessibilityHidden(true)

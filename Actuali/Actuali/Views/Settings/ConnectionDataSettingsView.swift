@@ -224,7 +224,9 @@ private struct ServerConnectionSettingsSection: View {
                             || (budgetStore.requiresServerPassword && password.isEmpty)
                     )
                 }
+            }
 
+            if !budgetStore.isConnected || budgetStore.currentBudgetId == nil {
                 Menu(String(localized: "Try the demo budget")) {
                     Button(String(localized: "Envelope budget")) {
                         Task { await budgetStore.loadDemoData() }
@@ -248,6 +250,7 @@ private struct ServerConnectionSettingsSection: View {
                         }
                     }
                 }
+                .accessibilityIdentifier("connection.customHeaders")
             }
 
             NavigationLink {
@@ -310,14 +313,43 @@ private struct ServerConnectionSettingsSection: View {
     }
 }
 
+struct BudgetSelectionActions: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
+    @State private var showingCreateBudgetPrompt = false
+    @State private var newBudgetName = ""
+
+    var body: some View {
+        if budgetStore.remoteBudgets.isEmpty || budgetStore.remoteBudgetsLoadFailed, !budgetStore.isLoading {
+            Button("Refresh Budgets", systemImage: "arrow.clockwise") {
+                Task { await budgetStore.fetchRemoteBudgets() }
+            }
+            .accessibilityIdentifier("budgetSelection.refresh")
+        }
+
+        Button("Create New Budget", systemImage: "plus") {
+            newBudgetName = ""
+            showingCreateBudgetPrompt = true
+        }
+        .disabled(budgetStore.isLoading || budgetStore.downloadingBudgetId != nil)
+        .accessibilityIdentifier("budgetSelection.create")
+        .alert("New Budget", isPresented: $showingCreateBudgetPrompt) {
+            TextField("Name", text: $newBudgetName)
+            Button("Create") {
+                Task { await budgetStore.createBudget(named: newBudgetName) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Creates an empty budget file on your server and opens it on this device.")
+        }
+    }
+}
+
 private struct BudgetSelectionSettingsSection: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Binding var budgetToUnlock: BudgetStore.RemoteBudget?
     @State private var budgetToRemoveLocally: BudgetStore.RemoteBudget?
     @State private var budgetToDeleteFromServer: BudgetStore.RemoteBudget?
-    @State private var showingCreateBudgetPrompt = false
     @State private var showingBudgetPicker = false
-    @State private var newBudgetName = ""
 
     var body: some View {
         Section {
@@ -327,17 +359,7 @@ private struct BudgetSelectionSettingsSection: View {
                 budgetPickerForNoSelection()
             }
 
-            if budgetStore.remoteBudgets.isEmpty || budgetStore.remoteBudgetsLoadFailed, !budgetStore.isLoading {
-                Button("Refresh Budgets") {
-                    Task { await budgetStore.fetchRemoteBudgets() }
-                }
-            }
-
-            Button("Create New Budget") {
-                newBudgetName = ""
-                showingCreateBudgetPrompt = true
-            }
-            .disabled(budgetStore.isLoading || budgetStore.downloadingBudgetId != nil)
+            BudgetSelectionActions()
         } header: {
             Text("Budget Selection")
         } footer: {
@@ -346,15 +368,6 @@ private struct BudgetSelectionSettingsSection: View {
             } else if !budgetStore.remoteBudgets.isEmpty {
                 Text("Tap the selected budget to switch budgets. Touch and hold it for options to remove it from this device or delete it from the server.")
             }
-        }
-        .alert("New Budget", isPresented: $showingCreateBudgetPrompt) {
-            TextField("Name", text: $newBudgetName)
-            Button("Create") {
-                Task { await budgetStore.createBudget(named: newBudgetName) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Creates an empty budget file on your server and opens it on this device.")
         }
         .sheet(item: $budgetToDeleteFromServer) { budget in
             DeleteServerBudgetSheet(budget: budget, budgetStore: budgetStore)

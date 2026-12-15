@@ -6,8 +6,6 @@ struct OnboardingBudgetsView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var budgetToUnlock: BudgetStore.RemoteBudget?
-    @State private var showingCreateBudget = false
-    @State private var newBudgetName = ""
     @State private var showingDisconnect = false
 
     private var serverHost: String {
@@ -43,20 +41,19 @@ struct OnboardingBudgetsView: View {
             }
 
             Section {
-                // The failure footer above says to tap this; the empty state
-                // has its own.
-                if budgetStore.remoteBudgetsLoadFailed, !budgetStore.isLoading, !budgetStore.remoteBudgets.isEmpty {
-                    Button(String(localized: "Refresh Budgets"), systemImage: "arrow.clockwise") {
-                        Task { await budgetStore.fetchRemoteBudgets() }
-                    }
-                    .accessibilityIdentifier("onboarding.refreshBudgets")
-                }
-                Button(String(localized: "Create New Budget"), systemImage: "plus") {
-                    newBudgetName = ""
-                    showingCreateBudget = true
+                BudgetSelectionActions()
+            }
+
+            Section {
+                NavigationLink("Connection & Data") {
+                    ConnectionDataSettingsView()
                 }
                 .disabled(budgetStore.isLoading || budgetStore.downloadingBudgetId != nil)
-                .accessibilityIdentifier("onboarding.createBudget")
+                .accessibilityIdentifier("onboarding.connection")
+                NavigationLink("Support") {
+                    SupportView()
+                }
+                .accessibilityIdentifier("onboarding.support")
             }
         }
         .readableWidth()
@@ -65,7 +62,7 @@ struct OnboardingBudgetsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button(String(localized: "Disconnect")) { showingDisconnect = true }
-                    .disabled(budgetStore.downloadingBudgetId != nil)
+                    .disabled(budgetStore.isLoading || budgetStore.downloadingBudgetId != nil)
                     .accessibilityIdentifier("onboarding.disconnect")
                     // On the button, so an iPad's popover points at it.
                     .confirmationDialog(
@@ -87,15 +84,6 @@ struct OnboardingBudgetsView: View {
         .sheet(item: $budgetToUnlock) { budget in
             EncryptionPasswordSheet(budget: budget, budgetStore: budgetStore)
         }
-        .alert("New Budget", isPresented: $showingCreateBudget) {
-            TextField("Name", text: $newBudgetName)
-            Button("Create") {
-                Task { await budgetStore.createBudget(named: newBudgetName) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Creates an empty budget file on your server and opens it on this device.")
-        }
     }
 
     @ViewBuilder
@@ -110,10 +98,6 @@ struct OnboardingBudgetsView: View {
             Text(failed
                 ? String(localized: "Couldn't load your budgets from the server. Check your connection, then tap Refresh Budgets.")
                 : String(localized: "No budgets were found on your server. Tap Create New Budget to make one, or Refresh Budgets if you've created one elsewhere."))
-        } actions: {
-            Button(String(localized: "Refresh Budgets")) {
-                Task { await budgetStore.fetchRemoteBudgets() }
-            }
         }
     }
 
@@ -158,7 +142,7 @@ struct OnboardingBudgetsView: View {
                 }
             }
         }
-        .disabled(budgetStore.downloadingBudgetId != nil)
+        .disabled(budgetStore.isLoading || budgetStore.downloadingBudgetId != nil)
         .accessibilityIdentifier("onboarding.budget.\(budget.id)")
     }
 }

@@ -20,8 +20,7 @@ final class ServerConnectionEditingUITests: XCTestCase {
 
         let fallback = app.textFields["Fallback Server URL"]
         XCTAssertTrue(fallback.waitForExistence(timeout: 5))
-        fallback.tap()
-        fallback.typeText("fallback.example.com")
+        replaceText("fallback.example.com", in: fallback)
 
         app.buttons["Save"].tap()
 

@@ -296,6 +296,10 @@ final class BudgetStore: ObservableObject {
     @Published var serverURL: String = "" {
         didSet {
             UserDefaults.standard.set(serverURL, forKey: "serverURL")
+            if Self.normalizedServerURL(oldValue) != Self.normalizedServerURL(serverURL) {
+                availableLoginMethods = []
+                ownerExists = true
+            }
         }
     }
 
@@ -3457,13 +3461,15 @@ final class BudgetStore: ObservableObject {
     /// - Parameter firstTimePassword: only needed when the server also has
     ///   password auth and no users exist yet (first login).
     func loginWithOpenID(firstTimePassword: String?) async {
+        // The address or fallback may have changed since the last probe.
+        await connect()
+        guard error == nil else { return }
         isLoading = true
-        error = nil
 
         do {
             let authURL = try await serverClient.beginOpenIDLogin(
                 returnURL: OpenIDAuthenticator.returnURL,
-                firstTimePassword: firstTimePassword
+                firstTimePassword: requiresServerPassword ? firstTimePassword : nil
             )
             guard let authenticator = OpenIDAuthenticator.make() else {
                 throw OpenIDAuthError.noWindow

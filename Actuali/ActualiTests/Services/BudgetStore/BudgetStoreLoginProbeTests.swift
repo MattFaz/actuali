@@ -144,6 +144,17 @@ struct BudgetStoreLoginProbeTests {
         #expect(store.availableLoginMethods.isEmpty)
     }
 
+    @Test func changingServerDropsThePreviousServersOpenIDButton() async {
+        let store = makeOpenIDStore()
+        store.serverURL = "budget.example.com"
+        await store.discoverLoginMethods()
+        #expect(store.supportsOpenIDLogin)
+
+        store.serverURL = "other.example.com"
+        #expect(!store.supportsOpenIDLogin)
+        #expect(store.asksForPassword)
+    }
+
     /// A failed probe says nothing about the server; it must not hide the
     /// OpenID button an earlier probe of the same URL found.
     @Test func failedDiscoveryKeepsMethodsFromTheLastSuccessfulProbe() async {
