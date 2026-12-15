@@ -44,13 +44,18 @@ final class QuickAddButtonUITests: XCTestCase {
 
     @MainActor
     func testTappingTheButtonOpensTheFormWithTheAmountFocused() {
-        let app = launch(initialTab: 0)
+        let app = launch(initialTab: 0, arguments: [
+            "-llm.enabled", "NO", "-llm.provider", "openAICompatible",
+            "-llm.custom.baseURL", "https://example.invalid/v1", "-llm.model.openAICompatible", "test-model",
+        ])
 
         openAddTransactionSheet(in: app)
         XCTAssertTrue(app.buttons["addTransaction.payee"].waitForExistence(timeout: 10),
                       "the sheet should show the transaction form")
         XCTAssertTrue(app.amountKeypad.waitForExistence(timeout: 10),
                       "the amount should be focused, with the keypad up")
+        XCTAssertFalse(app.buttons["addTransaction.describe"].exists)
+        XCTAssertFalse(app.buttons["addTransaction.importFromPhotos"].exists)
 
         let amountField = app.textFields.matching(
             NSPredicate(format: "placeholderValue == '0.00'")

@@ -252,9 +252,14 @@ struct LLMSettings {
         }
     }
 
+    /// Recheck before sending when work can outlive a settings change in another window.
+    var enabledProvider: LLMProvider? {
+        isEnabled ? provider : nil
+    }
+
     /// Whether the AI features are on and the selected provider can be offered.
     var isConfigured: Bool {
-        guard isEnabled, let provider else { return false }
+        guard let provider = enabledProvider else { return false }
         return switch provider {
         case .appleIntelligence: AppleIntelligenceClient.unavailableReason == nil
         // A key is optional: a server on the local network often has none.
@@ -266,9 +271,10 @@ struct LLMSettings {
     /// The client for `feature` on the selected provider, or the reason
     /// there isn't one.
     func makeClient(for feature: AIFeature, provider: LLMProvider? = nil) throws -> any LLMClient {
-        guard isEnabled, let selected = provider ?? self.provider else {
+        guard let configured = enabledProvider else {
             throw LLMError.unavailable(String(localized: "Turn on the AI Assistant and choose a provider in More → AI Assistant first."))
         }
+        let selected = provider ?? configured
         let key = apiKey(for: selected)
         let model = model(for: feature, provider: selected)
         if selected == .openAICompatible {

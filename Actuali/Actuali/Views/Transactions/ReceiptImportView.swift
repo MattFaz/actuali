@@ -347,6 +347,7 @@ struct ReceiptImportView: View {
                 provided: AIProvided(photos: images),
                 budget: budgetStore
             )
+            guard settings.enabledProvider == provider else { throw CancellationError() }
             let analysis = try await ReceiptReader.read(context, with: client)
             LLMUsageLog(feature: .receiptImport, provider: provider).record(analysis.usage, uses: images.count)
             drafts = await ReceiptImport.drafts(for: analysis.orders) { await budgetStore.transactions(matchable: $0) }

@@ -643,7 +643,7 @@ struct AddTransactionView: View {
                     // Mirrors the close button on the other side of the top row.
                     .overlay(alignment: .topLeading) {
                         HStack(spacing: 8) {
-                            if let onImportFromPhotos {
+                            if aiEnabled, let onImportFromPhotos {
                                 Button {
                                     dismissKeyboard()
                                     onImportFromPhotos()

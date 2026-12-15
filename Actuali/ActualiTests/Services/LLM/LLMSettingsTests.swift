@@ -91,6 +91,7 @@ struct LLMSettingsTests {
         #expect(settings.provider == nil)
         #expect(!settings.isConfigured)
         #expect(throws: LLMError.self) { _ = try settings.makeClient(for: .receiptImport) }
+        #expect(throws: LLMError.self) { _ = try settings.makeClient(for: .receiptImport, provider: .anthropic) }
     }
 
     /// Nothing can be sent while the switch is off, not even by a screen
@@ -102,7 +103,10 @@ struct LLMSettingsTests {
         try settings.setAPIKey("sk-ant-1", for: .anthropic)
         #expect(settings.isConfigured)
 
+        let otherWindow = settings
+        #expect(otherWindow.enabledProvider == .anthropic)
         settings.isEnabled = false
+        #expect(otherWindow.enabledProvider == nil)
         #expect(!settings.isConfigured)
         for provider in LLMProvider.allCases {
             #expect(throws: LLMError.self) { _ = try settings.makeClient(for: .receiptImport, provider: provider) }

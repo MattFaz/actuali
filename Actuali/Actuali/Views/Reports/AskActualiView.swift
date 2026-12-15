@@ -201,7 +201,7 @@ struct AskActualiView: View {
             let provided = AIProvided(question: question)
             func send(_ prompt: AIPrompt, uses: Int) async throws -> String {
                 try Task.checkCancellation()
-                guard asking, budget == store.currentBudgetId, settings.provider == provider,
+                guard asking, budget == store.currentBudgetId, settings.enabledProvider == provider,
                       settings.hasConsented(to: provider), settings.access(for: feature, provider: provider) == access else { throw CancellationError() }
                 let reply = try await client.completeReport(prompt, provider: provider)
                 log.record(reply.usage, uses: uses)
