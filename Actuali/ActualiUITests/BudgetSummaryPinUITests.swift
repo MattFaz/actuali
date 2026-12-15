@@ -109,10 +109,10 @@ final class BudgetSummaryPinUITests: XCTestCase {
         XCTAssertLessThanOrEqual(header.frame.maxY, navBar.frame.maxY + 1)
         XCTAssertFalse(navBar.staticTexts["Budget"].exists)
         let search = app.buttons["budget.search"]
-        XCTAssertGreaterThanOrEqual(search.frame.minX, header.frame.maxX)
+        XCTAssertLessThanOrEqual(search.frame.maxX, header.frame.minX)
         // By position, as its label follows the language.
-        XCTAssertTrue(navBar.buttons.allElementsBoundByIndex.contains { $0.frame.minX >= search.frame.maxX },
-                      "the More menu sits in the corner, after search")
+        XCTAssertTrue(navBar.buttons.allElementsBoundByIndex.contains { $0.frame.minX >= header.frame.maxX },
+                      "the More menu sits in the corner, after the month")
 
         let restingFrame = header.frame
         app.swipeUp()

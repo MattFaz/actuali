@@ -464,7 +464,9 @@ struct BudgetView: View {
                     .accessibilityIdentifier("budget.reorderDone")
             }
         } else {
-            ToolbarItem(placement: .topBarTrailing) {
+            // One button on each side keeps the month centered at large text
+            // sizes; with both at the end it runs out of room and moves over.
+            ToolbarItem(placement: .topBarLeading) {
                 Button("Search Transactions", systemImage: "magnifyingglass") {
                     showingSearch = true
                 }
