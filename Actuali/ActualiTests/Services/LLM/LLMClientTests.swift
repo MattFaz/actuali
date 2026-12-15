@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 import Synchronization
 import Testing
 @testable import Actuali
@@ -45,6 +46,16 @@ private final class StubBudget: AIBudgetData {
 
     init(_ categories: [AICategory]) {
         self.categories = categories
+    }
+
+    func aiAccounts() -> [AINamedItem] {
+        reads += 1
+        return [.init(id: "checking", name: "Private Checking")]
+    }
+
+    func aiPayees(for _: String) -> [String] {
+        reads += 1
+        return ["Private Merchant"]
     }
 
     func aiCategories() -> [AICategory] {
@@ -325,6 +336,177 @@ struct OpenRouterClientTests {
 /// only way data reaches a feature, and it carries only what is allowed.
 @MainActor
 struct AIContextTests {
+    @Test func inboxRestrictsModelToAvailableSuggestions() throws {
+        for counts: [SmartInboxAI.Kind: Int] in [[.rule: 10], [.category: 2, .priceRise: 1, .duplicate: 0]] {
+            let context = AIContext(access: .init(feature: .smartInbox), provided: .init(inboxCounts: counts), budget: StubBudget([]))
+            let prompt = try SmartInboxAI.prompt(context, locale: .current)
+            let schema = try JSONSerialization.jsonObject(with: prompt.schema) as? [String: Any]
+            let properties = schema?["properties"] as? [String: [String: Any]]
+            let choices = try #require(properties?["first"]?["enum"] as? [String])
+            #expect(Set(choices) == Set(counts.filter { $0.value > 0 }.keys.map(\.rawValue)))
+            #expect(!prompt.text.contains("duplicate"))
+            #expect(!prompt.system.contains("duplicate"))
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func inboxOnlySharesSuggestionCounts(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .smartInbox)
+        let provided = AIProvided(inboxCounts: [.rule: 3, .duplicate: 1], question: "Secret question", transactionDescription: "Private", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .inboxCounts, count: 2)])
+        let prompt = try SmartInboxAI.prompt(context, locale: Locale(identifier: "de_CH@currency=CHF"))
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("Response language: de"))
+        #expect(!text.contains("de_CH"))
+        #expect(!text.contains("CHF"))
+        #expect(text.contains("duplicate: 1"))
+        #expect(text.contains("rule: 3"))
+        for secret in ["Private", "Secret", "cat-secret"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .monthlyReview), provided: provided, budget: budget)
+        #expect(other.inboxCounts.isEmpty)
+        #expect(throws: LLMError.invalidResponse) { try SmartInboxAI.prompt(other, locale: .current) }
+        #expect(try SmartInboxAI.priority(#"{"first":"rule","reason":"Check repeat purchases."}"#, in: context).first == .rule)
+        for reply in ["{}", #"{"first":"delete","reason":"x"}"#, #"{"first":"category","reason":"x"}"#, #"{"first":"rule","reason":" "}"#] {
+            #expect(throws: LLMError.invalidResponse) { try SmartInboxAI.priority(reply, in: context) }
+        }
+    }
+
+    @Test func monthlyReviewHasOneComparisonPeriod() throws {
+        let rows = [20_260_101, 20_251_201].map { date in
+            Transaction(id: String(date), accountId: "demo", date: date, amount: 100, cleared: true, reconciled: false, isParent: false, tombstone: false)
+        }
+        for month in [1, 2] {
+            let review = MonthlyReview(month: "2026-01", today: .init(year: 2026, month: month, day: 3), transactions: rows, offBudgetAccountIds: [], categories: [])
+            let context = AIContext(access: .init(feature: .monthlyReview), provided: .init(monthlyTrends: .init(review)), budget: StubBudget([]))
+            let text = try MonthlyReviewAI.prompt(context, locale: .current).text
+            #expect(text.contains("previous calendar month") == (month == 2))
+            #expect(text.contains("same elapsed days") == (month == 1))
+            #expect(text.contains("month-to-date") == (month == 1))
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func monthlyReviewSendsTrendsOnly(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .monthlyReview)
+        let row = Transaction(id: "secret", accountId: "Private", date: 20_260_102, amount: -123_456,
+                              payeeName: "Surprise Party", categoryName: "Private", notes: "Secret notes",
+                              cleared: true, reconciled: false, isParent: false, tombstone: false)
+        let review = MonthlyReview(month: "2026-01", transactions: [row], offBudgetAccountIds: [], categories: [])
+        let provided = AIProvided(monthlyTrends: .init(review), question: "Secret question", transactionDescription: "Private", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .monthlyTrends, count: 1)])
+        let prompt = try MonthlyReviewAI.prompt(context, locale: Locale(identifier: "en"))
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("deficit"))
+        #expect(!text.contains("Compared with the previous calendar month"))
+        for secret in ["123456", "Surprise Party", "Private", "Secret", "cat-secret", "2026-01"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .askActuali), provided: provided, budget: budget)
+        #expect(other.monthlyTrends == nil)
+        #expect(throws: LLMError.invalidResponse) { try MonthlyReviewAI.prompt(other, locale: .current) }
+    }
+
+    private func requestText(_ prompt: AIPrompt, provider: LLMProvider) async throws -> String {
+        let captured = CapturedRequests()
+        let session = stubSession(body: "{}", captured: captured)
+        let text: String
+        if provider.isOnDevice {
+            if #available(iOS 26, *) {
+                _ = try JSONDecoder().decode(GenerationSchema.self, from: prompt.schema)
+            }
+            text = prompt.system + prompt.text + String(decoding: prompt.schema, as: UTF8.self)
+        } else {
+            let client: any LLMClient = provider == .anthropic
+                ? AnthropicClient(apiKey: "k", model: "m", session: session)
+                : OpenRouterClient(apiKey: "k", model: "m", session: session)
+            _ = try? await client.complete(prompt)
+            text = try String(decoding: #require(captured.all.withLock { $0.first?.body }), as: UTF8.self)
+        }
+        return text
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func askSendsOnlyCurrentQuestion(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .askActuali)
+        let context = AIContext(access: access, provided: .init(question: "How did lunch compare?", transactionDescription: "Private", photos: images), budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .question, count: 1)])
+        let prompt = AskActualiAI.prompt(context)
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("How did lunch compare?"))
+        #expect(!text.contains("Private"))
+        #expect(!text.contains("Surprise Party"))
+        #expect(!text.contains("cat-secret"))
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func withheldEntryNamesStayLocal(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .transactionEntry, withheld: [.accountNames, .payeeNames, .categoryNames])
+        let context = AIContext(access: access, provided: AIProvided(transactionDescription: "10 shopping"), budget: budget)
+        #expect(budget.reads == 0)
+        let prompt = TransactionEntryAI.prompt(context)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("10 shopping"))
+        #expect(!text.contains("Private"))
+        #expect(!text.contains("Groceries"))
+        #expect(!text.contains("Surprise Party"))
+        #expect(!text.contains("cat-secret"))
+    }
+
+    @Test func entryManifestListsAllPreparedNames() {
+        let access = AIDataAccess(feature: .transactionEntry)
+        let context = AIContext(access: access, provided: .init(transactionDescription: "40 shopping"), budget: StubBudget(categories + [hidden]))
+        #expect(AIManifest(access: access, context: context).lines == [
+            .init(data: .transactionDescription, count: 1), .init(data: .categoryNames, count: 2),
+            .init(data: .payeeNames, count: 1), .init(data: .accountNames, count: 1),
+        ])
+    }
+
+    @Test func entryManifestOmitsEmptyAndWithheldLists() {
+        let access = AIDataAccess(feature: .transactionEntry, withheld: [.accountNames])
+        let context = AIContext(access: access, provided: .init(transactionDescription: "30 shopping"), budget: StubBudget([]))
+        #expect(AIManifest(access: access, context: context).lines == [
+            .init(data: .transactionDescription, count: 1), .init(data: .payeeNames, count: 1),
+        ])
+    }
+
+    @Test func oneItemSplitKeepsItsMatchAndBlankEditorRow() throws {
+        let text = "100 at Costco split 100 for weekly shop"
+        let context = AIContext(access: .init(feature: .transactionEntry), provided: .init(transactionDescription: text), budget: StubBudget(categories))
+        let draft = TransactionTextParser.draft(text, accounts: [], categories: [])
+        let result = try TransactionEntryAI.applying(#"{"account":0,"payee":0,"categories":[1]}"#, context: context, to: draft)
+        #expect(result.splitLines.map(\.categoryId) == ["cat-food", nil])
+        #expect(result.splitLines.map(\.amount) == ["100.00", ""])
+    }
+
+    @Test func matchingRespectsTheDraftAndValidatesIndexes() throws {
+        let text = "30 at P M using debit split 20 food and 10 coffee"
+        let context = AIContext(access: .init(feature: .transactionEntry), provided: AIProvided(transactionDescription: text), budget: StubBudget(categories))
+        let draft = TransactionTextParser.draft(text, accounts: [], categories: [])
+        let reply = #"{"account":1,"payee":1,"categories":[1,999],"amount":900}"#
+        let result = try TransactionEntryAI.applying(reply, context: context, to: draft)
+        #expect(result.payee == "Private Merchant")
+        #expect(result.accountId == "checking")
+        #expect(result.amountCents == 3000)
+        #expect(result.splitLines.map(\.categoryId) == ["cat-food", nil])
+        #expect(result.splitLines.map(\.amount) == ["20.00", "10.00"])
+        let bad = #"{"account":-1,"payee":99,"categories":[1]}"#
+        #expect(try TransactionEntryAI.applying(bad, context: context, to: draft) == draft)
+    }
+
     private let hidden = AICategory(id: "cat-secret", name: "Hidden: Surprise Party")
     private let open = AIDataAccess(feature: .receiptImport)
     private let closed = AIDataAccess(feature: .receiptImport, withheld: [.categoryNames, .chosenPhotos])
@@ -406,11 +588,21 @@ struct AIContextTests {
     @Test(arguments: LLMProvider.allCases)
     func withheldCategoryNamesAreInNoRequest(_ provider: LLMProvider) async throws {
         let captured = CapturedRequests()
-        let client: any LLMClient = switch provider {
-        case .anthropic: AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
-        case .openRouter: OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
-        }
         let context = AIContext(access: closed, provided: AIProvided(photos: images), budget: StubBudget([hidden]))
+        let client: any LLMClient
+        switch provider {
+        case .appleIntelligence:
+            let prompt = try ReceiptPrompt.prompt(for: context)
+            #expect(prompt.images == images)
+            #expect(!prompt.text.contains("Surprise Party"))
+            #expect(!String(decoding: prompt.schema, as: UTF8.self).contains("cat-secret"))
+            if #available(iOS 26, *) {
+                _ = try JSONDecoder().decode(GenerationSchema.self, from: prompt.schema)
+            }
+            return
+        case .anthropic: client = AnthropicClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
+        case .openRouter: client = OpenRouterClient(apiKey: "k", model: "m", session: stubSession(body: "{}", captured: captured))
+        }
 
         _ = try? await ReceiptReader.read(context, with: client)
 

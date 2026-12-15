@@ -159,7 +159,21 @@ final class AccountIconCustomizationStore: ObservableObject {
         revision &+= 1
     }
 
+    /// Category icons have their own namespace so pruning accounts never removes them.
+    func categoryIcons(for budgetID: String?) -> [String: String] {
+        guard let budgetID else { return [:] }
+        return defaults.dictionary(forKey: "categoryIcons.\(budgetID)") as? [String: String] ?? [:]
+    }
+
+    func setCategoryIcon(_ name: String?, budgetID: String, categoryID: String) {
+        var icons = categoryIcons(for: budgetID)
+        icons[categoryID] = name
+        defaults.set(icons.isEmpty ? nil : icons, forKey: "categoryIcons.\(budgetID)")
+        revision &+= 1
+    }
+
     func clear(budgetID: String) {
+        defaults.removeObject(forKey: "categoryIcons.\(budgetID)")
         defaults.removeObject(forKey: enabledKey(budgetID))
         try? fileManager.removeItem(at: folder(for: budgetID))
         clearCachedImages(budgetID: budgetID)

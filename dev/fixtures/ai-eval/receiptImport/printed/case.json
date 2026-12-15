@@ -1,0 +1,14 @@
+{
+  "about": "Synthetic printed receipt with two items and no tip.",
+  "images": ["receipt.png"],
+  "categories": [
+    {"id": "groceries", "name": "Food: Groceries"},
+    {"id": "travel", "name": "Travel: Hotels"}
+  ],
+  "orders": [
+    {
+      "payee": "orchard", "date": 20260315, "total": 725, "tip": 0, "images": [0],
+      "items": [{"cents": 425, "category": "groceries"}, {"cents": 300, "category": "groceries"}]
+    }
+  ]
+}

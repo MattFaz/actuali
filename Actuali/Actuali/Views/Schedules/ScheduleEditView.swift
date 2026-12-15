@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// Create or edit a schedule (GH #221). Mirrors the web's schedule edit form:
@@ -24,6 +25,7 @@ struct ScheduleEditView: View {
     @State private var postsTransaction: Bool
     @State private var upcomingLength: String
 
+    @State private var isScanning = false
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var confirmingDelete = false
@@ -105,6 +107,16 @@ struct ScheduleEditView: View {
 
     var body: some View {
         Form {
+            if !isEditing, txType == .expense, payeeName.isEmpty, amountText.isEmpty,
+               amountHighText.isEmpty, !repeats {
+                BillScanSection(isScanning: $isScanning) { bill in
+                    payeeName = bill.merchant
+                    amountText = Self.dollars(bill.cents)
+                    amountOp = .isExactly
+                    oneOffDate = bill.dueDate
+                }
+            }
+
             if hasUnreadableDate {
                 Section {
                     Label {
@@ -209,12 +221,13 @@ struct ScheduleEditView: View {
                 }
             }
         }
+        .disabled(isScanning)
         .navigationTitle(isEditing ? String(localized: "Edit Schedule") : String(localized: "New Schedule"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button(String(localized: "Save")) { Task { await save() } }
-                    .disabled(isSaving || accountId == nil || hasUnreadableDate)
+                    .disabled(isScanning || isSaving || accountId == nil || hasUnreadableDate)
             }
         }
         .overlay {
@@ -424,5 +437,65 @@ struct ScheduleEditView: View {
 
     private func loadLinkedTransactions(_ scheduleId: String) async {
         linkedTransactions = await budgetStore.fetchScheduleTransactions(scheduleId)
+    }
+}
+
+private struct BillScanSection: View {
+    @Binding var isScanning: Bool
+    let onScan: (BillScan) -> Void
+    @State private var selection: PhotosPickerItem?
+    @State private var showingCamera = false
+    @State private var failed = false
+
+    var body: some View {
+        Section {
+            if isScanning {
+                ProgressView(String(localized: "Reading photos…"))
+            } else {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button {
+                        showingCamera = true
+                    } label: {
+                        Label(String(localized: "Take Photo"), systemImage: "camera")
+                    }
+                    .accessibilityIdentifier("billScan.takePhoto")
+                }
+                PhotosPicker(selection: $selection, matching: .images) {
+                    Label(String(localized: "Choose Photos"), systemImage: "photo.on.rectangle")
+                }
+                .accessibilityIdentifier("billScan.choosePhoto")
+            }
+        } header: {
+            Text("Scan a bill or invoice")
+        } footer: {
+            Text("Photos are read on this device. Review the payee, amount and due date before saving.")
+        }
+        .fullScreenCover(isPresented: $showingCamera) {
+            CameraCapture { data in
+                showingCamera = false
+                if let data {
+                    Task { await scan(data) }
+                }
+            }
+        }
+        .onChange(of: selection) { _, item in
+            guard let item else { return }
+            selection = nil
+            isScanning = true
+            Task { await scan(try? item.loadTransferable(type: Data.self)) }
+        }
+        .alert("Couldn't read the bill. Check that the merchant, amount due and due date are visible.", isPresented: $failed) {
+            Button("OK") {}
+        }
+    }
+
+    private func scan(_ data: Data?) async {
+        isScanning = true
+        defer { isScanning = false }
+        guard let data, let draft = try? await BillScan.read(data) else {
+            failed = true
+            return
+        }
+        onScan(draft)
     }
 }

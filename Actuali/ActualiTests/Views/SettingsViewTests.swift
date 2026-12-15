@@ -7,11 +7,11 @@ struct SettingsViewTests {
         #expect(SettingsView.preferencesItems.map(\.title) == [
             "AI Assistant", "Display", "Notifications", "Privacy", "Transactions & Automation",
         ])
-        #expect(SettingsView.manageItems(includeRules: false).map(\.title) == [
+        #expect(SettingsView.manageItems(budgetId: nil).map(\.title) == [
             "Bank Sync", "Bills & Calendar", "History", "Scheduled Transactions", "Tags",
         ])
-        #expect(SettingsView.manageItems(includeRules: true).map(\.title) == [
-            "Bank Sync", "Bills & Calendar", "History", "Rules", "Scheduled Transactions", "Tags",
+        #expect(SettingsView.manageItems(budgetId: "demo").map(\.title) == [
+            "Bank Sync", "Bills & Calendar", "History", "Rules", "Scheduled Transactions", "Smart Inbox", "Tags",
         ])
         #expect(SettingsView.informationItems.map(\.title) == ["Support & Diagnostic"])
     }

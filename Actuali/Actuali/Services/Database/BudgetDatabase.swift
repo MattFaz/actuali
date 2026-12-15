@@ -1843,6 +1843,33 @@ final class BudgetDatabase: Sendable {
       AND \(uncategorizedConditions)
     """
 
+    /// ponytail: cap evidence at 1,000 recent categorized rows. Use a merchant
+    /// index if frequent spending crowds out less common payees.
+    func fetchCategorySuggestionHistory() async throws -> [Transaction] {
+        try await dbQueue.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+            SELECT t.id, t.acct, t.date, t.amount, t.notes, t.parent_id, t.imported_description,
+                   t.description, t.cleared, t.reconciled, t.transferred_id, t.isParent,
+                   t.tombstone, t.sort_order, t.schedule, p.transfer_acct, NULL AS category_name,
+                   COALESCE(cm.transferId, t.category) AS category,
+                   COALESCE(p.name, pp.name) AS payee_name
+            \(Self.uncategorizedJoins)
+            LEFT JOIN payee_mapping ppm ON ppm.id = par.description
+            LEFT JOIN payees pp ON pp.id = ppm.targetId
+            LEFT JOIN category_mapping cm ON cm.id = t.category
+            WHERE \(Self.uncategorizedAccountConditions)
+              AND \(Self.aliveChildPredicate(parent: "par"))
+              AND COALESCE(t.tombstone, 0) = 0 AND COALESCE(t.isParent, 0) = 0
+              AND t.date IS NOT NULL AND t.amount != 0 AND t.category IS NOT NULL
+              AND t.transferred_id IS NULL AND p.transfer_acct IS NULL
+              AND (t.description IS NOT NULL OR pp.transfer_acct IS NULL)
+            ORDER BY t.date DESC, t.sort_order DESC, t.id DESC
+            LIMIT 1000
+            """)
+            return rows.map(Self.mapTransaction)
+        }
+    }
+
     /// All transactions still needing a category, newest first (GH #26).
     /// Split children carry no payee of their own, so their display name
     /// falls back to the parent's payee.

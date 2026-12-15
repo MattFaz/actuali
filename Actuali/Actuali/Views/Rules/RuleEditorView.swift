@@ -24,9 +24,9 @@ struct RuleEditorView: View {
     @State private var failureMessage: String?
     @State private var isSaving = false
 
-    init(rule: Rule) {
+    init(rule: Rule, isSuggestion: Bool = false) {
         ruleId = rule.id
-        isNew = rule.conditions.isEmpty && rule.actions.isEmpty
+        isNew = isSuggestion || (rule.conditions.isEmpty && rule.actions.isEmpty)
         _stage = State(initialValue: rule.stage)
         _conditionsOp = State(initialValue: rule.conditionsOp)
         _conditions = State(initialValue: rule.conditions.map { Row(value: $0) })
@@ -40,6 +40,20 @@ struct RuleEditorView: View {
 
     var body: some View {
         Form {
+            if isNew, conditions.isEmpty, actions.isEmpty {
+                NaturalLanguageDraftSection(example: "Categorize Whole Foods as Groceries except when notes contain work") { text in
+                    guard let rule = NaturalLanguageDraft.rule(
+                        text,
+                        categories: ruleChoices(for: "category", in: budgetStore),
+                        accounts: ruleChoices(for: "account", in: budgetStore)
+                    ) else { return false }
+                    conditionsOp = rule.conditionsOp
+                    conditions = rule.conditions.map { Row(value: $0) }
+                    actions = rule.actions.map { Row(value: $0) }
+                    return true
+                }
+            }
+
             Section {
                 Picker("Stage", selection: $stage) {
                     ForEach(Rule.Stage.allCases, id: \.self) { stage in

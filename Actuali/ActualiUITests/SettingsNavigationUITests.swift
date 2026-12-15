@@ -63,6 +63,76 @@ final class SettingsNavigationUITests: XCTestCase {
     }
 
     @MainActor
+    func testBillScanOnlyAppearsOnBlankSchedule() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
+        app.launch()
+
+        let schedules = rowOnHub("Scheduled Transactions", in: app)
+        XCTAssertTrue(schedules.waitForExistence(timeout: 5))
+        schedules.tap()
+        let add = app.buttons["Add Schedule"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let photo = app.descendants(matching: .any)["billScan.choosePhoto"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+        let automatic = app.switches["Automatically Add Transaction"].firstMatch
+        scrollUntilHittable(automatic, in: app)
+        tapControl(automatic) { automatic.value as? String == "1" }
+
+        // Swiping down at the top of the form dismisses the sheet.
+        for _ in 0..<6 {
+            if photo.isHittable {
+                break
+            }
+            app.swipeDown()
+        }
+        XCTAssertTrue(photo.isHittable)
+        let payee = app.textFields["Payee"]
+        payee.tap()
+        payee.typeText("River Energy")
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testSmartInboxOpensReview() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
+        app.launch()
+        let inbox = rowOnHub("Smart Inbox", in: app)
+        XCTAssertTrue(inbox.waitForExistence(timeout: 5))
+        inbox.tap()
+        let review = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'smartInbox.review.'")).firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        review.tap()
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testEnglishRuleDraftOpensForReview() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
+        app.launch()
+
+        let rules = rowOnHub("Rules", in: app)
+        XCTAssertTrue(rules.waitForExistence(timeout: 5))
+        rules.tap()
+        let add = app.buttons["Add Rule"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let expand = app.buttons["naturalDraft.expand"].firstMatch
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        expand.tap()
+        let input = app.descendants(matching: .any)["naturalDraft.text"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("Categorize Whole Foods as Groceries except when notes contain work")
+        app.buttons["naturalDraft.review"].tap()
+        XCTAssertTrue(app.buttons["Save"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertTrue(expand.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testHubOpensEverySettingsDestination() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "4"]

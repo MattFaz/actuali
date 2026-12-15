@@ -28,6 +28,8 @@ struct RuleRunResult {
     var pendingPayeeName: String?
     /// A `delete-transaction` action fired.
     var isDeleted: Bool = false
+    /// Even an explicit clear on an uncategorized row takes precedence over history.
+    var matchedCategoryAction = false
 }
 
 /// Evaluates Actual Budget rules against a Transaction.
@@ -69,7 +71,8 @@ enum RulesEngine {
             transaction: bag.toTransaction(base: transaction),
             changedFields: changed,
             pendingPayeeName: bag.pendingPayeeName,
-            isDeleted: bag.isDeleted
+            isDeleted: bag.isDeleted,
+            matchedCategoryAction: bag.matchedCategoryAction
         )
     }
 
@@ -273,6 +276,7 @@ struct TransactionBag {
     /// resolves the name to an id after every rule has run.
     private(set) var pendingPayeeName: String?
     var isDeleted = false
+    private(set) var matchedCategoryAction = false
 
     /// Keep the receipt outside the fields rules can read or overwrite.
     private let receipt: PurchaseNote?
@@ -347,6 +351,9 @@ struct TransactionBag {
             }
         default:
             strings[field] = value.stringValue
+            if field == "category" {
+                matchedCategoryAction = true
+            }
             if field == "payee_name" {
                 // Upstream: setting payee_name parks payee = 'new'.
                 pendingPayeeName = value.stringValue

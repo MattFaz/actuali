@@ -164,6 +164,7 @@ struct BudgetView: View {
             Group {
                 if let budget = budgetStore.currentBudgetMonth {
                     loadedBudgetContent(budget)
+                        .modifier(CategoryIconPicker(budgetID: budgetStore.currentBudgetId))
                 } else if !budgetStore.isLoading {
                     if budgetStore.isConnected, budgetStore.currentBudgetId == nil {
                         ContentUnavailableView(
@@ -1434,6 +1435,7 @@ struct CleanCategoryBudgetRow: View {
                         if budgetStore.showCategoryStatusDots {
                             CompactCategoryStatusDot(state: category.progressState)
                         }
+                        CategoryIcon(id: category.categoryId)
                         Text(category.categoryName)
                             .font(.body)
                             .lineLimit(2)
@@ -1569,6 +1571,7 @@ struct CategoryRowContextMenu: ViewModifier {
                 Label("Rename Category", systemImage: "pencil")
             }
             .accessibilityIdentifier("categoryRename.action")
+            PickCategoryIconButton(id: category.categoryId)
             Button { onEditBudget(category) } label: {
                 Label("Edit Budgeted Amount", systemImage: "pencil")
             }
@@ -2004,11 +2007,14 @@ struct IncomeCategoryRow: View {
                 Button {
                     onShowTransactions(income, nil)
                 } label: {
-                    TwoLineName(
-                        text: income.categoryName,
-                        font: .body,
-                        minimumScaleFactor: 0.85
-                    )
+                    HStack(spacing: 6) {
+                        CategoryIcon(id: income.categoryId)
+                        TwoLineName(
+                            text: income.categoryName,
+                            font: .body,
+                            minimumScaleFactor: 0.85
+                        )
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(ReportStrings.format("All transactions for %@", income.categoryName, locale: locale, bundle: .main))
@@ -2057,6 +2063,7 @@ struct IncomeCategoryRow: View {
         // swipe swallows the table's horizontal month navigation (GH #425),
         // and Compact's income row already works this way.
         .contextMenu {
+            PickCategoryIconButton(id: income.categoryId)
             if let onSetHidden {
                 Button {
                     onSetHidden(!isHidden)
