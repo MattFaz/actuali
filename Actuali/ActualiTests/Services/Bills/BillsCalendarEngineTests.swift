@@ -328,6 +328,61 @@ struct BillsCalendarEngineTests {
         #expect(items[0].relativeDueText == String(localized: "Pending"))
     }
 
+    @Test func itemsForCreditCardsProjectsAnnualFeeOnlyWhenPositiveAndUnscheduled() {
+        let account = Account(
+            id: "acc-cc",
+            name: "Sapphire",
+            type: .credit,
+            offBudget: false,
+            closed: false,
+            sortOrder: 0,
+            balance: 0
+        )
+        let cycle = CreditCardCycle(statementDay: 15, paymentDue: .daysAfter(15))
+
+        // Positive annual fee without linked schedule -> projected
+        let feeConfig = CreditCardConfig(statementDay: 15, annualFee: 9500, annualFeeRenewalDate: 20_250_920)
+        let feeItems = BillsCalendarEngine.itemsForCreditCards(
+            accounts: [account],
+            cycles: ["acc-cc": cycle],
+            configs: ["acc-cc": feeConfig],
+            year: 2026,
+            month: 9,
+            today: DayDate(year: 2026, month: 9, day: 1)
+        )
+        #expect(feeItems.contains { $0.id == "cc_fee_acc-cc_20260920" && $0.amount == -9500 })
+
+        // No Annual Fee (0) -> not projected
+        let ltfConfig = CreditCardConfig(statementDay: 15, annualFee: 0, annualFeeRenewalDate: 20_250_920)
+        let ltfItems = BillsCalendarEngine.itemsForCreditCards(
+            accounts: [account],
+            cycles: ["acc-cc": cycle],
+            configs: ["acc-cc": ltfConfig],
+            year: 2026,
+            month: 9,
+            today: DayDate(year: 2026, month: 9, day: 1)
+        )
+        #expect(!ltfItems.contains { $0.id.hasPrefix("cc_fee_") })
+
+        // Linked schedule already active -> not duplicated
+        let scheduledConfig = CreditCardConfig(
+            statementDay: 15,
+            annualFee: 9500,
+            annualFeeRenewalDate: 20_250_920,
+            annualFeeScheduleId: "sch-fee"
+        )
+        let scheduledItems = BillsCalendarEngine.itemsForCreditCards(
+            accounts: [account],
+            cycles: ["acc-cc": cycle],
+            configs: ["acc-cc": scheduledConfig],
+            activeScheduleIds: ["sch-fee"],
+            year: 2026,
+            month: 9,
+            today: DayDate(year: 2026, month: 9, day: 1)
+        )
+        #expect(!scheduledItems.contains { $0.id.hasPrefix("cc_fee_") })
+    }
+
     @Test func skipWeekendAndBeforeSolveModeDoesNotLoopInfinitely() {
         // September 6, 2026 is Sunday.
         // With skipWeekend: true and weekendSolveMode: "before", the occurrence shifts to Friday, Sept 4.

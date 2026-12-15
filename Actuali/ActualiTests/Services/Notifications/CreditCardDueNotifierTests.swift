@@ -402,6 +402,34 @@ struct CreditCardDueNotifierTests {
         #expect(center.added.isEmpty)
         #expect(center.removedIdentifiers.count == 4)
     }
+
+    @Test func schedulesAnnualFeeAndAnniversaryRenewalReminders() async {
+        let center = FakeCreditCardNotificationCenter()
+        let card = account(id: "card1", name: "Sapphire", balance: 0)
+        let cycle = CreditCardCycle(statementDay: 15, paymentDue: .daysAfter(15))
+        let config = CreditCardConfig(statementDay: 15, annualFee: 9500, annualFeeRenewalDate: 20_260_320)
+        let cal = fixedCalendar()
+        let now = cal.date(from: DateComponents(year: 2026, month: 2, day: 1, hour: 8))!
+
+        await CreditCardDueNotifier().scheduleNotifications(
+            accounts: [card],
+            cycles: ["card1": cycle],
+            configs: ["card1": config],
+            statementDues: ["card1": []],
+            currencyCode: "USD",
+            settings: makeDefaults(enabled: true),
+            center: center,
+            now: now,
+            calendar: cal
+        )
+
+        #expect(center.added.count == 2)
+        let ids = Set(center.added.map(\.identifier))
+        #expect(ids == [
+            CreditCardDueNotifier.renewalRequestIdentifier(accountId: "card1", offsetDays: 30),
+            CreditCardDueNotifier.renewalRequestIdentifier(accountId: "card1", offsetDays: 7),
+        ])
+    }
 }
 
 private final class FakeCreditCardNotificationCenter: NotificationPosting, @unchecked Sendable {

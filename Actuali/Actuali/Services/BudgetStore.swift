@@ -1724,21 +1724,49 @@ final class BudgetStore: ObservableObject {
         accountId: String,
         statementDay: Int?,
         paymentDue: CreditCardCycle.PaymentDue = .daysAfter(CreditCardCycle.defaultDueOffsetDays),
-        limit: Int?
+        limit: Int?,
+        annualFee: Int? = nil,
+        annualFeeRenewalDate: Int? = nil,
+        annualFeeScheduleId: String? = nil
     ) async {
         guard currentBudgetId != nil else { return }
         let previous = creditCardConfigs[accountId]
+        if statementDay == nil, let existingScheduleId = previous?.annualFeeScheduleId {
+            _ = await syncAnnualFeeSchedule(
+                accountId: accountId,
+                existingScheduleId: existingScheduleId,
+                annualFee: nil,
+                renewalDate: nil,
+                enabled: false
+            )
+        }
         let config: CreditCardConfig? = statementDay.map {
             switch paymentDue {
             case .daysAfter(let days):
-                return CreditCardConfig(statementDay: $0, dueOffsetDays: days, dueDay: nil, limit: limit)
+                return CreditCardConfig(
+                    statementDay: $0,
+                    dueOffsetDays: days,
+                    dueDay: nil,
+                    limit: limit,
+                    annualFee: annualFee,
+                    annualFeeRenewalDate: annualFeeRenewalDate,
+                    annualFeeScheduleId: annualFeeScheduleId
+                )
             case .dayOfMonth(let day):
                 // Older builds ignore `dueDay` and fall back to `dueOffsetDays`.
                 // Store the real gap so they stay close to the correct date.
                 let cycle = CreditCardCycle(statementDay: $0, paymentDue: .dayOfMonth(day))
                 let statement = cycle.previousStatementDate()
                 let offset = max(1, statement.days(until: cycle.dueDate(forStatement: statement)))
-                return CreditCardConfig(statementDay: $0, dueOffsetDays: offset, dueDay: day, limit: limit)
+                return CreditCardConfig(
+                    statementDay: $0,
+                    dueOffsetDays: offset,
+                    dueDay: day,
+                    limit: limit,
+                    annualFee: annualFee,
+                    annualFeeRenewalDate: annualFeeRenewalDate,
+                    annualFeeScheduleId: annualFeeScheduleId
+                )
             }
         }
         creditCardConfigs[accountId] = config
@@ -1755,6 +1783,49 @@ final class BudgetStore: ObservableObject {
         }
         await loadCreditCardStatementDues()
         await scheduleCreditCardDueNotifications()
+    }
+
+    /// Creates, updates, or removes the yearly scheduled transaction linked to a card's annual fee.
+    func syncAnnualFeeSchedule(
+        accountId: String,
+        existingScheduleId: String?,
+        annualFee: Int?,
+        renewalDate: Int?,
+        enabled: Bool
+    ) async -> String? {
+        guard enabled,
+              let fee = annualFee, fee > 0,
+              let renewalDate,
+              let anchor = DayDate(yyyymmdd: renewalDate) else {
+            if let existingScheduleId,
+               let existing = schedules.first(where: { $0.id == existingScheduleId }) {
+                try? await deleteSchedule(existing)
+            }
+            return nil
+        }
+
+        let nextDate = CreditCardCycle.nextFeeRenewal(anchor: anchor)
+        let accountName = accounts.first(where: { $0.id == accountId })?.name ?? String(localized: "Credit Card")
+        let fields = ScheduleFormFields(
+            name: String(format: String(localized: "%@ Annual Fee"), accountName),
+            accountId: accountId,
+            amount: .fixed(-fee),
+            amountOp: .isExactly,
+            date: .recurring(RecurConfig(frequency: .yearly, start: nextDate)),
+            postsTransaction: true
+        )
+
+        do {
+            if let existingScheduleId,
+               let existing = schedules.first(where: { $0.id == existingScheduleId }) {
+                try await updateSchedule(existing, fields: fields, resetNextDate: true)
+                return existingScheduleId
+            }
+            return try await createSchedule(fields: fields)
+        } catch {
+            self.error = error.localizedDescription
+            return existingScheduleId
+        }
     }
 
     /// Loans whose account still exists and is open — what the Loans screen
@@ -1882,6 +1953,7 @@ final class BudgetStore: ObservableObject {
         await creditCardDueNotifier.scheduleNotifications(
             accounts: accounts,
             cycles: cycles,
+            configs: creditCardConfigs,
             statementDues: creditCardStatementDues,
             currencyCode: currencyCode,
             narrowSymbol: useNarrowCurrencySymbol

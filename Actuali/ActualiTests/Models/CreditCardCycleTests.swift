@@ -667,4 +667,29 @@ struct CreditCardCycleTests {
         // Transfers ignore statement tags
         #expect(CreditCardCycle.isTransactionInCycle(date: 20_261_116, notes: "#stmt-2026-11", isTransfer: true, start: start, end: end) == false)
     }
+
+    @Test func nextFeeRenewalAndUpcomingNoticeWindow() {
+        let anchor = DayDate(year: 2024, month: 2, day: 29)
+        // Rolls forward yearly and clamps Feb 29 to Feb 28 in non-leap years.
+        let next = CreditCardCycle.nextFeeRenewal(anchor: anchor, today: DayDate(year: 2026, month: 1, day: 1))
+        #expect(next == DayDate(year: 2026, month: 2, day: 28))
+
+        // Within 30 days -> returns FeeRenewal
+        let inWindow = CreditCardCycle.upcomingFeeRenewal(
+            fee: 9500,
+            renewalDate: 20_240_229,
+            today: DayDate(year: 2026, month: 2, day: 10)
+        )
+        #expect(inWindow?.date == DayDate(year: 2026, month: 2, day: 28))
+        #expect(inWindow?.daysUntil == 18)
+        #expect(inWindow?.fee == 9500)
+
+        // Outside 30 days -> nil
+        let tooEarly = CreditCardCycle.upcomingFeeRenewal(
+            fee: 0,
+            renewalDate: 20_240_229,
+            today: DayDate(year: 2026, month: 1, day: 1)
+        )
+        #expect(tooEarly == nil)
+    }
 }
