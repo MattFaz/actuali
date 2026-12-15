@@ -35,7 +35,7 @@ final class AmountKeypadUITests: XCTestCase {
         amount.tap()
         XCTAssertTrue(app.amountKeypad.waitForExistence(timeout: 5), "compact keypad did not appear")
         XCTAssertTrue(app.keypadKey("0").waitForExistence(timeout: 5), "compact keypad should show digits")
-        XCTAssertFalse(app.keypadKey("00").exists, "00 belongs only to the calculator keypad")
+        XCTAssertFalse(app.keypadKey("paste").exists, "Paste belongs only to the calculator keypad")
 
         amount.typeText("12")
         let multiply = app.buttons["Multiply"]
@@ -61,7 +61,7 @@ final class AmountKeypadUITests: XCTestCase {
         XCTAssertTrue(amount.waitForExistence(timeout: 10), "amount field not found")
         amount.tap()
         XCTAssertTrue(app.amountKeypad.waitForExistence(timeout: 5), "calculator keypad did not appear")
-        XCTAssertTrue(app.keypadKey("00").waitForExistence(timeout: 5), "calculator keypad should show 00")
+        XCTAssertTrue(app.keypadKey("paste").waitForExistence(timeout: 5), "calculator keypad should show Paste")
         XCTAssertTrue(app.keypadKey("sign").waitForExistence(timeout: 5), "calculator keypad should show the sign key")
 
         let direction = app.buttons["addTransaction.sign"]
@@ -71,7 +71,7 @@ final class AmountKeypadUITests: XCTestCase {
         app.keypadKey("sign").tap()
         XCTAssertEqual(direction.value as? String, "Inflow", "sign key should change transaction direction")
 
-        app.buttons["Done"].tap()
+        app.keypadKey("done").tap()
         XCTAssertTrue(app.amountKeypad.waitForNonExistence(timeout: 5))
     }
 }

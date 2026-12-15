@@ -1868,6 +1868,8 @@ struct AmountInputField: UIViewRepresentable {
                 onType: { [weak coordinator] in coordinator?.type($0) },
                 onOperator: { [weak coordinator] in coordinator?.pushOperator($0) },
                 onToggleSign: allowsNegative || onToggleSign != nil ? { [weak coordinator] in coordinator?.toggleSign() } : nil,
+                onEvaluate: { [weak coordinator] in coordinator?.evaluate() },
+                onPaste: { [weak coordinator] in coordinator?.paste($0) ?? false },
                 onDone: { [weak field] in field?.resignFirstResponder() }
             )
             return
@@ -2182,6 +2184,28 @@ struct AmountInputField: UIViewRepresentable {
             if let textField {
                 applyDisplay(to: textField)
             }
+        }
+
+        /// The = key: shows the result and keeps the keypad up.
+        func evaluate() {
+            finalizeExpression()
+            if let textField {
+                applyDisplay(to: textField)
+            }
+        }
+
+        /// The Paste key: the clipboard's amount replaces the whole entry.
+        /// Anything that isn't a single amount leaves it unchanged.
+        func paste(_ string: String) -> Bool {
+            guard let value = AmountParser.parse(string, numberFormat: numberFormat) ?? AmountParser.parse(string),
+                  Transaction.cents(fromDollars: value) != nil else { return false }
+            accumulatedValue = nil
+            pendingOperator = nil
+            setOperand(to: value)
+            if let textField {
+                applyDisplay(to: textField)
+            }
+            return true
         }
 
         /// Collapses the expression back down to a single editable operand.
