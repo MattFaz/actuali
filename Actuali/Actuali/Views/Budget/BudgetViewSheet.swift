@@ -10,6 +10,17 @@ struct BudgetViewSheet: View {
         NavigationStack {
             Form {
                 Section {
+                    // First, because the rows below depend on it: it greys
+                    // out Show Spent and Group Totals, and picks which
+                    // style's Show Overview the toggle edits.
+                    Picker(selection: $budgetStore.budgetDisplayStyle) {
+                        Text("Clean").tag(BudgetDisplayStyle.clean)
+                        Text("Compact").tag(BudgetDisplayStyle.compact)
+                    } label: {
+                        Label("Style", systemImage: "paintbrush")
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("budgetView.style")
                     Toggle(isOn: budgetStore.budgetDisplayStyle == .clean
                         ? $budgetStore.showCleanBudgetOverview
                         : $budgetStore.showCompactBudgetOverview) {

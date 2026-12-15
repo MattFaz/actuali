@@ -40,13 +40,7 @@ struct BudgetActionsMenu: View {
             if hasBudget {
                 Section { budgetTypeMenu }
                 Section { budgetActionsMenu }
-            }
-
-            Section {
-                styleMenu
-                if hasBudget {
-                    categoriesMenu
-                }
+                Section { categoriesMenu }
             }
 
             Section {
@@ -79,20 +73,6 @@ struct BudgetActionsMenu: View {
         .task(id: budgetStore.isConnected) {
             guard budgetStore.isConnected, budgetStore.remoteBudgets.isEmpty else { return }
             await budgetStore.fetchRemoteBudgets()
-        }
-    }
-
-    private var styleMenu: some View {
-        Menu {
-            Picker("Style", selection: $budgetStore.budgetDisplayStyle) {
-                Label("Clean", systemImage: "list.bullet.rectangle")
-                    .tag(BudgetDisplayStyle.clean)
-                Label("Compact", systemImage: "list.bullet")
-                    .tag(BudgetDisplayStyle.compact)
-            }
-            .pickerStyle(.inline)
-        } label: {
-            Label("Style", systemImage: "rectangle.grid.1x2")
         }
     }
 
