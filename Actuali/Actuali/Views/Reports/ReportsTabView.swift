@@ -51,6 +51,14 @@ struct ReportsTabView: View {
                         .safeAreaInset(edge: .top, spacing: 0) {
                             HStack {
                                 dashboardPicker
+                                NavigationLink {
+                                    MonthlyReviewView(month: budgetStore.currentBudgetMonth?.month ?? BudgetMonthMath.currentMonth())
+                                } label: {
+                                    Label("Monthly review", systemImage: "calendar.badge.clock")
+                                        .labelStyle(.iconOnly)
+                                        .frame(width: 44, height: 44)
+                                }
+                                .accessibilityIdentifier("reports.monthlyReview")
                                 Button("Ask Actuali", systemImage: "bubble.left.and.bubble.right") {
                                     showingAskActuali = true
                                 }

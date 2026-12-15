@@ -2,6 +2,21 @@ import XCTest
 
 final class ReportDetailRangeUITests: XCTestCase {
     @MainActor
+    func testMonthlyReviewOpensAlongsideAskActuali() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3"]
+        app.launch()
+        let open = app.buttons["reports.monthlyReview"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["askActuali.open"].exists)
+        open.tap()
+        let expenses = app.buttons["monthlyReview.expenses"]
+        XCTAssertTrue(expenses.waitForExistence(timeout: 10))
+        expenses.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'transactionRow.'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testAskActualiShowsSourcesForSpendingFollowUp() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "3"]

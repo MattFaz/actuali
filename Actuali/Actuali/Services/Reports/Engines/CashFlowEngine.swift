@@ -34,13 +34,7 @@ enum CashFlowEngine {
             }
         }
 
-        // Match the WebUI's cash flow queries (cash-flow-spreadsheet.tsx):
-        // only on-budget accounts, and no transfer legs — a transfer's equal
-        // and opposite legs would otherwise inflate both income and expense.
-        let filtered = transactions
-            .filter { !$0.tombstone }
-            .filter { $0.transferAcct == nil }
-            .filter { !offBudgetAccountIds.contains($0.accountId) }
+        let filtered = eligibleTransactions(transactions, offBudgetAccountIds: offBudgetAccountIds)
             .filter { ConditionsFilter.matches(transaction: $0, conditions: meta?.conditions, op: meta?.conditionsOp, context: context) }
 
         let points = periods.map { period -> CashFlowPoint in
@@ -60,6 +54,13 @@ enum CashFlowEngine {
         }
 
         return CashFlowData(points: points)
+    }
+
+    static func eligibleTransactions(_ transactions: [Transaction], offBudgetAccountIds: Set<String>) -> [Transaction] {
+        // Match the WebUI's cash flow queries (cash-flow-spreadsheet.tsx):
+        // only on-budget accounts, and no transfer legs — a transfer's equal
+        // and opposite legs would otherwise inflate both income and expense.
+        transactions.filter { !$0.tombstone && $0.transferAcct == nil && !offBudgetAccountIds.contains($0.accountId) }
     }
 
     private static func monthsBetween(start: Date, end: Date, calendar: Calendar) -> [Date] {

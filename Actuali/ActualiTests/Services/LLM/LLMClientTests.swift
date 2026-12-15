@@ -336,6 +336,45 @@ struct OpenRouterClientTests {
 /// only way data reaches a feature, and it carries only what is allowed.
 @MainActor
 struct AIContextTests {
+    @Test func monthlyReviewHasOneComparisonPeriod() throws {
+        let rows = [20_260_101, 20_251_201].map { date in
+            Transaction(id: String(date), accountId: "demo", date: date, amount: 100, cleared: true, reconciled: false, isParent: false, tombstone: false)
+        }
+        for month in [1, 2] {
+            let review = MonthlyReview(month: "2026-01", today: .init(year: 2026, month: month, day: 3), transactions: rows, offBudgetAccountIds: [], categories: [])
+            let context = AIContext(access: .init(feature: .monthlyReview), provided: .init(monthlyTrends: .init(review)), budget: StubBudget([]))
+            let text = try MonthlyReviewAI.prompt(context, locale: .current).text
+            #expect(text.contains("previous calendar month") == (month == 2))
+            #expect(text.contains("same elapsed days") == (month == 1))
+            #expect(text.contains("month-to-date") == (month == 1))
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
+    func monthlyReviewSendsTrendsOnly(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden] + categories)
+        let access = AIDataAccess(feature: .monthlyReview)
+        let row = Transaction(id: "secret", accountId: "Private", date: 20_260_102, amount: -123_456,
+                              payeeName: "Surprise Party", categoryName: "Private", notes: "Secret notes",
+                              cleared: true, reconciled: false, isParent: false, tombstone: false)
+        let review = MonthlyReview(month: "2026-01", transactions: [row], offBudgetAccountIds: [], categories: [])
+        let provided = AIProvided(monthlyTrends: .init(review), question: "Secret question", transactionDescription: "Private", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .monthlyTrends, count: 1)])
+        let prompt = try MonthlyReviewAI.prompt(context, locale: Locale(identifier: "en"))
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("deficit"))
+        #expect(!text.contains("Compared with the previous calendar month"))
+        for secret in ["123456", "Surprise Party", "Private", "Secret", "cat-secret", "2026-01"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .askActuali), provided: provided, budget: budget)
+        #expect(other.monthlyTrends == nil)
+        #expect(throws: LLMError.invalidResponse) { try MonthlyReviewAI.prompt(other, locale: .current) }
+    }
+
     private func requestText(_ prompt: AIPrompt, provider: LLMProvider) async throws -> String {
         let captured = CapturedRequests()
         let session = stubSession(body: "{}", captured: captured)
