@@ -2935,6 +2935,10 @@ final class BudgetStore: ObservableObject {
         defaults.object(forKey: key) == nil ? defaultValue : defaults.bool(forKey: key)
     }
 
+    static func loadAccountProgressBars() -> Bool {
+        loadPersistedBool("showAccountProgressBars", default: true, from: .standard)
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         // Read stored Bool values and UI-test `YES`/`NO` launch overrides through the
@@ -3053,9 +3057,7 @@ final class BudgetStore: ObservableObject {
         _showGoalIcons = Published(
             initialValue: persistedBool("showGoalIcons", default: true)
         )
-        _showAccountProgressBars = Published(
-            initialValue: persistedBool("showAccountProgressBars", default: true)
-        )
+        _showAccountProgressBars = Published(initialValue: Self.loadAccountProgressBars())
         _hideIncomeGroup = Published(
             initialValue: persistedBool("hideIncomeGroup", default: false)
         )

@@ -1936,13 +1936,13 @@ struct AccountRow: View {
         let hasDeposit = depositConfig != nil
         let creditCardCycle = budgetStore.activeCreditCardCycle(for: account.id)
         let hasCreditCard = creditCardCycle != nil
-        let progress = Self.progress(
+        let progress = budgetStore.showAccountProgressBars ? Self.progress(
             for: account,
             loanConfig: loanConfig,
             depositConfig: depositConfig,
             creditCardDues: budgetStore.creditCardStatementDues[account.id],
             creditCardCycle: creditCardCycle
-        )
+        ) : nil
         let unreviewedCount = budgetStore.unreviewedCount(forAccountId: account.id)
         let linked = budgetStore.bankSyncAccount(forAccountId: account.id)
         let isSyncing = linked != nil && budgetStore.bankSyncingAccountIds.contains(account.id)
@@ -2010,7 +2010,7 @@ struct AccountRow: View {
                         .accessibilityValue(isSyncing ? String(localized: "Syncing...") : "")
                         .accessibilityIdentifier("accountRow.balance.\(account.id)")
                 }
-                if budgetStore.showAccountProgressBars, let p = progress {
+                if let p = progress {
                     ProgressView(value: p)
                         .progressViewStyle(.linear)
                         .tint(Self.progressBarColor(p: p, hasLoan: hasLoan, hasDeposit: hasDeposit))
