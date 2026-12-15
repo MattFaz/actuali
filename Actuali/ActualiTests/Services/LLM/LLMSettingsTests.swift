@@ -3,9 +3,13 @@ import Testing
 @testable import Actuali
 
 struct LLMSettingsTests {
-    private func makeSettings() throws -> LLMSettings {
+    private func makeSettings(enabled: Bool = true) throws -> LLMSettings {
         let defaults = try #require(UserDefaults(suiteName: "test.llm.settings.\(UUID().uuidString)"))
-        return LLMSettings(defaults: defaults, keychainPrefix: "llm-test-\(UUID().uuidString).")
+        let settings = LLMSettings(defaults: defaults, keychainPrefix: "llm-test-\(UUID().uuidString).")
+        if enabled {
+            settings.isEnabled = true
+        }
+        return settings
     }
 
     @Test func onDeviceNeedsNoKeyAndGrantsNoCloudConsent() throws {
@@ -13,15 +17,15 @@ struct LLMSettingsTests {
         defer { clearKeys(settings) }
         try settings.setAPIKey("keep", for: .anthropic)
         settings.provider = .appleIntelligence
-        try settings.setAPIKey("ignored", for: settings.provider)
-        #expect(settings.apiKey(for: settings.provider).isEmpty)
-        #expect(settings.hasConsented(to: settings.provider))
+        try settings.setAPIKey("ignored", for: .appleIntelligence)
+        #expect(settings.apiKey(for: .appleIntelligence).isEmpty)
+        #expect(settings.hasConsented(to: .appleIntelligence))
         #expect(!settings.hasConsented(to: .anthropic))
         #expect(settings.isConfigured == (AppleIntelligenceClient.unavailableReason == nil))
         #expect(try settings.makeClient(for: .receiptImport) is AppleIntelligenceClient)
         #expect(settings.apiKey(for: .anthropic) == "keep")
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
-        let log = LLMUsageLog(feature: .receiptImport, provider: settings.provider, defaults: defaults)
+        let log = LLMUsageLog(feature: .receiptImport, provider: .appleIntelligence, defaults: defaults)
         log.record(LLMUsage(inputTokens: 10, outputTokens: 5), uses: 2)
         #expect(log.month().uses == 2)
         #expect(log.estimatedCostPerUse() == 0)
@@ -68,11 +72,49 @@ struct LLMSettingsTests {
         #expect(!settings.hasConsented(to: .openRouter))
     }
 
-    @Test func startsOnAnthropicWithNoKey() throws {
-        let settings = try makeSettings()
+    /// The AI features are opt-in, and so is who gets the data.
+    @Test func startsSwitchedOffWithNoProvider() throws {
+        let settings = try makeSettings(enabled: false)
 
+        #expect(!settings.isEnabled)
+        #expect(settings.provider == nil)
+        #expect(!settings.isConfigured)
+    }
+
+    /// A key alone, as someone had who never touched the provider picker,
+    /// doesn't choose a provider for them.
+    @Test func switchingOnDoesNotPickAProvider() throws {
+        let settings = try makeSettings()
+        defer { clearKeys(settings) }
+        try settings.setAPIKey("sk-ant-1", for: .anthropic)
+
+        #expect(settings.provider == nil)
+        #expect(!settings.isConfigured)
+        #expect(throws: LLMError.self) { _ = try settings.makeClient(for: .receiptImport) }
+        #expect(throws: LLMError.self) { _ = try settings.makeClient(for: .receiptImport, provider: .anthropic) }
+    }
+
+    /// Nothing can be sent while the switch is off, not even by a screen
+    /// that was opened before and names its provider. The setup is kept.
+    @Test func switchingOffStopsRequestsAndKeepsTheSetup() throws {
+        let settings = try makeSettings()
+        defer { clearKeys(settings) }
+        settings.provider = .anthropic
+        try settings.setAPIKey("sk-ant-1", for: .anthropic)
+        #expect(settings.isConfigured)
+
+        let otherWindow = settings
+        #expect(otherWindow.enabledProvider == .anthropic)
+        settings.isEnabled = false
+        #expect(otherWindow.enabledProvider == nil)
+        #expect(!settings.isConfigured)
+        for provider in LLMProvider.allCases {
+            #expect(throws: LLMError.self) { _ = try settings.makeClient(for: .receiptImport, provider: provider) }
+        }
+
+        settings.isEnabled = true
         #expect(settings.provider == .anthropic)
-        #expect(settings.apiKey(for: .anthropic).isEmpty)
+        #expect(settings.isConfigured)
     }
 
     /// Switching provider and back must not lose the other provider's key.
@@ -102,6 +144,7 @@ struct LLMSettingsTests {
     @Test func makeClientNeedsAKey() throws {
         let settings = try makeSettings()
         defer { clearKeys(settings) }
+        settings.provider = .anthropic
 
         #expect(throws: LLMError.missingAPIKey) { _ = try settings.makeClient(for: .receiptImport) }
         #expect(!settings.isConfigured)

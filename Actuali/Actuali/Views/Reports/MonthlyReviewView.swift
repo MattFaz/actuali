@@ -5,6 +5,7 @@ struct MonthlyReviewView: View {
     @Environment(\.locale) private var locale
     @State private var month: String
     @State private var review: MonthlyReview?
+    @State private var transactions: [Transaction] = []
     @State private var rowCache = MonthlyReview.RowCache()
     @State private var loaded: Request?
     @State private var loadError: String?
@@ -53,7 +54,7 @@ struct MonthlyReviewView: View {
                     .accessibilityIdentifier("monthlyReview.future")
             } else if let review, loaded == request {
                 if !review.net.current.isEmpty {
-                    MonthlyReviewSummary(review: review)
+                    MonthlyReviewSummary(review: review, month: month, transactions: transactions)
                         .id(request)
                 }
                 Section {
@@ -129,6 +130,7 @@ struct MonthlyReviewView: View {
                     MonthlyReview(month: key.month, today: key.today, transactions: $0, offBudgetAccountIds: excluded, categories: categories)
                 }
                 guard key == request, !Task.isCancelled else { return }
+                transactions = rows
                 loaded = key
                 review = result
             } catch {
@@ -172,7 +174,10 @@ struct MonthlyReviewView: View {
 }
 
 private struct MonthlyReviewSummary: View {
+    @EnvironmentObject private var store: BudgetStore
     let review: MonthlyReview
+    let month: String
+    let transactions: [Transaction]
     @State private var summary: String?
 
     var body: some View {
@@ -180,7 +185,12 @@ private struct MonthlyReviewSummary: View {
             feature: .monthlyReview, header: "AI summary", action: "Generate summary",
             setup: "Set up AI in More → AI Assistant to generate a summary.",
             actionID: "monthlyReview.generate", provided: .init(monthlyTrends: .init(review)),
-            prompt: MonthlyReviewAI.prompt, parse: { text, _ in try MonthlyReviewAI.summary(text) },
+            report: { access in
+                let source = AIReport(currency: store.currencyCode, period: month,
+                                      current: review.net.current, previous: review.net.previous)
+                return try await store.aiReport(source, access: access, month: month, today: .today(), transactions: transactions)
+            },
+            prompt: MonthlyReviewAI.prompt, parse: { text, context in try MonthlyReviewAI.summary(text, detailed: !context.report.isEmpty) },
             result: $summary
         ) { summary in
             Text(verbatim: summary)

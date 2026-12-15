@@ -2,9 +2,41 @@ import XCTest
 
 final class ReportDetailRangeUITests: XCTestCase {
     @MainActor
+    func testExpandedReportsRequireConsentBeforeSending() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-shakeToHideBalances", "YES", "-llm.enabled", "YES",
+                               "-llm.provider", "openAICompatible", "-llm.custom.baseURL", "https://example.invalid/v1",
+                               "-llm.model.openAICompatible", "test-model"]
+        app.launch()
+        let chat = app.buttons["askActuali.open"]
+        XCTAssertTrue(chat.waitForExistence(timeout: 12))
+        chat.tap()
+        let question = app.textFields["askActuali.question"]
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        question.tap()
+        typeSearchText("Why did spending jump?", in: question)
+        app.buttons["askActuali.send"].tap()
+        let send = app.buttons["reportConsent.send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        let toggle = app.switches["reportConsent.reportPayees"].firstMatch
+        XCTAssertTrue(toggle.exists)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertEqual(question.value as? String, "Why did spending jump?")
+        app.buttons["askActuali.done"].tap()
+        app.buttons["reports.monthlyReview"].tap()
+        let generate = app.buttons["monthlyReview.generate"]
+        XCTAssertTrue(generate.waitForExistence(timeout: 10))
+        generate.tap()
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(generate.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testMonthlyReviewOpensAlongsideAskActuali() {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData", "-initialTab", "3"]
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-llm.enabled", "YES"]
         app.launch()
         let open = app.buttons["reports.monthlyReview"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
@@ -19,7 +51,7 @@ final class ReportDetailRangeUITests: XCTestCase {
     @MainActor
     func testAskActualiShowsSourcesForSpendingFollowUp() {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData", "-initialTab", "3"]
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-shakeToHideBalances", "YES", "-llm.enabled", "YES", "-llm.provider", "openAICompatible", "-llm.custom.baseURL", ""]
         app.launch()
 
         let open = app.buttons["askActuali.open"]

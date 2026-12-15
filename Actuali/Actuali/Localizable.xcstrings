@@ -1,6 +1,742 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Ask a question" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Frage stellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask a question"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hacer una pregunta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poser une question"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fai una domanda"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een vraag stellen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fazer uma pergunta"
+          }
+        }
+      }
+    },
+    "Account balances" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostände"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account balances"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldos de las cuentas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soldes des comptes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldi dei conti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rekeningsaldi"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldos das contas"
+          }
+        }
+      }
+    },
+    "Budget and goals" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget und Ziele"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget and goals"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presupuesto y objetivos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget et objectifs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget e obiettivi"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begroting en doelen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orçamento e metas"
+          }
+        }
+      }
+    },
+    "Recent questions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Fragen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent questions"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntas recientes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions récentes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Domande recenti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente vragen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perguntas recentes"
+          }
+        }
+      }
+    },
+    "Compare income, spending and net cash flow." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einkommen, Ausgaben und Netto-Cashflow vergleichen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare income, spending and net cash flow."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparar ingresos, gastos y flujo de caja neto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparer les revenus, les dépenses et le flux net de trésorerie."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confrontare reddito, spese e flusso di cassa netto."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inkomen, uitgaven en nettokasstroom vergelijken."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparar receitas, gastos e fluxo de caixa líquido."
+          }
+        }
+      }
+    },
+    "Identify merchants behind changes and scheduled bills." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ermitteln, welche Händler mit Änderungen und geplanten Rechnungszahlungen verbunden sind."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identify merchants behind changes and scheduled bills."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identificar los comercios relacionados con los cambios y los pagos de facturas programados."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identifier les commerçants liés aux variations et aux paiements de factures prévus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Individuare gli esercenti associati alle variazioni e ai pagamenti programmati delle bollette."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bepalen welke bedrijven betrokken zijn bij veranderingen en geplande factuurbetalingen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identificar os estabelecimentos relacionados às variações e às contas agendadas para pagamento."
+          }
+        }
+      }
+    },
+    "Explain changes by category." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderungen nach Kategorie erklären."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explain changes by category."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explicar los cambios por categoría."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expliquer les variations par catégorie."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiegare le variazioni per categoria."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Veranderingen per categorie uitleggen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explicar as variações por categoria."
+          }
+        }
+      }
+    },
+    "Include dates and amounts for selected transactions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datum und Betrag der ausgewählten Transaktionen einbeziehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include dates and amounts for selected transactions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir las fechas y los importes de las transacciones seleccionadas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inclure les dates et les montants des transactions sélectionnées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includere le date e gli importi delle transazioni selezionate."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datums en bedragen van geselecteerde transacties meenemen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir as datas e os valores das transações selecionadas."
+          }
+        }
+      }
+    },
+    "Include current balances for active budget accounts without account names." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuelle Kontostände der aktiven Budgetkonten ohne Kontonamen einbeziehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include current balances for active budget accounts without account names."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir los saldos actuales de las cuentas activas del presupuesto sin indicar sus nombres."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inclure les soldes actuels des comptes actifs du budget sans indiquer leur nom."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includere i saldi attuali dei conti attivi del budget senza indicarne i nomi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De huidige saldi van actieve rekeningen in de begroting meenemen zonder de rekeningnamen te vermelden."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir os saldos atuais das contas ativas do orçamento sem informar os nomes das contas."
+          }
+        }
+      }
+    },
+    "Include allocations, remaining amounts and goal targets." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugewiesene Beträge, Restbeträge und Zielbeträge einbeziehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include allocations, remaining amounts and goal targets."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir los importes asignados, los importes restantes y las cantidades fijadas como objetivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inclure les montants alloués, les montants restants et les montants à atteindre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includere gli importi assegnati, quelli rimanenti e quelli da raggiungere."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toegewezen bedragen, resterende bedragen en streefbedragen meenemen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir os valores alocados, os valores restantes e os valores definidos para as metas."
+          }
+        }
+      }
+    },
+    "Include upcoming payment dates and amounts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datum und Betrag anstehender Zahlungen einbeziehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include upcoming payment dates and amounts."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir las fechas y los importes de los próximos pagos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inclure les dates et les montants des prochains paiements."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includere le date e gli importi dei prossimi pagamenti."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datums en bedragen van komende betalingen meenemen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir as datas e os valores dos próximos pagamentos."
+          }
+        }
+      }
+    },
+    "Use recent questions in this chat to understand follow-ups." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Fragen in diesem Chat nutzen, um Folgefragen zu verstehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use recent questions in this chat to understand follow-ups."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar las preguntas recientes de este chat para entender las preguntas de seguimiento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser les questions récentes de cette conversation pour comprendre les questions qui s’y rapportent."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usare le domande recenti di questa chat per capire quelle di approfondimento."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recente vragen in deze chat gebruiken om vervolgvragen te begrijpen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar as perguntas recentes desta conversa para entender as perguntas complementares."
+          }
+        }
+      }
+    },
+    "Actuali uses your question and the report data you select. It may request a second, read-only lookup. Transaction notes and account names stay private." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali verwendet deine Frage und die von dir ausgewählten Berichtsdaten. Die App kann eine zweite Abfrage mit reinem Lesezugriff anfordern. Transaktionsnotizen und Kontonamen bleiben privat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali uses your question and the report data you select. It may request a second, read-only lookup. Transaction notes and account names stay private."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali usa tu pregunta y los datos de los informes que seleccionas. Puede solicitar una segunda consulta de solo lectura. Las notas de las transacciones y los nombres de las cuentas se mantienen en privado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali utilise votre question et les données des rapports que vous sélectionnez. L’app peut demander une deuxième consultation en lecture seule. Les notes des transactions et les noms des comptes restent confidentiels."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali usa la tua domanda e i dati dei report che selezioni. Può richiedere una seconda consultazione in sola lettura. Le note delle transazioni e i nomi dei conti restano privati."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali gebruikt je vraag en de rapportgegevens die je selecteert. De app kan een tweede keer gegevens opvragen met alleen leestoegang. Transactienotities en rekeningnamen blijven privé."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Actuali usa sua pergunta e os dados dos relatórios que você seleciona. Ele pode solicitar uma segunda consulta somente para leitura. As notas das transações e os nomes das contas permanecem privados."
+          }
+        }
+      }
+    },
+    "Actuali uses monthly trends and the report data you select. Transaction notes and account names stay private." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali verwendet monatliche Trends und die von dir ausgewählten Berichtsdaten. Transaktionsnotizen und Kontonamen bleiben privat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali uses monthly trends and the report data you select. Transaction notes and account names stay private."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali usa las tendencias mensuales y los datos de los informes que seleccionas. Las notas de las transacciones y los nombres de las cuentas se mantienen en privado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali utilise les tendances mensuelles et les données des rapports que vous sélectionnez. Les notes des transactions et les noms des comptes restent confidentiels."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali usa le tendenze mensili e i dati dei report che selezioni. Le note delle transazioni e i nomi dei conti restano privati."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali gebruikt maandelijkse trends en de rapportgegevens die je selecteert. Transactienotities en rekeningnamen blijven privé."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Actuali usa as tendências mensais e os dados dos relatórios que você seleciona. As notas das transações e os nomes das contas permanecem privados."
+          }
+        }
+      }
+    },
+    "Report data" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berichtsdaten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report data"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datos de los informes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Données des rapports"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dati dei report"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapportgegevens"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dados dos relatórios"
+          }
+        }
+      }
+    },
+    "Ask about spending, bills, goals or savings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frag nach Ausgaben, Rechnungen, Zielen oder Ersparnissen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask about spending, bills, goals or savings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pregunta por tus gastos, facturas, objetivos o ahorros."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posez une question sur vos dépenses, vos factures, vos objectifs ou votre épargne."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fai una domanda su spese, bollette, obiettivi o risparmi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stel een vraag over uitgaven, rekeningen, doelen of spaargeld."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pergunte sobre gastos, contas, metas ou economias."
+          }
+        }
+      }
+    },
     "Rule Suggestions" : {
       "localizations" : {
         "de" : {
@@ -15789,6 +16525,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adiciona uma nova transação de %@ a %@."
+          }
+        }
+      }
+    },
+    "The AI Assistant is optional. Nothing is sent until you choose a provider and use a feature." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der KI-Assistent ist optional. Es wird nichts gesendet, bis Sie einen Anbieter auswählen und eine Funktion verwenden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI Assistant is optional. Nothing is sent until you choose a provider and use a feature."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El asistente de IA es opcional. No se envía nada hasta que elija un proveedor y use una función."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’assistant IA est facultatif. Rien n’est envoyé tant que vous n’avez pas choisi un fournisseur et utilisé une fonctionnalité."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’assistente IA è facoltativo. Non viene inviato nulla finché non scegli un fornitore e usi una funzione."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De AI-assistent is optioneel. Er wordt niets verzonden totdat je een aanbieder kiest en een functie gebruikt."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O assistente de IA é opcional. Nada é enviado até que você escolha um provedor e use um recurso."
+          }
+        }
+      }
+    },
+    "Turn on the AI Assistant and choose a provider in More → AI Assistant first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivieren Sie zuerst den KI-Assistenten unter Mehr → KI-Assistent und wählen Sie einen Anbieter aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on the AI Assistant and choose a provider in More → AI Assistant first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primero active el asistente de IA y elija un proveedor en Más → Asistente de IA."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez d’abord l’assistant IA et choisissez un fournisseur dans Plus → Assistant IA."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva prima l’assistente IA e scegli un fornitore in Altro → Assistente IA."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zet eerst de AI-assistent aan en kies een aanbieder via Meer → AI-assistent."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primeiro ative o assistente de IA e escolha um provedor em Mais → Assistente de IA."
           }
         }
       }

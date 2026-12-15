@@ -49,3 +49,56 @@ extension BudgetStore: AIBudgetData {
         return ranked.sorted { $0.score > $1.score }.prefix(30).map(\.name)
     }
 }
+
+extension BudgetStore {
+    func reportBills(today: DayDate) throws -> [BillCalendarItem] {
+        guard schedulesLoaded, scheduleLoadError == nil else {
+            throw LLMError.unavailable(String(localized: "Could not load reports"))
+        }
+        var bills: [BillCalendarItem] = []
+        var month = DayDate(year: today.year, month: today.month, day: 1)
+        while month <= today.adding(days: 29) {
+            bills += BillsCalendarEngine.itemsForSchedules(schedules: schedules, statuses: scheduleStatuses,
+                                                           paymentDates: schedulePaymentDates, accounts: accounts, payees: payees,
+                                                           categoryGroups: categoryGroups, year: month.year, month: month.month, today: today)
+            month = month.adding(months: 1)
+        }
+        return bills
+    }
+
+    func aiReport(_ report: AIReport, access: AIDataAccess, month: String, today: DayDate,
+                  transactions: [Transaction]) async throws -> AIReport {
+        var result = report
+        if access.allows(.allocations) {
+            result.budgets = await budgetMonth(month)?.categoryBudgets ?? []
+        }
+        let active = accounts.filter { !$0.closed && !$0.offBudget }
+        if access.allows(.balances) {
+            let balances = try await ReportComputation.compute(transactions: transactions) { rows in
+                var totals = [String: Int]()
+                for row in rows where !row.tombstone && !row.isParent && row.date <= today.yyyymmdd {
+                    totals[row.accountId, default: 0] += row.amount
+                }
+                return totals
+            }
+            result.balances = active.map { balances[$0.id, default: 0] }
+        }
+        if access.allows(.payments) {
+            if !schedulesLoaded {
+                await loadSchedules()
+            }
+            // A historical recap can omit future bills. Affordability answers need the full schedule.
+            if access.feature == .monthlyReview, !schedulesLoaded || scheduleLoadError != nil {
+                return result
+            }
+            result.payments = try AskActuali.upcoming(reportBills(today: today), accounts: Set(active.map(\.id)),
+                                                      transfers: Set(payees.filter { $0.transferAccountId != nil }.map(\.id)), today: today, recurringOnly: false)
+            if access.allows(.reportPayees) {
+                for payee in payees where !payee.tombstone {
+                    result.merchants[payee.id] = payee.name
+                }
+            }
+        }
+        return result
+    }
+}

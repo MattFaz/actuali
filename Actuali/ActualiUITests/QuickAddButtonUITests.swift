@@ -5,16 +5,16 @@ import XCTest
 /// sheet (on an account's own screen, for that account).
 final class QuickAddButtonUITests: XCTestCase {
     @MainActor
-    private func launch(initialTab: Int) -> XCUIApplication {
+    private func launch(initialTab: Int, arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData", "-initialTab", String(initialTab)]
+        app.launchArguments = ["-loadDemoData", "-initialTab", String(initialTab)] + arguments
         app.launch()
         return app
     }
 
     @MainActor
     func testDescribeStaysOnLeadingSideDuringSplit() {
-        let app = launch(initialTab: 0)
+        let app = launch(initialTab: 0, arguments: ["-llm.enabled", "YES"])
         openAddTransactionSheet(in: app)
         let describe = app.buttons["addTransaction.describe"]
         XCTAssertTrue(describe.waitForExistence(timeout: 10))
@@ -44,13 +44,18 @@ final class QuickAddButtonUITests: XCTestCase {
 
     @MainActor
     func testTappingTheButtonOpensTheFormWithTheAmountFocused() {
-        let app = launch(initialTab: 0)
+        let app = launch(initialTab: 0, arguments: [
+            "-llm.enabled", "NO", "-llm.provider", "openAICompatible",
+            "-llm.custom.baseURL", "https://example.invalid/v1", "-llm.model.openAICompatible", "test-model",
+        ])
 
         openAddTransactionSheet(in: app)
         XCTAssertTrue(app.buttons["addTransaction.payee"].waitForExistence(timeout: 10),
                       "the sheet should show the transaction form")
         XCTAssertTrue(app.amountKeypad.waitForExistence(timeout: 10),
                       "the amount should be focused, with the keypad up")
+        XCTAssertFalse(app.buttons["addTransaction.describe"].exists)
+        XCTAssertFalse(app.buttons["addTransaction.importFromPhotos"].exists)
 
         let amountField = app.textFields.matching(
             NSPredicate(format: "placeholderValue == '0.00'")

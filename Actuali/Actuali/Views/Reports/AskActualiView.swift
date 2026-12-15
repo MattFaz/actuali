@@ -6,6 +6,17 @@ struct AskActualiView: View {
     @Environment(\.locale) private var locale
     @State private var snapshot: AskActuali.Snapshot?
     @State private var failed = false
+    private struct Turn: Identifiable {
+        let id = UUID()
+        let question: String
+        let answer: String
+        let sources: [Transaction]
+        let range: String
+        let spent: Int
+    }
+
+    @State private var turns: [Turn] = []
+    @State private var approved: AIDataAccess?
     @State private var history: [AskActuali.Answer] = []
     @FocusState private var questionFocused: Bool
     @State private var input = ""
@@ -13,10 +24,6 @@ struct AskActualiView: View {
     @State private var provider: LLMProvider?
     @State private var confirming = false
     @State private var asking = false
-
-    private var providerName: String {
-        provider.map { LLMSettings().recipientName(for: $0) } ?? ""
-    }
 
     private var disclosure: String {
         guard let provider else { return String(localized: "AI unavailable. Basic questions only. Check More → AI Assistant.") }
@@ -35,6 +42,37 @@ struct AskActualiView: View {
                             .foregroundStyle(.secondary)
                             .padding(.bottom, 8)
                         List {
+                            if turns.isEmpty, history.isEmpty, provider != nil {
+                                Text("Ask about spending, bills, goals or savings.").foregroundStyle(.secondary)
+                            }
+                            ForEach(turns) { turn in
+                                Section {
+                                    Text(verbatim: turn.answer)
+                                        .textSelection(.enabled)
+                                        .accessibilityIdentifier("askActuali.answer")
+                                    if !turn.sources.isEmpty {
+                                        DisclosureGroup {
+                                            ForEach(turn.sources) { row in
+                                                LabeledContent {
+                                                    Text(store.displayBalance(-row.amount, locale: locale))
+                                                } label: {
+                                                    Text(verbatim: row.payeeName ?? String(localized: "No payee"))
+                                                    Text(verbatim: [row.dateFormatted, row.categoryName].compactMap(\.self).joined(separator: " · "))
+                                                }
+                                            }
+                                        } label: {
+                                            VStack(alignment: .leading) {
+                                                LabeledContent("Spending", value: store.displayBalance(turn.spent, locale: locale))
+                                                Text(verbatim: turn.range).font(.caption)
+                                            }
+                                        }
+                                        .accessibilityIdentifier("askActuali.lookupSources")
+                                    }
+                                } header: {
+                                    Text(verbatim: turn.question)
+                                }
+                                .textCase(nil)
+                            }
                             ForEach(history) { answer in
                                 Section {
                                     response(answer)
@@ -59,6 +97,8 @@ struct AskActualiView: View {
                     .accessibilityIdentifier("askActuali.done")
             }
             .task(id: store.currentBudgetId) {
+                turns = []
+                approved = nil
                 history = []
                 snapshot = nil
                 input = ""
@@ -75,15 +115,13 @@ struct AskActualiView: View {
                     await interpret(using: provider)
                 }
             }
-            .alert(String(localized: "Send to \(providerName)"), isPresented: $confirming) {
-                Button("Cancel", role: .cancel) {}
-                Button("Send") {
-                    guard let provider, LLMSettings().provider == provider else { return }
-                    LLMSettings().recordConsent(to: provider)
-                    asking = true
+            .sheet(isPresented: $confirming) {
+                if let provider {
+                    ReportConsentView(feature: .askActuali, provider: provider) { access in
+                        approved = access
+                        asking = true
+                    }
                 }
-            } message: {
-                Text(verbatim: AIFeature.askActuali.note + "\n\n" + String(localized: "\(providerName)'s own privacy policy applies to what it receives."))
             }
         }
     }
@@ -91,7 +129,7 @@ struct AskActualiView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                TextField("Question in English", text: $input)
+                TextField("Ask a question", text: $input)
                     .focused($questionFocused)
                     .onAppear { questionFocused = true }
                     .onChange(of: input) { error = nil }
@@ -129,7 +167,7 @@ struct AskActualiView: View {
         }
         error = nil
         if let provider {
-            if LLMSettings().hasConsented(to: provider) {
+            if approved == LLMSettings().access(for: .askActuali, provider: provider), LLMSettings().hasConsented(to: provider) {
                 asking = true
             } else {
                 confirming = true
@@ -155,16 +193,61 @@ struct AskActualiView: View {
         let feature = AIFeature.askActuali
         do {
             guard let question = AskActuali.validQuestion(input), settings.provider == provider, settings.hasConsented(to: provider) else { throw LLMError.invalidResponse }
-            let context = AIContext(access: settings.access(for: feature, provider: provider),
-                                    provided: .init(question: question), budget: store)
+            let access = settings.access(for: feature, provider: provider)
+            guard approved == access, let snapshot else { throw LLMError.invalidResponse }
             let client = try settings.makeClient(for: feature, provider: provider)
-            try Task.checkCancellation()
-            let reply = try await client.complete(AskActualiAI.prompt(context))
-            LLMUsageLog(feature: feature, provider: provider).record(reply.usage, uses: 1)
-            guard !Task.isCancelled, budget == store.currentBudgetId, asking, settings.provider == provider else { return }
-            show(AskActualiAI.query(reply.text, question: context.question, after: history.first?.query,
-                                    format: store.numberFormat, currency: store.currencyCode, categories: categoryNames,
-                                    payees: store.payees.map(\.name)))
+            let log = LLMUsageLog(feature: feature, provider: provider)
+            let prior = access.allows(.recentQuestions) ? turns.prefix(3).reversed().map(\.question) : []
+            let provided = AIProvided(question: question)
+            func send(_ prompt: AIPrompt, uses: Int) async throws -> String {
+                try Task.checkCancellation()
+                guard asking, budget == store.currentBudgetId, settings.enabledProvider == provider,
+                      settings.hasConsented(to: provider), settings.access(for: feature, provider: provider) == access else { throw CancellationError() }
+                let reply = try await client.completeReport(prompt, provider: provider)
+                log.record(reply.usage, uses: uses)
+                try Task.checkCancellation()
+                guard budget == store.currentBudgetId, settings.provider == provider else { throw CancellationError() }
+                return reply.text
+            }
+            if !access.allowsReportData {
+                let context = AIContext(access: access, provided: provided, budget: store)
+                let reply = try await send(AskActualiAI.prompt(context), uses: 1)
+                show(AskActualiAI.query(reply, question: question, after: history.first?.query,
+                                        format: store.numberFormat, currency: store.currencyCode, categories: categoryNames,
+                                        payees: store.payees.map(\.name)))
+                return
+            }
+            let currency = store.currencyCode
+            var initial = try await snapshot.report(for: ReportLookup(), access: access, currency: currency, questions: prior)
+            initial.planning = true
+            let plan = AIContext(access: access, provided: provided, budget: store, report: initial)
+            let raw = try await send(AskActualiAI.lookupPrompt(plan, today: snapshot.today), uses: 1)
+            let lookup = try? JSONDecoder().decode(ReportLookup.self, from: Data(raw.utf8))
+            let selected: AIReport? = if let lookup {
+                try? await snapshot.report(for: lookup, access: access, currency: currency, questions: prior)
+            } else {
+                nil
+            }
+            let scope = selected == nil ? ReportLookup() : lookup ?? ReportLookup()
+            let dates = scope.periods(today: snapshot.today, rule: snapshot.monthStartRule)?.first
+            var report = selected ?? initial
+            report.planning = false
+            if selected == nil {
+                report = AIReport(currency: currency, period: "Default comparison only. Requested lookup unavailable. Clarify the scope. " + initial.period,
+                                  current: initial.current, previous: initial.previous, questions: prior)
+            } else if scope.includePlanning {
+                let month = String((dates?.upperBound ?? snapshot.today).iso.prefix(7))
+                report = try await store.aiReport(report, access: access, month: month,
+                                                  today: snapshot.today, transactions: snapshot.transactions)
+            }
+            let context = AIContext(access: access, provided: provided, budget: store, report: report)
+            let reply = try await send(AskActualiAI.answerPrompt(context, locale: locale), uses: 0)
+            let range = dates.map { "\($0.lowerBound.displayText) – \($0.upperBound.displayText)" } ?? ""
+            let spending = report.spending
+            try turns.insert(Turn(question: question, answer: AskActualiAI.answer(reply), sources: spending.current, range: range, spent: spending.amount), at: 0)
+            turns = Array(turns.prefix(8))
+            questionFocused = false
+            input = ""
         } catch {
             guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
@@ -256,18 +339,8 @@ struct AskActualiView: View {
             guard store.databaseForLogger === database else { return }
             await store.loadSchedules()
             try Task.checkCancellation()
-            guard store.databaseForLogger === database, store.scheduleLoadError == nil, store.schedulesLoaded else {
-                failed = true
-                return
-            }
-            var bills: [BillCalendarItem] = []
-            var month = DayDate(year: today.year, month: today.month, day: 1)
-            while month <= today.adding(days: 29) {
-                bills += BillsCalendarEngine.itemsForSchedules(schedules: store.schedules, statuses: store.scheduleStatuses,
-                                                               paymentDates: store.schedulePaymentDates, accounts: store.accounts, payees: store.payees,
-                                                               categoryGroups: store.categoryGroups, year: month.year, month: month.month, today: today)
-                month = month.adding(months: 1)
-            }
+            guard store.databaseForLogger === database else { return }
+            let bills = try store.reportBills(today: today)
             snapshot = .init(today: today, transactions: rows, accounts: store.accounts, bills: bills,
                              transfers: Set(store.payees.filter { $0.transferAccountId != nil }.map(\.id)), monthStartRule: store.monthStartRule)
         } catch {
