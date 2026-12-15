@@ -340,6 +340,9 @@ enum BillsCalendarEngine: Sendable {
                 )
             }
 
+            // ponytail: no transaction lookup here, so a fee whose date has passed is
+            // left to the card's payment-due item, which already carries the posted
+            // amount. Upgrade path: match the posted fee transaction and mark .paid.
             if let config = configs[account.id],
                let fee = config.annualFee, fee > 0,
                let renewalInt = config.annualFeeRenewalDate,
@@ -347,8 +350,8 @@ enum BillsCalendarEngine: Sendable {
                config.annualFeeScheduleId.map({ !activeScheduleIds.contains($0) }) ?? true {
                 let monthStart = DayDate(year: year, month: month, day: 1)
                 let renewalDate = CreditCardCycle.nextFeeRenewal(anchor: anchor, today: monthStart)
-                if renewalDate.year == year, renewalDate.month == month {
-                    let feeStatus: ScheduleStatus = renewalDate < today ? .missed : (renewalDate == today ? .due : .upcoming)
+                if renewalDate.year == year, renewalDate.month == month, renewalDate >= today {
+                    let feeStatus: ScheduleStatus = renewalDate == today ? .due : .upcoming
                     items.append(
                         BillCalendarItem(
                             id: "cc_fee_\(account.id)_\(renewalDate.yyyymmdd)",

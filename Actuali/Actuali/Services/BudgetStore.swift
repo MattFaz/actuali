@@ -1727,20 +1727,12 @@ final class BudgetStore: ObservableObject {
         limit: Int?,
         annualFee: Int? = nil,
         annualFeeRenewalDate: Int? = nil,
-        annualFeeScheduleId: String? = nil
+        addToSchedules: Bool = false
     ) async {
         guard currentBudgetId != nil else { return }
         let previous = creditCardConfigs[accountId]
-        if statementDay == nil, let existingScheduleId = previous?.annualFeeScheduleId {
-            _ = await syncAnnualFeeSchedule(
-                accountId: accountId,
-                existingScheduleId: existingScheduleId,
-                annualFee: nil,
-                renewalDate: nil,
-                enabled: false
-            )
-        }
-        let config: CreditCardConfig? = statementDay.map {
+        let existingScheduleId = previous?.annualFeeScheduleId
+        var config: CreditCardConfig? = statementDay.map {
             switch paymentDue {
             case .daysAfter(let days):
                 return CreditCardConfig(
@@ -1750,7 +1742,7 @@ final class BudgetStore: ObservableObject {
                     limit: limit,
                     annualFee: annualFee,
                     annualFeeRenewalDate: annualFeeRenewalDate,
-                    annualFeeScheduleId: annualFeeScheduleId
+                    annualFeeScheduleId: existingScheduleId
                 )
             case .dayOfMonth(let day):
                 // Older builds ignore `dueDay` and fall back to `dueOffsetDays`.
@@ -1765,7 +1757,7 @@ final class BudgetStore: ObservableObject {
                     limit: limit,
                     annualFee: annualFee,
                     annualFeeRenewalDate: annualFeeRenewalDate,
-                    annualFeeScheduleId: annualFeeScheduleId
+                    annualFeeScheduleId: existingScheduleId
                 )
             }
         }
@@ -1780,7 +1772,32 @@ final class BudgetStore: ObservableObject {
         } catch {
             creditCardConfigs[accountId] = previous
             self.error = error.localizedDescription
+            return
         }
+
+        let scheduleId = await syncAnnualFeeSchedule(
+            accountId: accountId,
+            existingScheduleId: existingScheduleId,
+            annualFee: statementDay == nil ? nil : annualFee,
+            renewalDate: statementDay == nil ? nil : annualFeeRenewalDate,
+            enabled: statementDay != nil && addToSchedules
+        )
+        if statementDay != nil, scheduleId != existingScheduleId {
+            config?.annualFeeScheduleId = scheduleId
+            creditCardConfigs[accountId] = config
+            do {
+                try await syncClient.setCreditCardConfig(accountId: accountId, config: config)
+            } catch {
+                // Roll back a newly created schedule so a failed config write never leaves an orphan.
+                if existingScheduleId == nil, let scheduleId,
+                   let created = schedules.first(where: { $0.id == scheduleId }) {
+                    try? await deleteSchedule(created)
+                }
+                creditCardConfigs[accountId] = previous
+                self.error = error.localizedDescription
+            }
+        }
+
         await loadCreditCardStatementDues()
         await scheduleCreditCardDueNotifications()
     }

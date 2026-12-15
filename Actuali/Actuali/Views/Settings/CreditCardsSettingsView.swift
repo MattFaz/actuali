@@ -316,14 +316,6 @@ struct CreditCardsSettingsView: View {
                             let renewalDate: Int? = hasRenewalDate
                                 ? DayDate.today(calendar: .current, now: selectedRenewalDate).yyyymmdd
                                 : nil
-                            let existingScheduleId = budgetStore.creditCardConfigs[selectedAccountId]?.annualFeeScheduleId
-                            let scheduleId = await budgetStore.syncAnnualFeeSchedule(
-                                accountId: selectedAccountId,
-                                existingScheduleId: existingScheduleId,
-                                annualFee: annualFee,
-                                renewalDate: renewalDate,
-                                enabled: selectedAnnualFeeMode == .amount && hasRenewalDate && addAnnualFeeToSchedules
-                            )
                             await budgetStore.setCreditCard(
                                 accountId: selectedAccountId,
                                 statementDay: selectedStatementDay,
@@ -331,13 +323,13 @@ struct CreditCardsSettingsView: View {
                                 limit: enteredLimitCents,
                                 annualFee: annualFee,
                                 annualFeeRenewalDate: renewalDate,
-                                annualFeeScheduleId: scheduleId
+                                addToSchedules: selectedAnnualFeeMode == .amount && hasRenewalDate && addAnnualFeeToSchedules
                             )
                         }
                         showingAddSheet = false
                         editingAccountId = nil
                     }
-                    .disabled(selectedAccountId.isEmpty)
+                    .disabled(selectedAccountId.isEmpty || (selectedAnnualFeeMode == .amount && enteredAnnualFeeCents == nil))
                 }
             }
         }

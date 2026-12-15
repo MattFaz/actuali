@@ -108,4 +108,50 @@ struct BudgetStoreCreditCardTests {
         #expect(configs["acct_chase"]?.dueOffsetDays == 25)
         #expect(configs["acct_chase"]?.limit == 500_000)
     }
+
+    @Test func annualFeeScheduleIsCreatedUpdatedAndRemovedThroughSetCreditCard() async throws {
+        let (database, url) = try await makeTestDatabase(TestSchema.core + [
+            TestSchema.preferences, TestSchema.rules, TestSchema.schedules, TestSchema.schedulesNextDate,
+        ])
+        defer { cleanup(url) }
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: "ALTER TABLE schedules ADD COLUMN sort_order REAL")
+            try db.execute(
+                sql: "INSERT INTO accounts (id, name, type, offbudget, closed, tombstone, sort_order) VALUES ('acct_chase', 'Sapphire', 'credit', 0, 0, 0, 0)"
+            )
+        }
+
+        let store = try await makeTestStore(database: database)
+        store.currentBudgetId = "test-budget"
+        store.accounts = [Account(id: "acct_chase", name: "Sapphire", type: .credit, offBudget: false, closed: false, sortOrder: 0, balance: 0)]
+
+        // Create card with annual fee and addToSchedules = true
+        await store.setCreditCard(
+            accountId: "acct_chase",
+            statementDay: 15,
+            limit: nil,
+            annualFee: 9500,
+            annualFeeRenewalDate: 20_260_320,
+            addToSchedules: true
+        )
+        let scheduleId = try #require(store.creditCardConfigs["acct_chase"]?.annualFeeScheduleId)
+        #expect(store.schedules.contains { $0.id == scheduleId && $0.postAmount == -9500 })
+
+        // Update fee amount -> updates existing schedule in place
+        await store.setCreditCard(
+            accountId: "acct_chase",
+            statementDay: 15,
+            limit: nil,
+            annualFee: 12500,
+            annualFeeRenewalDate: 20_260_320,
+            addToSchedules: true
+        )
+        #expect(store.creditCardConfigs["acct_chase"]?.annualFeeScheduleId == scheduleId)
+        #expect(store.schedules.contains { $0.id == scheduleId && $0.postAmount == -12500 })
+
+        // Remove card tracking -> deletes the linked schedule
+        await store.setCreditCard(accountId: "acct_chase", statementDay: nil, limit: nil)
+        #expect(store.creditCardConfigs["acct_chase"] == nil)
+        #expect(!store.schedules.contains { $0.id == scheduleId })
+    }
 }

@@ -352,6 +352,17 @@ struct BillsCalendarEngineTests {
         )
         #expect(feeItems.contains { $0.id == "cc_fee_acc-cc_20260920" && $0.amount == -9500 })
 
+        // Past renewal date -> no longer projected (left to card payment due item)
+        let pastItems = BillsCalendarEngine.itemsForCreditCards(
+            accounts: [account],
+            cycles: ["acc-cc": cycle],
+            configs: ["acc-cc": feeConfig],
+            year: 2026,
+            month: 9,
+            today: DayDate(year: 2026, month: 9, day: 21)
+        )
+        #expect(!pastItems.contains { $0.id.hasPrefix("cc_fee_") })
+
         // No Annual Fee (0) -> not projected
         let ltfConfig = CreditCardConfig(statementDay: 15, annualFee: 0, annualFeeRenewalDate: 20_250_920)
         let ltfItems = BillsCalendarEngine.itemsForCreditCards(
