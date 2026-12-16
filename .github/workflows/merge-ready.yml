@@ -1,0 +1,69 @@
+name: Merge Ready
+
+# Adds "Merge Ready" to an open, non-draft PR once every review thread is
+# resolved and every check on its head commit passed, and removes it when
+# any of those stops being true. Each run sweeps all open PRs, so the
+# trigger doesn't matter.
+# The label itself lives in the repo settings; `gh pr edit` won't create it.
+#
+# Resolving a thread fires no event that Actions can trigger on, and review
+# events from forks get a read-only token, so the schedule covers those.
+# ponytail: one page of 100 PRs and 100 threads each; page through them if
+# the repo ever holds more open at once.
+on:
+  # A new CI run means a new head commit (drop the label at once); a finished
+  # run or posted AI review may change the answer either way.
+  workflow_run:
+    workflows: [CI, AI Code Review, AI review script tests, TestFlight nightly distribution]
+    types: [requested, completed]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  checks: read
+  contents: read
+  pull-requests: write
+  statuses: read
+
+# A newer sweep covers everything an older one would do.
+concurrency:
+  group: merge-ready
+  cancel-in-progress: true
+
+jobs:
+  label:
+    if: github.repository == 'MattFaz/actuali'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync label on open PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api graphql -F owner="${GH_REPO%/*}" -F name="${GH_REPO#*/}" -f query='
+            query($owner: String!, $name: String!) {
+              repository(owner: $owner, name: $name) {
+                pullRequests(states: OPEN, first: 100) {
+                  nodes {
+                    number
+                    isDraft
+                    labels(first: 50) { nodes { name } }
+                    reviewThreads(first: 100) { nodes { isResolved } }
+                    commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+                  }
+                }
+              }
+            }' --jq '
+            .data.repository.pullRequests.nodes[]
+            | ((.isDraft | not)
+               and (.reviewThreads.nodes | all(.isResolved))
+               and .commits.nodes[0].commit.statusCheckRollup.state == "SUCCESS") as $ready
+            | ([.labels.nodes[].name] | index("Merge Ready") != null) as $has
+            | if $ready and ($has | not) then "\(.number) --add-label"
+              elif ($ready | not) and $has then "\(.number) --remove-label"
+              else empty end' |
+          while read -r number flag; do
+            echo "#$number $flag"
+            gh pr edit "$number" "$flag" "Merge Ready"
+          done

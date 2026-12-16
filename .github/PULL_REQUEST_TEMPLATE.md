@@ -15,3 +15,7 @@
 ## Screenshots
 
 <!-- For UI changes: before/after screenshots or a short screen recording. Delete this section if not applicable. -->
+
+## Checklist
+
+- [ ] All review comments have been addressed & resolved
