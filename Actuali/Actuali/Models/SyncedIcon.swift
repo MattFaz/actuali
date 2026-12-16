@@ -14,7 +14,9 @@ enum SyncedIcon {
     }
 
     static func syncedKey(forLocal name: String) -> String {
-        if name.hasPrefix(IconChoice.lucidePrefix) { return name }
+        if name.hasPrefix(IconChoice.lucidePrefix) {
+            return name
+        }
         return IconChoice.isEmoji(name) ? "emoji:\(name)" : "symbol:\(name)"
     }
 
@@ -24,7 +26,9 @@ enum SyncedIcon {
             let name = String(key.dropFirst(source.count))
             return name.isEmpty ? nil : name
         }
-        if key.hasPrefix(IconChoice.lucidePrefix), key.count > IconChoice.lucidePrefix.count { return key }
+        if key.hasPrefix(IconChoice.lucidePrefix), key.count > IconChoice.lucidePrefix.count {
+            return key
+        }
         return nil
     }
 

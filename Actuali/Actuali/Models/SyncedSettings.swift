@@ -1,14 +1,10 @@
 import Foundation
 
 /// Display settings shared with Actua through the budget's synced `preferences` table:
-/// one row `actuali:setting:<key>` per setting, value `"true"` or `"false"`.
+/// one row `actuali:setting:<key>` per setting, value `"true"` or `"false"`. The settings that take
+/// part are `BudgetStore.syncedSettings`.
 enum SyncedSettings {
     static let prefix = "actuali:setting:"
-
-    static let keys = [
-        "showHiddenCategories", "showBudgetProgressBars", "showGroupTotals", "showBalancePills",
-        "showGoalIcons", "hideIncomeGroup", "showAccountRunningBalance", "conventionalAmountEntry",
-    ]
 
     /// What to do with each setting, given this device's value (`local`), the value it last synced
     /// (`base`) and the synced rows (`remote`). `apply` is for the device, `write` for the budget,
@@ -22,14 +18,15 @@ enum SyncedSettings {
 
     static func plan(local: [String: String], base: [String: String], remote: [String: String]) -> Plan {
         var plan = Plan()
-        for key in keys {
-            guard let l = local[key], isValue(l) else { continue }
+        for (key, l) in local where isValue(l) {
             let r = remote[key]
             let b = base[key]
             if let r, !isValue(r) {
                 plan.base[key] = b ?? l
             } else if r == nil {
-                if let b, b != l { plan.write[key] = l }
+                if let b, b != l {
+                    plan.write[key] = l
+                }
                 plan.base[key] = l
             } else if r == l {
                 plan.base[key] = l

@@ -43,6 +43,28 @@ struct SyncedIconStoreTests {
         #expect(store.customization(for: "a", accountID: "cleared") == nil)
     }
 
+    @Test func aRowWithOnlyAColorKeepsTheAccountTint() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        store.setSymbol("gift.fill", tintHex: "3478F6", budgetID: "a", accountID: "acct")
+        store.applySynced(categories: [:], accounts: ["acct": .init(icon: nil, color: "E34D59")], budgetID: "a")
+        #expect(store.customization(for: "a", accountID: "acct")
+            == AccountIconCustomization(symbolName: nil, tintHex: "E34D59", photoFilename: nil))
+    }
+
+    @Test(arguments: ["symbol:not.a.real.symbol", "lucide:not-a-real-icon"])
+    func anIconThisDeviceCannotDrawKeepsTheLocalOne(key: String) {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        store.setCategoryIcon("🎁", budgetID: "a", categoryID: "cat")
+        store.setSymbol("gift.fill", tintHex: "E34D59", budgetID: "a", accountID: "acct")
+        store.applySynced(
+            categories: ["cat": .init(icon: key)], accounts: ["acct": .init(icon: key)], budgetID: "a"
+        )
+        #expect(store.categoryIcons(for: "a") == ["cat": "🎁"])
+        #expect(store.customization(for: "a", accountID: "acct")?.symbolName == "gift.fill")
+    }
+
     @Test func aClearedRowRemovesTheLocalIcon() {
         let (store, suite) = makeStore()
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }

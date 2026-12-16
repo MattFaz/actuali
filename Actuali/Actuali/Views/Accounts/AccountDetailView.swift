@@ -51,7 +51,6 @@ struct AccountDetailView: View {
     @State private var selectedTransactionIds: Set<String> = []
     @State private var cycleSpend: Int = 0
     @AppStorage("showUpcomingScheduledTransactions") private var showUpcomingSchedules = true
-    @AppStorage("showAccountRunningBalance") private var showRunningBalance = true
     @State private var loadedFullHistory = false
     /// What the last `.task` run saw, so only a changed query debounces: a
     /// data-version bump mid-search must not wait on the typing delay.
@@ -73,6 +72,10 @@ struct AccountDetailView: View {
         let statusFilter: TransactionStatusFilter
         let showRunningBalance: Bool
         let cycle: CreditCardCycle?
+    }
+
+    private var showRunningBalance: Bool {
+        budgetStore.showAccountRunningBalance
     }
 
     private var reloadID: ReloadID {
@@ -193,11 +196,10 @@ struct AccountDetailView: View {
         }
         let store = budgetStore
         let accountId = account.id
-        let showRunningBalance = $showRunningBalance
         let created = TransactionPager { offset, limit, search in
             let currentBalance = store.accounts.first { $0.id == accountId }?.balance ?? account.balance
             let runningBalanceStartingAt = Self.runningBalanceAnchor(
-                showRunningBalance: showRunningBalance.wrappedValue,
+                showRunningBalance: store.showAccountRunningBalance,
                 isSearching: search != nil,
                 currentBalance: currentBalance
             )
@@ -972,7 +974,7 @@ struct AccountDetailView: View {
     @ToolbarContentBuilder
     private var runningBalanceToolbarItem: some ToolbarContent {
         ToolbarItem(placement: .secondaryAction) {
-            Toggle(isOn: $showRunningBalance) {
+            Toggle(isOn: $budgetStore.showAccountRunningBalance) {
                 Label(
                     "Show Running Balance",
                     systemImage: showRunningBalance ? "eye" : "eye.slash"
