@@ -167,8 +167,7 @@ struct CategoryBudget: Identifiable, Hashable {
     /// from `carryover`, which is the amount that actually rolled in.
     var carryoverEnabled = false
 
-    /// What the category's templates say about its bar; nil until they are
-    /// read (previews, a budget whose templates can't be loaded).
+    /// Set for display only when goal templates are enabled.
     var goalTarget: GoalProgressTarget?
 
     var isEffectivelyHidden: Bool {
@@ -219,7 +218,9 @@ struct CategoryBudget: Identifiable, Hashable {
     /// when inverted. Zero capacity stays empty either way — there is no
     /// money left to draw.
     func progressFraction(inverted: Bool) -> Double {
-        if usesGoalProgress { return goalFraction }
+        if usesGoalProgress {
+            return goalFraction
+        }
         return inverted && progressCapacity > 0 ? 1 - progressFraction : progressFraction
     }
 
@@ -251,7 +252,8 @@ struct CategoryBudget: Identifiable, Hashable {
         switch goalTarget?.mode {
         case .balance, .monthlyRequest: true
         case .spending: false
-        case .undecided, nil: longGoal
+        case .undecided: longGoal
+        case nil: false
         }
     }
 
@@ -261,30 +263,32 @@ struct CategoryBudget: Identifiable, Hashable {
         goalTarget?.balanceGoal ?? goal.flatMap { $0 > 0 ? $0 : nil }
     }
 
-    /// Balance share of the target, 0...1. Without a target it is the share
-    /// of this month's budgeted amount that is left.
+    /// A missing target cannot establish how much of the goal is funded.
     private var goalFraction: Double {
-        guard let reference = effectiveGoal ?? (budgeted > 0 ? budgeted : nil) else { return 0 }
-        return min(max(Double(available) / Double(reference), 0), 1)
+        guard let effectiveGoal else { return 0 }
+        return min(max(Double(available) / Double(effectiveGoal), 0), 1)
     }
 
-    /// The state behind the status dot and the bar's color. Goal categories
-    /// read the balance against their target (Actua's `progressBarState`);
-    /// all others read `progressState`.
     var statusState: CategoryProgressState {
         guard usesGoalProgress else { return progressState }
-        if available < 0 { return .overspent }
-        // By-date and schedule targets are funded once this month's budgeted
-        // amount reaches the month's request, however far off the full target is.
-        let tracksMonthlyRequest = goalTarget?.mode == .monthlyRequest
-        let request = goal.flatMap { $0 > 0 ? $0 : nil }
-        let tracked = tracksMonthlyRequest ? budgeted : available
-        let overshootable = tracksMonthlyRequest ? request : effectiveGoal
-        if let overshootable, tracked > overshootable { return .goalOverfunded }
-        // Only a real target can be overshot; the budgeted-amount fallback just reads as reached.
-        let target = overshootable ?? (budgeted > 0 ? budgeted : nil)
-        if let target, tracked >= target { return .goalReached }
-        return .goalInProgress
+        guard !isOverspent else { return .overspent }
+        // Until templates have run this month, use the same balance target
+        // as the bar. The budgeted amount alone cannot prove a goal was met.
+        let tracked: Int
+        let target: Int
+        if goalTarget?.mode == .monthlyRequest, let goal, goal > 0 {
+            tracked = budgeted
+            target = goal
+        } else if let effectiveGoal {
+            tracked = available
+            target = effectiveGoal
+        } else {
+            return .goalInProgress
+        }
+        if tracked > target {
+            return .goalOverfunded
+        }
+        return tracked == target ? .goalReached : .goalInProgress
     }
 
     /// A compact, mode-neutral description of where this category stands.
@@ -335,26 +339,39 @@ struct GoalProgressTarget: Hashable, Sendable {
     /// `scheduleAmount` is a schedule template's amount in cents, 0 where its
     /// schedule is unknown.
     init(templates: [GoalTemplate], scheduleAmount: (GoalTemplate) -> Int) {
-        let templates = templates.filter { $0.directive != .error }
         // A balance cap and a long-term goal are options, not funding.
         let funding = templates.filter {
             $0.type != .goal && $0.type != .limit && !($0.type == .simple && $0.monthly == nil)
         }
-        let isBalanceTarget = { (template: GoalTemplate) in template.type == .by || template.type == .schedule }
+        // Synced notes can contain amounts outside the range of integer cents.
+        func cents(_ amount: Double) -> Int? {
+            Int(exactly: (amount * 100 + 0.5).rounded(.down))
+        }
         if let goal = templates.first(where: { $0.type == .goal }) {
             mode = .balance
-            balanceGoal = goal.amount.map(BudgetMonthMath.amountToInteger)
-        } else {
-            mode = funding.isEmpty ? .undecided : funding.allSatisfy(isBalanceTarget) ? .monthlyRequest : .spending
-            balanceGoal = funding.reduce(0) { total, template in
-                switch template.type {
-                case .by: total + (template.amount.map(BudgetMonthMath.amountToInteger) ?? 0)
-                case .schedule: total + scheduleAmount(template)
-                default: total
+            balanceGoal = goal.amount.flatMap(cents)
+        } else if funding.isEmpty {
+            mode = .undecided
+            balanceGoal = nil
+        } else if funding.allSatisfy({ $0.type == .by || $0.type == .schedule }) {
+            mode = .monthlyRequest
+            var total = 0
+            for template in funding {
+                let amount = template.type == .by ? template.amount.flatMap(cents) : scheduleAmount(template)
+                guard let amount, amount >= 0, total <= Int.max - amount else {
+                    balanceGoal = nil
+                    return
                 }
+                total += amount
             }
+            balanceGoal = total
+        } else {
+            mode = .spending
+            balanceGoal = nil
         }
-        if let amount = balanceGoal, amount <= 0 { balanceGoal = nil }
+        if let amount = balanceGoal, amount <= 0 {
+            balanceGoal = nil
+        }
     }
 }
 

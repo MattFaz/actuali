@@ -12,7 +12,7 @@ extension BudgetStore {
               let month = widgetBudgetMonth else { return }
         let previous = lastWidgetSnapshot.flatMap { $0.url == store.fileURL ? $0.snapshot : nil }
         let snapshot = WidgetSnapshot.make(
-            from: month.categoryBudgets,
+            from: month.categoryBudgets.map(categoryForProgress),
             month: month.month,
             balancesHidden: hideBalances,
             generatedAt: Date(),

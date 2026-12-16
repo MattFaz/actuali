@@ -62,6 +62,28 @@ struct CategoryGoalStatusTests {
         #expect(category(both, budgeted: 12000, available: 40000, goal: 10000).statusState == .goalOverfunded)
     }
 
+    @Test func missingMonthlyRequestUsesTheBalanceTarget() {
+        let byDate = target([template(.by, amount: 300)])
+        for request: Int? in [nil, 0] {
+            #expect(category(byDate, budgeted: 500, available: 500, goal: request).statusState == .goalInProgress)
+            #expect(category(byDate, budgeted: 500, available: 30000, goal: request).statusState == .goalReached)
+            #expect(category(byDate, budgeted: 500, available: 30001, goal: request).statusState == .goalOverfunded)
+        }
+        let missing = target([template(.schedule)])
+        #expect(category(missing, budgeted: 500, available: 500).statusState == .goalInProgress)
+    }
+
+    @Test func oversizedNotesCannotOverflowProgress() throws {
+        let huge = try GoalTemplateParser.parse("#goal 999999999999999999")
+        #expect(target([huge]).balanceGoal == nil)
+        let large = template(.by, amount: 50_000_000_000_000_000)
+        #expect(target([large, large]).balanceGoal == nil)
+        var schedule = template(.schedule)
+        schedule.adjustment = 1e30
+        schedule.adjustmentType = .percent
+        #expect(GoalTemplateSchedules.scheduleAmount(.fixed(-100), template: schedule) == 0)
+    }
+
     @Test func otherFundingKeepsTheSpendingBar() {
         let mixed = target([template(.by, amount: 600), template(.simple, monthly: 50)])
         #expect(mixed.mode == .spending)

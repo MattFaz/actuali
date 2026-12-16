@@ -818,6 +818,7 @@ struct WidgetSnapshotTests {
     /// that has run empty still shows its status; the system fill otherwise.
     @Test func barTrackShowsTheStatusWhereTheFillCannot() {
         #expect(CategoryProgressState.funded.trackColor(status: .green, inverted: false) == Color.green.opacity(0.25))
+        #expect(CategoryProgressState.overspent.trackColor(status: .red, inverted: false) == Color.red.opacity(0.25))
         #expect(CategoryProgressState.overspent.trackColor(status: .red, inverted: true) == Color.red.opacity(0.25))
         #expect(CategoryProgressState.spending.trackColor(status: .blue, inverted: false) == Color(UIColor.systemFill))
     }

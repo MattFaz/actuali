@@ -30,11 +30,11 @@ enum CategoryProgressState: String, CaseIterable, Hashable, Codable {
         }
     }
 
-    private static let red = Color(light: 0xE0201A, dark: 0xEF4444)
-    private static let gray = Color(light: 0x6B7280, dark: 0x9CA3AF)
-    private static let green = Color(light: 0x16A34A, dark: 0x4ADE80)
-    private static let amber = Color(light: 0xD97706, dark: 0xFBBF24)
-    private static let blue = Color(light: 0x0284C7, dark: 0x38BDF8)
+    private static let red = Color(light: 0xe0201a, dark: 0xef4444)
+    private static let gray = Color(light: 0x6b7280, dark: 0x9ca3af)
+    private static let green = Color(light: 0x16a34a, dark: 0x4ade80)
+    private static let amber = Color(light: 0xd97706, dark: 0xfbbf24)
+    private static let blue = Color(light: 0x0284c7, dark: 0x38bdf8)
 
     /// The status color: the user's pick in the Budget view options, or the
     /// tint. One rule for the Budget tab and the widgets.
@@ -45,12 +45,11 @@ enum CategoryProgressState: String, CaseIterable, Hashable, Codable {
     /// The bar's track behind a fill in `status`, in the Budget tab and the
     /// widgets alike. Inverted bars empty as money runs out, so the status
     /// color has to live in the track or an overspent row reads as a spent
-    /// one. A goal bar fills as the target is funded, so it never inverts and
-    /// its track stays neutral.
+    /// one. An overspent goal also has zero fill, even with inversion off.
     func trackColor(status: Color, inverted: Bool) -> Color {
         switch self {
         case .goalInProgress, .goalReached, .goalOverfunded: Color(.systemFill)
-        default: inverted || self == .funded ? status.opacity(0.25) : Color(.systemFill)
+        default: inverted || self == .funded || self == .overspent ? status.opacity(0.25) : Color(.systemFill)
         }
     }
 }
@@ -60,9 +59,9 @@ private extension Color {
     init(light: UInt32, dark: UInt32) {
         func ui(_ rgb: UInt32) -> UIColor {
             UIColor(
-                red: CGFloat((rgb >> 16) & 0xFF) / 255,
-                green: CGFloat((rgb >> 8) & 0xFF) / 255,
-                blue: CGFloat(rgb & 0xFF) / 255,
+                red: CGFloat((rgb >> 16) & 0xff) / 255,
+                green: CGFloat((rgb >> 8) & 0xff) / 255,
+                blue: CGFloat(rgb & 0xff) / 255,
                 alpha: 1
             )
         }

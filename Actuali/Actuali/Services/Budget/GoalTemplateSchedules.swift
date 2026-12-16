@@ -42,7 +42,7 @@ enum GoalTemplateSchedules {
     static func scheduleAmount(_ amount: ScheduledAmount?, template: GoalTemplate) -> Int {
         var value: Double = switch amount {
         case .fixed(let cents): Double(cents)
-        case .range(let num1, let num2): Double(num1 + num2) / 2
+        case .range(let num1, let num2): (Double(num1) + Double(num2)) / 2
         case nil: 0
         }
         if let adjustment = template.adjustment, let adjustmentType = template.adjustmentType {
@@ -51,10 +51,11 @@ enum GoalTemplateSchedules {
                 value *= 1 + adjustment / 100
             case .fixed:
                 let sign: Double = value < 0 ? -1 : 1
-                value += sign * Double(BudgetMonthMath.amountToInteger(adjustment))
+                value += sign * (adjustment * 100 + 0.5).rounded(.down)
             }
         }
-        return BudgetMonthMath.jsRound(value)
+        guard let cents = Int(exactly: (value + 0.5).rounded(.down)), cents != Int.min else { return 0 }
+        return cents
     }
 
     /// Port of `createScheduleList`. Completed and past-dated schedules drop

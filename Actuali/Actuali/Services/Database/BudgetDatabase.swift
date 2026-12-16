@@ -2754,19 +2754,6 @@ final class BudgetDatabase: Sendable {
     }
 
     func fetchBudgetMonth(month: String) async throws -> BudgetMonth {
-        var budgetMonth = try await readBudgetMonth(month: month)
-        // Templates that can't be read leave every bar a spending bar (or the synced long_goal one).
-        guard let targets = try? await fetchGoalProgressTargets(), !targets.isEmpty else { return budgetMonth }
-        for index in budgetMonth.categoryBudgets.indices {
-            budgetMonth.categoryBudgets[index].goalTarget = targets[budgetMonth.categoryBudgets[index].categoryId]
-        }
-        for index in budgetMonth.hiddenCategoryBudgets.indices {
-            budgetMonth.hiddenCategoryBudgets[index].goalTarget = targets[budgetMonth.hiddenCategoryBudgets[index].categoryId]
-        }
-        return budgetMonth
-    }
-
-    private func readBudgetMonth(month: String) async throws -> BudgetMonth {
         try await dbQueue.read { db in
             let targetMonthInt = Self.monthStringToInt(month)
             let walk = try Self.budgetWalk(db, targetMonthInt: targetMonthInt)
@@ -3189,29 +3176,6 @@ final class BudgetDatabase: Sendable {
             }
             return templates.filter { $0.directive != .error }
         }
-    }
-
-    /// How each expense category's templates steer its progress bar, by
-    /// category id. Schedules are read only when a template needs one.
-    func fetchGoalProgressTargets() async throws -> [String: GoalProgressTarget] {
-        let rows = try await fetchGoalTemplateCategories().filter { !$0.isIncome }
-        let templates = rows.map { ($0.id, $0.templates) }.filter { !$0.1.isEmpty }
-        guard !templates.isEmpty else { return [:] }
-        let needsSchedules = templates.contains { $0.1.contains { $0.type == .schedule } }
-        let schedules = needsSchedules ? try await fetchSchedules() : []
-        func scheduleAmount(_ template: GoalTemplate) -> Int {
-            let schedule = if let id = template.scheduleId {
-                schedules.first { $0.id == id }
-            } else if let name = template.name?.trimmingCharacters(in: .whitespaces) {
-                schedules.first { $0.name?.trimmingCharacters(in: .whitespaces) == name }
-            } else {
-                nil as ScheduleSummary?
-            }
-            return abs(GoalTemplateSchedules.scheduleAmount(schedule?.amount, template: template))
-        }
-        return Dictionary(uniqueKeysWithValues: templates.map {
-            ($0.0, GoalProgressTarget(templates: $0.1, scheduleAmount: scheduleAmount))
-        })
     }
 
     func fetchGoalTemplateCategories() async throws -> [GoalTemplateCategoryRow] {

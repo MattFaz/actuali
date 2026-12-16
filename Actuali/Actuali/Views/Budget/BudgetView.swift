@@ -337,7 +337,8 @@ struct BudgetView: View {
         let isCollapsed = collapsedGroups.contains(group.id)
         Section {
             if !isCollapsed {
-                ForEach(group.categories) { category in
+                ForEach(group.categories) { row in
+                    let category = budgetStore.categoryForProgress(row)
                     CompactCategoryBudgetRow(
                         category: category,
                         isHidden: category.hidden,
@@ -962,7 +963,8 @@ struct BudgetView: View {
         let isCollapsed = collapsedGroups.contains(group.id)
         Section {
             if !isCollapsed {
-                cleanCard(group.categories) { category in
+                cleanCard(group.categories) { row in
+                    let category = budgetStore.categoryForProgress(row)
                     CleanCategoryBudgetRow(
                         category: category,
                         isHidden: category.hidden,

@@ -16,11 +16,11 @@ struct CategoryProgressStateTests {
     }
 
     @Test(arguments: [
-        (CategoryProgressState.overspent, UInt32(0xE0201A), UInt32(0xEF4444)),
-        (.spent, 0x6B7280, 0x9CA3AF),
-        (.unassigned, 0x6B7280, 0x9CA3AF),
-        (.spending, 0x16A34A, 0x4ADE80),
-        (.funded, 0x16A34A, 0x4ADE80),
+        (CategoryProgressState.overspent, UInt32(0xe0201a), UInt32(0xef4444)),
+        (.spent, 0x6b7280, 0x9ca3af),
+        (.unassigned, 0x6b7280, 0x9ca3af),
+        (.spending, 0x16a34a, 0x4ade80),
+        (.funded, 0x16a34a, 0x4ade80),
     ])
     func tintMatchesActua(state: CategoryProgressState, light: UInt32, dark: UInt32) {
         #expect(hex(state.tint, dark: false) == light)

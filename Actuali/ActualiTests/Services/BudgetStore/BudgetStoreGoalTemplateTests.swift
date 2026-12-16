@@ -36,6 +36,42 @@ struct BudgetStoreGoalTemplateTests {
         return (store, root)
     }
 
+    @Test func goalProgressFollowsNotesAndTheFlagAcrossMonths() async throws {
+        let (store, root) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await store.saveNote(id: "cat_a", note: "#goal 800")
+        try await store.saveNote(id: "cat_b", note: "#template 300 by 2030-12")
+        await store.fetchBudgetMonth("2026-07")
+        let rent = try #require(store.currentBudgetMonth?.categoryBudgets.first { $0.categoryId == "cat_a" })
+        #expect(!store.categoryForProgress(rent).showsProgressBar)
+        await store.setGoalTemplatesEnabled(true)
+        #expect(store.categoryForProgress(rent).goalTarget == GoalProgressTarget(mode: .balance, balanceGoal: 80000))
+        await store.fetchBudgetMonth("2026-08")
+        let power = try #require(store.currentBudgetMonth?.categoryBudgets.first { $0.categoryId == "cat_b" })
+        #expect(store.categoryForProgress(power).goalTarget == GoalProgressTarget(mode: .monthlyRequest, balanceGoal: 30000))
+        try await store.saveNote(id: "cat_a", note: "Rent")
+        #expect(!store.categoryForProgress(rent).usesGoalProgress)
+        await store.setGoalTemplatesEnabled(false)
+        #expect(!store.categoryForProgress(power).usesGoalProgress)
+    }
+
+    @Test func scheduleProgressUsesLoadedSchedulesAndRefreshesAfterAnEdit() async throws {
+        let (store, root) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        store.schedules = [ScheduleSummary(
+            id: "s", name: " Rent ", amount: .fixed(-12500), amountOp: .isExactly,
+            postsTransaction: true, completed: false, isCustom: false
+        )]
+        await store.setGoalTemplatesEnabled(true)
+        try await store.saveNote(id: "cat_a", note: "#template schedule Rent")
+        let rent = try #require(store.currentBudgetMonth?.categoryBudgets.first { $0.categoryId == "cat_a" })
+        #expect(store.categoryForProgress(rent).goalTarget?.balanceGoal == 12500)
+        var template = try GoalTemplateParser.parse("#template schedule Renamed")
+        template.scheduleId = "s"
+        try await store.saveAutomations(categoryId: "cat_a", templates: [template], cleanup: [], cleanupGroups: [])
+        #expect(store.categoryForProgress(rent).goalTarget?.balanceGoal == 12500)
+    }
+
     @Test func removingTemplateNoteInvalidatesIconsAndIgnoresStoredCopy() async throws {
         let (store, root) = try await makeStore()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -162,13 +198,17 @@ struct BudgetStoreGoalTemplateTests {
             budgeted: 5000, spent: 0, available: 5000, carryover: 0
         )
         underfunded.goal = 10000
+        underfunded.longGoal = true
         store.widgetBudgetMonth = BudgetMonth(month: "2026-08", categoryBudgets: [underfunded])
 
         await store.setGoalTemplatesEnabled(true)
         #expect(snapshots.read()?.categories.first?.amountTone == .warning)
+        #expect(snapshots.read()?.categories.first?.progress?.state == .goalInProgress)
+        #expect(snapshots.read()?.categories.first?.progress?.fill == 0.5)
 
         await store.setGoalTemplatesEnabled(false)
         #expect(snapshots.read()?.categories.first?.amountTone == .positive)
+        #expect(snapshots.read()?.categories.first?.progress?.state == .funded)
     }
 
     /// A flag the budget gained behind the store's back — a sync pull writes
