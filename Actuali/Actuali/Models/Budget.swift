@@ -299,26 +299,28 @@ struct CategoryBudget: Identifiable, Hashable {
         let request = goal.flatMap { $0 > 0 ? $0 : nil }
         let target: Int
         let funded: Int
-        let canOvershoot: Bool
-        if goalTarget?.mode == .monthlyRequest {
-            guard let request else { return nil }
-            (target, funded, canOvershoot) = (request, budgeted, true)
-        } else if usesGoalProgress {
-            guard let reference = effectiveGoal ?? (budgeted > 0 ? budgeted : nil) else { return nil }
-            (target, funded, canOvershoot) = (reference, available, effectiveGoal != nil)
+        if usesGoalProgress, goalTarget?.mode != .monthlyRequest {
+            guard let effectiveGoal else { return nil }
+            (target, funded) = (effectiveGoal, available)
         } else {
             guard let request else { return nil }
-            (target, funded, canOvershoot) = (request, budgeted, true)
+            (target, funded) = (request, budgeted)
         }
-        if funded > target, canOvershoot { return BalanceGoalProgress(status: .goalOverfunded, unfinishedFraction: nil) }
-        if funded >= target { return BalanceGoalProgress(status: .goalReached, unfinishedFraction: nil) }
+        if funded > target {
+            return BalanceGoalProgress(status: .goalOverfunded, unfinishedFraction: nil)
+        }
+        if funded >= target {
+            return BalanceGoalProgress(status: .goalReached, unfinishedFraction: nil)
+        }
         return BalanceGoalProgress(status: .goalInProgress, unfinishedFraction: Double(max(funded, 0)) / Double(target))
     }
 
     /// The state that colors the balance pill (Actua's `balancePillStatus`):
     /// overspent, else the target's progress, else the bar's own state.
     var balancePillState: CategoryProgressState {
-        if available < 0 { return .overspent }
+        if available < 0 {
+            return .overspent
+        }
         return balanceGoalProgress?.status ?? statusState
     }
 
@@ -369,7 +371,10 @@ struct GoalProgressTarget: Hashable, Sendable {
     /// The full target, cents: the goal, else by-date amounts plus schedule amounts.
     var balanceGoal: Int?
 
-    init(mode: Mode, balanceGoal: Int?) {
+    var firstKind: GoalTemplate.Kind?
+
+    init(mode: Mode, balanceGoal: Int?, firstKind: GoalTemplate.Kind? = nil) {
+        self.firstKind = firstKind
         self.mode = mode
         self.balanceGoal = balanceGoal
     }
@@ -377,6 +382,7 @@ struct GoalProgressTarget: Hashable, Sendable {
     /// `scheduleAmount` is a schedule template's amount in cents, 0 where its
     /// schedule is unknown.
     init(templates: [GoalTemplate], scheduleAmount: (GoalTemplate) -> Int) {
+        firstKind = templates.first?.type
         // A balance cap and a long-term goal are options, not funding.
         let funding = templates.filter {
             $0.type != .goal && $0.type != .limit && !($0.type == .simple && $0.monthly == nil)

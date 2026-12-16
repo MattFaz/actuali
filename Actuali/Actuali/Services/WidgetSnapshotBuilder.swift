@@ -114,6 +114,7 @@ extension WidgetSnapshot {
                     spendingDifference: balancesHidden ? difference.map { _ in 0 } : difference,
                     formattedSpendingDifference: difference.map(format),
                     amountTone: balanceTone($0, goalsEnabled: goalsEnabled),
+                    amountColor: balancesHidden ? nil : categoryStatusColors[(goalsEnabled ? $0.balancePillState : $0.progressState).rawValue],
                     // The Budget row's own bar (CategoryProgressBar), where it
                     // shows one; none with balances hidden.
                     progress: !balancesHidden && $0.showsProgressBar(hiding: hiddenProgressCategoryIds)

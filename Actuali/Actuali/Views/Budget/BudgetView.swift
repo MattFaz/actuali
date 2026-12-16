@@ -71,7 +71,6 @@ struct BudgetView: View {
     @EnvironmentObject var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
     @Environment(\.sideMargin) private var sideMargin
-    @State private var targetSymbols: [String: String] = [:]
     @State private var selectedMonth = currentMonthString()
     @State private var editingBudgetAmount: EditBudgetAmountTarget?
     @State private var editingCategoryGroup: CategoryGroup?
@@ -168,19 +167,8 @@ struct BudgetView: View {
         NavigationStack {
             Group {
                 if let budget = budgetStore.currentBudgetMonth {
-                    let showGoals = budgetStore.goalTemplatesEnabled && budgetStore.showGoalIcons
                     loadedBudgetContent(budget)
                         .modifier(CategoryIconPicker(budgetID: budgetStore.currentBudgetId))
-                        .environment(\.targetSymbols, targetSymbols)
-                        .task(id: showGoals ? budgetStore.dataVersion : nil) {
-                            guard showGoals else {
-                                targetSymbols = [:]
-                                return
-                            }
-                            let symbols = await budgetStore.categoryTargetSymbols()
-                            guard !Task.isCancelled else { return }
-                            targetSymbols = symbols
-                        }
                 } else if !budgetStore.isLoading {
                     ContentUnavailableView(
                         "No Budget Loaded",
@@ -1674,7 +1662,9 @@ func balanceColor(
     statusColor: (CategoryProgressState) -> Color
 ) -> Color {
     let tone = balanceTone(category, goalsEnabled: goalsEnabled)
-    if isMasked { return .primary }
+    if isMasked {
+        return .primary
+    }
     switch tone {
     case .muted: return .secondary
     case .overspent: return statusColor(.overspent)

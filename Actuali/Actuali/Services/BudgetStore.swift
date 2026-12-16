@@ -796,20 +796,6 @@ final class BudgetStore: ObservableObject {
         return targets
     }
 
-    /// The goal icon for each expense category with a target, from its note's
-    /// template lines or its stored automations. Needs no template run.
-    func categoryTargetSymbols() async -> [String: String] {
-        guard let database, let rows = try? await database.fetchGoalTemplateCategories() else { return [:] }
-        var symbols: [String: String] = [:]
-        for row in rows where !row.isIncome {
-            let targets = row.templates
-            if let first = targets.first {
-                symbols[row.id] = Self.targetSymbol(first.type)
-            }
-        }
-        return symbols
-    }
-
     nonisolated static func targetSymbol(_ kind: GoalTemplate.Kind) -> String {
         switch kind {
         case .periodic, .simple: "repeat"

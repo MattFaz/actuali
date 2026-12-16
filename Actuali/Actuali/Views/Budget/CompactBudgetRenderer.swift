@@ -443,7 +443,6 @@ struct CompactBudgetGroupHeader: View {
 }
 
 struct CompactCategoryBudgetRow: View {
-    @Environment(\.targetSymbols) private var targetSymbols
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
@@ -535,7 +534,7 @@ struct CompactCategoryBudgetRow: View {
                         amount: category.available,
                         isBalance: true,
                         balanceColor: categoryBalanceColor,
-                        badge: budgetStore.goalBadge(for: category, targetSymbol: targetSymbols[category.categoryId])
+                        badge: budgetStore.goalBadge(for: category, targetSymbol: category.goalTarget?.firstKind.map(BudgetStore.targetSymbol))
                     )
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }

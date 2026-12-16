@@ -45,10 +45,10 @@ struct BudgetStoreGoalTemplateTests {
         let rent = try #require(store.currentBudgetMonth?.categoryBudgets.first { $0.categoryId == "cat_a" })
         #expect(!store.categoryForProgress(rent).showsProgressBar)
         await store.setGoalTemplatesEnabled(true)
-        #expect(store.categoryForProgress(rent).goalTarget == GoalProgressTarget(mode: .balance, balanceGoal: 80000))
+        #expect(store.categoryForProgress(rent).goalTarget == GoalProgressTarget(mode: .balance, balanceGoal: 80000, firstKind: .goal))
         await store.fetchBudgetMonth("2026-08")
         let power = try #require(store.currentBudgetMonth?.categoryBudgets.first { $0.categoryId == "cat_b" })
-        #expect(store.categoryForProgress(power).goalTarget == GoalProgressTarget(mode: .monthlyRequest, balanceGoal: 30000))
+        #expect(store.categoryForProgress(power).goalTarget == GoalProgressTarget(mode: .monthlyRequest, balanceGoal: 30000, firstKind: .by))
         try await store.saveNote(id: "cat_a", note: "Rent")
         #expect(!store.categoryForProgress(rent).usesGoalProgress)
         await store.setGoalTemplatesEnabled(false)
@@ -72,32 +72,48 @@ struct BudgetStoreGoalTemplateTests {
         #expect(store.categoryForProgress(rent).goalTarget?.balanceGoal == 12500)
     }
 
+    private func symbol(_ store: BudgetStore) -> String? {
+        guard let rent = store.currentBudgetMonth?.categoryBudgets.first(where: { $0.categoryId == "cat_a" }) else { return nil }
+        return store.categoryForProgress(rent).goalTarget?.firstKind.map(BudgetStore.targetSymbol)
+    }
+
+    @Test func firstTemplateDeterminesSymbolAcrossMonths() async throws {
+        let (store, root) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await store.setGoalTemplatesEnabled(true)
+        try await store.saveNote(id: "cat_a", note: "#template 10\n#template 50 by 2030-12")
+        await store.fetchBudgetMonth("2026-08")
+        #expect(symbol(store) == "repeat")
+    }
+
     @Test func removingTemplateNoteInvalidatesIconsAndIgnoresStoredCopy() async throws {
         let (store, root) = try await makeStore()
+        await store.setGoalTemplatesEnabled(true)
         defer { try? FileManager.default.removeItem(at: root) }
 
         #expect(await store.runGoalTemplates(month: "2026-09", action: .apply, categoryId: "cat_a") == .applied(1))
-        #expect(await store.categoryTargetSymbols()["cat_a"] == "repeat")
+        #expect(symbol(store) == "repeat")
         let version = store.dataVersion
         try await store.saveNote(id: "cat_a", note: "Rent")
         #expect(store.dataVersion > version)
-        #expect(await store.categoryTargetSymbols()["cat_a"] == nil)
+        #expect(symbol(store) == nil)
     }
 
     @Test func changingAutomationSourceRefreshesIconsOffline() async throws {
         let (store, root) = try await makeStore()
+        await store.setGoalTemplatesEnabled(true)
         defer { try? FileManager.default.removeItem(at: root) }
 
         let version = store.dataVersion
         let target = try GoalTemplateParser.parse("#template schedule Rent")
         try await store.saveAutomations(categoryId: "cat_a", templates: [target], cleanup: [], cleanupGroups: [])
         #expect(store.dataVersion > version)
-        #expect(await store.categoryTargetSymbols()["cat_a"] == "calendar")
+        #expect(symbol(store) == "calendar")
 
         let savedVersion = store.dataVersion
         try await store.unmigrateAutomations(categoryId: "cat_a", note: "#template 10")
         #expect(store.dataVersion > savedVersion)
-        #expect(await store.categoryTargetSymbols()["cat_a"] == "repeat")
+        #expect(symbol(store) == "repeat")
     }
 
     @Test func singleCategoryApplyChangesOnlyThatCategory() async throws {

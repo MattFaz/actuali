@@ -1,10 +1,5 @@
 import SwiftUI
 
-extension EnvironmentValues {
-    /// The symbol for each category that has a target, keyed by category id.
-    @Entry var targetSymbols: [String: String] = [:]
-}
-
 /// The icon beside a category's balance, as Actua draws it: a pie of how
 /// much of the target is funded, a check once it is reached, else the kind of
 /// target.
@@ -94,10 +89,9 @@ private struct GoalRing: View {
 struct GoalIcon: View {
     let category: CategoryBudget
     @EnvironmentObject private var budgetStore: BudgetStore
-    @Environment(\.targetSymbols) private var targetSymbols
 
     var body: some View {
-        if let badge = budgetStore.goalBadge(for: category, targetSymbol: targetSymbols[category.categoryId]) {
+        if let badge = budgetStore.goalBadge(for: category, targetSymbol: category.goalTarget?.firstKind.map(BudgetStore.targetSymbol)) {
             GoalBadgeView(badge: badge)
         }
     }
