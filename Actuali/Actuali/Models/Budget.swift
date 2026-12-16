@@ -291,6 +291,39 @@ struct CategoryBudget: Identifiable, Hashable {
         return tracked == target ? .goalReached : .goalInProgress
     }
 
+    /// How far the month's target is funded, for the goal icon beside the
+    /// balance (Actua's `balanceGoalProgress`): nil without a target or while
+    /// overspent. Balance goals measure the balance; others, what was budgeted.
+    var balanceGoalProgress: BalanceGoalProgress? {
+        guard available >= 0 else { return nil }
+        let request = goal.flatMap { $0 > 0 ? $0 : nil }
+        let target: Int
+        let funded: Int
+        if usesGoalProgress, goalTarget?.mode != .monthlyRequest {
+            guard let effectiveGoal else { return nil }
+            (target, funded) = (effectiveGoal, available)
+        } else {
+            guard let request else { return nil }
+            (target, funded) = (request, budgeted)
+        }
+        if funded > target {
+            return BalanceGoalProgress(status: .goalOverfunded, unfinishedFraction: nil)
+        }
+        if funded >= target {
+            return BalanceGoalProgress(status: .goalReached, unfinishedFraction: nil)
+        }
+        return BalanceGoalProgress(status: .goalInProgress, unfinishedFraction: Double(max(funded, 0)) / Double(target))
+    }
+
+    /// The state that colors the balance pill (Actua's `balancePillStatus`):
+    /// overspent, else the target's progress, else the bar's own state.
+    var balancePillState: CategoryProgressState {
+        if available < 0 {
+            return .overspent
+        }
+        return balanceGoalProgress?.status ?? statusState
+    }
+
     /// A compact, mode-neutral description of where this category stands.
     /// Views translate it into envelope or tracking language as needed.
     var progressState: CategoryProgressState {
@@ -308,6 +341,13 @@ struct CategoryBudget: Identifiable, Hashable {
         }
         return .funded
     }
+}
+
+struct BalanceGoalProgress: Equatable {
+    /// `.goalInProgress`, `.goalReached` or `.goalOverfunded`.
+    let status: CategoryProgressState
+    /// The funded share while in progress; nil once reached.
+    let unfinishedFraction: Double?
 }
 
 /// How a category's templates steer its progress bar, worked out from its
@@ -331,7 +371,10 @@ struct GoalProgressTarget: Hashable, Sendable {
     /// The full target, cents: the goal, else by-date amounts plus schedule amounts.
     var balanceGoal: Int?
 
-    init(mode: Mode, balanceGoal: Int?) {
+    var firstKind: GoalTemplate.Kind?
+
+    init(mode: Mode, balanceGoal: Int?, firstKind: GoalTemplate.Kind? = nil) {
+        self.firstKind = firstKind
         self.mode = mode
         self.balanceGoal = balanceGoal
     }
@@ -339,6 +382,7 @@ struct GoalProgressTarget: Hashable, Sendable {
     /// `scheduleAmount` is a schedule template's amount in cents, 0 where its
     /// schedule is unknown.
     init(templates: [GoalTemplate], scheduleAmount: (GoalTemplate) -> Int) {
+        firstKind = templates.first?.type
         // A balance cap and a long-term goal are options, not funding.
         let funding = templates.filter {
             $0.type != .goal && $0.type != .limit && !($0.type == .simple && $0.monthly == nil)

@@ -701,17 +701,22 @@ struct WidgetSnapshotTests {
         )
         var underfunded = makeBudget(id: "groceries", name: "Groceries", month: "2026-08")
         underfunded.goal = underfunded.budgeted + 1
+        let pink = CategoryStatusDotColorComponents(red: 1, green: 0.25, blue: 0.5, alpha: 1)
         let snapshot = WidgetSnapshot.make(
             from: [overspent, underfunded],
             month: "2026-08", balancesHidden: false, generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
             format: { "$\($0)" },
-            goalsEnabled: true
+            goalsEnabled: true,
+            categoryStatusColors: ["goalInProgress": pink]
         )
         let store = try makeStore()
         try store.write(snapshot)
 
         #expect(snapshot.categories.map(\.amountTone) == [.overspent, .warning])
         #expect(store.read() == snapshot)
+        let amount = try #require(store.read()?.categories.last)
+        #expect(amount.availableColor(hidden: false) == pink.color)
+        #expect(amount.availableColor(hidden: true) == .primary)
     }
 
     // MARK: - Category progress bars

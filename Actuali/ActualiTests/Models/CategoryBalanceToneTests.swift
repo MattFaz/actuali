@@ -33,31 +33,48 @@ struct CategoryBalanceToneTests {
         #expect(balanceTone(underfunded, goalsEnabled: false) == .positive)
     }
 
-    @Test func tonesMapToTheSystemColors() {
-        #expect(CategoryBalanceTone.overspent.color(hidden: false) == .red)
-        #expect(CategoryBalanceTone.warning.color(hidden: false) == .orange)
-        #expect(CategoryBalanceTone.positive.color(hidden: false) == .green)
+    /// A goal's progress colors the balance as Actua does: amber while it is
+    /// funded, blue once past it, and gray at zero unless a goal is still in progress.
+    @Test func goalProgressSetsTheTone() {
+        var past = category(available: 5000)
+        past.goal = 2000
+        #expect(balanceTone(past, goalsEnabled: true) == .overfunded)
+
+        var reached = category(available: 5000)
+        reached.goal = 5000
+        #expect(balanceTone(reached, goalsEnabled: true) == .positive)
+
+        var empty = category(available: 0)
+        empty.goal = 10000
+        #expect(balanceTone(empty, goalsEnabled: true) == .warning)
+    }
+
+    @Test func tonesMapToTheStatusColors() {
+        #expect(CategoryBalanceTone.overfunded.color(hidden: false) == CategoryProgressState.goalOverfunded.tint)
+        #expect(CategoryBalanceTone.overspent.color(hidden: false) == CategoryProgressState.overspent.tint)
+        #expect(CategoryBalanceTone.warning.color(hidden: false) == CategoryProgressState.goalInProgress.tint)
+        #expect(CategoryBalanceTone.positive.color(hidden: false) == CategoryProgressState.funded.tint)
         #expect(CategoryBalanceTone.muted.color(hidden: false) == .secondary)
     }
 
     /// The mask must not leak the sign through the color.
     @Test func everyToneIsNeutralWhenHidden() {
-        for tone in [CategoryBalanceTone.overspent, .warning, .positive, .muted] {
+        for tone in [CategoryBalanceTone.overspent, .warning, .overfunded, .positive, .muted] {
             #expect(tone.color(hidden: true) == .primary)
         }
     }
 
     @Test func availableColorIsTheToneTheAppSent() {
         #expect(balance(available: 0, tone: .muted).availableColor(hidden: false) == .secondary)
-        #expect(balance(available: 5000, tone: .warning).availableColor(hidden: false) == .orange)
+        #expect(balance(available: 5000, tone: .warning).availableColor(hidden: false) == CategoryProgressState.goalInProgress.tint)
     }
 
     /// A snapshot written before the app sent a tone keeps the no-goal colors
     /// until the app's next refresh, so an overspent amount stays red.
     @Test func withoutAToneTheAmountFollowsTheNoGoalRule() {
-        #expect(balance(available: -100, tone: nil).availableColor(hidden: false) == .red)
+        #expect(balance(available: -100, tone: nil).availableColor(hidden: false) == CategoryProgressState.overspent.tint)
         #expect(balance(available: 0, tone: nil).availableColor(hidden: false) == .secondary)
-        #expect(balance(available: 100, tone: nil).availableColor(hidden: false) == .green)
+        #expect(balance(available: 100, tone: nil).availableColor(hidden: false) == CategoryProgressState.funded.tint)
     }
 
     @Test func hiddenBalancesStayNeutral() {

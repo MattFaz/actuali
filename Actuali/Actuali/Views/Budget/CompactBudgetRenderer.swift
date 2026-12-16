@@ -443,7 +443,6 @@ struct CompactBudgetGroupHeader: View {
 }
 
 struct CompactCategoryBudgetRow: View {
-    @Environment(\.targetSymbols) private var targetSymbols
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
@@ -535,7 +534,7 @@ struct CompactCategoryBudgetRow: View {
                         amount: category.available,
                         isBalance: true,
                         balanceColor: categoryBalanceColor,
-                        badge: budgetStore.goalBadge(for: category, targetSymbol: targetSymbols[category.categoryId])
+                        badge: budgetStore.goalBadge(for: category, targetSymbol: category.goalTarget?.firstKind.map(BudgetStore.targetSymbol))
                     )
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
@@ -629,11 +628,7 @@ struct CompactCategoryBudgetRow: View {
     }
 
     private var categoryBalanceColor: Color {
-        balanceColor(
-            category,
-            goalsEnabled: budgetStore.goalTemplatesEnabled,
-            isMasked: budgetStore.hideBalances
-        )
+        budgetStore.categoryBalanceColor(for: category)
     }
 
     private var monthTransactionsLabel: String {
@@ -1028,7 +1023,7 @@ struct CompactAmountText: View {
                 ViewThatFits(in: .horizontal) {
                     ForEach([1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.35], id: \.self) { scale in
                         HStack(spacing: 3 * scale) {
-                            badge.icon.font(.system(size: baseSize * scale * 0.92))
+                            GoalBadgeView(badge: badge, size: baseSize * scale * 0.92)
                             Text(value)
                                 .font(.system(size: baseSize * scale, weight: .semibold))
                                 .animatedAmount(value)

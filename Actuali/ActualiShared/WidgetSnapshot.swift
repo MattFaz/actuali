@@ -31,6 +31,8 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     /// copy. nil in snapshots written before it existed. Optional so those
     /// still decode, rather than blanking the widgets until the next refresh.
     var amountTone: CategoryBalanceTone?
+    /// The user's override for the pill, which may differ from the bar's state.
+    var amountColor: CategoryStatusDotColorComponents?
     /// The Budget tab's progress bar for this category. nil where its row
     /// has none of its own (nothing budgeted or spent, or the bar hidden for
     /// this category), in snapshots written before it existed, and when

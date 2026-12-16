@@ -1,13 +1,15 @@
 import SwiftUI
 
 /// What a category's Available amount signals in the Budget tab. The app
-/// works it out and the widgets draw it with the same system color, so dark
+/// works it out and the widgets draw it with the same status color, so dark
 /// mode and Increase Contrast apply there as they do in the app.
 enum CategoryBalanceTone: String, Codable {
     /// Below zero.
     case overspent
     /// Below its goal, with goal templates on.
     case warning
+    /// Funded past its goal.
+    case overfunded
     /// Money left, or its goal reached.
     case positive
     /// Exactly zero, with no goal deciding.
@@ -22,14 +24,15 @@ enum CategoryBalanceTone: String, Codable {
 
     /// Neutral when balances are hidden, in the app and on the widgets
     /// alike, so the color can't give away what the mask hides.
-    func color(hidden: Bool) -> Color {
+    func color(hidden: Bool, custom: CategoryStatusDotColorComponents? = nil) -> Color {
         if hidden {
             return .primary
         }
         switch self {
-        case .overspent: return .red
-        case .warning: return .orange
-        case .positive: return .green
+        case .overspent: return CategoryProgressState.overspent.color(custom: custom)
+        case .warning: return CategoryProgressState.goalInProgress.color(custom: custom)
+        case .overfunded: return CategoryProgressState.goalOverfunded.color(custom: custom)
+        case .positive: return CategoryProgressState.funded.color(custom: custom)
         case .muted: return .secondary
         }
     }
@@ -42,6 +45,6 @@ extension WidgetCategoryBalance {
     /// gallery samples and previews use the no-goal rule, so an overspent
     /// amount stays red in the meantime.
     func availableColor(hidden: Bool) -> Color {
-        (amountTone ?? CategoryBalanceTone(available: available)).color(hidden: hidden)
+        (amountTone ?? CategoryBalanceTone(available: available)).color(hidden: hidden, custom: amountColor)
     }
 }
