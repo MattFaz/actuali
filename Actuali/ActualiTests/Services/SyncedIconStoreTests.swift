@@ -28,6 +28,21 @@ struct SyncedIconStoreTests {
         #expect(changes == 1)
     }
 
+    @Test(arguments: ["not json", "[]", #"{"icon":"🏠"}"#, #"{"icon":1}"#])
+    func aMalformedRowKeepsTheLocalIconWhileANullOneClearsIt(malformed: String) {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        for id in ["bad", "cleared"] {
+            store.setCategoryIcon("🎁", budgetID: "a", categoryID: id)
+            store.setSymbol("gift.fill", tintHex: "E34D59", budgetID: "a", accountID: id)
+        }
+        let values = SyncedIcon.values(in: ["bad": malformed, "cleared": nil])
+        store.applySynced(categories: values, accounts: values, budgetID: "a")
+        #expect(store.categoryIcons(for: "a") == ["bad": "🎁"])
+        #expect(store.customization(for: "a", accountID: "bad")?.symbolName == "gift.fill")
+        #expect(store.customization(for: "a", accountID: "cleared") == nil)
+    }
+
     @Test func aClearedRowRemovesTheLocalIcon() {
         let (store, suite) = makeStore()
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }

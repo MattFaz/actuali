@@ -17,14 +17,16 @@ struct SyncedIconTests {
     @Test func decodesIconAndColorAndIgnoresJunk() {
         #expect(SyncedIcon.decode(#"{"icon":"emoji:🏠","color":"3478F6"}"#) == .init(icon: "emoji:🏠", color: "3478F6"))
         #expect(SyncedIcon.decode(#"{"color":"3478F6"}"#) == .init(icon: nil, color: "3478F6"))
-        #expect(SyncedIcon.decode(#"{"icon":"🏠"}"#) == .init(icon: nil, color: nil))
+        #expect(SyncedIcon.decode(#"{"icon":null,"color":"3478F6"}"#) == .init(icon: nil, color: "3478F6"))
+        #expect(SyncedIcon.decode(#"{"icon":"🏠"}"#) == nil)
+        #expect(SyncedIcon.decode(#"{"icon":1}"#) == nil)
         #expect(SyncedIcon.decode("not json") == nil)
         #expect(SyncedIcon.decode(nil) == nil)
     }
 
     @Test func encodeKeepsUnknownFieldsAndClearsAnEmptyRow() throws {
-        let value = SyncedIcon.encode(existing: #"{"other":1}"#, icon: "emoji:🏠", color: "3478F6")
-        let object = try #require(JSONSerialization.jsonObject(with: Data(#require(value).utf8)) as? [String: Any])
+        let value = try #require(SyncedIcon.encode(existing: #"{"other":1}"#, icon: "emoji:🏠", color: "3478F6"))
+        let object = try #require(JSONSerialization.jsonObject(with: Data(value.utf8)) as? [String: Any])
         #expect(object["icon"] as? String == "emoji:🏠")
         #expect(object["color"] as? String == "3478F6")
         #expect(object["other"] as? Int == 1)

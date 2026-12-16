@@ -12,7 +12,8 @@ enum SyncedSettings {
 
     /// What to do with each setting, given this device's value (`local`), the value it last synced
     /// (`base`) and the synced rows (`remote`). `apply` is for the device, `write` for the budget,
-    /// `base` is the new last-synced snapshot.
+    /// `base` is the new last-synced snapshot. With no row and no history the value is only
+    /// remembered, so opening a budget never writes to it; a row starts when the user changes one.
     struct Plan: Equatable {
         var apply: [String: String] = [:]
         var write: [String: String] = [:]
@@ -28,7 +29,7 @@ enum SyncedSettings {
             if let r, !isValue(r) {
                 plan.base[key] = b ?? l
             } else if r == nil {
-                plan.write[key] = l
+                if let b, b != l { plan.write[key] = l }
                 plan.base[key] = l
             } else if r == l {
                 plan.base[key] = l

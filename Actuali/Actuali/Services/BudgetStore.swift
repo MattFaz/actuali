@@ -11151,8 +11151,8 @@ extension BudgetStore {
             let categoryRows = try await database.fetchPreferenceRows(prefix: SyncedIcon.categoryPrefix)
             let accountRows = try await database.fetchPreferenceRows(prefix: SyncedIcon.accountPrefix)
             guard self.database === database, currentBudgetId == budgetId else { return }
-            let categories = categoryRows.mapValues { SyncedIcon.decode($0) ?? SyncedIcon.Value() }
-            let accountValues = accountRows.mapValues { SyncedIcon.decode($0) ?? SyncedIcon.Value() }
+            let categories = SyncedIcon.values(in: categoryRows)
+            let accountValues = SyncedIcon.values(in: accountRows)
             iconStore.applySynced(categories: categories, accounts: accountValues, budgetID: budgetId)
 
             // Icons chosen before they synced move into rows that don't exist yet.

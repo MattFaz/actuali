@@ -12,11 +12,17 @@ struct SyncedSettingsTests {
         )
     }
 
-    @Test func seedsAMissingRow() {
-        let result = plan(local: "false", base: nil, remote: nil)
-        #expect(result.write == [key: "false"])
-        #expect(result.apply.isEmpty)
-        #expect(result.base == [key: "false"])
+    @Test func aMissingRowIsNotWrittenUntilTheSettingChanges() {
+        let first = plan(local: "false", base: nil, remote: nil)
+        #expect(first.write.isEmpty && first.apply.isEmpty)
+        #expect(first.base == [key: "false"])
+
+        let unchanged = plan(local: "false", base: "false", remote: nil)
+        #expect(unchanged.write.isEmpty && unchanged.apply.isEmpty)
+
+        let changed = plan(local: "true", base: "false", remote: nil)
+        #expect(changed.write == [key: "true"])
+        #expect(changed.base == [key: "true"])
     }
 
     @Test func aSettingWithNoHistoryTakesTheSyncedValue() {

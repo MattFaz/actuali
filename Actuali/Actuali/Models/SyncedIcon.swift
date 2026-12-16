@@ -28,13 +28,24 @@ enum SyncedIcon {
         return nil
     }
 
-    /// The icon and tint in a row's value; nil when it isn't a JSON object. A row without an
-    /// `icon` is a cleared one.
+    /// The icons in synced rows, by id. A null row is a cleared icon; one that doesn't parse is
+    /// left out, so it never removes the local icon.
+    static func values(in rows: [String: String?]) -> [String: Value] {
+        rows.compactMapValues { json in
+            guard let json else { return Value() }
+            return decode(json)
+        }
+    }
+
+    /// The icon and tint in a row's value; nil when it isn't a JSON object or its `icon` isn't
+    /// `<source>:<value>`. A row without an `icon` is a cleared one.
     static func decode(_ json: String?) -> Value? {
         guard let json, let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
         else { return nil }
-        let icon = (object["icon"] as? String).flatMap { $0.contains(":") ? $0 : nil }
-        return Value(icon: icon, color: object["color"] as? String)
+        let color = object["color"] as? String
+        guard let rawIcon = object["icon"], !(rawIcon is NSNull) else { return Value(icon: nil, color: color) }
+        guard let icon = rawIcon as? String, icon.contains(":") else { return nil }
+        return Value(icon: icon, color: color)
     }
 
     /// The row value after setting `icon` and `color` on `existing`. Fields this app doesn't know

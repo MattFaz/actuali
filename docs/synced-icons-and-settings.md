@@ -16,4 +16,4 @@ Rows `actuali:icon:category:<categoryId>` and `actuali:icon:account:<accountId>`
 
 One row per setting, `actuali:setting:<key>`, value `"true"` or `"false"`: `showHiddenCategories`, `showBudgetProgressBars`, `showGroupTotals`, `showBalancePills`, `showGoalIcons`, `hideIncomeGroup`, `showAccountRunningBalance`, `conventionalAmountEntry`. Only add a key when both apps have the same setting with the same meaning.
 
-Each device remembers the value it last synced. Only-here changes are written, only-elsewhere changes applied, no row yet is seeded, no history takes the row, and if both changed this device wins (`SyncedSettings.plan`).
+Each device remembers the value it last synced. Only-here changes are written, only-elsewhere changes applied, a row that does not exist yet is written only once the setting changes here (opening a budget writes nothing), no history takes the row, and if both changed this device wins (`SyncedSettings.plan`).
