@@ -4734,6 +4734,7 @@ final class BudgetStore: ObservableObject {
             isPublishingReload = false
             publishWidgetSnapshot()
             await scheduleCreditCardDueNotifications()
+            await reconcileSyncedAppearance()
         } catch is CancellationError {
             // The caller's task was cancelled (e.g. a .refreshable task the
             // system tore down). Nothing failed — never alarm the user.
@@ -11131,5 +11132,121 @@ final class BudgetStore: ObservableObject {
 
     private func currentMonthString() -> String {
         Self.yearMonthFormatter.string(from: Date())
+    }
+}
+
+// MARK: - Synced icons and display settings
+
+extension BudgetStore {
+    /// Brings icons and the display settings shared with Actua in step with the budget's synced
+    /// preferences (`SyncedIcon`, `SyncedSettings`): takes what other devices set, and writes what
+    /// this one set that isn't there yet. Failures wait for the next refresh.
+    func reconcileSyncedAppearance() async {
+        guard let database, let syncClient, let budgetId = currentBudgetId else { return }
+        let iconStore = AccountIconCustomizationStore.shared
+        iconStore.onChange = { [weak self] change in
+            Task { await self?.pushIconChange(change) }
+        }
+        do {
+            let categoryRows = try await database.fetchPreferenceRows(prefix: SyncedIcon.categoryPrefix)
+            let accountRows = try await database.fetchPreferenceRows(prefix: SyncedIcon.accountPrefix)
+            guard self.database === database, currentBudgetId == budgetId else { return }
+            let categories = categoryRows.mapValues { SyncedIcon.decode($0) ?? SyncedIcon.Value() }
+            let accountValues = accountRows.mapValues { SyncedIcon.decode($0) ?? SyncedIcon.Value() }
+            iconStore.applySynced(categories: categories, accounts: accountValues, budgetID: budgetId)
+
+            // Icons chosen before they synced move into rows that don't exist yet.
+            let categoryIds = Set(categoryGroups.flatMap(\.categories).map(\.id))
+            for (id, name) in iconStore.categoryIcons(for: budgetId)
+                where categoryRows[id] == nil && categoryIds.contains(id) {
+                try await syncClient.setPreference(
+                    key: SyncedIcon.categoryPrefix + id,
+                    value: SyncedIcon.encode(existing: nil, icon: SyncedIcon.syncedKey(forLocal: name), color: nil)
+                )
+            }
+            for account in accounts where accountRows[account.id] == nil {
+                guard let local = iconStore.customization(for: budgetId, accountID: account.id),
+                      let symbol = local.symbolName else { continue }
+                try await syncClient.setPreference(
+                    key: SyncedIcon.accountPrefix + account.id,
+                    value: SyncedIcon.encode(
+                        existing: nil, icon: SyncedIcon.syncedKey(forLocal: symbol), color: local.tintHex
+                    )
+                )
+            }
+            try await reconcileSyncedSettings(database: database, syncClient: syncClient, budgetId: budgetId)
+        } catch {
+            logger.notice("Synced appearance reconcile failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Writes an icon the user just chose, keeping any fields another app stored in the same row.
+    private func pushIconChange(_ change: AccountIconCustomizationStore.Change) async {
+        guard let database, let syncClient, let budgetId = currentBudgetId else { return }
+        let prefix: String
+        let id: String
+        let icon: String?
+        let color: String?
+        switch change {
+        case let .category(budget, categoryId, name):
+            guard budget == budgetId else { return }
+            (prefix, id, icon, color) = (SyncedIcon.categoryPrefix, categoryId, name.map(SyncedIcon.syncedKey(forLocal:)), nil)
+        case let .account(budget, accountId, name, tint):
+            guard budget == budgetId else { return }
+            (prefix, id, icon, color) = (SyncedIcon.accountPrefix, accountId, name.map(SyncedIcon.syncedKey(forLocal:)), tint)
+        }
+        do {
+            let rows = try await database.fetchPreferenceRows(prefix: prefix)
+            let existing: String? = rows[id] ?? nil
+            let value = SyncedIcon.encode(existing: existing, icon: icon, color: color)
+            guard value != existing else { return }
+            try await syncClient.setPreference(key: prefix + id, value: value)
+        } catch {
+            logger.notice("Could not sync icon: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private var syncedSettingValues: [String: String] {
+        [
+            "showHiddenCategories": showHiddenCategories,
+            "showBudgetProgressBars": showBudgetProgressBars,
+            "showGroupTotals": showGroupTotals,
+            "showBalancePills": showBalancePills,
+            "showGoalIcons": showGoalIcons,
+            "hideIncomeGroup": hideIncomeGroup,
+            "showAccountRunningBalance": UserDefaults.standard.object(forKey: "showAccountRunningBalance") as? Bool ?? true,
+            "conventionalAmountEntry": conventionalAmountEntry,
+        ].mapValues { String($0) }
+    }
+
+    private func applySyncedSetting(_ key: String, _ value: String) {
+        guard let on = Bool(value) else { return }
+        switch key {
+        case "showHiddenCategories": showHiddenCategories = on
+        case "showBudgetProgressBars": showBudgetProgressBars = on
+        case "showGroupTotals": showGroupTotals = on
+        case "showBalancePills": showBalancePills = on
+        case "showGoalIcons": showGoalIcons = on
+        case "hideIncomeGroup": hideIncomeGroup = on
+        case "showAccountRunningBalance": UserDefaults.standard.set(on, forKey: key)
+        case "conventionalAmountEntry": conventionalAmountEntry = on
+        default: break
+        }
+    }
+
+    private func reconcileSyncedSettings(database: BudgetDatabase, syncClient: SyncClient, budgetId: String) async throws {
+        let rows = try await database.fetchPreferenceRows(prefix: SyncedSettings.prefix)
+        guard self.database === database, currentBudgetId == budgetId else { return }
+        let remote = rows.compactMapValues { $0 }
+        let baseKey = "syncedSettingsBase.\(budgetId)"
+        let base = UserDefaults.standard.dictionary(forKey: baseKey) as? [String: String] ?? [:]
+        let plan = SyncedSettings.plan(local: syncedSettingValues, base: base, remote: remote)
+        for (key, value) in plan.write {
+            try await syncClient.setPreference(key: SyncedSettings.prefix + key, value: value)
+        }
+        for (key, value) in plan.apply {
+            applySyncedSetting(key, value)
+        }
+        UserDefaults.standard.set(plan.base, forKey: baseKey)
     }
 }

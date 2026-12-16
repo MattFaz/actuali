@@ -3384,6 +3384,21 @@ final class BudgetDatabase: Sendable {
         }
     }
 
+    /// Every `preferences` row whose id starts with `prefix`, keyed by the rest of the id. A cleared
+    /// row (null value) is kept, so callers can tell "cleared" from "never set".
+    func fetchPreferenceRows(prefix: String) async throws -> [String: String?] {
+        try await dbQueue.read { db in
+            guard try db.tableExists("preferences") else { return [:] }
+            var result: [String: String?] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT id, value FROM preferences WHERE id LIKE ?", arguments: ["\(prefix)%"]) {
+                guard let id: String = row["id"], id.hasPrefix(prefix) else { continue }
+                let value: String? = row["value"]
+                result[String(id.dropFirst(prefix.count))] = .some(value)
+            }
+            return result
+        }
+    }
+
     // MARK: - Clock Storage
 
     struct ClockRecord: Codable {

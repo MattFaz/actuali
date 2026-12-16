@@ -1,0 +1,52 @@
+import Foundation
+
+/// Category and account icons stored in the budget's synced `preferences` table and shared
+/// with Actua: one row `actuali:icon:category:<id>` or `actuali:icon:account:<id>`, value
+/// `{"icon":"emoji:🏠","color":"3478F6"}`. Local icon names are a bare emoji, `lucide:<name>`
+/// or a bare SF Symbol name; the synced form names the source.
+enum SyncedIcon {
+    static let categoryPrefix = "actuali:icon:category:"
+    static let accountPrefix = "actuali:icon:account:"
+
+    struct Value: Equatable {
+        var icon: String?
+        var color: String?
+    }
+
+    static func syncedKey(forLocal name: String) -> String {
+        if name.hasPrefix(IconChoice.lucidePrefix) { return name }
+        return IconChoice.isEmoji(name) ? "emoji:\(name)" : "symbol:\(name)"
+    }
+
+    /// The local icon name for a synced key, or nil for a source this app doesn't know.
+    static func localName(forSynced key: String) -> String? {
+        for source in ["emoji:", "symbol:"] where key.hasPrefix(source) {
+            let name = String(key.dropFirst(source.count))
+            return name.isEmpty ? nil : name
+        }
+        if key.hasPrefix(IconChoice.lucidePrefix), key.count > IconChoice.lucidePrefix.count { return key }
+        return nil
+    }
+
+    /// The icon and tint in a row's value; nil when it isn't a JSON object. A row without an
+    /// `icon` is a cleared one.
+    static func decode(_ json: String?) -> Value? {
+        guard let json, let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        else { return nil }
+        let icon = (object["icon"] as? String).flatMap { $0.contains(":") ? $0 : nil }
+        return Value(icon: icon, color: object["color"] as? String)
+    }
+
+    /// The row value after setting `icon` and `color` on `existing`. Fields this app doesn't know
+    /// are kept; a row left with no fields is nil, which clears it.
+    static func encode(existing: String?, icon: String?, color: String?) -> String? {
+        var object = existing.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
+        object["icon"] = icon
+        object["color"] = color
+        object = object.filter { !($0.value is NSNull) }
+        guard !object.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
