@@ -4,6 +4,9 @@ import WidgetKit
 @main
 struct ActualiWidgetsBundle: WidgetBundle {
     var body: some Widget {
+        SignatureDarkWidget()
+        SignatureLightWidget()
+        SignatureOldMoneyWidget()
         CategoryBalanceWidget()
         AccountBalanceWidget()
         NetWorthWidget()
@@ -22,8 +25,5 @@ struct ActualiWidgetsBundle: WidgetBundle {
         }
         #endif
         QuickAddTransactionWidget()
-        SignatureDarkWidget()
-        SignatureLightWidget()
-        SignatureOldMoneyWidget()
     }
 }

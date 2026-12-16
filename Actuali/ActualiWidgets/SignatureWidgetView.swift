@@ -63,9 +63,9 @@ private extension Color {
 }
 
 /// A variant's colour values (the standard's 6.1 and 6.6), or the accented
-/// values (6.4, 6.8) when the system tints the widget. Fixed colours, not
-/// adaptive ones, so each variant keeps its identity in light and dark
-/// appearance alike (6.3).
+/// values (6.4, 6.8) when the system tints the widget. Dark is dark in both
+/// appearances; Light takes Dark's values in Dark Mode, and Old Money takes
+/// an emerald after-dark form of its own palette.
 struct SignatureTheme {
     let ground: [Color]
     let frame: Color
@@ -93,8 +93,11 @@ struct SignatureTheme {
     let redText: Color
     let orange: Color
     let grey: Color
+    /// The bar fill on glass (the spending panel), whose track sits lighter
+    /// than the ground's; nil keeps `bar` there too.
+    var glassBar: [Color]?
 
-    static func make(_ variant: SignatureVariant, accented: Bool) -> SignatureTheme {
+    static func make(_ variant: SignatureVariant, accented: Bool, colorScheme: ColorScheme) -> SignatureTheme {
         if accented {
             // Content renders white, the system supplies the backdrop; the
             // accent group (active pill, bar fills, To Budget) takes the tint.
@@ -111,8 +114,13 @@ struct SignatureTheme {
         let red = Color(hex: 0xe05260), orange = Color(hex: 0xf5a623), grey = Color(hex: 0x8e8e93)
         // Light grounds: 4.6:1 at Light's and Old Money's darkest stop, on glass too.
         let redOnLight = Color(hex: 0xa91e2c)
-        switch variant {
-        case .dark:
+        switch (variant, colorScheme) {
+        case (.dark, _), (.light, .dark):
+            // The track over glass is lighter than the ground's, and the bar's
+            // leading purple measures 1.55:1 on it at the lightest ground stop
+            // (1.67 at the midpoint, 1.80 at the darkest). On glass that stop
+            // is lifted in its own hue to #9a81d5: 3.07, 3.30 and 3.57:1. The
+            // trailing violet already holds 4.07:1 at worst and stays.
             let violet = Color(hex: 0xb794f6)
             return SignatureTheme(
                 ground: [Color(hex: 0x1d1433), Color(hex: 0x241743), Color(hex: 0x2e1a56)],
@@ -121,9 +129,10 @@ struct SignatureTheme {
                 glassFill: violet.opacity(0.10), glassBorder: violet.opacity(0.20),
                 activeTabFill: Color(hex: 0x6b46c1), activeTabText: .white,
                 bar: [Color(hex: 0x6b46c1), violet], barTrack: violet.opacity(0.14), divider: violet.opacity(0.16),
-                serifAmounts: false, accented: false, red: red, redText: Color(hex: 0xe77b86), orange: orange, grey: grey
+                serifAmounts: false, accented: false, red: red, redText: Color(hex: 0xe77b86), orange: orange, grey: grey,
+                glassBar: [Color(hex: 0x9a81d5), violet]
             )
-        case .light:
+        case (.light, _):
             let purple = Color(hex: 0x6b46c1)
             return SignatureTheme(
                 ground: [Color(hex: 0xfaf8fd), Color(hex: 0xf1ecfa), Color(hex: 0xe6dbf7)],
@@ -136,7 +145,32 @@ struct SignatureTheme {
                 bar: [purple], barTrack: purple.opacity(0.12), divider: purple.opacity(0.16),
                 serifAmounts: false, accented: false, red: red, redText: redOnLight, orange: orange, grey: grey
             )
-        case .oldMoney:
+        case (.oldMoney, .dark):
+            // The palette after dark: its emerald becomes the ground, its
+            // ivory the text; the frame's brass and the serif stay. Muted and
+            // red text take the nearest values that hold 4.5:1 on the ground
+            // and on glass. The accent (To Budget's hero and tile, its only
+            // uses) is the light form's gold lifted in the same hue: 4.03:1 on
+            // the ground, 3.30:1 on glass, over the 3:1 large-text floor. The
+            // bar fill and the red and grey state colours are lifted in their
+            // hues to hold 3:1 on the bar track and on the ground (bar 3.05,
+            // red 3.07 on the track; grey dots 4.41 on the ground). The track
+            // over glass is lighter, so the spending bar there takes its own
+            // gold, lifted again in the same hue: #e0c06d, 3.05:1 on that
+            // track (the ground's gold measured 2.54). Red never fills a bar
+            // on glass, so it keeps one value.
+            let emerald = Color(hex: 0x14532d), brass = Color(hex: 0xa37f22), ivory = Color(hex: 0xf7f3e8)
+            return SignatureTheme(
+                ground: [emerald],
+                frame: brass.opacity(0.7), hairline: brass.opacity(0.45),
+                ink: ivory, muted: Color(hex: 0xc5d0bf), accent: Color(hex: 0xd4a630),
+                glassFill: ivory.opacity(0.08), glassBorder: ivory.opacity(0.18),
+                activeTabFill: ivory, activeTabText: emerald,
+                bar: [Color(hex: 0xd7ad3f)], barTrack: ivory.opacity(0.14), divider: ivory.opacity(0.16),
+                serifAmounts: true, accented: false, red: Color(hex: 0xf29ba2), redText: Color(hex: 0xf8bcc2), orange: orange,
+                grey: Color(hex: 0xb0b5ba), glassBar: [Color(hex: 0xe0c06d)]
+            )
+        case (.oldMoney, _):
             let emerald = Color(hex: 0x14532d), brass = Color(hex: 0xa37f22)
             return SignatureTheme(
                 ground: [Color(hex: 0xf7f3e8), Color(hex: 0xf1ecdb), Color(hex: 0xe9e1c8)],
@@ -144,11 +178,17 @@ struct SignatureTheme {
                 // Muted (#5D7263) and brass as text (#A37F22) take the nearest
                 // values that hold 4.5:1 and 3:1 (To Budget is large text) at the
                 // darkest stop and on glass; the frame and bars keep the brass.
+                // On the track over glass the brass end of the bar measures
+                // 2.25:1 at the darkest stop (2.48 at the midpoint, 2.62 at the
+                // lightest), so the glass bar darkens it in the same hue to
+                // #886a1c: 3.06, 3.38 and 3.56:1. The emerald stop holds 5.48 at
+                // worst and stays.
                 ink: emerald, muted: Color(hex: 0x4f6154), accent: Color(hex: 0x94731f),
                 glassFill: emerald.opacity(0.06), glassBorder: emerald.opacity(0.18),
                 activeTabFill: emerald, activeTabText: Color(hex: 0xf7f3e8),
                 bar: [emerald, brass], barTrack: emerald.opacity(0.10), divider: emerald.opacity(0.14),
-                serifAmounts: true, accented: false, red: red, redText: redOnLight, orange: orange, grey: grey
+                serifAmounts: true, accented: false, red: red, redText: redOnLight, orange: orange, grey: grey,
+                glassBar: [emerald, Color(hex: 0x886a1c)]
             )
         }
     }
@@ -167,12 +207,13 @@ struct SignatureWidgetView: View {
     @Environment(\.widgetContentMargins) private var margins
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
 
     let entry: SignatureEntry
     let variant: SignatureVariant
 
     var body: some View {
-        let theme = SignatureTheme.make(variant, accented: renderingMode == .accented)
+        let theme = SignatureTheme.make(variant, accented: renderingMode == .accented, colorScheme: colorScheme)
         SignatureLayout(
             entry: entry, variant: variant, family: family, theme: theme, locale: locale,
             rowScale: Self.rowScale(dynamicTypeSize), axDrop: Self.axDrop(dynamicTypeSize),
@@ -233,12 +274,11 @@ enum Composition {
         self = switch family {
         case .systemSmall: .small
         case .systemMedium: .medium
-        case .systemExtraLarge: .xl
-        default: .large
+        default: family.isExtraLargePortrait ? .xl : .large
         }
     }
 
-    /// List caps: XL is the iPad Extra Large with the raised caps (2.2).
+    /// List caps: XL is Extra Large Portrait, with the raised caps (2.2).
     var accountCap: Int {
         self == .xl ? 6 : 2
     }
@@ -949,7 +989,7 @@ struct SignatureParts {
                             .foregroundStyle(theme.muted)
                             .lineLimit(1)
                     }
-                    bar(figures.spentFraction, over: false)
+                    bar(figures.spentFraction, over: false, onGlass: true)
                     HStack {
                         Text(String(format: String(localized: "%@ spent", locale: locale), money.amount(figures.spending)))
                             .privacySensitive()
@@ -967,7 +1007,7 @@ struct SignatureParts {
                 HStack(spacing: 10) {
                     sectionLabel(title)
                         .fixedSize()
-                    bar(figures.spentFraction, over: false)
+                    bar(figures.spentFraction, over: false, onGlass: true)
                     Text(hidden ? SignatureMoney.mask : percent)
                         .font(.system(size: SignatureToken.secondary))
                         .foregroundStyle(theme.muted)
@@ -1026,10 +1066,11 @@ struct SignatureParts {
             .lineLimit(1)
     }
 
-    private func bar(_ fraction: Double, over: Bool) -> some View {
-        SignatureBar(
+    private func bar(_ fraction: Double, over: Bool, onGlass: Bool = false) -> some View {
+        let fill = onGlass ? theme.glassBar ?? theme.bar : theme.bar
+        return SignatureBar(
             fraction: fraction, track: theme.barTrack,
-            fill: over ? AnyShapeStyle(theme.red) : AnyShapeStyle(LinearGradient(colors: theme.bar, startPoint: .leading, endPoint: .trailing))
+            fill: over ? AnyShapeStyle(theme.red) : AnyShapeStyle(LinearGradient(colors: fill, startPoint: .leading, endPoint: .trailing))
         )
     }
 

@@ -4,7 +4,7 @@ import WidgetKit
 // Preview-only sample entries and previews for every widget, kept out of the
 // widget files. The gallery and placeholders use each entry's `sample`.
 
-private extension WidgetFamily {
+extension WidgetFamily {
     /// Older WidgetKit SDKs mark this family unavailable on iOS, so check the
     /// SDK before runtime availability; unsupported previews fall back to Large.
     static var previewExtraLargePortrait: WidgetFamily {

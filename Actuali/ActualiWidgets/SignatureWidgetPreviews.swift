@@ -54,7 +54,7 @@ private enum SignaturePreviewStates {
     }
 }
 
-#Preview("Dark Extra Large", as: .systemExtraLarge) {
+#Preview("Dark Extra Large Portrait", as: .previewExtraLargePortrait) {
     SignatureDarkWidget()
 } timeline: {
     for entry in SignaturePreviewStates.all {
@@ -66,14 +66,15 @@ private enum SignaturePreviewStates {
 
 // Every size at the Signature standard's nominal design frames (2.1), so the
 // budgets in sections 2.4, 5 and 9 can be checked in one image: Small
-// 170 x 170, Medium 364 x 170, Large 364 x 382, and XL 364 x 470, the iPad
-// Extra Large design master. Margins are zero here, so the page padding is
+// 170 x 170, Medium 364 x 170, Large 364 x 382, and XL 364 x 470, the
+// Extra Large Portrait design master. Margins are zero here, so the page padding is
 // the 15 / 18 token exactly. Accented sheets apply the accented colour
 // values (6.4, 6.8) over a sample wallpaper; the system's own tint is not
 // simulated, so the accent group renders white, as with no tint chosen.
 
 private struct SignatureAuditCell: View {
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
 
     let entry: SignatureEntry
     let variant: SignatureVariant
@@ -91,7 +92,7 @@ private struct SignatureAuditCell: View {
     }
 
     var body: some View {
-        let theme = SignatureTheme.make(variant, accented: accented)
+        let theme = SignatureTheme.make(variant, accented: accented, colorScheme: colorScheme)
         let insets = EdgeInsets(top: 15, leading: 18, bottom: 15, trailing: 18)
         SignatureLayout(
             entry: entry, variant: variant, family: family, theme: theme, locale: locale,
@@ -124,7 +125,9 @@ private struct SignatureAuditSheet: View {
     let variant: SignatureVariant
     var accented = false
     var dynamicType: DynamicTypeSize = .large
-    var families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge]
+    /// The families the widgets declare: Extra Large Portrait only where it
+    /// exists, so the list never holds Large twice.
+    var families: [WidgetFamily] = SignatureVariant.families
     var entries: [SignatureEntry] = SignatureTab.allCases.map { .sample(tab: $0) }
 
     var body: some View {
@@ -165,6 +168,18 @@ private struct SignatureAuditSheet: View {
 
 #Preview("Audit Old Money AX 5", traits: .sizeThatFitsLayout) {
     SignatureAuditSheet(variant: .oldMoney, dynamicType: .accessibility5)
+}
+
+// The dark forms pinned, whatever the canvas appearance: Light takes Dark's
+// values, Old Money its emerald form.
+#Preview("Audit Light Dark Mode", traits: .sizeThatFitsLayout) {
+    SignatureAuditSheet(variant: .light)
+        .environment(\.colorScheme, .dark)
+}
+
+#Preview("Audit Old Money Dark Mode", traits: .sizeThatFitsLayout) {
+    SignatureAuditSheet(variant: .oldMoney)
+        .environment(\.colorScheme, .dark)
 }
 
 #Preview("Audit accented Dark", traits: .sizeThatFitsLayout) {

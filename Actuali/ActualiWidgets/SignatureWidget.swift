@@ -3,9 +3,9 @@ import SwiftUI
 import WidgetKit
 
 /// The Signature range: one tabbed design in three colourways, each its own
-/// widget kind so the picker lists them separately. On iPhone the tabbed
-/// composition ships at Large; Extra Large is the iPad family (the Signature
-/// standard's 2.2), so Extra Large Portrait is deliberately not offered.
+/// widget kind so the picker lists them separately. The families are the
+/// suite's own (`WidgetFamily.systemFamilies()`): Small, Medium and Large,
+/// plus Extra Large Portrait on iOS 27, which renders the XL composition.
 enum SignatureVariant: String, CaseIterable {
     case dark, light, oldMoney
 
@@ -17,7 +17,9 @@ enum SignatureVariant: String, CaseIterable {
         }
     }
 
-    static let families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge]
+    static var families: [WidgetFamily] {
+        WidgetFamily.systemFamilies()
+    }
 }
 
 struct SignatureDarkWidget: Widget {
