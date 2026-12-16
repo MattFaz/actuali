@@ -15,9 +15,10 @@ private struct AmountKeypadKey {
         label: String,
         style: Style,
         typesText: Bool = false,
+        glass: Bool = false,
         action: @escaping @MainActor () -> Void
     ) {
-        var configuration = UIButton.Configuration.filled()
+        var configuration = Self.configuration(for: style, glass: glass)
         configuration.title = title
         configuration.image = symbol.flatMap { UIImage(systemName: $0) }
         configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .title3)
@@ -26,6 +27,34 @@ private struct AmountKeypadKey {
             attributes.font = .preferredFont(forTextStyle: style == .done ? .headline : .title2)
             return attributes
         }
+        button = UIButton(configuration: configuration, primaryAction: UIAction { _ in
+            UIDevice.current.playInputClick()
+            action()
+        })
+        button.accessibilityLabel = label
+        if typesText {
+            button.accessibilityTraits = .keyboardKey
+        }
+    }
+
+    private static func configuration(for style: Style, glass: Bool) -> UIButton.Configuration {
+        let accent = UIColor(named: "AccentColor") ?? .tintColor
+        if glass, #available(iOS 26.0, *) {
+            var configuration: UIButton.Configuration = style == .digit ? .glass() : .prominentGlass()
+            configuration.cornerStyle = .capsule
+            switch style {
+            case .digit:
+                configuration.baseForegroundColor = .label
+            case .function:
+                configuration.baseBackgroundColor = accent.withAlphaComponent(0.25)
+                configuration.baseForegroundColor = .label
+            case .done:
+                configuration.baseBackgroundColor = accent
+                configuration.baseForegroundColor = .white
+            }
+            return configuration
+        }
+        var configuration = UIButton.Configuration.filled()
         configuration.cornerStyle = .fixed
         configuration.background.cornerRadius = 10
         // Opaque fills keep the tab bar hidden behind the translucent keyboard.
@@ -41,23 +70,15 @@ private struct AmountKeypadKey {
             }
             configuration.baseForegroundColor = .label
         case .done:
-            configuration.baseBackgroundColor = UIColor(named: "AccentColor")
+            configuration.baseBackgroundColor = accent
             configuration.baseForegroundColor = .white
         }
-
-        button = UIButton(configuration: configuration, primaryAction: UIAction { _ in
-            UIDevice.current.playInputClick()
-            action()
-        })
-        button.accessibilityLabel = label
-        if typesText {
-            button.accessibilityTraits = .keyboardKey
-        }
+        return configuration
     }
 }
 
 /// Builds equally sized keypad columns. The calculator's last column reserves
-/// fixed-size rows for delete and sign, letting Done fill the remaining space.
+/// fixed-size rows for delete, sign and paste, letting Done fill the remaining space.
 @MainActor
 private func installKeypadColumns(
     _ columns: [[AmountKeypadKey]],
@@ -106,12 +127,14 @@ private func installKeypadColumns(
 ///
 ///     1  2  3   ÷  ⌫
 ///     4  5  6   ×  ±
-///     7  8  9   −  Done
-///     .  0  00  +
+///     7  8  9   −  Paste
+///     .  0  00  +  Done
+///
+/// On iOS 26 the keys are Liquid Glass.
 ///
 /// The system decimal pad can't carry operator or Done keys, and a bar of
 /// them floating above it read as a second keyboard. ± only shows where the
-/// field has a sign to flip; without it Done takes its row as well.
+/// field has a sign to flip; without it Paste and Done take its row.
 ///
 /// The keypad only reports keys; the field's coordinator applies them, so the
 /// entry logic (cent shifting, replacing a selected amount) stays in one place.
@@ -144,6 +167,7 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         onType: @escaping @MainActor (String) -> Void,
         onOperator: @escaping @MainActor (AmountInputField.Coordinator.Operator) -> Void,
         onToggleSign: (@MainActor () -> Void)?,
+        onPaste: @escaping @MainActor (String) -> Bool,
         onDone: @escaping @MainActor () -> Void
     ) {
         self.decimalSeparator = decimalSeparator
@@ -152,7 +176,7 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         accessibilityIdentifier = "amountKeypad"
 
         func type(_ text: String) -> AmountKeypadKey {
-            let key = AmountKeypadKey(title: text, label: text, style: .digit, typesText: true) {
+            let key = AmountKeypadKey(title: text, label: text, style: .digit, typesText: true, glass: true) {
                 // 00 is two keystrokes: one replacement string longer than a
                 // character reads as a paste.
                 for character in text {
@@ -166,7 +190,8 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
             title: decimalSeparator,
             label: decimalSeparator,
             style: .digit,
-            typesText: true
+            typesText: true,
+            glass: true
         ) {
             onType(".")
         }
@@ -176,7 +201,8 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
             symbol: "delete.left",
             label: String(localized: "Delete"),
             style: .function,
-            typesText: true
+            typesText: true,
+            glass: true
         ) {
             onType("")
         }
@@ -186,6 +212,7 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
                 symbol: "plus.forwardslash.minus",
                 label: String(localized: "Flip sign"),
                 style: .function,
+                glass: true,
                 action: $0
             )
         }
@@ -194,18 +221,32 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
             title: String(localized: "Done"),
             label: String(localized: "Done"),
             style: .done,
+            glass: true,
             action: onDone
         )
+        let paste = AmountKeypadKey(
+            symbol: "doc.on.clipboard",
+            label: String(localized: "Paste amount"),
+            style: .function,
+            glass: true
+        ) {
+            // Read only on tap, so iOS's paste prompt shows only then.
+            if !onPaste(UIPasteboard.general.string ?? "") {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+            }
+        }
+        paste.button.accessibilityIdentifier = "amountKeypad.key.paste"
         let operatorColumn = operators.map { op in
             AmountKeypadKey(
                 symbol: op.symbolName,
                 label: op.accessibilityLabel,
-                style: .function
+                style: .function,
+                glass: true
             ) {
                 onOperator(op)
             }
         }
-        let lastColumn = [delete] + (sign.map { [$0] } ?? []) + [done]
+        let lastColumn = [delete] + (sign.map { [$0] } ?? []) + [paste, done]
         let columns: [[AmountKeypadKey]] = [
             [type("1"), type("4"), type("7"), decimal],
             [type("2"), type("5"), type("8"), type("0")],
@@ -215,7 +256,7 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         ]
         decimalKey = decimal.button
         signKey = sign?.button
-        installKeypadColumns(columns, fixedRowsInLastColumn: 1 + (sign == nil ? 0 : 1), in: self)
+        installKeypadColumns(columns, fixedRowsInLastColumn: 2 + (sign == nil ? 0 : 1), in: self)
     }
 
     @available(*, unavailable)

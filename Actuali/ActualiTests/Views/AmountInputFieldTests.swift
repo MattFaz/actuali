@@ -95,6 +95,7 @@ struct AmountInputFieldTests {
             onType: { coordinator.type($0) },
             onOperator: { coordinator.pushOperator($0) },
             onToggleSign: hasSign ? { coordinator.toggleSign() } : nil,
+            onPaste: { coordinator.paste($0) },
             onDone: {}
         )
     }
@@ -136,6 +137,19 @@ struct AmountInputFieldTests {
 
         let (plain, _, _) = makeField()
         #expect(!labels(in: makeKeypad(for: plain)).contains("Flip sign"))
+    }
+
+    /// Paste replaces the entry with the clipboard's amount and refuses anything else.
+    @Test func pasteReplacesTheEntryWithAValidAmount() {
+        let (coordinator, textField, box) = makeField(initial: "5.00")
+        #expect(coordinator.paste("1,234.50"))
+        #expect(box.value == "1234.50")
+        #expect(textField.text == "1,234.50")
+        #expect(!coordinator.paste("not an amount"))
+        #expect(box.value == "1234.50")
+        // The pasted amount's cents are full; the next digit starts over.
+        coordinator.type("7")
+        #expect(box.value == "0.07")
     }
 
     /// While the caller's sign can't flip (a transfer with no partner, say),

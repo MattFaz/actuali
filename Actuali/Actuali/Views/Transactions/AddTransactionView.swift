@@ -1868,6 +1868,7 @@ struct AmountInputField: UIViewRepresentable {
                 onType: { [weak coordinator] in coordinator?.type($0) },
                 onOperator: { [weak coordinator] in coordinator?.pushOperator($0) },
                 onToggleSign: allowsNegative || onToggleSign != nil ? { [weak coordinator] in coordinator?.toggleSign() } : nil,
+                onPaste: { [weak coordinator] in coordinator?.paste($0) ?? false },
                 onDone: { [weak field] in field?.resignFirstResponder() }
             )
             return
@@ -2102,14 +2103,7 @@ struct AmountInputField: UIViewRepresentable {
             // as a whole value or refuse it: the digit shifter reads a grouping
             // separator as a decimal point ("1.234,56" became 1.23).
             if string.count > 1 {
-                guard let pastedValue = AmountParser.parse(
-                    string,
-                    numberFormat: numberFormat
-                ) ?? AmountParser.parse(string),
-                    Transaction.cents(fromDollars: pastedValue) != nil else {
-                    return false
-                }
-
+                guard let pastedValue = pastedAmount(string) else { return false }
                 setOperand(to: pastedValue)
             } else if string.isEmpty {
                 handleBackspace()
@@ -2182,6 +2176,32 @@ struct AmountInputField: UIViewRepresentable {
             if let textField {
                 applyDisplay(to: textField)
             }
+        }
+
+        /// The Paste key: the clipboard's amount replaces the whole entry.
+        /// Anything that isn't a single amount leaves it unchanged.
+        func paste(_ string: String) -> Bool {
+            guard let value = pastedAmount(string) else { return false }
+            accumulatedValue = nil
+            pendingOperator = nil
+            setOperand(to: value)
+            if let textField {
+                applyDisplay(to: textField)
+                // Left selected, like a freshly focused field, so the next
+                // digit starts a new amount instead of hitting the full cents.
+                textField.selectedTextRange = textField.textRange(
+                    from: textField.beginningOfDocument,
+                    to: textField.endOfDocument
+                )
+            }
+            return true
+        }
+
+        /// A pasted string as one whole amount, or nil if it isn't one.
+        private func pastedAmount(_ string: String) -> Double? {
+            guard let value = AmountParser.parse(string, numberFormat: numberFormat) ?? AmountParser.parse(string),
+                  Transaction.cents(fromDollars: value) != nil else { return nil }
+            return value
         }
 
         /// Collapses the expression back down to a single editable operand.

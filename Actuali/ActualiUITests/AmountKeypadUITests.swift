@@ -63,6 +63,7 @@ final class AmountKeypadUITests: XCTestCase {
         XCTAssertTrue(app.amountKeypad.waitForExistence(timeout: 5), "calculator keypad did not appear")
         XCTAssertTrue(app.keypadKey("00").waitForExistence(timeout: 5), "calculator keypad should show 00")
         XCTAssertTrue(app.keypadKey("sign").waitForExistence(timeout: 5), "calculator keypad should show the sign key")
+        XCTAssertTrue(app.keypadKey("paste").exists, "calculator keypad should show Paste above Done")
 
         let direction = app.buttons["addTransaction.sign"]
         XCTAssertEqual(direction.value as? String, "Outflow")
