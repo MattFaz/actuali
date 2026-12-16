@@ -237,7 +237,11 @@ struct BudgetStoreReconciliationTests {
         try insertRow(url, id: "other-account", acct: "acct-2", amount: -400, cleared: true)
         try insertRow(url, id: "deleted", amount: -100, cleared: true, tombstone: true)
 
-        let locked = await store.lockClearedTransactions(accountId: "acct-1")
+        let result = await store.lockClearedTransactions(accountId: "acct-1")
+        guard case .success(let locked) = result else {
+            Issue.record("Expected cleared transactions to lock successfully")
+            return
+        }
 
         #expect(locked == 3)
         for id in ["cleared-1", "cleared-parent", "cleared-child"] {
@@ -250,6 +254,37 @@ struct BudgetStoreReconciliationTests {
         }
         // One CRDT message per newly locked row, none for the pre-locked one.
         #expect(try messages(url, column: "reconciled").count == 3)
+    }
+
+    @Test func lockClearedTransactionsTreatsNoEligibleRowsAsSuccess() async throws {
+        let (database, url) = try await makeTestDatabase(TestSchema.core)
+        defer { cleanup(url) }
+        let store = BudgetStore.previewInstance()
+        store.configureForTesting(database: database, syncClient: nil)
+
+        let result = await store.lockClearedTransactions(accountId: "acct-1")
+        guard case .success(let locked) = result else {
+            Issue.record("An empty reconciliation should be a successful no-op")
+            return
+        }
+
+        #expect(locked == 0)
+    }
+
+    @Test func lockClearedTransactionsReportsFailureWhenSyncIsNotConfigured() async throws {
+        let (database, url) = try await makeTestDatabase(TestSchema.core)
+        defer { cleanup(url) }
+        let store = BudgetStore.previewInstance()
+        store.configureForTesting(database: database, syncClient: nil)
+        try insertRow(url, id: "cleared", amount: -500, cleared: true)
+
+        let result = await store.lockClearedTransactions(accountId: "acct-1")
+        if case .failure = result {
+            let unchanged = try #require(try row(url, id: "cleared"))
+            #expect(unchanged["reconciled"] == 0)
+            return
+        }
+        Issue.record("A missing sync client must not report reconciliation success")
     }
 
     // MARK: - Adjustment transaction

@@ -69,12 +69,19 @@ final class ReconciliationUITests: XCTestCase {
         XCTAssertTrue(reconcileButton.waitForExistence(timeout: 10))
         reconcileButton.tap()
 
-        // The bank-balance field prefills with the cleared balance, so the
-        // sheet opens in the balances-match state.
-        let allReconciled = app.staticTexts["All reconciled!"].firstMatch
+        // The entry sheet prefills with the cleared balance. Submitting it
+        // closes the sheet and leaves the reconciliation status above the register.
+        XCTAssertTrue(app.staticTexts[
+            "Enter the current balance of your bank account that you want to reconcile with:"
+        ].waitForExistence(timeout: 10))
+        let submit = app.buttons["reconcile.submit"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 10))
+        submit.tap()
+
+        let allReconciled = app.descendants(matching: .any)["reconciliationBanner.allReconciled"].firstMatch
         XCTAssertTrue(allReconciled.waitForExistence(timeout: 10))
 
-        app.buttons["Lock Cleared Transactions"].tap()
+        app.buttons["reconciliationBanner.lock"].tap()
 
         // Locking marks every cleared transaction reconciled (blue dot).
         let reconciled = app.buttons.matching(
