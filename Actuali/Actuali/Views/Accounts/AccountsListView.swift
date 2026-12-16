@@ -994,7 +994,7 @@ struct AccountsListView: View {
                         }
                         .accessibilityIdentifier("accounts.showProgressBars")
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: "ellipsis")
                     }
                     .accessibilityLabel(String(localized: "Accounts options"))
                     .accessibilityHint(String(localized: "Account list display options"))

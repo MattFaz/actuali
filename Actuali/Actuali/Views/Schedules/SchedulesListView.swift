@@ -148,7 +148,7 @@ struct SchedulesListView: View {
                         Label(ReportStrings.text("Find Schedules", locale: locale), systemImage: "sparkle.magnifyingglass")
                     }
                 } label: {
-                    Label(ReportStrings.text("Options", locale: locale), systemImage: "ellipsis.circle")
+                    Label(ReportStrings.text("Options", locale: locale), systemImage: "ellipsis")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {

@@ -124,7 +124,7 @@ struct TagsListView: View {
 
                     Toggle(String(localized: "Show Hidden Tags"), isOn: $showHidden)
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                 }
                 .accessibilityIdentifier("tagsList.menuButton")
             }
