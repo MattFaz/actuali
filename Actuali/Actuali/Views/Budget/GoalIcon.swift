@@ -10,6 +10,11 @@ struct GoalBadge {
     let symbol: String
     let label: LocalizedStringResource
 
+    var icon: some View {
+        Image(systemName: symbol)
+            .accessibilityLabel(Text(label))
+    }
+
     static func make(for category: CategoryBudget, targetSymbol: String?, isMasked: Bool = false) -> GoalBadge? {
         // A saved balance goal shows how far it is funded.
         if !isMasked, category.longGoal, let goal = category.goal {
@@ -34,11 +39,15 @@ struct GoalIcon: View {
     @Environment(\.targetSymbols) private var targetSymbols
 
     var body: some View {
-        if budgetStore.showGoalIcons, budgetStore.goalTemplatesEnabled,
-           let badge = GoalBadge.make(for: category, targetSymbol: targetSymbols[category.categoryId], isMasked: budgetStore.hideBalances) {
-            Image(systemName: badge.symbol)
-                .font(.caption)
-                .accessibilityLabel(Text(badge.label))
+        if let badge = budgetStore.goalBadge(for: category, targetSymbol: targetSymbols[category.categoryId]) {
+            badge.icon.font(.caption)
         }
+    }
+}
+
+extension BudgetStore {
+    func goalBadge(for category: CategoryBudget, targetSymbol: String?) -> GoalBadge? {
+        guard showGoalIcons, goalTemplatesEnabled else { return nil }
+        return GoalBadge.make(for: category, targetSymbol: targetSymbol, isMasked: hideBalances)
     }
 }

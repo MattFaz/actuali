@@ -14,6 +14,23 @@ struct GoalBadgeTests {
         return category
     }
 
+    @Test @MainActor func badgeRequiresBothGoalSettings() async throws {
+        let (database, url) = try await makeTestDatabase(
+            TestSchema.preferences, TestSchema.messagesCrdt, TestSchema.messagesClock
+        )
+        defer { cleanup(url) }
+        let store = try await makeTestStore(database: database)
+        let rent = category(available: 0, goal: nil)
+        #expect(store.goalBadge(for: rent, targetSymbol: "repeat") == nil)
+        await store.setGoalTemplatesEnabled(true)
+        #expect(store.goalBadge(for: rent, targetSymbol: "repeat")?.symbol == "repeat")
+
+        let previous = UserDefaults.standard.object(forKey: "showGoalIcons")
+        defer { UserDefaults.standard.set(previous, forKey: "showGoalIcons") }
+        store.showGoalIcons = false
+        #expect(store.goalBadge(for: rent, targetSymbol: "repeat") == nil)
+    }
+
     @Test func savedBalanceGoalsShowTheirProgress() {
         for (available, symbol) in [(100, "checkmark.circle"), (40, "circle.lefthalf.filled"), (0, "circle")] {
             let badge = GoalBadge.make(
