@@ -1,6 +1,6 @@
 import XCTest
 
-/// Reorder mode lives in the Actuali-mark menu. It shows a drag handle on
+/// Reorder mode lives in the Budget tab's More menu. It shows a drag handle on
 /// every category and group, and saves the new order when the finger lifts.
 final class CategoryReorderModeUITests: XCTestCase {
     @MainActor private func launch(style: String = "clean", hideSpent: Bool = false) -> XCUIApplication {
@@ -19,20 +19,13 @@ final class CategoryReorderModeUITests: XCTestCase {
     }
 
     @MainActor private func enterReorderMode(_ app: XCUIApplication) {
-        let menu = app.buttons["Actuali menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        menu.tap()
-        app.buttons["Categories & groups"].tap()
-        // Labels, not identifiers: iOS 27 drops identifiers on menu items.
-        let reorder = app.buttons["Reorder Items"]
-        if !reorder.waitForExistence(timeout: 5) {
-            // The menu occasionally misses the first tap on a cold launch.
-            menu.tap()
-            app.buttons["Categories & groups"].tap()
-        }
-        XCTAssertTrue(reorder.waitForExistence(timeout: 5), "the Actuali menu offers Reorder Items")
+        openBudgetMoreMenu(in: app)
+        let reorder = app.buttons["Reorder"]
+        XCTAssertTrue(reorder.waitForExistence(timeout: 5), "the More menu offers Reorder")
         reorder.tap()
         XCTAssertTrue(handle(app, "Groceries").waitForExistence(timeout: 5), "reorder mode shows a handle on each category")
+        XCTAssertFalse(budgetMoreButton(in: app).exists, "Done stands in for the actions while reordering")
+        XCTAssertFalse(app.buttons["budget.switchBudget"].exists)
     }
 
     @MainActor private func leaveReorderMode(_ app: XCUIApplication) {

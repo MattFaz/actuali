@@ -236,8 +236,8 @@ final class SettingsNavigationUITests: XCTestCase {
         app.launchArguments = ["-loadDemoData", "-initialTab", "4"]
         app.launch()
 
-        XCTAssertFalse(app.buttons["Display options"].exists,
-                       "Display options belong on the Budget tab")
+        XCTAssertFalse(app.buttons["Display Options"].exists,
+                       "display options belong on the Budget tab")
 
         for destination in [
             "Connection & Data",

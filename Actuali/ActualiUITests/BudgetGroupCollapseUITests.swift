@@ -38,17 +38,17 @@ final class BudgetGroupCollapseUITests: XCTestCase {
     }
 
     @MainActor
-    func testCleanActualiMenuCollapsesAndExpandsAllGroups() {
-        assertActualiMenuCollapsesAndExpandsAllGroups(displayStyle: "clean")
+    func testCleanMoreMenuCollapsesAndExpandsAllGroups() {
+        assertMoreMenuCollapsesAndExpandsAllGroups(displayStyle: "clean")
     }
 
     @MainActor
-    func testCompactActualiMenuCollapsesAndExpandsAllGroups() {
-        assertActualiMenuCollapsesAndExpandsAllGroups(displayStyle: "compact")
+    func testCompactMoreMenuCollapsesAndExpandsAllGroups() {
+        assertMoreMenuCollapsesAndExpandsAllGroups(displayStyle: "compact")
     }
 
     @MainActor
-    private func assertActualiMenuCollapsesAndExpandsAllGroups(displayStyle: String) {
+    private func assertMoreMenuCollapsesAndExpandsAllGroups(displayStyle: String) {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "1", "-budgetDisplayStyle", displayStyle]
         app.launch()
@@ -67,39 +67,33 @@ final class BudgetGroupCollapseUITests: XCTestCase {
         XCTAssertTrue(groceries.waitForExistence(timeout: 10),
                       "expanding Essentials should restore its category rows")
 
-        let logoMenu = app.buttons["Actuali menu"]
-        XCTAssertTrue(logoMenu.waitForExistence(timeout: 10))
-        logoMenu.tap()
-        app.buttons["Categories & groups"].tap()
-
-        // Labels, not identifiers: iOS 27 drops identifiers on menu items.
-        let collapseAll = app.buttons["Collapse Groups"]
+        openBudgetMoreMenu(in: app, submenu: "View")
+        let collapseAll = app.buttons["Collapse All Groups"]
         XCTAssertTrue(collapseAll.waitForExistence(timeout: 5),
-                      "the Actuali menu should offer Collapse Groups")
+                      "View should offer Collapse All Groups")
         collapseAll.tap()
 
         XCTAssertTrue(groupHeader("Essentials, collapsed", in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(groupHeader("Lifestyle, collapsed", in: app).waitForExistence(timeout: 10),
-                      "Collapse Groups should collapse every displayed group")
-        XCTAssertFalse(groceries.exists, "Collapse Groups should hide category rows")
+                      "Collapse All Groups should collapse every displayed group")
+        XCTAssertFalse(groceries.exists, "Collapse All Groups should hide category rows")
 
-        logoMenu.tap()
-        app.buttons["Categories & groups"].tap()
-        let expandAll = app.buttons["Expand Groups"]
+        openBudgetMoreMenu(in: app, submenu: "View")
+        let expandAll = app.buttons["Expand All Groups"]
         XCTAssertTrue(expandAll.waitForExistence(timeout: 5),
-                      "the Actuali menu should offer Expand Groups")
+                      "View should offer Expand All Groups")
         expandAll.tap()
 
         XCTAssertTrue(groupHeader("Essentials, expanded", in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(groupHeader("Transport, expanded", in: app).waitForExistence(timeout: 10),
-                      "Expand Groups should expand every displayed group")
+                      "Expand All Groups should expand every displayed group")
         XCTAssertTrue(groceries.waitForExistence(timeout: 10),
-                      "Expand Groups should restore category rows")
+                      "Expand All Groups should restore category rows")
 
         expandedEssentials.press(forDuration: 1)
-        XCTAssertFalse(app.buttons["Collapse Groups"].exists,
+        XCTAssertFalse(app.buttons["Collapse All Groups"].exists,
                        "group-header long-press menus should not offer the global collapse action")
-        XCTAssertFalse(app.buttons["Expand Groups"].exists,
+        XCTAssertFalse(app.buttons["Expand All Groups"].exists,
                        "group-header long-press menus should not offer the global expand action")
     }
 
@@ -136,24 +130,15 @@ final class BudgetGroupCollapseUITests: XCTestCase {
         setGroupHidden(true, app: app, group: essentials)
         XCTAssertTrue(essentials.waitForNonExistence(timeout: 5))
 
-        let logoMenu = app.buttons["Actuali menu"]
-        XCTAssertTrue(logoMenu.waitForExistence(timeout: 5))
-        logoMenu.tap()
-        app.buttons["Categories & groups"].tap()
-        let showHidden = app.buttons.matching(
-            NSPredicate(
-                format: "label IN %@",
-                ["Show Hidden Categories", "Hidden Categories"]
-            )
-        ).firstMatch
+        openBudgetMoreMenu(in: app, submenu: "View")
+        let showHidden = app.buttons["Show Hidden Categories"]
         XCTAssertTrue(showHidden.waitForExistence(timeout: 5))
         showHidden.tap()
         XCTAssertTrue(essentials.waitForExistence(timeout: 5))
 
         setGroupHidden(false, app: app, group: essentials)
 
-        logoMenu.tap()
-        app.buttons["Categories & groups"].tap()
+        openBudgetMoreMenu(in: app, submenu: "View")
         XCTAssertTrue(showHidden.waitForExistence(timeout: 5))
         showHidden.tap()
         XCTAssertTrue(essentials.waitForExistence(timeout: 5),

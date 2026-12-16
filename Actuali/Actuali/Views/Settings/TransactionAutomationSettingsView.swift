@@ -191,7 +191,7 @@ struct TransactionAutomationSettingsView: View {
             } header: {
                 Text(String(localized: "Experimental"))
             } footer: {
-                Text(String(localized: "Set budgeting goals per category with #template and #goal lines in category notes, or with the visual automations editor, then apply them from the Budget tab's options menu. Synced with the web app's Goal Templates experimental features."))
+                Text(String(localized: "Set budgeting goals per category with #template and #goal lines in category notes, or with the visual automations editor, then apply them from Templates in the Budget tab's More menu. Synced with the web app's Goal Templates experimental features."))
             }
         }
         .readableWidth()

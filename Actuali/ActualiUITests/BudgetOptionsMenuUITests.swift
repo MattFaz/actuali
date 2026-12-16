@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Actuali menu’s month note and display options sheet.
+/// The More menu’s month note and display options sheet.
 final class BudgetOptionsMenuUITests: XCTestCase {
     @MainActor private func launchBudgetTab(_ app: XCUIApplication) {
         app.launchArguments = [
@@ -70,16 +70,12 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         let app = XCUIApplication()
         launchBudgetTab(app)
 
-        let menu = app.buttons["Actuali menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        menu.tap()
-        XCTAssertTrue(app.buttons["Display options"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Style"].exists, "Style belongs in Display options")
+        openBudgetMoreMenu(in: app)
+        XCTAssertFalse(app.buttons["Style"].exists, "Style belongs in Display Options")
+        XCTAssertFalse(app.buttons["Budget type"].exists, "the budget type is set in More → Connection & Data")
         XCTAssertFalse(app.buttons["Show Overview"].exists, "display options should be inside their sheet")
-        XCTAssertFalse(app.buttons["New Category"].exists, "category actions sit in a submenu")
-        XCTAssertFalse(app.buttons["Budget options"].exists, "there is no second menu")
-        // iOS 27 drops identifiers on menu actions.
-        let monthNote = app.buttons["Month note"]
+        XCTAssertFalse(app.buttons["Budget options"].exists, "there is no separate options menu")
+        let monthNote = app.buttons["Month Note"]
         XCTAssertTrue(monthNote.waitForExistence(timeout: 5))
         monthNote.tap()
         XCTAssertTrue(app.textViews["noteEditor"].waitForExistence(timeout: 5))
@@ -106,8 +102,8 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             ("Budget Progress Bars", "budgetView.showBudgetProgressBars", false, true),
             ("Inverse Progress Bars", "budgetView.showInverseBudgetProgressBars", false, true),
             ("Overspent Badge", "budgetView.showOverspentBadge", true, true),
-            ("Show balance pills", "budgetView.showBalancePills", true, true),
-            ("Show goal icons", "budgetView.showGoalIcons", true, false),
+            ("Balance Pills", "budgetView.showBalancePills", true, true),
+            ("Goal Icons", "budgetView.showGoalIcons", true, false),
             ("Hide Income Group", "budgetView.hideIncomeGroup", false, true),
         ]
         for (name, identifier, expectedValue, expectedEnabled) in expectations {
@@ -239,7 +235,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         launchBudgetTab(app)
         openBudgetViewMenu(in: app)
 
-        let navigationBar = app.navigationBars["Display options"]
+        let navigationBar = app.navigationBars["Display Options"]
         XCTAssertTrue(navigationBar.waitForExistence(timeout: 5),
                       "Display options should open as one sheet")
 
@@ -277,7 +273,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         )
         infoAlert.buttons["OK"].tap()
         closeBudgetViewSheet(app)
-        XCTAssertTrue(app.buttons["Actuali menu"].waitForExistence(timeout: 5),
+        XCTAssertTrue(budgetMoreButton(in: app).waitForExistence(timeout: 5),
                       "The sheet should return to the Budget screen")
     }
 
@@ -581,11 +577,9 @@ final class BudgetOptionsMenuUITests: XCTestCase {
             "selecting a month should dismiss the picker"
         )
 
-        let optionsMenu = app.buttons["Actuali menu"]
-        XCTAssertTrue(optionsMenu.waitForExistence(timeout: 5))
-        optionsMenu.tap()
+        openBudgetMoreMenu(in: app)
         XCTAssertFalse(app.buttons["Notes"].exists)
-        XCTAssertTrue(app.buttons["Month note"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.buttons["Month Note"].waitForExistence(timeout: 5),
                       "month notes should be a direct action in the menu")
     }
 }
