@@ -1,8 +1,10 @@
 name: Merge Ready
 
-# Adds "Merge Ready" to an open PR once every review thread is resolved and
-# every check on its head commit passed, and removes it when either stops
-# being true. Each run sweeps all open PRs, so the trigger doesn't matter.
+# Adds "Merge Ready" to an open, non-draft PR once every review thread is
+# resolved and every check on its head commit passed, and removes it when
+# any of those stops being true. Each run sweeps all open PRs, so the
+# trigger doesn't matter.
+# The label itself lives in the repo settings; `gh pr edit` won't create it.
 #
 # Resolving a thread fires no event that Actions can trigger on, and review
 # events from forks get a read-only token, so the schedule covers those.
@@ -45,6 +47,7 @@ jobs:
                 pullRequests(states: OPEN, first: 100) {
                   nodes {
                     number
+                    isDraft
                     labels(first: 50) { nodes { name } }
                     reviewThreads(first: 100) { nodes { isResolved } }
                     commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
@@ -53,7 +56,8 @@ jobs:
               }
             }' --jq '
             .data.repository.pullRequests.nodes[]
-            | ((.reviewThreads.nodes | all(.isResolved))
+            | ((.isDraft | not)
+               and (.reviewThreads.nodes | all(.isResolved))
                and .commits.nodes[0].commit.statusCheckRollup.state == "SUCCESS") as $ready
             | ([.labels.nodes[].name] | index("Merge Ready") != null) as $has
             | if $ready and ($has | not) then "\(.number) --add-label"
