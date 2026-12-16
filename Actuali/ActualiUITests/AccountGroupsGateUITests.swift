@@ -22,7 +22,7 @@ final class AccountGroupsGateUITests: XCTestCase {
     private func openOptionsMenu(_ app: XCUIApplication) {
         let bar = app.navigationBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
-        let button = ["Accounts options", "More", "OverflowBarButtonItem", "ellipsis.circle"]
+        let button = ["Accounts options", "More", "OverflowBarButtonItem", "ellipsis"]
             .map { bar.buttons[$0].firstMatch }
             .first(where: \.exists)
         guard let button else {

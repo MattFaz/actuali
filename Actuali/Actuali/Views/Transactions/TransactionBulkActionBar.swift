@@ -247,7 +247,7 @@ struct TransactionBulkActionBar: View {
                     }
                 }
             } label: {
-                iconLabel("ellipsis.circle")
+                iconLabel("ellipsis")
             }
             .accessibilityLabel(ReportStrings.text("More", locale: locale))
             .accessibilityIdentifier("transactionBulkBar.more")
