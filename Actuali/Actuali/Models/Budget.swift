@@ -53,6 +53,13 @@ struct BudgetMonth: Identifiable, Hashable {
         toBudget == nil
     }
 
+    /// Whether any category, hidden ones included, has an amount budgeted.
+    /// Income only counts in tracking budgets, the ones that budget it.
+    var hasBudgetedAmounts: Bool {
+        allCategoryBudgets.contains { $0.budgeted != 0 }
+            || (isTrackingBudget && allIncomeCategories.contains { $0.budgeted != 0 })
+    }
+
     /// Number of expense categories in the red — drives the Budget tab badge.
     var overspentCount: Int {
         categoryBudgets.count(where: \.isOverspent)

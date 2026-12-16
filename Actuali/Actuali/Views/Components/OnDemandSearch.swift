@@ -31,10 +31,6 @@ struct OnDemandSearchModifier: ViewModifier {
     @FocusState.Binding var isFocused: Bool
     let prompt: LocalizedStringKey
     let accessibilityPrefix: String
-    /// Shows the field from the first frame, for a screen opened to search.
-    /// The system's control can only be opened once the screen has arrived,
-    /// which makes it jump.
-    var alwaysShown = false
 
     /// iOS 27.0–27.2 break a minimized toolbar search inside a `TabView`: once
     /// opened it cannot be dismissed (developer.apple.com/forums/thread/845737).
@@ -45,11 +41,7 @@ struct OnDemandSearchModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if alwaysShown {
-            content
-                .safeAreaInset(edge: .top, spacing: 0) { capsuleField }
-                .navigationBarTitleDisplayMode(.inline)
-        } else if #available(iOS 26.0, *), Self.usesNativeSearch(ProcessInfo.processInfo.operatingSystemVersion) {
+        if #available(iOS 26.0, *), Self.usesNativeSearch(ProcessInfo.processInfo.operatingSystemVersion) {
             content
                 .searchable(
                     text: $text,
@@ -68,7 +60,12 @@ struct OnDemandSearchModifier: ViewModifier {
             content
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if isPresented {
-                        capsuleField
+                        CapsuleSearchField(
+                            text: $text,
+                            isFocused: $isFocused,
+                            prompt: prompt,
+                            accessibilityPrefix: accessibilityPrefix
+                        )
                     }
                 }
                 .toolbar {
@@ -88,15 +85,6 @@ struct OnDemandSearchModifier: ViewModifier {
                 }
         }
     }
-
-    private var capsuleField: some View {
-        CapsuleSearchField(
-            text: $text,
-            isFocused: $isFocused,
-            prompt: prompt,
-            accessibilityPrefix: accessibilityPrefix
-        )
-    }
 }
 
 extension View {
@@ -105,8 +93,7 @@ extension View {
         isPresented: Binding<Bool>,
         isFocused: FocusState<Bool>.Binding,
         prompt: LocalizedStringKey,
-        accessibilityPrefix: String,
-        alwaysShown: Bool = false
+        accessibilityPrefix: String
     ) -> some View {
         modifier(
             OnDemandSearchModifier(
@@ -114,8 +101,7 @@ extension View {
                 isPresented: isPresented,
                 isFocused: isFocused,
                 prompt: prompt,
-                accessibilityPrefix: accessibilityPrefix,
-                alwaysShown: alwaysShown
+                accessibilityPrefix: accessibilityPrefix
             )
         )
     }

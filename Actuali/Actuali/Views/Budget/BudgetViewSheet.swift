@@ -75,11 +75,11 @@ struct BudgetViewSheet: View {
                     }
                     .accessibilityIdentifier("budgetView.showOverspentBadge")
                     Toggle(isOn: $budgetStore.showBalancePills) {
-                        Label("Show balance pills", systemImage: "capsule")
+                        Label("Balance Pills", systemImage: "capsule")
                     }
                     .accessibilityIdentifier("budgetView.showBalancePills")
                     Toggle(isOn: $budgetStore.showGoalIcons) {
-                        Label("Show goal icons", systemImage: "target")
+                        Label("Goal Icons", systemImage: "target")
                     }
                     .accessibilityIdentifier("budgetView.showGoalIcons")
                     .disabled(!budgetStore.goalTemplatesEnabled)
@@ -133,7 +133,7 @@ struct BudgetViewSheet: View {
                 }
             }
             .readableWidth()
-            .navigationTitle(String(localized: "Display options"))
+            .navigationTitle(String(localized: "Display Options"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
