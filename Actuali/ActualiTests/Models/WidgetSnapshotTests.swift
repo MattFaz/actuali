@@ -809,8 +809,8 @@ struct WidgetSnapshotTests {
         let style = WidgetProgressBarStyle(customColors: ["spending": pink])
 
         #expect(style.color(for: .spending) == pink.color)
-        #expect(style.color(for: .overspent) == .red)
-        #expect(style.color(for: .spent) == .orange)
+        #expect(style.color(for: .overspent) == CategoryProgressState.overspent.tint)
+        #expect(style.color(for: .spent) == CategoryProgressState.spent.tint)
     }
 
     /// One track rule for the Budget tab and the widgets: the status color,
@@ -818,6 +818,7 @@ struct WidgetSnapshotTests {
     /// that has run empty still shows its status; the system fill otherwise.
     @Test func barTrackShowsTheStatusWhereTheFillCannot() {
         #expect(CategoryProgressState.funded.trackColor(status: .green, inverted: false) == Color.green.opacity(0.25))
+        #expect(CategoryProgressState.overspent.trackColor(status: .red, inverted: false) == Color.red.opacity(0.25))
         #expect(CategoryProgressState.overspent.trackColor(status: .red, inverted: true) == Color.red.opacity(0.25))
         #expect(CategoryProgressState.spending.trackColor(status: .blue, inverted: false) == Color(UIColor.systemFill))
     }

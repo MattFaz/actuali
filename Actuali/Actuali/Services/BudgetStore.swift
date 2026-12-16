@@ -751,20 +751,58 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// Targets belong to the budget, not a particular month. Reuse the schedules
+    /// already loaded for this snapshot, including when the user browses months.
+    @Published private var goalProgressTargets: [String: GoalProgressTarget] = [:]
+
+    func categoryForProgress(_ category: CategoryBudget) -> CategoryBudget {
+        var row = category
+        row.goalTarget = goalTemplatesEnabled
+            ? goalProgressTargets[row.categoryId] ?? GoalProgressTarget(mode: .undecided, balanceGoal: nil)
+            : nil
+        return row
+    }
+
+    private func refreshGoalProgress() async {
+        guard goalTemplatesEnabled, let database else { return }
+        let version = dataVersion
+        let targets = await Self.goalTargets(database: database, schedules: schedules)
+        guard self.database === database, goalTemplatesEnabled, dataVersion == version,
+              targets != goalProgressTargets else { return }
+        goalProgressTargets = targets
+        publishWidgetSnapshot()
+    }
+
+    private static func goalTargets(database: BudgetDatabase, schedules: [ScheduleSummary]) async -> [String: GoalProgressTarget] {
+        guard let rows = try? await database.fetchGoalTemplateCategories() else { return [:] }
+        func scheduleAmount(_ template: GoalTemplate) -> Int {
+            let schedule = if let id = template.scheduleId {
+                schedules.first { $0.id == id }
+            } else if let name = template.name?.trimmingCharacters(in: .whitespaces) {
+                schedules.first { $0.name?.trimmingCharacters(in: .whitespaces) == name }
+            } else {
+                nil as ScheduleSummary?
+            }
+            guard let schedule, !schedule.completed else { return 0 }
+            return abs(GoalTemplateSchedules.scheduleAmount(schedule.amount, template: template))
+        }
+        var targets: [String: GoalProgressTarget] = [:]
+        for row in rows where !row.isIncome {
+            let templates = row.templates
+            if !templates.isEmpty {
+                targets[row.id] = GoalProgressTarget(templates: templates, scheduleAmount: scheduleAmount)
+            }
+        }
+        return targets
+    }
+
     /// The goal icon for each expense category with a target, from its note's
     /// template lines or its stored automations. Needs no template run.
     func categoryTargetSymbols() async -> [String: String] {
         guard let database, let rows = try? await database.fetchGoalTemplateCategories() else { return [:] }
         var symbols: [String: String] = [:]
         for row in rows where !row.isIncome {
-            let templates: [GoalTemplate] = if row.sourceIsUI {
-                row.goalDef.flatMap(GoalTemplate.decodeArray(fromJSON:)) ?? []
-            } else if let note = row.note, GoalTemplateNotes.noteHasTemplates(note) {
-                GoalTemplateNotes.parseTemplates(fromNote: note)
-            } else {
-                []
-            }
-            let targets = templates.filter { $0.directive != .error }
+            let targets = row.templates
             if let first = targets.first {
                 symbols[row.id] = targets.count > 1 ? "target" : Self.targetSymbol(first.type)
             }
@@ -3614,6 +3652,7 @@ final class BudgetStore: ObservableObject {
         currentBudgetId = nil
         requestedBudgetMonth = nil
         currentBudgetMonth = nil
+        goalProgressTargets = [:]
         widgetBudgetMonth = nil
         widgetMonthToDateSpending = nil
         accounts = []
@@ -4143,6 +4182,9 @@ final class BudgetStore: ObservableObject {
             let fetchedGoalTemplatesFlag = try await openedDb.fetchPreference(
                 id: "flags.goalTemplatesEnabled"
             ) == "true"
+            let fetchedTargets = fetchedGoalTemplatesFlag
+                ? await Self.goalTargets(database: openedDb, schedules: fetchedSchedules?.0 ?? [])
+                : [:]
             let fetchedGoalTemplatesUIFlag = try await openedDb.fetchPreference(
                 id: "flags.goalTemplatesUIEnabled"
             ) == "true"
@@ -4231,6 +4273,7 @@ final class BudgetStore: ObservableObject {
             publishSchedules(fetchedSchedules ?? ([], [:], [:]))
             schedulesLoaded = true
             scheduleLoadError = fetchedScheduleError
+            assignIfChanged(\.goalProgressTargets, fetchedTargets)
             goalTemplatesEnabled = fetchedGoalTemplatesFlag
             goalTemplatesUIEnabled = fetchedGoalTemplatesUIFlag
             tags = fetchedTags
@@ -4404,6 +4447,7 @@ final class BudgetStore: ObservableObject {
                 requestedBudgetMonth = nil
                 currentBudgetMonth = nil
                 budgetType = .envelope
+                goalProgressTargets = [:]
                 widgetBudgetMonth = nil
                 widgetMonthToDateSpending = nil
                 accounts = []
@@ -4546,6 +4590,7 @@ final class BudgetStore: ObservableObject {
         let loansBefore = loanConfigs
         let depositsBefore = depositConfigs
         let cardMappingsBefore = cardAccountMappings
+        let targetsBefore = goalProgressTargets
         let goalTemplatesFlagBefore = goalTemplatesEnabled
         let goalTemplatesUIFlagBefore = goalTemplatesUIEnabled
         let goalTemplateWritesBefore = flagWritesInFlight[FlagPreference.goalTemplates] ?? 0
@@ -4614,6 +4659,9 @@ final class BudgetStore: ObservableObject {
                 fetchedSchedules = nil
                 fetchedScheduleError = error.localizedDescription
             }
+            let fetchedTargets = fetchedGoalTemplatesFlag
+                ? await Self.goalTargets(database: database, schedules: fetchedSchedules?.0 ?? [])
+                : [:]
             let duesConfigs = creditCardConfigs == creditCardsBefore ? fetchedCreditCards : creditCardConfigs
             let fetchedDues = await fetchCreditCardStatementDues(database: database, accounts: fetchedAccounts,
                                                                  configs: duesConfigs)
@@ -4662,6 +4710,9 @@ final class BudgetStore: ObservableObject {
             if goalTemplateWritesBefore == 0,
                (flagWritesInFlight[FlagPreference.goalTemplates] ?? 0) == 0,
                goalTemplatesEnabled == goalTemplatesFlagBefore {
+                if goalProgressTargets == targetsBefore {
+                    assignIfChanged(\.goalProgressTargets, fetchedTargets)
+                }
                 assignIfChanged(\.goalTemplatesEnabled, fetchedGoalTemplatesFlag)
             }
             if goalTemplateUIWritesBefore == 0,
@@ -9793,6 +9844,7 @@ final class BudgetStore: ObservableObject {
             guard self.database === database else { return }
             publishSchedules(fetched)
             schedulesLoaded = true
+            await refreshGoalProgress()
         } catch is CancellationError {
             return
         } catch {
@@ -10311,6 +10363,7 @@ final class BudgetStore: ObservableObject {
             enabled: enabled,
             errorFormat: String(localized: "Failed to update goal templates setting: %@")
         )
+        await refreshGoalProgress()
     }
 
     /// Check/apply/overwrite budget templates for a month — the port of
@@ -10709,6 +10762,7 @@ final class BudgetStore: ObservableObject {
             source: "ui"
         )
         dataVersion += 1
+        await refreshGoalProgress()
         try await database.tombstoneOrphanCleanupGroups()
     }
 
@@ -10793,6 +10847,7 @@ final class BudgetStore: ObservableObject {
             source: "notes"
         )
         dataVersion += 1
+        await refreshGoalProgress()
         try await database?.tombstoneOrphanCleanupGroups()
     }
 
@@ -10849,6 +10904,7 @@ final class BudgetStore: ObservableObject {
         }
         try await syncClient.setNote(id: id, note: note)
         dataVersion += 1
+        await refreshGoalProgress()
     }
 
     // MARK: - Rules

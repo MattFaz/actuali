@@ -236,7 +236,7 @@ struct BudgetStoreCategoryStatusDotsTests {
         store.resetCategoryStatusDotColor(for: .overspent)
 
         #expect(UserDefaults.standard.dictionary(forKey: key)?["overspent"] == nil)
-        #expect(UIColor(store.categoryStatusDotColor(for: .overspent)) == UIColor(.red))
+        #expect(store.categoryStatusDotColor(for: .overspent) == CategoryProgressState.overspent.tint)
     }
 
     @Test func invalidPersistedColorFallsBackToSystemTint() {
@@ -253,7 +253,7 @@ struct BudgetStoreCategoryStatusDotsTests {
         UserDefaults.standard.set(["overspent": Data("not-json".utf8)], forKey: key)
         let store = BudgetStore.previewInstanceLoadingPersistedPreferencesForTesting()
 
-        #expect(UIColor(store.categoryStatusDotColor(for: .overspent)) == UIColor(.red))
+        #expect(store.categoryStatusDotColor(for: .overspent) == CategoryProgressState.overspent.tint)
     }
 
     @Test func togglePersistsToUserDefaults() {

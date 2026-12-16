@@ -239,7 +239,7 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         XCTAssertTrue(navigationBar.waitForExistence(timeout: 5),
                       "Display options should open as one sheet")
 
-        let pickerIds = ["unassigned", "funded", "spending", "spent", "overspent"]
+        let pickerIds = ["unassigned", "funded", "spending", "spent", "overspent", "goalInProgress", "goalReached", "goalOverfunded"]
         for stateId in pickerIds {
             let picker = app.descendants(matching: .any)["categoryStatusColorPicker.\(stateId)"]
             for _ in 0..<8 where !picker.exists {
@@ -252,11 +252,11 @@ final class BudgetOptionsMenuUITests: XCTestCase {
         let resetButtons = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH 'categoryStatusColorReset.'")
         )
-        for _ in 0..<8 where resetButtons.count < 5 {
+        for _ in 0..<8 where resetButtons.count < pickerIds.count {
             app.swipeUp(velocity: .slow)
         }
-        XCTAssertEqual(resetButtons.count, 5,
-                       "All five category status reset controls should be present")
+        XCTAssertEqual(resetButtons.count, pickerIds.count,
+                       "All category status reset controls should be present")
 
         let infoButton = app.buttons["categoryStatusColorPickerInfo"]
         for _ in 0..<8 where !infoButton.isHittable {

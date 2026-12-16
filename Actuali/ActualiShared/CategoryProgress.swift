@@ -10,17 +10,31 @@ enum CategoryProgressState: String, CaseIterable, Hashable, Codable {
     case spending
     case spent
     case overspent
+    /// The goal states are for categories whose bar measures the balance
+    /// against a target instead of spending (`CategoryBudget.usesGoalProgress`).
+    case goalInProgress
+    case goalReached
+    case goalOverfunded
 
-    /// The status color when the user hasn't picked their own.
+    /// The status color when the user hasn't picked their own. The hues are
+    /// Actua's on Android, light then dark: red for overspent, gray for
+    /// spent and unassigned, green for funded, partly spent and a reached
+    /// goal, amber for a goal in progress, blue for one funded past its target.
     var tint: Color {
         switch self {
-        case .overspent: .red
-        case .spent: .orange
-        case .spending: .blue
-        case .funded: .green
-        case .unassigned: .secondary
+        case .overspent: Self.red
+        case .spent, .unassigned: Self.gray
+        case .spending, .funded, .goalReached: Self.green
+        case .goalInProgress: Self.amber
+        case .goalOverfunded: Self.blue
         }
     }
+
+    private static let red = Color(light: 0xe0201a, dark: 0xef4444)
+    private static let gray = Color(light: 0x6b7280, dark: 0x9ca3af)
+    private static let green = Color(light: 0x16a34a, dark: 0x4ade80)
+    private static let amber = Color(light: 0xd97706, dark: 0xfbbf24)
+    private static let blue = Color(light: 0x0284c7, dark: 0x38bdf8)
 
     /// The status color: the user's pick in the Budget view options, or the
     /// tint. One rule for the Budget tab and the widgets.
@@ -31,9 +45,27 @@ enum CategoryProgressState: String, CaseIterable, Hashable, Codable {
     /// The bar's track behind a fill in `status`, in the Budget tab and the
     /// widgets alike. Inverted bars empty as money runs out, so the status
     /// color has to live in the track or an overspent row reads as a spent
-    /// one.
+    /// one. An overspent goal also has zero fill, even with inversion off.
     func trackColor(status: Color, inverted: Bool) -> Color {
-        inverted || self == .funded ? status.opacity(0.25) : Color(.systemFill)
+        switch self {
+        case .goalInProgress, .goalReached, .goalOverfunded: Color(.systemFill)
+        default: inverted || self == .funded || self == .overspent ? status.opacity(0.25) : Color(.systemFill)
+        }
+    }
+}
+
+private extension Color {
+    /// A color that follows the light or dark appearance, from 0xRRGGBB values.
+    init(light: UInt32, dark: UInt32) {
+        func ui(_ rgb: UInt32) -> UIColor {
+            UIColor(
+                red: CGFloat((rgb >> 16) & 0xff) / 255,
+                green: CGFloat((rgb >> 8) & 0xff) / 255,
+                blue: CGFloat(rgb & 0xff) / 255,
+                alpha: 1
+            )
+        }
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(dark) : ui(light) })
     }
 }
 

@@ -3163,6 +3163,19 @@ final class BudgetDatabase: Sendable {
         let goalDef: String?
         let cleanupDef: String?
         let note: String?
+
+        /// The category's target templates: its stored automations when
+        /// UI-managed, else the template lines in its note.
+        var templates: [GoalTemplate] {
+            let templates: [GoalTemplate] = if sourceIsUI {
+                goalDef.flatMap(GoalTemplate.decodeArray(fromJSON:)) ?? []
+            } else if let note, GoalTemplateNotes.noteHasTemplates(note) {
+                GoalTemplateNotes.parseTemplates(fromNote: note)
+            } else {
+                []
+            }
+            return templates.filter { $0.directive != .error }
+        }
     }
 
     func fetchGoalTemplateCategories() async throws -> [GoalTemplateCategoryRow] {

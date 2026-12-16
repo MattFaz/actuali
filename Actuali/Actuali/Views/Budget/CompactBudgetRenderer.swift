@@ -600,7 +600,7 @@ struct CompactCategoryBudgetRow: View {
         } label: {
             HStack(spacing: 6) {
                 if showsStatusDots {
-                    CompactCategoryStatusDot(state: category.progressState)
+                    CompactCategoryStatusDot(state: category.statusState)
                 }
                 CategoryIcon(id: category.categoryId, compact: true)
                 Text(category.categoryName)
@@ -659,7 +659,7 @@ struct CompactCategoryBudgetRow: View {
     private var detailAccessibilityLabel: String {
         CompactBudgetAccessibility.details(
             category: category.categoryName,
-            status: showsStatusDots ? category.progressState.statusText(locale: locale, bundle: .main) : nil,
+            status: showsStatusDots ? category.statusState.statusText(locale: locale, bundle: .main) : nil,
             locale: locale,
             bundle: .main
         )

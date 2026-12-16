@@ -12,7 +12,7 @@ extension BudgetStore {
               let month = widgetBudgetMonth else { return }
         let previous = lastWidgetSnapshot.flatMap { $0.url == store.fileURL ? $0.snapshot : nil }
         let snapshot = WidgetSnapshot.make(
-            from: month.categoryBudgets,
+            from: month.categoryBudgets.map(categoryForProgress),
             month: month.month,
             balancesHidden: hideBalances,
             generatedAt: Date(),
@@ -119,7 +119,7 @@ extension WidgetSnapshot {
                     progress: !balancesHidden && $0.showsProgressBar(hiding: hiddenProgressCategoryIds)
                         ? WidgetCategoryProgress(
                             fill: $0.progressFraction(inverted: progressBarsInverted),
-                            state: $0.progressState,
+                            state: $0.statusState,
                             accessibilityLabel: $0.progressAccessibilityLabel(locale: locale)
                         )
                         : nil
