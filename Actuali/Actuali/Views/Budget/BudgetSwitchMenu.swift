@@ -17,7 +17,10 @@ struct BudgetSwitchMenu: View {
         Menu {
             Section("Switch Budget") {
                 if currentRemoteBudget == nil {
-                    Label(currentName, systemImage: "checkmark")
+                    Button {} label: {
+                        Label(currentName, systemImage: "checkmark")
+                    }
+                    .disabled(true)
                 }
 
                 if !budgetStore.remoteBudgets.isEmpty {
@@ -43,7 +46,8 @@ struct BudgetSwitchMenu: View {
                     Button("Refresh Budgets", action: refresh)
                         .disabled(budgetStore.isLoading)
                 } else {
-                    Text("Connect to server to switch budgets")
+                    Button("Connect to server to switch budgets") {}
+                        .disabled(true)
                 }
             }
         } label: {

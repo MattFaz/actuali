@@ -7,7 +7,8 @@ struct MoreToolbarMenu<Items: View>: ToolbarContent {
     @ViewBuilder let items: Items
 
     var body: some ToolbarContent {
-        // The iOS 26 SDK has no ToolbarOverflowMenu.
+        // SwiftUI.swiftinterface reports -user-module-version 8.2.11 in
+        // Xcode 27.3. The iOS 26 SDK has no ToolbarOverflowMenu.
         #if canImport(SwiftUI, _version: 8)
         if #available(iOS 27.0, *) {
             ToolbarOverflowMenu { items }

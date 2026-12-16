@@ -74,6 +74,25 @@ final class BudgetMoreMenuUITests: XCTestCase {
     }
 
     @MainActor
+    func testCopyAndTemplateOverwriteAskBeforeReplacingAmounts() {
+        let app = XCUIApplication()
+        launchBudgetTab(app, arguments: ["-demoGoalTemplatesEnabled"])
+
+        openBudgetMoreMenu(in: app)
+        app.buttons["Copy Last Month's Budget"].tap()
+        let copy = app.alerts["Copy Last Month's Budget"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        copy.buttons["Cancel"].tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
+
+        openBudgetMoreMenu(in: app, submenu: "Templates")
+        app.buttons["Overwrite"].tap()
+        let overwrite = app.alerts["Overwrite with Budget Template"]
+        XCTAssertTrue(overwrite.waitForExistence(timeout: 5))
+        overwrite.buttons["Cancel"].tap()
+    }
+
+    @MainActor
     func testMenuCanSelectCurrentAndOtherBudgets() {
         let app = XCUIApplication()
         launchBudgetTab(app, arguments: ["-connectedServerSettings", "-budgetSelectionFixture"])
@@ -101,13 +120,19 @@ final class BudgetMoreMenuUITests: XCTestCase {
     @MainActor
     func testSwitchBudgetNamesTheOpenBudgetWhenOffline() {
         let app = XCUIApplication()
-        launchBudgetTab(app, arguments: ["-budgetSelectionFixture"])
+        launchBudgetTab(app)
         let switchBudget = app.buttons["budget.switchBudget"]
         XCTAssertTrue(switchBudget.waitForExistence(timeout: 10),
                       "the Actuali button should stay available without a connection")
         XCTAssertEqual(switchBudget.label, "Switch Budget")
         XCTAssertEqual(switchBudget.value as? String, "Demo Budget",
                        "it should name the loaded budget when offline")
+        switchBudget.tap()
+        for label in ["Demo Budget", "Connect to server to switch budgets"] {
+            let row = app.buttons[label]
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            XCTAssertFalse(row.isEnabled)
+        }
     }
 
     @MainActor

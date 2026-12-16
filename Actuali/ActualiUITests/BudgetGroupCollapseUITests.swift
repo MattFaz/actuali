@@ -38,17 +38,17 @@ final class BudgetGroupCollapseUITests: XCTestCase {
     }
 
     @MainActor
-    func testCleanActualiMenuCollapsesAndExpandsAllGroups() {
-        assertActualiMenuCollapsesAndExpandsAllGroups(displayStyle: "clean")
+    func testCleanMoreMenuCollapsesAndExpandsAllGroups() {
+        assertMoreMenuCollapsesAndExpandsAllGroups(displayStyle: "clean")
     }
 
     @MainActor
-    func testCompactActualiMenuCollapsesAndExpandsAllGroups() {
-        assertActualiMenuCollapsesAndExpandsAllGroups(displayStyle: "compact")
+    func testCompactMoreMenuCollapsesAndExpandsAllGroups() {
+        assertMoreMenuCollapsesAndExpandsAllGroups(displayStyle: "compact")
     }
 
     @MainActor
-    private func assertActualiMenuCollapsesAndExpandsAllGroups(displayStyle: String) {
+    private func assertMoreMenuCollapsesAndExpandsAllGroups(displayStyle: String) {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "1", "-budgetDisplayStyle", displayStyle]
         app.launch()
