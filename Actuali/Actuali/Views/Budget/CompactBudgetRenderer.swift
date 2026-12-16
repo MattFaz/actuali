@@ -443,6 +443,7 @@ struct CompactBudgetGroupHeader: View {
 }
 
 struct CompactCategoryBudgetRow: View {
+    @Environment(\.targetSymbols) private var targetSymbols
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.locale) private var locale
@@ -534,7 +535,7 @@ struct CompactCategoryBudgetRow: View {
                         amount: category.available,
                         isBalance: true,
                         balanceColor: categoryBalanceColor,
-                        goalCategory: category
+                        badge: budgetStore.goalBadge(for: category, targetSymbol: targetSymbols[category.categoryId])
                     )
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
@@ -1008,65 +1009,50 @@ struct CompactIncomeCategoryRow: View {
     }
 }
 
-private struct CompactAmountText: View {
+struct CompactAmountText: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.targetSymbols) private var targetSymbols
-    @ScaledMetric(relativeTo: .footnote) private var baseSize: CGFloat = 13
 
-    private static let iconScaleSteps: [CGFloat] = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4]
+    @ScaledMetric(relativeTo: .footnote) private var baseSize: CGFloat = 13
 
     let amount: Int
     var isBalance = false
     var balanceColor: Color?
-    /// The category whose goal icon sits inside the pill.
-    var goalCategory: CategoryBudget?
+    var badge: GoalBadge?
 
     var body: some View {
-        amountContent
-            .foregroundStyle(foregroundColor)
-            .balancePill(
-                foregroundColor,
-                isMasked: budgetStore.hideBalances,
-                active: isBalance && budgetStore.showBalancePills
-            )
-    }
-
-    /// Without a goal icon the amount just scales down to fit its column.
-    /// With one, the icon and the digits step down together (the icon
-    /// can't ride along in a minimumScaleFactor), the first size that fits
-    /// winning, so the icon never keeps its size at the digits' expense.
-    @ViewBuilder
-    private var amountContent: some View {
-        if let badge = goalCategory.flatMap({ GoalIcon.badge(for: $0, store: budgetStore, targetSymbols: targetSymbols) }) {
-            ViewThatFits(in: .horizontal) {
-                ForEach(Self.iconScaleSteps, id: \.self) { step in
-                    HStack(spacing: 3 * step) {
-                        Image(systemName: badge.symbol)
-                            .font(.system(size: baseSize * step * 0.92))
-                        amountText(size: baseSize * step)
-                            .fixedSize()
+        let value = budgetStore.displayBalance(amount)
+        Group {
+            if let badge, !dynamicTypeSize.isAccessibilitySize {
+                // Inline SF Symbols keep their size when minimumScaleFactor shrinks the digits.
+                ViewThatFits(in: .horizontal) {
+                    ForEach([1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.35], id: \.self) { scale in
+                        HStack(spacing: 3 * scale) {
+                            badge.icon.font(.system(size: baseSize * scale * 0.92))
+                            Text(value)
+                                .font(.system(size: baseSize * scale, weight: .semibold))
+                                .animatedAmount(value)
+                        }
                     }
                 }
+            } else {
+                Text(value)
+                    .animatedAmount(value)
+                    .font(.footnote.weight(isBalance ? .semibold : .regular))
+                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.35)
             }
-        } else {
-            // fixedSize keeps the height natural: with a progress bar under
-            // it the row is short, and minimumScaleFactor would otherwise
-            // shrink the digits to fit that height, not just the width.
-            amountText(size: baseSize)
-                .fixedSize(horizontal: false, vertical: true)
-                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.35)
         }
-    }
-
-    private func amountText(size: CGFloat) -> some View {
-        Text(budgetStore.displayBalance(amount))
-            .font(.system(size: size, weight: isBalance ? .semibold : .regular))
-            .monospacedDigit()
-            .lineLimit(1)
-            .allowsTightening(!dynamicTypeSize.isAccessibilitySize)
-            .animatedAmount(budgetStore.displayBalance(amount))
-            .accessibilityLabel(budgetStore.displayBalance(amount))
+        .monospacedDigit()
+        .lineLimit(1)
+        // Keep the natural height on progress rows, but let the last size truncate to width.
+        .fixedSize(horizontal: false, vertical: true)
+        .allowsTightening(!dynamicTypeSize.isAccessibilitySize)
+        .foregroundStyle(foregroundColor)
+        .balancePill(
+            foregroundColor,
+            isMasked: budgetStore.hideBalances,
+            active: isBalance && budgetStore.showBalancePills
+        )
     }
 
     private var foregroundColor: Color {

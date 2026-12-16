@@ -454,6 +454,27 @@ struct CompactBudgetPresentationTests {
         }
     }
 
+    @Test @MainActor func amountKeepsNaturalHeightInShortRows() throws {
+        let renderer = ImageRenderer(content: CompactAmountText(amount: 1234)
+            .environmentObject(BudgetStore.previewInstance()))
+        let natural = try #require(renderer.uiImage)
+        renderer.proposedSize = ProposedViewSize(width: 90, height: 8)
+        let short = try #require(renderer.uiImage)
+        #expect(short.size.height == natural.size.height)
+    }
+
+    @Test @MainActor func longGoalBalanceStaysInsideItsColumn() throws {
+        let badge = GoalBadge(symbol: "target", label: "Has a target")
+        let renderer = ImageRenderer(content: CompactAmountText(amount: -12_345_678_901, isBalance: true, badge: badge)
+            .environmentObject(BudgetStore.previewInstance())
+            .dynamicTypeSize(.xxxLarge))
+        let fullSize = try #require(renderer.uiImage)
+        renderer.proposedSize = ProposedViewSize(width: 60, height: nil)
+        let image = try #require(renderer.uiImage)
+        #expect(image.size.width <= 60)
+        #expect(image.size.height < fullSize.size.height)
+    }
+
     /// Fusing squares corners, never the card's size. The corners themselves are
     /// asserted in `cardShapeSquaresOnlyTheEdgeThatDocks`; a pixel diff of the
     /// header isn't reliable under `ImageRenderer`.
