@@ -147,6 +147,9 @@ struct AmountInputFieldTests {
         #expect(textField.text == "1,234.50")
         #expect(!coordinator.paste("not an amount"))
         #expect(box.value == "1234.50")
+        // The pasted amount's cents are full; the next digit starts over.
+        coordinator.type("7")
+        #expect(box.value == "0.07")
     }
 
     /// While the caller's sign can't flip (a transfer with no partner, say),

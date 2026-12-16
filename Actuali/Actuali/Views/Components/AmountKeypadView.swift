@@ -78,7 +78,7 @@ private struct AmountKeypadKey {
 }
 
 /// Builds equally sized keypad columns. The calculator's last column reserves
-/// fixed-size rows for delete and sign, letting Done fill the remaining space.
+/// fixed-size rows for delete, sign and paste, letting Done fill the remaining space.
 @MainActor
 private func installKeypadColumns(
     _ columns: [[AmountKeypadKey]],
@@ -127,11 +127,10 @@ private func installKeypadColumns(
 ///
 ///     1  2  3   ÷  ⌫
 ///     4  5  6   ×  ±
-///     7  8  9   −  Done
-///     .  0  00  +
+///     7  8  9   −  Paste
+///     .  0  00  +  Done
 ///
-/// The last column stacks delete, ± (where the field has a sign), Paste and
-/// Done. On iOS 26 the keys are Liquid Glass.
+/// On iOS 26 the keys are Liquid Glass.
 ///
 /// The system decimal pad can't carry operator or Done keys, and a bar of
 /// them floating above it read as a second keyboard. ± only shows where the
@@ -231,7 +230,7 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
             style: .function,
             glass: true
         ) {
-            // The clipboard is read only on tap; iOS asks the first time.
+            // Read only on tap, so iOS's paste prompt shows only then.
             if !onPaste(UIPasteboard.general.string ?? "") {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
             }
