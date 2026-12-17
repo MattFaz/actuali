@@ -193,8 +193,9 @@ struct TransactionBulkActionBar: View {
                 Button {
                     let selected = selectedTransactions
                     Task {
-                        await budgetStore.mergeTransactions(selected[0], selected[1])
-                        selectedIds.removeAll()
+                        if await budgetStore.mergeTransactions(selected[0], selected[1]) {
+                            selectedIds.removeAll()
+                        }
                     }
                 } label: {
                     iconLabel("arrow.triangle.merge")
