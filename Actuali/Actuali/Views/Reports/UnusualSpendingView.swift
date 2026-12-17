@@ -25,6 +25,7 @@ struct UnusualSpendingView: View {
     @Environment(\.locale) private var locale
     @Binding var alerts: [UnusualSpending]
     let dismissals: SpendingDismissals
+    @State private var reasons: [String: UnusualSpendingAI.Reason] = [:]
 
     var body: some View {
         if let alert = alerts.first {
@@ -39,16 +40,29 @@ struct UnusualSpendingView: View {
                 } else {
                     Text("\(amount) this month. Median monthly spending over the previous 3 months: \(median).")
                 }
+                AIReviewSection(
+                    feature: .unusualSpending, header: "Possible reason", action: "Explain with AI",
+                    setup: "Set up AI in More → AI Assistant to explain alerts.",
+                    actionID: "unusualSpending.explain", provided: .init(spendingAlert: .init(alert)),
+                    prompt: UnusualSpendingAI.prompt, parse: UnusualSpendingAI.reason, result: Binding { reasons[alert.id] } set: { reasons[alert.id] = $0 }
+                ) { reason in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: reason.title).bold()
+                        Text(verbatim: reason.tip)
+                    }
+                }
+                .id(alert.id)
+                .padding(.vertical, 4)
                 Button("Dismiss") {
                     dismissals.dismiss(alert.id)
                     alerts.removeFirst()
                 }
                 .accessibilityIdentifier("unusualSpending.dismiss")
             }
+            .font(.subheadline)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
             .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal)
         }
     }
 }

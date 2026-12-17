@@ -34,6 +34,7 @@ protocol AIBudgetData {
 struct AIProvided: Sendable, Equatable {
     var rulePair: RuleSuggestionAI.Pair?
     var recurringPayees: [String] = []
+    var spendingAlert: UnusualSpendingAI.Alert?
     var inboxCounts: [SmartInboxAI.Kind: Int] = [:]
     var monthlyTrends: MonthlyReviewAI.Trends?
     var question = ""
@@ -56,6 +57,7 @@ struct AIContext: Sendable, Equatable {
     private(set) var report: [AIData: [String]] = [:]
     let rulePair: RuleSuggestionAI.Pair?
     let recurringPayees: [String]
+    let spendingAlert: UnusualSpendingAI.Alert?
     let inboxCounts: [SmartInboxAI.Kind: Int]
     let monthlyTrends: MonthlyReviewAI.Trends?
     let question: String
@@ -77,6 +79,7 @@ struct AIContext: Sendable, Equatable {
         feature = access.feature
         rulePair = access.sharing(.rulePair, provided.rulePair) ?? nil
         recurringPayees = access.sharing(.recurringPayees, Array(provided.recurringPayees.prefix(30))) ?? []
+        spendingAlert = access.sharing(.spendingAlert, provided.spendingAlert) ?? nil
         inboxCounts = access.sharing(.inboxCounts, provided.inboxCounts) ?? [:]
         monthlyTrends = access.sharing(.monthlyTrends, provided.monthlyTrends) ?? nil
         question = access.sharing(.question, provided.question) ?? ""
@@ -104,6 +107,7 @@ struct AIManifest: Sendable, Equatable {
             switch data {
             case .rulePair: (data, context.rulePair == nil ? 0 : 1)
             case .recurringPayees: (data, context.recurringPayees.count)
+            case .spendingAlert: (data, context.spendingAlert == nil ? 0 : 1)
             case .inboxCounts: (data, context.inboxCounts.count)
             case .cashFlow, .reportPayees, .reportCategories, .reportTransactions, .balances, .allocations, .payments, .recentQuestions:
                 (data, context.report[data]?.count ?? 0)

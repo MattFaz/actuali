@@ -76,6 +76,8 @@ MonthlyReviewEvalTests checks synthetic surplus and deficit summaries with quali
 
 SubscriptionEvalTests checks whether the model separates subscriptions from recurring household bills using synthetic payee names.
 
+UnusualSpendingEvalTests checks which everyday reason the model picks for synthetic purchase and category alerts.
+
 SmartInboxEvalTests checks which review task the model prioritizes using synthetic suggestion counts.
 
 RuleSuggestionEvalTests checks whether the model flags broad merchants and recognizes specialist payees using synthetic names and categories.
