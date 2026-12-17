@@ -68,6 +68,30 @@ struct ParseAndQueueTransactionIntentTests {
         #expect(pendingStore.imports.count == 1)
     }
 
+    @Test func sharedConfirmationQueuesOnlyTransactionFields() async throws {
+        let budgetId = try makeOnDiskBudget()
+        defer { try? BudgetFileManager.shared.deleteBudget(budgetId) }
+        let store = BudgetStore.previewInstance()
+        store.currentBudgetId = budgetId
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pendingStore = PendingImportStore(fileURL: url)
+
+        let item = try await ParseAndQueueTransactionIntent.queue(
+            text: "Booking ZX5821\nHotel: Bay Inn\nTotal: USD 45.25",
+            confirmation: true,
+            store: store,
+            pendingImportStore: pendingStore
+        )
+
+        #expect(pendingStore.imports.map(\.id) == [item.id])
+        #expect(item.originBudgetId == budgetId)
+        #expect(item.amount == 45.25)
+        #expect(item.payee == "Bay Inn")
+        let saved = try String(contentsOf: url, encoding: .utf8)
+        #expect(!saved.contains("ZX5821"))
+    }
+
     @Test func readinessFailureIsSurfacedWithoutQueuing() async throws {
         let budgetStore = BudgetStore.previewInstance()
         budgetStore.currentBudgetId = "missing-\(UUID().uuidString)"

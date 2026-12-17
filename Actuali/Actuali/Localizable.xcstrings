@@ -72778,6 +72778,98 @@
         }
       }
     },
+    "Import Transaction from Email" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transaktion aus E-Mail importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Transaction from Email"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar transacción desde un correo electrónico"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer une transaction depuis un e-mail"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa transazione da un’email"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transactie uit e-mail importeren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar transação de um e-mail"
+          }
+        }
+      }
+    },
+    "Import Transaction from Screenshot" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transaktion aus Bildschirmfoto importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Transaction from Screenshot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar transacción desde una captura de pantalla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer une transaction depuis une capture d’écran"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa transazione da uno screenshot"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transactie uit schermafbeelding importeren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar transação de uma captura de tela"
+          }
+        }
+      }
+    },
     "Import Transaction from Text" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -83120,6 +83212,52 @@
         }
       }
     },
+    "No transaction text found. Share the message or a clearer screenshot." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Transaktionstext gefunden. Teile die Nachricht oder ein deutlicheres Bildschirmfoto."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No transaction text found. Share the message or a clearer screenshot."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró texto de la transacción. Comparte el mensaje o una captura más clara."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun texte de transaction trouvé. Partagez le message ou une capture d’écran plus nette."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun testo della transazione trovato. Condividi il messaggio o uno screenshot più chiaro."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen transactietekst gevonden. Deel het bericht of een duidelijkere schermafbeelding."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum texto de transação encontrado. Compartilhe a mensagem ou uma captura de tela mais nítida."
+          }
+        }
+      }
+    },
     "No transactions" : {
       "comment" : "Empty state when an account has no transactions",
       "extractionState" : "stale",
@@ -87013,6 +87151,144 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pago / Saldo zero"
+          }
+        }
+      }
+    },
+    "Read a screenshot on this device and queue a transaction for review in Actuali." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Bildschirmfoto auf diesem Gerät lesen und die Transaktion zur Überprüfung in Actuali vormerken."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read a screenshot on this device and queue a transaction for review in Actuali."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lee una captura en este dispositivo y deja la transacción pendiente de revisión en Actuali."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lisez une capture d’écran sur cet appareil et ajoutez la transaction à vérifier dans Actuali."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leggi uno screenshot su questo dispositivo e metti la transazione in coda per la verifica in Actuali."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lees een schermafbeelding op dit apparaat en zet de transactie klaar voor controle in Actuali."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leia uma captura de tela neste dispositivo e coloque a transação na fila para revisão no Actuali."
+          }
+        }
+      }
+    },
+    "Screenshot" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfoto"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captura de pantalla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture d’écran"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schermafbeelding"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captura de tela"
+          }
+        }
+      }
+    },
+    "Share order, booking or payment text for review in Actuali." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestell-, Buchungs- oder Zahlungstext zur Überprüfung in Actuali teilen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share order, booking or payment text for review in Actuali."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparte el texto de un pedido, una reserva o un pago para revisarlo en Actuali."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partagez le texte d’une commande, d’une réservation ou d’un paiement pour vérification dans Actuali."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi il testo di un ordine, una prenotazione o un pagamento per la verifica in Actuali."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deel de tekst van een bestelling, boeking of betaling ter controle in Actuali."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhe o texto de um pedido, reserva ou pagamento para revisão no Actuali."
           }
         }
       }
