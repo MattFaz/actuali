@@ -12,7 +12,7 @@ struct SubscriptionsReportView: View {
         Set(candidates.filter { !$0.isScheduled }.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()
     }
 
-    /// The unscheduled charges AI named. They move out of the full list, so no charge is listed twice.
+    /// The unscheduled charges AI named. The full list holds only scheduled charges, so no charge is listed twice.
     nonisolated static func possible(_ candidates: [SubscriptionCandidate], matching names: Set<String>?) -> [SubscriptionCandidate] {
         guard let names else { return [] }
         return candidates.filter { !$0.isScheduled && names.contains($0.latest.payeeName ?? "") }
@@ -55,11 +55,10 @@ struct SubscriptionsReportView: View {
                             }
                             .id(names)
                         }
-                        let shown = Set(Self.possible(candidates, matching: likely).map(\.id))
-                        let rest = candidates.filter { !shown.contains($0.id) }
-                        if !rest.isEmpty {
+                        let scheduled = candidates.filter(\.isScheduled)
+                        if !scheduled.isEmpty {
                             Section("All recurring charges") {
-                                ForEach(rest) { row($0).accessibilityIdentifier("subscriptions.charge.\($0.id)") }
+                                ForEach(scheduled) { row($0).accessibilityIdentifier("subscriptions.charge.\($0.id)") }
                             }
                         }
                     }
@@ -91,13 +90,8 @@ struct SubscriptionsReportView: View {
                 if let account = store.accounts.first(where: { $0.id == candidate.latest.accountId }) {
                     Text(account.name)
                 }
-                HStack {
-                    frequency(candidate.cadence)
-                    if candidate.isScheduled {
-                        Label("Scheduled", systemImage: "calendar")
-                    }
-                }
-                .foregroundStyle(.secondary)
+                frequency(candidate.cadence)
+                    .foregroundStyle(.secondary)
                 change(candidate.monthlyChange)
             }
         }
