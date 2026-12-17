@@ -23,6 +23,12 @@ struct SubscriptionsReportView: View {
         candidates.filter(\.isScheduled)
     }
 
+    /// Unscheduled charges AI didn't name, or all of them before AI runs or with AI off, so no detected charge goes unlisted.
+    nonisolated static func others(_ candidates: [SubscriptionCandidate], matching names: Set<String>?) -> [SubscriptionCandidate] {
+        let suggested = Set(possible(candidates, matching: names).map(\.id))
+        return candidates.filter { !$0.isScheduled && !suggested.contains($0.id) }
+    }
+
     var body: some View {
         Group {
             if let loadError {
@@ -64,6 +70,12 @@ struct SubscriptionsReportView: View {
                         if !scheduled.isEmpty {
                             Section("All recurring charges") {
                                 ForEach(scheduled) { row($0).accessibilityIdentifier("subscriptions.charge.\($0.id)") }
+                            }
+                        }
+                        let others = Self.others(candidates, matching: likely)
+                        if !others.isEmpty {
+                            Section("Other recurring charges") {
+                                ForEach(others) { row($0).accessibilityIdentifier("recurring.other.\($0.id)") }
                             }
                         }
                     }

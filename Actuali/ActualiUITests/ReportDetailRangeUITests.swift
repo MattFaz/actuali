@@ -18,9 +18,10 @@ final class ReportDetailRangeUITests: XCTestCase {
         XCTAssertTrue(recurring.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["subscriptions.totalScope"].exists)
         XCTAssertFalse(app.buttons["recurring.identify"].exists)
-        // The full list holds scheduled charges only: Comcast has no schedule in the demo budget.
+        // Scheduled charges are in the full list; with AI off, unscheduled ones such as Comcast are under Other.
         XCTAssertTrue(app.staticTexts["Netflix"].exists)
-        XCTAssertFalse(app.staticTexts["Comcast"].exists)
+        XCTAssertTrue(app.staticTexts["Other recurring charges"].exists)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Comcast").count, 1)
         recurring.tap()
     }
 

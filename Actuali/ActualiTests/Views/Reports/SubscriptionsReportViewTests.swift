@@ -33,4 +33,15 @@ struct SubscriptionsReportViewTests {
         #expect(SubscriptionsReportView.listed([rent, gym]).map(\.id) == [rent.id])
         #expect(SubscriptionsReportView.possible([rent, gym], matching: ["Rent", "Gym"]).map(\.id) == [gym.id])
     }
+
+    @Test func everyChargeIsListedOnce() throws {
+        let rent = try named("Rent", scheduled: true), gym = try named("Gym", scheduled: false)
+        let cafe = try named("Corner Cafe", scheduled: false), all = [rent, gym, cafe]
+        #expect(SubscriptionsReportView.others(all, matching: nil).map(\.id) == [gym.id, cafe.id])
+        for names: Set<String>? in [nil, [], ["Gym"], ["Rent", "Gym", "Corner Cafe"]] {
+            let sections = [SubscriptionsReportView.possible(all, matching: names), SubscriptionsReportView.listed(all),
+                            SubscriptionsReportView.others(all, matching: names)].flatMap { $0.map(\.id) }
+            #expect(sections.sorted() == all.map(\.id).sorted())
+        }
+    }
 }
