@@ -8,7 +8,6 @@ enum AIData: String, CaseIterable, Sendable {
     case categoryNames
     case rulePair
     case inboxCounts
-    case recurringPayees
     case spendingAlert
     case monthlyTrends
     case cashFlow, reportPayees, reportCategories, reportTransactions, balances, allocations, payments, recentQuestions
@@ -18,7 +17,6 @@ enum AIData: String, CaseIterable, Sendable {
     var title: String {
         switch self {
         case .rulePair: String(localized: "Suggested payee and category")
-        case .recurringPayees: String(localized: "Payee Names")
         case .spendingAlert: String(localized: "Unusual spending alert")
         case .inboxCounts: String(localized: "Suggestion counts")
         case .monthlyTrends: String(localized: "Monthly trends")
@@ -57,8 +55,6 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     case ruleSuggestions
     case payeeCleanup
     case smartInbox
-    // The raw value is a UserDefaults key (usage log, sharing toggles), so it keeps the old name.
-    case recurringTransactions = "subscriptions"
     case unusualSpending
     case monthlyReview
 
@@ -156,19 +152,6 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 usesLabel: String(localized: "Reviews"),
                 costLabel: String(localized: "Estimated cost per review"),
                 neverSent: String(localized: "AI receives the selected payee label and up to 30 payee names. Actuali adds no amounts, dates, notes or account details.")
-            )
-        case .recurringTransactions:
-            Definition(
-                title: String(localized: "Recurring Transactions"),
-                required: [.recurringPayees], optional: [],
-                // Estimated for 500 input and 80 output tokens.
-                models: Definition.Models(
-                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.0027),
-                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.00015)
-                ),
-                usesLabel: String(localized: "Reviews"),
-                costLabel: String(localized: "Estimated cost per review"),
-                neverSent: String(localized: "AI receives up to 30 names of recurring payees that have no schedule. Amounts, dates, notes and accounts stay on this device.")
             )
         case .unusualSpending:
             Definition(

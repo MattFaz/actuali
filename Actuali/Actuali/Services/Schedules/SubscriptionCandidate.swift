@@ -37,6 +37,7 @@ struct SubscriptionCandidate: Identifiable {
         }
     }
 
+    let key: Key
     let charges: [Transaction]
     let cadence: Cadence
     let isScheduled: Bool
@@ -54,6 +55,18 @@ struct SubscriptionCandidate: Identifiable {
 
     var monthlyCost: Int {
         cadence.monthlyCost(latest)
+    }
+
+    /// A schedule for this charge: its payee, account and cadence, from the latest charge's date and amount.
+    var scheduleFields: ScheduleFormFields {
+        let start = DayDate(yyyymmdd: latest.date)!
+        let config = switch cadence {
+        case .weekly: RecurConfig(frequency: .weekly, start: start)
+        case .monthly, .quarterly: RecurConfig(frequency: .monthly, interval: 12 / cadence.rawValue, start: start)
+        case .yearly: RecurConfig(frequency: .yearly, start: start)
+        }
+        return ScheduleFormFields(payeeId: key.payee, accountId: key.account, amount: .fixed(latest.amount),
+                                  amountOp: .isApprox, date: .recurring(config))
     }
 
     var monthlyChange: Int {
@@ -76,6 +89,7 @@ struct SubscriptionCandidate: Identifiable {
               today <= cadence.latestNext(after: last).adding(days: 2)
         else { return nil }
 
+        self.key = key
         self.charges = charges
         self.cadence = cadence
         isScheduled = charges.contains { $0.schedule != nil } || schedules.contains {
