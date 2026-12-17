@@ -57,14 +57,15 @@ struct ReconcileView: View {
                 }
             }
             .task {
-                guard let clearedBalance = await budgetStore.clearedBalance(accountId: account.id) else {
-                    isLoading = false
-                    return
+                let clearedBalance = await budgetStore.clearedBalance(accountId: account.id)
+                guard !Task.isCancelled else { return }
+
+                if balanceText.isEmpty, let clearedBalance {
+                    balanceText = AmountInputField.text(
+                        for: Double(clearedBalance) / 100,
+                        conventionalAmountEntry: budgetStore.conventionalAmountEntry
+                    )
                 }
-                balanceText = AmountInputField.text(
-                    for: Double(clearedBalance) / 100,
-                    conventionalAmountEntry: budgetStore.conventionalAmountEntry
-                )
                 isLoading = false
             }
         }
@@ -100,23 +101,36 @@ struct ReconciliationBanner: View {
                                 .foregroundStyle(.green)
                                 .accessibilityIdentifier("reconciliationBanner.allReconciled")
 
-                            Button {
-                                Task { await lockTransactions() }
-                            } label: {
-                                actionLabel("Lock transactions")
+                            HStack(spacing: 8) {
+                                Button {
+                                    Task { await lockTransactions() }
+                                } label: {
+                                    actionLabel("Lock transactions")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .buttonBorderShape(.roundedRectangle(radius: 10))
+                                .controlSize(.small)
+                                .disabled(isWorking || isLoading)
+                                .accessibilityIdentifier("reconciliationBanner.lock")
+
+                                Button {
+                                    targetBalance = nil
+                                } label: {
+                                    actionLabel("Exit reconciliation")
+                                }
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.roundedRectangle(radius: 10))
+                                .controlSize(.small)
+                                .disabled(isWorking)
+                                .accessibilityIdentifier("reconciliationBanner.exit")
                             }
-                            .buttonStyle(.borderedProminent)
-                            .buttonBorderShape(.roundedRectangle(radius: 10))
-                            .controlSize(.small)
-                            .disabled(isWorking || isLoading)
-                            .accessibilityIdentifier("reconciliationBanner.lock")
                         } else {
                             Text(
                                 String(
                                     format: String(localized: "reconcile.differenceMessage"),
-                                    budgetStore.formatCurrency(clearedBalance),
+                                    budgetStore.displayBalance(clearedBalance),
                                     differenceText(difference),
-                                    budgetStore.formatCurrency(target)
+                                    budgetStore.displayBalance(target)
                                 )
                             )
                             .multilineTextAlignment(.center)
@@ -194,9 +208,6 @@ struct ReconciliationBanner: View {
     }
 
     private func loadClearedBalance() async {
-        isLoading = true
-        clearedBalance = nil
-
         let balance = await budgetStore.clearedBalance(accountId: account.id)
         guard !Task.isCancelled else { return }
 
@@ -214,7 +225,7 @@ struct ReconciliationBanner: View {
     }
 
     private func differenceText(_ cents: Int) -> String {
-        (cents > 0 ? "+" : "") + budgetStore.formatCurrency(cents)
+        (cents > 0 ? "+" : "") + budgetStore.displayBalance(cents)
     }
 
     private func lockTransactions() async {
@@ -229,11 +240,10 @@ struct ReconciliationBanner: View {
     private func createAdjustment(_ difference: Int) async {
         isWorking = true
         defer { isWorking = false }
-        guard await budgetStore.createReconciliationAdjustment(
+        await budgetStore.createReconciliationAdjustment(
             accountId: account.id,
             amountCents: difference
-        ) else { return }
-        retryCount += 1
+        )
     }
 }
 
