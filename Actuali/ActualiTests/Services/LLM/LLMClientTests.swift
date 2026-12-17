@@ -440,6 +440,37 @@ struct AIContextTests {
         }
     }
 
+    @Test(arguments: LLMProvider.allCases)
+    func unusualSpendingSharesOnlyTheAlertNameAndMultiple(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden])
+        let access = AIDataAccess(feature: .unusualSpending)
+        let alert = UnusualSpending(id: "transaction.tx-secret", name: "Qantas", transactionDate: 20_261_203, amount: 98765, median: 32100)
+        let provided = AIProvided(recurringPayees: ["Payee secret"], spendingAlert: .init(alert), question: "Secret question",
+                                  transactionDescription: "Private", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .spendingAlert, count: 1)])
+        let prompt = try UnusualSpendingAI.prompt(context, locale: .current)
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("Qantas") && text.contains("One purchase was 3.1 times"))
+        for secret in ["98765", "987.65", "32100", "321.00", "20261203", "tx-secret", "Payee secret", "Private", "Secret", "cat-secret"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .subscriptions), provided: provided, budget: budget)
+        #expect(other.spendingAlert == nil)
+        #expect(throws: LLMError.invalidResponse) { try UnusualSpendingAI.prompt(other, locale: .current) }
+        #expect(try UnusualSpendingAI.reason(#"{"reason":"travel"}"#, in: context) == .travel)
+        for reply in ["{}", #"{"reason":""}"#, #"{"reason":"Travel"}"#, #"{"reason":"You spent $987"}"#] {
+            #expect(throws: LLMError.invalidResponse) { try UnusualSpendingAI.reason(reply, in: context) }
+        }
+        #expect(throws: LLMError.invalidResponse) { try UnusualSpendingAI.reason(#"{"reason":"travel"}"#, in: other) }
+        let category = AIContext(access: access, provided: .init(spendingAlert: .init(UnusualSpending(
+            id: "x", name: "Bills: Electricity", transactionDate: nil, amount: 3000, median: 1000
+        ))), budget: budget)
+        #expect(try UnusualSpendingAI.prompt(category, locale: .current).text == #"Category: "Bills: Electricity". This month's spending is 3.0 times a typical month."#)
+    }
+
     @Test func inboxRestrictsModelToAvailableSuggestions() throws {
         for counts: [SmartInboxAI.Kind: Int] in [[.rule: 10], [.category: 2, .priceRise: 1, .duplicate: 0]] {
             let context = AIContext(access: .init(feature: .smartInbox), provided: .init(inboxCounts: counts), budget: StubBudget([]))
