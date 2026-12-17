@@ -8435,6 +8435,12 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// Even a one-cent adjustment must be visible before the user creates it.
+    func reconciliationAmount(_ cents: Int, signed: Bool = false) -> String {
+        guard !hideBalances else { return Self.hiddenBalanceText }
+        return (signed && cents > 0 ? "+" : "") + formatCurrency(cents)
+    }
+
     /// Cleared balance for one account — the figure reconciliation compares
     /// against the bank. Nil when no budget is open or the read fails.
     func clearedBalance(accountId: String) async -> Int? {
@@ -8493,16 +8499,21 @@ final class BudgetStore: ObservableObject {
 
     /// Finish reconciling: lock every cleared, not-yet-reconciled transaction
     /// in the account (reconciled = true), like upstream's lockTransactions.
-    /// Returns the number of rows locked; 0 with `error` set on failure.
+    /// A successful no-op is distinct from a failed read or sync write.
     @discardableResult
-    func lockClearedTransactions(accountId: String) async -> Int {
+    func lockClearedTransactions(accountId: String) async -> Bool {
         do {
-            guard let database, let syncClient else {
+            guard let database else {
                 throw BudgetStoreError.syncNotConfigured
             }
             let transactions = try await database.fetchClearedUnreconciledTransactions(
                 accountId: accountId
             )
+            guard !transactions.isEmpty else { return true }
+            guard let syncClient else {
+                throw BudgetStoreError.syncNotConfigured
+            }
+
             let locked = transactions.map { transaction in
                 var locked = transaction
                 locked.reconciled = true
@@ -8510,10 +8521,10 @@ final class BudgetStore: ObservableObject {
             }
             try await syncClient.updateTransactions(locked, changedFields: ["reconciled"])
             await refreshDataOnly()
-            return locked.count
+            return true
         } catch {
             self.error = String(format: String(localized: "Failed to lock transactions: %@"), error.localizedDescription)
-            return 0
+            return false
         }
     }
 

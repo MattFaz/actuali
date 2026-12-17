@@ -19,6 +19,31 @@ final class ReconciliationUITests: XCTestCase {
     }
 
     @MainActor
+    private func reconcileAtCurrentBalance(in app: XCUIApplication) -> XCUIElement {
+        // Reconcile sits in the toolbar's overflow menu.
+        let moreButton = app.navigationBars.buttons["More"]
+        XCTAssertTrue(moreButton.waitForExistence(timeout: 10))
+        moreButton.tap()
+
+        let reconcileButton = app.buttons["Reconcile"]
+        XCTAssertTrue(reconcileButton.waitForExistence(timeout: 10))
+        reconcileButton.tap()
+
+        XCTAssertTrue(app.staticTexts[
+            "Enter the current balance of your bank account that you want to reconcile with:"
+        ].waitForExistence(timeout: 10))
+        let submit = app.buttons["reconcile.submit"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 10))
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: submit)
+        waitForExpectations(timeout: 10)
+        submit.tap()
+
+        let allReconciled = app.descendants(matching: .any)["reconciliationBanner.allReconciled"].firstMatch
+        XCTAssertTrue(allReconciled.waitForExistence(timeout: 10))
+        return allReconciled
+    }
+
+    @MainActor
     func testTappingDotTogglesClearedStatus() {
         let app = openChaseChecking()
 
@@ -60,21 +85,10 @@ final class ReconciliationUITests: XCTestCase {
             )
         ).count, 0, "demo data starts with nothing reconciled")
 
-        // Reconcile sits in the toolbar's overflow menu, so open that first.
-        let moreButton = app.navigationBars.buttons["More"]
-        XCTAssertTrue(moreButton.waitForExistence(timeout: 10))
-        moreButton.tap()
+        // Submitting the prefilled cleared balance leaves the status above the register.
+        _ = reconcileAtCurrentBalance(in: app)
 
-        let reconcileButton = app.buttons["Reconcile"]
-        XCTAssertTrue(reconcileButton.waitForExistence(timeout: 10))
-        reconcileButton.tap()
-
-        // The bank-balance field prefills with the cleared balance, so the
-        // sheet opens in the balances-match state.
-        let allReconciled = app.staticTexts["All reconciled!"].firstMatch
-        XCTAssertTrue(allReconciled.waitForExistence(timeout: 10))
-
-        app.buttons["Lock Cleared Transactions"].tap()
+        app.buttons["reconciliationBanner.lock"].tap()
 
         // Locking marks every cleared transaction reconciled (blue dot).
         let reconciled = app.buttons.matching(
@@ -84,6 +98,46 @@ final class ReconciliationUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(reconciled.waitForExistence(timeout: 20),
                       "locking should mark cleared transactions as reconciled")
+    }
+
+    @MainActor
+    func testClearingAnotherTransactionUpdatesTheDifferenceAndAdjustmentRestoresMatch() {
+        let app = openChaseChecking()
+        let matched = reconcileAtCurrentBalance(in: app)
+        let pending = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'transaction.status.' AND label == 'Uncleared'")
+        ).firstMatch
+        XCTAssertTrue(pending.waitForExistence(timeout: 10))
+        pending.tap()
+
+        let create = app.buttons["reconciliationBanner.create"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        XCTAssertTrue(matched.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["reconciliationBanner.lock"].exists)
+    }
+
+    @MainActor
+    func testMatchedReconciliationCanBeExitedWithoutLocking() {
+        let app = openChaseChecking()
+        let allReconciled = reconcileAtCurrentBalance(in: app)
+
+        let exit = app.buttons["reconciliationBanner.exit"]
+        XCTAssertTrue(exit.waitForExistence(timeout: 10))
+        exit.tap()
+
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: allReconciled)
+        waitForExpectations(timeout: 10)
+
+        XCTAssertEqual(
+            app.buttons.matching(
+                NSPredicate(
+                    format: "identifier BEGINSWITH 'transaction.status.' AND label == 'Reconciled'"
+                )
+            ).count,
+            0,
+            "exiting must not lock cleared transactions"
+        )
     }
 
     @MainActor
