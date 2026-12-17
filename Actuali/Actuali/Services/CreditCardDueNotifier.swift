@@ -12,6 +12,7 @@ final class CreditCardDueNotifier {
     private struct Inputs: Equatable {
         let accounts: [Account]
         let cycles: [String: CreditCardCycle]
+        let configs: [String: CreditCardConfig]
         let statementDues: [String: [CreditCardCycle.StatementDue]]
         let currencyCode: String
         let narrowSymbol: Bool
@@ -28,8 +29,14 @@ final class CreditCardDueNotifier {
     /// Reminders scheduled at 7, 5, 3, and 1 day before due date.
     nonisolated static let reminderOffsets = [7, 5, 3, 1]
 
+    /// Reminders scheduled at 30 and 7 days before annual fee renewal / card anniversary.
+    nonisolated static let renewalReminderOffsets = [30, 7]
+
     /// Prefix for all credit card due notifications.
     nonisolated static let identifierPrefix = "com.mfazz.Actuali.creditCardDue."
+
+    /// Prefix for credit card annual fee / anniversary notifications.
+    nonisolated static let renewalIdentifierPrefix = "com.mfazz.Actuali.creditCardRenewal."
 
     /// Notification category for credit card payment reminders.
     nonisolated static let categoryIdentifier = "CREDIT_CARD_DUE"
@@ -41,11 +48,16 @@ final class CreditCardDueNotifier {
         "\(identifierPrefix)\(accountId).\(offsetDays)d"
     }
 
+    nonisolated static func renewalRequestIdentifier(accountId: String, offsetDays: Int) -> String {
+        "\(renewalIdentifierPrefix)\(accountId).\(offsetDays)d"
+    }
+
     /// Schedule or cancel notifications based on active credit card cycles,
-    /// statement dues, account balances, and the user's notification setting.
+    /// configs, statement dues, account balances, and the user's notification setting.
     func scheduleNotifications(
         accounts: [Account],
         cycles: [String: CreditCardCycle],
+        configs: [String: CreditCardConfig] = [:],
         statementDues: [String: [CreditCardCycle.StatementDue]] = [:],
         currencyCode: String,
         narrowSymbol: Bool = false,
@@ -55,7 +67,7 @@ final class CreditCardDueNotifier {
         calendar: Calendar = .current
     ) async {
         let authorizationStatus = settings.isEnabled ? await center.authorizationStatus() : .notDetermined
-        let inputs = Inputs(accounts: accounts, cycles: cycles, statementDues: statementDues,
+        let inputs = Inputs(accounts: accounts, cycles: cycles, configs: configs, statementDues: statementDues,
                             currencyCode: currencyCode, narrowSymbol: narrowSymbol,
                             enabled: settings.isEnabled, today: DayDate.today(calendar: calendar, now: now),
                             beforeReminderTime: calendar.component(.hour, from: now) < 9,
@@ -66,9 +78,13 @@ final class CreditCardDueNotifier {
         let accountIds = Set(accounts.map(\.id)).union(cycles.keys)
             .union(previous?.accounts.map(\.id) ?? []).union(previous?.cycles.keys.map(\.self) ?? [])
         guard settings.isEnabled else {
-            // Setting is disabled: clear any pending due-date reminders for known accounts.
+            // Setting is disabled: clear any pending due-date reminders (and any configured renewal reminders).
             let allIds = accountIds.flatMap { accountId in
-                Self.reminderOffsets.map { Self.requestIdentifier(accountId: accountId, offsetDays: $0) }
+                let dueIds = Self.reminderOffsets.map { Self.requestIdentifier(accountId: accountId, offsetDays: $0) }
+                let hadRenewal = configs[accountId]?.annualFeeRenewalDate != nil
+                    || previous?.configs[accountId]?.annualFeeRenewalDate != nil
+                guard hadRenewal else { return dueIds }
+                return dueIds + Self.renewalReminderOffsets.map { Self.renewalRequestIdentifier(accountId: accountId, offsetDays: $0) }
             }
             if !allIds.isEmpty {
                 center.removePendingNotificationRequests(withIdentifiers: allIds)
@@ -100,8 +116,45 @@ final class CreditCardDueNotifier {
         let accountsById = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0) })
         let today = DayDate.today(calendar: calendar, now: now)
 
+        func schedule(id: String, day: DayDate, content: @autoclosure () -> UNMutableNotificationContent) async {
+            let components = DateComponents(year: day.year, month: day.month, day: day.day, hour: 9, minute: 0)
+            guard let scheduledDate = calendar.date(from: components), scheduledDate > now else {
+                center.removePendingNotificationRequests(withIdentifiers: [id])
+                return
+            }
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            do {
+                try await center.add(UNNotificationRequest(identifier: id, content: content(), trigger: trigger))
+            } catch {
+                succeeded = false
+                notifLog.error("Failed to schedule notification: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+
         for accountId in accountIds {
             guard lastInputs == inputs else { return }
+            let renewalIds = Self.renewalReminderOffsets.map { Self.renewalRequestIdentifier(accountId: accountId, offsetDays: $0) }
+            if let account = accountsById[accountId],
+               !account.closed,
+               let config = configs[accountId],
+               let renewalInt = config.annualFeeRenewalDate,
+               let anchor = DayDate(yyyymmdd: renewalInt) {
+                let renewalDate = CreditCardCycle.nextFeeRenewal(anchor: anchor, today: today)
+                for offset in Self.renewalReminderOffsets {
+                    guard lastInputs == inputs else { return }
+                    await schedule(
+                        id: Self.renewalRequestIdentifier(accountId: accountId, offsetDays: offset),
+                        day: renewalDate.adding(days: -offset),
+                        content: Self.makeRenewalContent(
+                            account: account, renewalDate: renewalDate, annualFee: config.annualFee,
+                            currencyCode: currencyCode, narrowSymbol: narrowSymbol
+                        )
+                    )
+                }
+            } else if previous?.configs[accountId]?.annualFeeRenewalDate != nil {
+                center.removePendingNotificationRequests(withIdentifiers: renewalIds)
+            }
+
             let ids = Self.reminderOffsets.map { Self.requestIdentifier(accountId: accountId, offsetDays: $0) }
             let dues = statementDues[accountId]
             let statementDue = dues?.first { today <= $0.dueDate && $0.remainingDue > 0 }
@@ -120,39 +173,14 @@ final class CreditCardDueNotifier {
             let dueDate = statementDue?.dueDate ?? cycle.upcomingDueDate(for: today)
             for offset in Self.reminderOffsets {
                 guard lastInputs == inputs else { return }
-                let reminderDay = dueDate.adding(days: -offset)
-                var components = DateComponents()
-                components.year = reminderDay.year
-                components.month = reminderDay.month
-                components.day = reminderDay.day
-                components.hour = 9
-                components.minute = 0
-
-                // Do not schedule notifications for dates/times already in the past.
-                let id = Self.requestIdentifier(accountId: accountId, offsetDays: offset)
-                guard let scheduledDate = calendar.date(from: components), scheduledDate > now else {
-                    center.removePendingNotificationRequests(withIdentifiers: [id])
-                    continue
-                }
-
-                let content = Self.makeContent(
-                    account: account,
-                    dueDate: dueDate,
-                    offsetDays: offset,
-                    statementDue: statementDue,
-                    currencyCode: currencyCode,
-                    narrowSymbol: narrowSymbol
+                await schedule(
+                    id: Self.requestIdentifier(accountId: accountId, offsetDays: offset),
+                    day: dueDate.adding(days: -offset),
+                    content: Self.makeContent(
+                        account: account, dueDate: dueDate, offsetDays: offset, statementDue: statementDue,
+                        currencyCode: currencyCode, narrowSymbol: narrowSymbol
+                    )
                 )
-
-                let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-                let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
-
-                do {
-                    try await center.add(request)
-                } catch {
-                    succeeded = false
-                    notifLog.error("Failed to schedule notification for \(account.name): \(error.localizedDescription, privacy: .public)")
-                }
             }
         }
         if !succeeded, lastInputs == inputs {
@@ -195,6 +223,34 @@ final class CreditCardDueNotifier {
             content.body = String(format: String(localized: "Current balance %@. Payment due %@."), formattedAmount, dueDateFormatted)
         }
 
+        return content
+    }
+
+    nonisolated static func makeRenewalContent(
+        account: Account,
+        renewalDate: DayDate,
+        annualFee: Int?,
+        currencyCode: String,
+        narrowSymbol: Bool
+    ) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.categoryIdentifier = categoryIdentifier
+        content.userInfo = [accountIdKey: account.id]
+        content.sound = .default
+
+        let renewalDateFormatted = Transaction.formattedDate(from: renewalDate.yyyymmdd, style: .abbreviated)
+        if let annualFee, annualFee > 0 {
+            let formattedFee = CurrencyAmountFormat.string(
+                cents: annualFee,
+                currencyCode: currencyCode,
+                narrowSymbol: narrowSymbol
+            )
+            content.title = String(format: String(localized: "%@ Annual Fee Reminder"), account.name)
+            content.body = String(format: String(localized: "Annual fee of %1$@ renews on %2$@."), formattedFee, renewalDateFormatted)
+        } else {
+            content.title = String(format: String(localized: "%@ Card Anniversary"), account.name)
+            content.body = String(format: String(localized: "Card anniversary on %@."), renewalDateFormatted)
+        }
         return content
     }
 }

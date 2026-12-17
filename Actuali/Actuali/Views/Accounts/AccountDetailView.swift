@@ -726,6 +726,26 @@ struct AccountDetailView: View {
                         }
                     }
                     breakdownRow(String(localized: "Cycle Spend"), value: budgetStore.displayBalance(cycleSpend))
+                    if let config = budgetStore.creditCardConfigs[account.id],
+                       let renewal = CreditCardCycle.upcomingFeeRenewal(
+                           fee: config.annualFee,
+                           renewalDate: config.annualFeeRenewalDate
+                       ) {
+                        let dateStr = Transaction.formattedDate(from: renewal.date.yyyymmdd, style: .abbreviated)
+                        if let fee = renewal.fee, fee > 0 {
+                            breakdownRow(
+                                String(localized: "Annual Fee Renewal"),
+                                value: "\(budgetStore.displayBalance(fee)) · \(dateStr)"
+                            )
+                        } else {
+                            breakdownRow(
+                                String(localized: "Card Anniversary"),
+                                value: config.isNoAnnualFee
+                                    ? "\(String(localized: "No Annual Fee")) · \(dateStr)"
+                                    : dateStr
+                            )
+                        }
+                    }
 
                     if !recentStatements.isEmpty {
                         Divider()

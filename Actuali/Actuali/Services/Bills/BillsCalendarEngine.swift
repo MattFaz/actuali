@@ -257,11 +257,14 @@ enum BillsCalendarEngine: Sendable {
         return items.sorted { $0.date < $1.date }
     }
 
-    /// Projects credit card statement and payment due dates into `BillCalendarItem`s for the month.
+    /// Projects credit card statement and payment due dates (plus any upcoming
+    /// annual fee renewals not already backed by a schedule) into `BillCalendarItem`s.
     static func itemsForCreditCards(
         accounts: [Account],
         cycles: [String: CreditCardCycle],
+        configs: [String: CreditCardConfig] = [:],
         statementDues: [String: [CreditCardCycle.StatementDue]] = [:],
+        schedules: [ScheduleSummary] = [],
         year: Int,
         month: Int,
         today: DayDate = .today()
@@ -335,6 +338,35 @@ enum BillsCalendarEngine: Sendable {
                         relativeDueText: dueText
                     )
                 )
+            }
+
+            // ponytail: no transaction lookup here, so a fee whose date has passed is
+            // left to the card's payment-due item, which already carries the posted
+            // amount. Upgrade path: match the posted fee transaction and mark .paid.
+            if let config = configs[account.id],
+               let fee = config.annualFee, fee > 0,
+               let renewalInt = config.annualFeeRenewalDate,
+               let anchor = DayDate(yyyymmdd: renewalInt),
+               !schedules.contains(where: { $0.id == config.annualFeeScheduleId && $0.accountId == account.id && !$0.completed }) {
+                let monthStart = DayDate(year: year, month: month, day: 1)
+                let renewalDate = CreditCardCycle.nextFeeRenewal(anchor: anchor, today: monthStart)
+                if renewalDate.year == year, renewalDate.month == month, renewalDate >= today {
+                    let feeStatus: ScheduleStatus = renewalDate == today ? .due : .upcoming
+                    items.append(
+                        BillCalendarItem(
+                            id: "cc_fee_\(account.id)_\(renewalDate.yyyymmdd)",
+                            date: renewalDate,
+                            title: String(format: String(localized: "%@ Annual Fee"), account.name),
+                            amount: -fee,
+                            categoryName: String(localized: "Annual Fee"),
+                            accountName: account.name,
+                            accountId: account.id,
+                            status: feeStatus,
+                            kind: .creditCard,
+                            relativeDueText: relativeDueText(for: renewalDate, today: today, status: feeStatus)
+                        )
+                    )
+                }
             }
         }
 
