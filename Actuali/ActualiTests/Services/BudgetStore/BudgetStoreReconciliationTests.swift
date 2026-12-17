@@ -237,13 +237,8 @@ struct BudgetStoreReconciliationTests {
         try insertRow(url, id: "other-account", acct: "acct-2", amount: -400, cleared: true)
         try insertRow(url, id: "deleted", amount: -100, cleared: true, tombstone: true)
 
-        let result = await store.lockClearedTransactions(accountId: "acct-1")
-        guard case .success(let locked) = result else {
-            Issue.record("Expected cleared transactions to lock successfully")
-            return
-        }
-
-        #expect(locked == 3)
+        let didLock = await store.lockClearedTransactions(accountId: "acct-1")
+        #expect(didLock)
         for id in ["cleared-1", "cleared-parent", "cleared-child"] {
             let updated = try #require(try row(url, id: id))
             #expect(updated["reconciled"] == 1, "expected \(id) to be locked")
@@ -262,13 +257,8 @@ struct BudgetStoreReconciliationTests {
         let store = BudgetStore.previewInstance()
         store.configureForTesting(database: database, syncClient: nil)
 
-        let result = await store.lockClearedTransactions(accountId: "acct-1")
-        guard case .success(let locked) = result else {
-            Issue.record("An empty reconciliation should be a successful no-op")
-            return
-        }
-
-        #expect(locked == 0)
+        let didLock = await store.lockClearedTransactions(accountId: "acct-1")
+        #expect(didLock)
     }
 
     @Test func lockClearedTransactionsReportsFailureWhenSyncIsNotConfigured() async throws {
@@ -278,13 +268,11 @@ struct BudgetStoreReconciliationTests {
         store.configureForTesting(database: database, syncClient: nil)
         try insertRow(url, id: "cleared", amount: -500, cleared: true)
 
-        let result = await store.lockClearedTransactions(accountId: "acct-1")
-        if case .failure = result {
-            let unchanged = try #require(try row(url, id: "cleared"))
-            #expect(unchanged["reconciled"] == 0)
-            return
-        }
-        Issue.record("A missing sync client must not report reconciliation success")
+        let didLock = await store.lockClearedTransactions(accountId: "acct-1")
+        #expect(!didLock)
+
+        let unchanged = try #require(try row(url, id: "cleared"))
+        #expect(unchanged["reconciled"] == 0)
     }
 
     // MARK: - Adjustment transaction

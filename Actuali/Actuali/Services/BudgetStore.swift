@@ -8355,7 +8355,7 @@ final class BudgetStore: ObservableObject {
     /// in the account (reconciled = true), like upstream's lockTransactions.
     /// A successful no-op is distinct from a failed read or sync write.
     @discardableResult
-    func lockClearedTransactions(accountId: String) async -> Result<Int, Error> {
+    func lockClearedTransactions(accountId: String) async -> Bool {
         do {
             guard let database else {
                 throw BudgetStoreError.syncNotConfigured
@@ -8363,7 +8363,7 @@ final class BudgetStore: ObservableObject {
             let transactions = try await database.fetchClearedUnreconciledTransactions(
                 accountId: accountId
             )
-            guard !transactions.isEmpty else { return .success(0) }
+            guard !transactions.isEmpty else { return true }
             guard let syncClient else {
                 throw BudgetStoreError.syncNotConfigured
             }
@@ -8375,10 +8375,10 @@ final class BudgetStore: ObservableObject {
             }
             try await syncClient.updateTransactions(locked, changedFields: ["reconciled"])
             await refreshDataOnly()
-            return .success(locked.count)
+            return true
         } catch {
             self.error = String(format: String(localized: "Failed to lock transactions: %@"), error.localizedDescription)
-            return .failure(error)
+            return false
         }
     }
 

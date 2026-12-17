@@ -82,6 +82,8 @@ struct ReconciliationBanner: View {
     let account: Account
 
     @State private var clearedBalance: Int?
+    @State private var loadedTarget: Int?
+    @State private var loadedAccountID: String?
     @State private var isLoading = true
     @State private var isWorking = false
     @State private var retryCount = 0
@@ -114,7 +116,7 @@ struct ReconciliationBanner: View {
                                 .accessibilityIdentifier("reconciliationBanner.lock")
 
                                 Button {
-                                    targetBalance = nil
+                                    exitReconciliation()
                                 } label: {
                                     actionLabel("Exit reconciliation")
                                 }
@@ -150,7 +152,7 @@ struct ReconciliationBanner: View {
                                 .accessibilityIdentifier("reconciliationBanner.create")
 
                                 Button {
-                                    targetBalance = nil
+                                    exitReconciliation()
                                 } label: {
                                     actionLabel("Exit reconciliation")
                                 }
@@ -178,7 +180,7 @@ struct ReconciliationBanner: View {
                             .accessibilityIdentifier("reconciliationBanner.retry")
 
                             Button("Exit reconciliation") {
-                                targetBalance = nil
+                                exitReconciliation()
                             }
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.roundedRectangle(radius: 10))
@@ -202,17 +204,32 @@ struct ReconciliationBanner: View {
                 .listRowBackground(Color.clear)
             }
             .task(id: "\(account.id)-\(target)-\(budgetStore.dataVersion)-\(retryCount)") {
-                await loadClearedBalance()
+                await loadClearedBalance(target: target)
             }
         }
     }
 
-    private func loadClearedBalance() async {
+    private func loadClearedBalance(target: Int) async {
+        if loadedTarget != target || loadedAccountID != account.id || clearedBalance == nil {
+            clearedBalance = nil
+            isLoading = true
+        }
+
         let balance = await budgetStore.clearedBalance(accountId: account.id)
         guard !Task.isCancelled else { return }
 
+        loadedTarget = target
+        loadedAccountID = account.id
         clearedBalance = balance
         isLoading = false
+    }
+
+    private func exitReconciliation() {
+        targetBalance = nil
+        loadedTarget = nil
+        loadedAccountID = nil
+        clearedBalance = nil
+        isLoading = true
     }
 
     private func actionLabel(_ title: LocalizedStringKey) -> some View {
@@ -231,9 +248,8 @@ struct ReconciliationBanner: View {
     private func lockTransactions() async {
         isWorking = true
         defer { isWorking = false }
-        let result = await budgetStore.lockClearedTransactions(accountId: account.id)
-        if case .success = result {
-            targetBalance = nil
+        if await budgetStore.lockClearedTransactions(accountId: account.id) {
+            exitReconciliation()
         }
     }
 
