@@ -2,7 +2,7 @@ import XCTest
 
 final class ReportDetailRangeUITests: XCTestCase {
     @MainActor
-    func testSubscriptionsOpenWithoutAI() {
+    func testRecurringChargesOpenWithoutAI() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-llm.enabled", "NO"]
         app.launch()
@@ -17,12 +17,12 @@ final class ReportDetailRangeUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(recurring.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["subscriptions.totalScope"].exists)
-        XCTAssertFalse(app.buttons["subscriptions.identify"].exists)
+        XCTAssertFalse(app.buttons["recurring.identify"].exists)
         recurring.tap()
     }
 
     @MainActor
-    func testSubscriptionsAskBeforeSharingPayees() {
+    func testRecurringTransactionsAskBeforeSharingPayees() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-llm.enabled", "YES",
                                "-llm.provider", "openAICompatible", "-llm.custom.baseURL", "https://example.invalid/v1",
@@ -31,7 +31,7 @@ final class ReportDetailRangeUITests: XCTestCase {
         let open = app.buttons["reports.subscriptions"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
-        let identify = app.buttons["subscriptions.identify"]
+        let identify = app.buttons["recurring.identify"]
         XCTAssertTrue(identify.waitForExistence(timeout: 10))
         identify.tap()
         let alert = app.alerts.firstMatch

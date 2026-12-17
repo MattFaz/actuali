@@ -27,19 +27,29 @@ struct SubscriptionsReportView: View {
                                     .accessibilityIdentifier("subscriptions.totalScope")
                             }
                         }
-                        let names = Set(candidates.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()
+                        // Only unscheduled charges go to AI: a scheduled one needs nothing.
+                        let unscheduled = candidates.filter { !$0.isScheduled }
+                        let names = Set(unscheduled.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()
                         if !names.isEmpty {
                             AIReviewSection(
-                                feature: .subscriptions, header: "Possible subscriptions", action: "Identify likely subscriptions",
-                                setup: "Set up AI in More → AI Assistant to identify likely subscriptions.",
-                                actionID: "subscriptions.identify", provided: .init(recurringPayees: names),
-                                prompt: SubscriptionAI.prompt, parse: SubscriptionAI.matchingPayees, result: $likely
+                                feature: .recurringTransactions, header: "Possible recurring transactions", action: "Find recurring transactions",
+                                setup: "Set up AI in More → AI Assistant to find recurring transactions without a schedule.",
+                                actionID: "recurring.identify", provided: .init(recurringPayees: names),
+                                prompt: RecurringAI.prompt, parse: RecurringAI.recurringPayees, result: $likely
                             ) { matches in
-                                let selected = candidates.filter { matches.contains($0.latest.payeeName ?? "") }
-                                if selected.isEmpty {
-                                    Text("No likely subscriptions identified.")
-                                } else if let cost = Int(exactly: selected.reduce(Int128(0)) { $0 + Int128($1.monthlyCost) }) {
-                                    LabeledContent("Estimated monthly cost of likely subscriptions", value: store.displayBalance(cost))
+                                let found = unscheduled.filter { matches.contains($0.latest.payeeName ?? "") }
+                                if found.isEmpty {
+                                    Text("No unscheduled recurring transactions found.")
+                                } else {
+                                    ForEach(found) { candidate in
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            LabeledContent(candidate.latest.payeeName ?? "", value: store.displayBalance(candidate.monthlyCost))
+                                            frequency(candidate.cadence)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .accessibilityIdentifier("recurring.possible.\(candidate.id)")
+                                    }
                                 }
                             }
                             .id(names)
@@ -54,10 +64,6 @@ struct SubscriptionsReportView: View {
                                     VStack(alignment: .leading, spacing: 5) {
                                         LabeledContent(candidate.latest.payeeName ?? String(localized: "Unknown payee"),
                                                        value: store.displayBalance(candidate.monthlyCost))
-                                        if aiEnabled, let name = candidate.latest.payeeName, likely?.contains(name) == true {
-                                            Label("Likely subscription", systemImage: "sparkles")
-                                                .font(.caption)
-                                        }
                                         if let account = store.accounts.first(where: { $0.id == candidate.latest.accountId }) {
                                             Text(account.name)
                                         }
