@@ -80,9 +80,10 @@ struct SharedTransactionTests {
         #expect(order.sourceCurrencyCode == nil)
     }
 
-    @Test func zeroDepositDoesNotFallBackToFullPrice() async {
+    @Test(arguments: ["£0", "£50.00 (Visa 1234)", "£50.00 on 17 Dec", "USD 50.00 (Visa 1234)", "50.00 on 17 Dec"])
+    func invalidDepositDoesNotFallBackToFullPrice(_ deposit: String) async {
         await #expect(throws: SharedTransaction.Unreadable.self) {
-            try await SharedTransaction.parse("Booking total: £400\nAmount paid: £0")
+            try await SharedTransaction.parse("Booking total: £400\nAmount paid: \(deposit)")
         }
     }
 

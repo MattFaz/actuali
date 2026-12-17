@@ -43,20 +43,20 @@ enum SharedTransaction {
         parsed.rawText = ""
         let currencyMarker = /(?i)\$|\brs\.?\s*\d/
         if !labels.isEmpty {
-            // Skip prose such as “Amount paid with Visa ending 1234”. A zero
-            // payment is still a match, so we never substitute the full booking cost.
             parsed.amount = nil
             for label in labels {
-                let price = String(label.1)
-                guard let amount = AmountParser.parse(price) else { continue }
+                let price = String(label.1).trimmingCharacters(in: .whitespaces)
                 let currency = TransactionTextParser.parseWithFallback(price).sourceCurrencyCode
-                let marked = price.contains(currencyMarker)
-                guard currency != nil || marked ||
-                    price.wholeMatch(of: /\s*\d[\d.,'\u{2019}\u{202F}\u{00A0}]*\s*/) != nil else { continue }
+                let marked = currency != nil || price.contains(currencyMarker)
+                // Skip prose like “with Visa ending 1234”. Once a price appears,
+                // an ambiguous deposit must never fall through to the full cost.
+                guard marked || price.first?.isNumber == true else { continue }
+                guard marked || price.wholeMatch(of: /\d[\d.,'\u{2019}\u{202F}\u{00A0}]*/) != nil,
+                      let amount = AmountParser.parse(price) else { throw Unreadable() }
                 parsed.amount = amount
                 // Only bare totals inherit the document currency. A dollar
                 // sign on the total may represent a different currency.
-                if currency != nil || marked {
+                if marked {
                     parsed.sourceCurrencyCode = currency
                 }
                 break
