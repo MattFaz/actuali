@@ -24,7 +24,8 @@ enum SyncedIcon {
     static func localName(forSynced key: String) -> String? {
         for source in ["emoji:", "symbol:"] where key.hasPrefix(source) {
             let name = String(key.dropFirst(source.count))
-            return name.isEmpty ? nil : name
+            guard !name.isEmpty, syncedKey(forLocal: name) == key else { return nil }
+            return name
         }
         if key.hasPrefix(IconChoice.lucidePrefix), key.count > IconChoice.lucidePrefix.count {
             return key
@@ -47,6 +48,9 @@ enum SyncedIcon {
         guard let json, let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
         else { return nil }
         let color = object["color"] as? String
+        if let rawColor = object["color"], !(rawColor is NSNull) {
+            guard let color, color.utf8.count == 6, color.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
+        }
         guard let rawIcon = object["icon"], !(rawIcon is NSNull) else { return Value(icon: nil, color: color) }
         guard let icon = rawIcon as? String, icon.contains(":") else { return nil }
         return Value(icon: icon, color: color)

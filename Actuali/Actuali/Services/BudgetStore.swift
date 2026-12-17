@@ -4481,6 +4481,7 @@ final class BudgetStore: ObservableObject {
             await scheduleCreditCardDueNotifications()
             guard database === openedDb else { return }
             loadedBudgetId = budgetId
+            await reconcileSyncedAppearance()
 
         } catch {
             // If a concurrent load replaced our database mid-fetch, this
@@ -11212,7 +11213,7 @@ extension BudgetStore {
     /// preferences (`SyncedIcon`, `SyncedSettings`): takes what other devices set, and writes what
     /// this one set that isn't there yet. Failures wait for the next refresh.
     func reconcileSyncedAppearance() async {
-        guard let database, let syncClient, let budgetId = currentBudgetId else { return }
+        guard isOpenBudgetLoaded, let database, let syncClient, let budgetId = currentBudgetId else { return }
         let iconStore = AccountIconCustomizationStore.shared
         iconStore.onChange = { [weak self] change in
             Task { await self?.pushIconChange(change) }
@@ -11236,11 +11237,11 @@ extension BudgetStore {
             }
             for account in accounts where accountRows[account.id] == nil {
                 guard let local = iconStore.customization(for: budgetId, accountID: account.id),
-                      let symbol = local.symbolName else { continue }
+                      local.photoFilename == nil else { continue }
                 try await syncClient.setPreference(
                     key: SyncedIcon.accountPrefix + account.id,
                     value: SyncedIcon.encode(
-                        existing: nil, icon: SyncedIcon.syncedKey(forLocal: symbol), color: local.tintHex
+                        existing: nil, icon: local.symbolName.map(SyncedIcon.syncedKey(forLocal:)), color: local.tintHex
                     )
                 )
             }
@@ -11252,7 +11253,7 @@ extension BudgetStore {
 
     /// Writes an icon the user just chose, keeping any fields another app stored in the same row.
     func pushIconChange(_ change: AccountIconCustomizationStore.Change) async {
-        guard let database, let syncClient, let budgetId = currentBudgetId else { return }
+        guard isOpenBudgetLoaded, let database, let syncClient, let budgetId = currentBudgetId else { return }
         let prefix: String
         let id: String
         let icon: String?
@@ -11266,8 +11267,7 @@ extension BudgetStore {
             (prefix, id, icon, color) = (SyncedIcon.accountPrefix, accountId, name.map(SyncedIcon.syncedKey(forLocal:)), tint)
         }
         do {
-            let rows = try await database.fetchPreferenceRows(prefix: prefix)
-            let existing: String? = rows[id] ?? nil
+            let existing = try await database.fetchPreference(id: prefix + id)
             let value = SyncedIcon.encode(existing: existing, icon: icon, color: color)
             guard value != existing else { return }
             try await syncClient.setPreference(key: prefix + id, value: value)

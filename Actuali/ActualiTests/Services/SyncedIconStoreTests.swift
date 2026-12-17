@@ -28,7 +28,7 @@ struct SyncedIconStoreTests {
         #expect(changes == 1)
     }
 
-    @Test(arguments: ["not json", "[]", #"{"icon":"🏠"}"#, #"{"icon":1}"#])
+    @Test(arguments: ["not json", "[]", #"{"icon":"🏠"}"#, #"{"icon":1}"#, #"{"color":42}"#, #"{"color":"12345Z"}"#])
     func aMalformedRowKeepsTheLocalIconWhileANullOneClearsIt(malformed: String) {
         let (store, suite) = makeStore()
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
@@ -43,6 +43,19 @@ struct SyncedIconStoreTests {
         #expect(store.customization(for: "a", accountID: "cleared") == nil)
     }
 
+    @Test func changingTheDefaultIconsTintReportsTheNewColor() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        var tint: String?
+        store.onChange = { change in
+            if case .account("a", "acct", nil, let color) = change {
+                tint = color
+            }
+        }
+        store.setTint("E34D59", budgetID: "a", accountID: "acct")
+        #expect(tint == "E34D59")
+    }
+
     @Test func aRowWithOnlyAColorKeepsTheAccountTint() {
         let (store, suite) = makeStore()
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
@@ -52,7 +65,7 @@ struct SyncedIconStoreTests {
             == AccountIconCustomization(symbolName: nil, tintHex: "E34D59", photoFilename: nil))
     }
 
-    @Test(arguments: ["symbol:not.a.real.symbol", "lucide:not-a-real-icon"])
+    @Test(arguments: ["symbol:not.a.real.symbol", "lucide:not-a-real-icon", "emoji:house.fill", "symbol:🎁"])
     func anIconThisDeviceCannotDrawKeepsTheLocalOne(key: String) {
         let (store, suite) = makeStore()
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }

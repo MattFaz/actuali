@@ -9,7 +9,7 @@ struct BudgetStoreSyncedAppearanceTests {
     private let icons = AccountIconCustomizationStore.shared
 
     private func withStore(
-        rows: [String: String] = [:], localCategoryIcons: [String: String] = [:],
+        rows: [String: String] = [:], localCategoryIcons: [String: String] = [:], localTint: String? = nil,
         _ body: (BudgetStore, String, DatabaseQueue) async throws -> Void
     ) async throws {
         let (store, manager, root) = makeFileBackedStore()
@@ -27,6 +27,7 @@ struct BudgetStoreSyncedAppearanceTests {
         try seedBudget(id: budgetId, in: manager)
         let queue = try DatabaseQueue(path: manager.databasePath(for: budgetId).path)
         try await queue.write { db in
+            try db.execute(sql: "INSERT INTO accounts (id, name) VALUES ('acct', 'Checking')")
             try db.execute(sql: "INSERT INTO category_groups (id, name) VALUES ('group', 'Group')")
             try db.execute(sql: "INSERT INTO categories (id, name, cat_group) VALUES ('cat', 'Gifts', 'group')")
             for (id, value) in rows {
@@ -36,9 +37,11 @@ struct BudgetStoreSyncedAppearanceTests {
         for (id, icon) in localCategoryIcons {
             icons.setCategoryIcon(icon, budgetID: budgetId, categoryID: id)
         }
+        if let localTint {
+            icons.setTint(localTint, budgetID: budgetId, accountID: "acct")
+        }
         store.currentBudgetId = budgetId
         await store.loadLocalBudget(budgetId)
-        await store.reconcileSyncedAppearance()
         try await body(store, budgetId, queue)
     }
 
@@ -84,6 +87,13 @@ struct BudgetStoreSyncedAppearanceTests {
         try await withStore(localCategoryIcons: ["cat": "🎁", "deleted": "🏠"]) { _, _, queue in
             let written = try await rows(queue, SyncedIcon.categoryPrefix)
             #expect(written == ["cat": #"{"icon":"emoji:🎁"}"#])
+        }
+    }
+
+    @Test func openingABudgetCopiesATintWithoutACustomSymbol() async throws {
+        try await withStore(localTint: "E34D59") { _, _, queue in
+            let written = try await rows(queue, SyncedIcon.accountPrefix)
+            #expect(written == ["acct": #"{"color":"E34D59"}"#])
         }
     }
 

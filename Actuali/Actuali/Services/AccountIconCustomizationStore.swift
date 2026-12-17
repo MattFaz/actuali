@@ -130,8 +130,8 @@ final class AccountIconCustomizationStore: ObservableObject {
             ?? AccountIconCustomization(symbolName: nil, tintHex: AccountIconCustomization.defaultTint, photoFilename: nil)
         value.tintHex = tintHex
         save(value, budgetID: budgetID, accountID: accountID)
-        if let symbol = value.symbolName {
-            onChange?(.account(budgetID: budgetID, id: accountID, icon: symbol, color: tintHex))
+        if value.photoFilename == nil {
+            onChange?(.account(budgetID: budgetID, id: accountID, icon: value.symbolName, color: tintHex))
         }
     }
 

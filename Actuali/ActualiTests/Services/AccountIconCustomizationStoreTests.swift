@@ -129,6 +129,24 @@ struct AccountIconCustomizationStoreTests {
         ))
     }
 
+    @Test func syncedIconsAndClearsLeaveTheLocalPhotoAlone() async throws {
+        let (store, defaults, root, suite) = makeStore()
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        var changes = 0
+        store.onChange = { _ in changes += 1 }
+        try #require(await store.setPhoto(makePhotoData(), budgetID: "a", accountID: "acct"))
+        store.setTint("28A879", budgetID: "a", accountID: "acct")
+        let photo = try #require(store.customization(for: "a", accountID: "acct")?.photoFilename)
+        for value in [SyncedIcon.Value(icon: "emoji:🏠"), SyncedIcon.Value()] {
+            store.applySynced(categories: [:], accounts: ["acct": value], budgetID: "a")
+            #expect(store.customization(for: "a", accountID: "acct")?.photoFilename == photo)
+        }
+        #expect(changes == 0)
+    }
+
     @Test func choosingSymbolDeletesPreviousPhoto() async {
         let (store, defaults, root, suite) = makeStore()
         defer {
