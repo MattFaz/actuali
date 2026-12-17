@@ -2,13 +2,13 @@ import AppIntents
 import Foundation
 import UniformTypeIdentifiers
 
-/// Parses shared email or payment text into transaction fields and queues it in the
+/// Parses a shared bank message into transaction fields and queues it in the
 /// pending imports inbox for user review. Designed to be called from a
 /// Shortcut configured with "Show in Share Sheet" accepting Text.
 struct ParseAndQueueTransactionIntent: AppIntent {
     static let title: LocalizedStringResource = "Import Transaction from Text"
     static let description = IntentDescription(
-        LocalizedStringResource("Share order, booking or payment text for review in Actuali."),
+        LocalizedStringResource("Parse a bank message and queue it for review in Actuali."),
         categoryName: LocalizedStringResource("Transactions")
     )
     static let openAppWhenRun = false
@@ -66,7 +66,7 @@ struct ParseAndQueueTransactionIntent: AppIntent {
     @MainActor
     static func queue(
         text: String,
-        screenshot: Bool = false,
+        confirmation: Bool = false,
         store: BudgetStore,
         pendingImportStore: PendingImportStore
     ) async throws -> PendingImport {
@@ -76,11 +76,38 @@ struct ParseAndQueueTransactionIntent: AppIntent {
             throw LogTransactionError.noBudgetLoaded
         }
 
-        let parsed = try await SharedTransaction.parse(text, screenshot: screenshot)
+        let parsed = if confirmation {
+            try await SharedTransaction.parse(text)
+        } else {
+            await TransactionTextParser.parse(text)
+        }
         guard store.currentBudgetId == budgetId else { throw LogTransactionError.noBudgetLoaded }
         let pending = parsed.toPendingImport(originBudgetId: budgetId)
         try pendingImportStore.add(pending)
         return pending
+    }
+}
+
+struct ImportTransactionEmailIntent: AppIntent {
+    static let title: LocalizedStringResource = "Import Transaction from Email"
+    static let description = IntentDescription(
+        LocalizedStringResource("Share order, booking or payment text for review in Actuali."),
+        categoryName: LocalizedStringResource("Transactions")
+    )
+    static let openAppWhenRun = false
+
+    @Parameter(title: LocalizedStringResource("Message Text"))
+    var text: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let pending = try await ParseAndQueueTransactionIntent.queue(
+            text: text,
+            confirmation: true,
+            store: BudgetStore.shared,
+            pendingImportStore: PendingImportStore.shared
+        )
+        return .result(dialog: ParseAndQueueTransactionIntent.dialog(for: pending))
     }
 }
 
@@ -100,7 +127,7 @@ struct ImportTransactionScreenshotIntent: AppIntent {
         let text = try await SharedTransaction.recognize(screenshot.data)
         let pending = try await ParseAndQueueTransactionIntent.queue(
             text: text,
-            screenshot: true,
+            confirmation: true,
             store: BudgetStore.shared,
             pendingImportStore: PendingImportStore.shared
         )

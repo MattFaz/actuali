@@ -19,7 +19,7 @@ enum SharedTransaction {
     }
 
     @concurrent
-    static func parse(_ text: String, screenshot: Bool = false) async throws -> ParsedMessage {
+    static func parse(_ text: String) async throws -> ParsedMessage {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { throw Unreadable() }
 
@@ -27,19 +27,21 @@ enum SharedTransaction {
         let total = body.firstMatch(of: /(?i)\b(?:amount paid|total paid|paid today|amount charged)\b\s*[:=-]?\s*([^\r\n]+)/)
             ?? body.firstMatch(of: /(?i)\b(?:grand total|order total|booking total|total(?: amount| price)?)\b\s*[:=-]?\s*([^\r\n]+)/)
         let confirmation = body.contains(/(?i)\b(?:order|booking|reservation|confirmation)\b/)
-        guard screenshot || confirmation || total != nil || body.contains(where: \.isNewline) else {
-            return await TransactionTextParser.parse(body)
-        }
-
         var parsed = TransactionTextParser.parseWithFallback(body)
         // The editor copies rawText into synced notes. Keep the document out of the queue.
         parsed.rawText = ""
+        let currencyMarker = /(?i)\$|\brs\.?\s*\d/
         if let total {
             let price = String(total.1)
             let payment = TransactionTextParser.parseWithFallback(price)
-            parsed.amount = AmountParser.parse(price) ?? payment.amount
+            // A reference number or points balance after “Total” is not a price.
+            guard payment.sourceCurrencyCode != nil || price.contains(currencyMarker) ||
+                price.wholeMatch(of: /\s*\d[\d.,'\u{2019}\u{202F}\u{00A0}]*\s*/) != nil else {
+                throw Unreadable()
+            }
+            parsed.amount = AmountParser.parse(price)
             parsed.sourceCurrencyCode = payment.sourceCurrencyCode
-        } else if parsed.sourceCurrencyCode == nil, !body.contains(/(?i)\$|\brs\.?\s*\d/) {
+        } else if parsed.sourceCurrencyCode == nil, !body.contains(currencyMarker) {
             // A lone booking reference or card suffix is not an amount.
             throw Unreadable()
         }

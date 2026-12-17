@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Actuali
 
 struct SharedTransactionTests {
@@ -23,7 +24,7 @@ struct SharedTransactionTests {
 
     @Test func bookingPrefersDepositToStayTotal() async throws {
         let booking = "Hotel: Seaside Inn\nBooking total: £400\nAmount paid:\n£50.25\nBalance £349.75"
-        let item = try await SharedTransaction.parse(booking, screenshot: true)
+        let item = try await SharedTransaction.parse(booking)
         #expect(item.payee == "Seaside Inn")
         #expect(item.amount == 50.25)
         #expect(item.sourceCurrencyCode == "GBP")
@@ -31,18 +32,34 @@ struct SharedTransactionTests {
     }
 
     @Test func oneLineScreenshotUsesBankParserWithoutSavingSource() async throws {
-        let item = try await SharedTransaction.parse("Card ending 4321: $18.50 at Starbucks", screenshot: true)
+        let item = try await SharedTransaction.parse("Card ending 4321: $18.50 at Starbucks")
         #expect(item.cardHint == "4321")
         #expect(item.amount == 18.5)
         #expect(item.payee == "Starbucks")
         #expect(item.rawText.isEmpty)
     }
 
-    @Test(arguments: ["  ", "Booking confirmed #1234", "Order confirmed\nTotal: pending", "Subtotal $12\nAmount paid: $0.00"])
+    @Test(arguments: ["  ", "Booking confirmed #1234", "Total points: 450", "Total: $12 or $23", "Total: pending ref 231", "Order confirmed\nTotal: pending", "Subtotal $12\nAmount paid: $0.00"])
     func refusesUnusableDocuments(_ text: String) async {
         await #expect(throws: SharedTransaction.Unreadable.self) {
             try await SharedTransaction.parse(text)
         }
+    }
+
+    @Test @MainActor func readsScreenshotTotal() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 240), format: format).pngData { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 900, height: 240))
+            ("Order total: $42.50" as NSString).draw(at: CGPoint(x: 40, y: 60), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 64), .foregroundColor: UIColor.black,
+            ])
+        }
+        let text = try await SharedTransaction.recognize(image)
+        let parsed = try await SharedTransaction.parse(text)
+        #expect(parsed.amount == 42.5)
+        #expect(parsed.rawText.isEmpty)
     }
 
     @Test func invalidScreenshotCannotQueue() async {

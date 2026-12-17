@@ -79,6 +79,7 @@ struct ParseAndQueueTransactionIntentTests {
 
         let item = try await ParseAndQueueTransactionIntent.queue(
             text: "Booking ZX5821\nHotel: Bay Inn\nTotal: USD 45.25",
+            confirmation: true,
             store: store,
             pendingImportStore: pendingStore
         )

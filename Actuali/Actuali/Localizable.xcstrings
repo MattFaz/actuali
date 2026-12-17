@@ -72778,6 +72778,52 @@
         }
       }
     },
+    "Import Transaction from Email" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transaktion aus E-Mail importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Transaction from Email"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar transacción desde un correo electrónico"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer une transaction depuis un e-mail"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa transazione da un’email"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transactie uit e-mail importeren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar transação de um e-mail"
+          }
+        }
+      }
+    },
     "Import Transaction from Screenshot" : {
       "localizations" : {
         "de" : {
@@ -87243,6 +87289,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compartilhe o texto de um pedido, reserva ou pagamento para revisão no Actuali."
+          }
+        }
+      }
+    },
+    "Parse a bank message and queue it for review in Actuali." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Banknachricht analysieren und zur Überprüfung in Actuali in die Warteschlange stellen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parse a bank message and queue it for review in Actuali."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analiza un mensaje bancario y ponlo en cola para revisarlo en Actuali."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analysez un message bancaire et mettez-le en file d'attente pour vérification dans Actuali."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analizza un messaggio bancario e mettilo in coda per la revisione in Actuali."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parse een bankbericht en zet het in de wachtrij voor controle in Actuali."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analise uma mensagem bancária e coloque-a na fila para revisão no Actuali."
           }
         }
       }
