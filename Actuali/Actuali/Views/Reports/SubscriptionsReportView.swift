@@ -3,25 +3,9 @@ import SwiftUI
 struct SubscriptionsReportView: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var candidates: [SubscriptionCandidate]?
-    @AppStorage(LLMSettings.enabledKey) private var aiEnabled = false
-    @State private var likely: Set<String>?
     @State private var loadError: String?
-
-    /// Only unscheduled charges go to AI: a scheduled one needs nothing, and its payee stays on this device.
-    nonisolated static func unscheduledPayeeNames(_ candidates: [SubscriptionCandidate]) -> [String] {
-        Set(candidates.filter { !$0.isScheduled }.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()
-    }
-
-    /// The unscheduled charges AI named. The full list holds only scheduled charges, so no charge is listed twice.
-    nonisolated static func possible(_ candidates: [SubscriptionCandidate], matching names: Set<String>?) -> [SubscriptionCandidate] {
-        guard let names else { return [] }
-        return candidates.filter { !$0.isScheduled && names.contains($0.latest.payeeName ?? "") }
-    }
-
-    /// The full list: only charges with a schedule. An unscheduled one can appear only as an AI suggestion.
-    nonisolated static func listed(_ candidates: [SubscriptionCandidate]) -> [SubscriptionCandidate] {
-        candidates.filter(\.isScheduled)
-    }
+    @State private var creating: String?
+    @State private var createError: String?
 
     var body: some View {
         Group {
@@ -43,27 +27,27 @@ struct SubscriptionsReportView: View {
                                     .accessibilityIdentifier("subscriptions.totalScope")
                             }
                         }
-                        let names = Self.unscheduledPayeeNames(candidates)
-                        if !names.isEmpty {
-                            AIReviewSection(
-                                feature: .recurringTransactions, header: "Possible recurring transactions", action: "Find recurring transactions",
-                                setup: "Set up AI in More → AI Assistant to find recurring transactions without a schedule.",
-                                actionID: "recurring.identify", provided: .init(recurringPayees: names),
-                                prompt: RecurringAI.prompt, parse: RecurringAI.recurringPayees, result: $likely
-                            ) { matches in
-                                let found = Self.possible(candidates, matching: matches)
-                                if found.isEmpty {
-                                    Text("No unscheduled recurring transactions found.")
-                                } else {
-                                    ForEach(found) { row($0).accessibilityIdentifier("recurring.possible.\($0.id)") }
-                                }
-                            }
-                            .id(names)
-                        }
-                        let scheduled = Self.listed(candidates)
+                        let scheduled = candidates.filter(\.isScheduled)
                         if !scheduled.isEmpty {
-                            Section("All recurring charges") {
-                                ForEach(scheduled) { row($0).accessibilityIdentifier("subscriptions.charge.\($0.id)") }
+                            Section("Scheduled recurring charges") {
+                                ForEach(scheduled) { row($0, id: "subscriptions.charge.\($0.id)") }
+                            }
+                        }
+                        let identified = candidates.filter { !$0.isScheduled }
+                        if !identified.isEmpty {
+                            Section {
+                                ForEach(identified) { candidate in
+                                    row(candidate, id: "recurring.identified.\(candidate.id)") {
+                                        Button("Create Schedule", systemImage: "calendar.badge.plus") {
+                                            Task { await createSchedule(for: candidate) }
+                                        }
+                                        .disabled(creating != nil)
+                                    }
+                                }
+                            } header: {
+                                Text("Identified recurring charges")
+                            } footer: {
+                                Text("These repeat but have no schedule. Expand one to create a schedule for it.")
                             }
                         }
                     }
@@ -74,20 +58,29 @@ struct SubscriptionsReportView: View {
             }
         }
         .navigationTitle("Recurring Charges")
-        .onChange(of: aiEnabled) { likely = nil }
+        .alert("Couldn't Create Schedule", isPresented: Binding(get: { createError != nil }, set: {
+            if !$0 {
+                createError = nil
+            }
+        })) {
+            Button("OK") {}
+        } message: {
+            Text(createError ?? "")
+        }
         .task(id: store.databaseForLogger.map(ObjectIdentifier.init)) {
-            likely = nil
             candidates = nil
             loadError = nil
             await load()
         }
     }
 
-    private func row(_ candidate: SubscriptionCandidate) -> some View {
-        DisclosureGroup {
+    private func row(_ candidate: SubscriptionCandidate, id: String, @ViewBuilder action: () -> some View = { EmptyView() }) -> some View {
+        let action = action()
+        return DisclosureGroup {
             ForEach(candidate.charges) { charge in
                 LabeledContent(charge.dateFormatted, value: store.displayBalance(-charge.amount))
             }
+            action
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 LabeledContent(candidate.latest.payeeName ?? String(localized: "Unknown payee"),
@@ -100,6 +93,7 @@ struct SubscriptionsReportView: View {
                 change(candidate.monthlyChange)
             }
         }
+        .accessibilityIdentifier(id)
     }
 
     @ViewBuilder
@@ -126,12 +120,22 @@ struct SubscriptionsReportView: View {
         do {
             let results = try await database.fetchSubscriptions()
             guard !Task.isCancelled, database === store.databaseForLogger else { return }
-            likely = nil
             candidates = results
             loadError = nil
         } catch {
             guard !Task.isCancelled, database === store.databaseForLogger else { return }
             loadError = error.localizedDescription
+        }
+    }
+
+    private func createSchedule(for candidate: SubscriptionCandidate) async {
+        creating = candidate.id
+        defer { creating = nil }
+        do {
+            _ = try await store.createSchedules([candidate.scheduleFields])
+            await load()
+        } catch {
+            createError = error.localizedDescription
         }
     }
 }

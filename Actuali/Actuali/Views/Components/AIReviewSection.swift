@@ -106,7 +106,7 @@ struct AIReviewSection<Result, Content: View>: View {
                 let client = try settings.makeClient(for: feature, provider: provider)
                 try Task.checkCancellation()
                 let request = try prompt(context, locale)
-                let reply = [.monthlyReview, .recurringTransactions, .unusualSpending].contains(feature) ? try await client.completeReport(request, provider: provider) : try await client.complete(request)
+                let reply = [.monthlyReview, .unusualSpending].contains(feature) ? try await client.completeReport(request, provider: provider) : try await client.complete(request)
                 LLMUsageLog(feature: feature, provider: provider).record(reply.usage, uses: 1)
                 guard !Task.isCancelled, settings.provider == provider else { return }
                 result = try parse(reply.text, context)

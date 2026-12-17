@@ -2,7 +2,7 @@ import XCTest
 
 final class ReportDetailRangeUITests: XCTestCase {
     @MainActor
-    func testRecurringChargesOpenWithoutAI() {
+    func testRecurringChargesCreateScheduleForIdentifiedCharge() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-llm.enabled", "NO"]
         app.launch()
@@ -12,36 +12,23 @@ final class ReportDetailRangeUITests: XCTestCase {
         XCTAssertEqual(open.label, "Recurring Charges")
         open.tap()
         XCTAssertTrue(app.navigationBars["Recurring Charges"].waitForExistence(timeout: 10))
-        let recurring = app.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier BEGINSWITH 'subscriptions.charge.'")
-        ).firstMatch
-        XCTAssertTrue(recurring.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["subscriptions.totalScope"].exists)
-        XCTAssertFalse(app.buttons["recurring.identify"].exists)
-        // The full list holds scheduled charges only: Comcast has no schedule in the demo budget.
+        XCTAssertTrue(app.staticTexts["subscriptions.totalScope"].waitForExistence(timeout: 10))
+        // Netflix has a schedule in the demo budget; Comcast doesn't, so it is identified, and listed once.
+        let scheduled = NSPredicate(format: "identifier BEGINSWITH 'subscriptions.charge.'")
+        let identified = NSPredicate(format: "identifier BEGINSWITH 'recurring.identified.'")
+        XCTAssertEqual(app.descendants(matching: .any).matching(scheduled).count, 2)
         XCTAssertTrue(app.staticTexts["Netflix"].exists)
-        XCTAssertFalse(app.staticTexts["Comcast"].exists)
-        recurring.tap()
-    }
-
-    @MainActor
-    func testRecurringTransactionsAskBeforeSharingPayees() {
-        let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-llm.enabled", "YES",
-                               "-llm.provider", "openAICompatible", "-llm.custom.baseURL", "https://example.invalid/v1",
-                               "-llm.model.openAICompatible", "test-model"]
-        app.launch()
-        let open = app.buttons["reports.subscriptions"]
-        XCTAssertTrue(open.waitForExistence(timeout: 10))
-        open.tap()
-        let identify = app.buttons["recurring.identify"]
-        XCTAssertTrue(identify.waitForExistence(timeout: 10))
-        identify.tap()
-        let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
-        XCTAssertTrue(alert.buttons["Send"].exists)
-        alert.buttons["Cancel"].tap()
-        XCTAssertTrue(identify.exists)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Comcast").count, 1)
+        let comcast = app.descendants(matching: .any).matching(identified).containing(.staticText, identifier: "Comcast").firstMatch
+        comcast.tap()
+        // Inside the expanded row, whose identifier its children share, so find it by its label.
+        let create = app.buttons["Create Schedule"]
+        XCTAssertTrue(create.waitForExistence(timeout: 5))
+        create.tap()
+        // Once scheduled, Comcast moves to the scheduled list.
+        let moved = expectation(for: NSPredicate(format: "count == 3"), evaluatedWith: app.descendants(matching: .any).matching(scheduled))
+        wait(for: [moved], timeout: 10)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Comcast").count, 1)
     }
 
     @MainActor

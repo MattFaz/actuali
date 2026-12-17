@@ -415,37 +415,11 @@ struct AIContextTests {
     }
 
     @Test(arguments: LLMProvider.allCases)
-    func recurringTransactionsShareOnlyBoundedPayeeNames(_ provider: LLMProvider) async throws {
-        let budget = StubBudget([hidden])
-        let access = AIDataAccess(feature: .recurringTransactions)
-        let names = (1...30).map { "Service \($0)" } + ["Excluded"]
-        let provided = AIProvided(recurringPayees: names, question: "Secret question", transactionDescription: "Private", photos: images)
-        let context = AIContext(access: access, provided: provided, budget: budget)
-        #expect(budget.reads == 0)
-        #expect(AIManifest(access: access, context: context).lines == [.init(data: .recurringPayees, count: 30)])
-        let prompt = try RecurringAI.prompt(context, locale: .current)
-        #expect(prompt.images.isEmpty)
-        let text = try await requestText(prompt, provider: provider)
-        #expect(text.contains("Service 30"))
-        for secret in ["Excluded", "Private", "Secret", "cat-secret"] {
-            #expect(!text.contains(secret))
-        }
-        let other = AIContext(access: .init(feature: .smartInbox), provided: provided, budget: budget)
-        #expect(other.recurringPayees.isEmpty)
-        #expect(throws: LLMError.invalidResponse) { try RecurringAI.prompt(other, locale: .current) }
-        #expect(try RecurringAI.recurringPayees(#"{"recurring":[2,30]}"#, in: context) == ["Service 2", "Service 30"])
-        #expect(try RecurringAI.recurringPayees(#"{"recurring":[]}"#, in: context).isEmpty)
-        for reply in ["{}", #"{"recurring":[0]}"#, #"{"recurring":[31]}"#, #"{"recurring":["Other"]}"#, #"{"subscriptions":[1]}"#] {
-            #expect(throws: LLMError.invalidResponse) { try RecurringAI.recurringPayees(reply, in: context) }
-        }
-    }
-
-    @Test(arguments: LLMProvider.allCases)
     func unusualSpendingSharesOnlyTheAlertNameAndMultiple(_ provider: LLMProvider) async throws {
         let budget = StubBudget([hidden])
         let access = AIDataAccess(feature: .unusualSpending)
         let alert = UnusualSpending(id: "transaction.tx-secret", name: "Qantas", transactionDate: 20_261_203, amount: 98765, median: 32100)
-        let provided = AIProvided(recurringPayees: ["Payee secret"], spendingAlert: .init(alert), question: "Secret question",
+        let provided = AIProvided(spendingAlert: .init(alert), question: "Secret question",
                                   transactionDescription: "Private", photos: images)
         let context = AIContext(access: access, provided: provided, budget: budget)
         #expect(budget.reads == 0)
@@ -454,10 +428,10 @@ struct AIContextTests {
         #expect(prompt.images.isEmpty)
         let text = try await requestText(prompt, provider: provider)
         #expect(text.contains("Qantas") && text.contains("One purchase was 3.1 times"))
-        for secret in ["98765", "987.65", "32100", "321.00", "20261203", "tx-secret", "Payee secret", "Private", "Secret", "cat-secret"] {
+        for secret in ["98765", "987.65", "32100", "321.00", "20261203", "tx-secret", "Private", "Secret", "cat-secret"] {
             #expect(!text.contains(secret))
         }
-        let other = AIContext(access: .init(feature: .recurringTransactions), provided: provided, budget: budget)
+        let other = AIContext(access: .init(feature: .smartInbox), provided: provided, budget: budget)
         #expect(other.spendingAlert == nil)
         #expect(throws: LLMError.invalidResponse) { try UnusualSpendingAI.prompt(other, locale: .current) }
         #expect(try UnusualSpendingAI.reason(#"{"reason":"travel"}"#, in: context) == .travel)

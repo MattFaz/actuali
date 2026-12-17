@@ -51,6 +51,28 @@ struct SubscriptionCandidateTests {
         #expect(candidate(dates, schedules: [schedule])?.isScheduled == false)
     }
 
+    @Test func scheduleFieldsMatchTheCharge() throws {
+        // Month ends included: a schedule must not skip a month that lacks the charge's day.
+        for dates in [[20_260_331, 20_260_228, 20_260_131], [20_260_315, 20_260_308, 20_260_301],
+                      [20_260_315, 20_251_215, 20_250_915], [20_260_331, 20_251_231, 20_250_930],
+                      [20_260_315, 20_250_315, 20_240_315], [20_280_229, 20_270_228, 20_260_228],
+                      [20_260_130, 20_250_130, 20_240_130]] {
+            let charge = try #require(candidate(dates))
+            let fields = charge.scheduleFields
+            #expect(fields.payeeId == "p" && fields.accountId == "a" && fields.amount == .fixed(-1500))
+            guard case .recurring(let config) = fields.date else { Issue.record("no recurrence"); continue }
+            #expect(config.start == DayDate(yyyymmdd: dates[0]))
+            let upcoming = ScheduleRecurrence.upcomingDates(for: config, count: 4, from: config.start)
+            #expect(upcoming.count == 4)
+            #expect(upcoming.first == config.start, "\(dates): \(upcoming)")
+            #expect(zip(upcoming, upcoming.dropFirst()).allSatisfy { charge.cadence.matches($1, after: $0) }, "\(dates): \(upcoming)")
+            // A schedule built from the fields is the one the report then sees.
+            let schedule = ScheduleSummary(id: "s", accountId: "a", payeeId: "p", amount: fields.amount, amountOp: fields.amountOp,
+                                           dateCondition: fields.date, postsTransaction: false, completed: false, isCustom: false)
+            #expect(candidate(dates, schedules: [schedule])?.isScheduled == true)
+        }
+    }
+
     @Test func localReadGroupsMappedPayeesAndSkipsNonCharges() async throws {
         let (database, url) = try await makeTestDatabase(TestSchema.core)
         defer { cleanup(url) }

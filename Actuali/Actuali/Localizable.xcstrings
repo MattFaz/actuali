@@ -1,278 +1,232 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Recurring Transactions" : {
+    "Couldn't Create Schedule" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wiederkehrende Buchungen"
+            "value" : "Zeitplan konnte nicht erstellt werden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recurring Transactions"
+            "value" : "Couldn't Create Schedule"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Transacciones recurrentes"
+            "value" : "No se pudo crear la programación"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opérations récurrentes"
+            "value" : "Impossible de créer la programmation"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Transazioni ricorrenti"
+            "value" : "Impossibile creare la pianificazione"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Terugkerende transacties"
+            "value" : "Planning kon niet worden gemaakt"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Transações recorrentes"
+            "value" : "Não foi possível criar o agendamento"
           }
         }
       }
     },
-    "AI receives up to 30 names of recurring payees that have no schedule. Amounts, dates, notes and accounts stay on this device." : {
+    "Create Schedule" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die KI erhält bis zu 30 Namen wiederkehrender Zahlungsempfänger ohne Zeitplan. Beträge, Daten, Notizen und Konten bleiben auf diesem Gerät."
+            "value" : "Zeitplan erstellen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AI receives up to 30 names of recurring payees that have no schedule. Amounts, dates, notes and accounts stay on this device."
+            "value" : "Create Schedule"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La IA recibe hasta 30 nombres de beneficiarios recurrentes sin programación. Los importes, las fechas, las notas y las cuentas se quedan en este dispositivo."
+            "value" : "Crear programación"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’IA reçoit jusqu’à 30 noms de bénéficiaires récurrents sans échéancier. Les montants, les dates, les notes et les comptes restent sur cet appareil."
+            "value" : "Créer une programmation"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’IA riceve fino a 30 nomi di beneficiari ricorrenti senza pianificazione. Importi, date, note e conti restano su questo dispositivo."
+            "value" : "Crea pianificazione"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AI ontvangt maximaal 30 namen van terugkerende begunstigden zonder planning. Bedragen, datums, notities en rekeningen blijven op dit apparaat."
+            "value" : "Planning maken"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A IA recebe até 30 nomes de favorecidos recorrentes sem agendamento. Valores, datas, notas e contas ficam neste dispositivo."
+            "value" : "Criar agendamento"
           }
         }
       }
     },
-    "Possible recurring transactions" : {
+    "Identified recurring charges" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mögliche wiederkehrende Buchungen"
+            "value" : "Erkannte wiederkehrende Abbuchungen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Possible recurring transactions"
+            "value" : "Identified recurring charges"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Posibles transacciones recurrentes"
+            "value" : "Cargos recurrentes detectados"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opérations récurrentes possibles"
+            "value" : "Débits récurrents détectés"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Possibili transazioni ricorrenti"
+            "value" : "Addebiti ricorrenti individuati"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mogelijke terugkerende transacties"
+            "value" : "Herkende terugkerende afschrijvingen"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Possíveis transações recorrentes"
+            "value" : "Cobranças recorrentes identificadas"
           }
         }
       }
     },
-    "Find recurring transactions" : {
+    "Scheduled recurring charges" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wiederkehrende Buchungen finden"
+            "value" : "Geplante wiederkehrende Abbuchungen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Find recurring transactions"
+            "value" : "Scheduled recurring charges"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar transacciones recurrentes"
+            "value" : "Cargos recurrentes programados"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trouver les opérations récurrentes"
+            "value" : "Débits récurrents programmés"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trova transazioni ricorrenti"
+            "value" : "Addebiti ricorrenti pianificati"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Terugkerende transacties zoeken"
+            "value" : "Geplande terugkerende afschrijvingen"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Encontrar transações recorrentes"
+            "value" : "Cobranças recorrentes agendadas"
           }
         }
       }
     },
-    "Set up AI in More → AI Assistant to find recurring transactions without a schedule." : {
+    "These repeat but have no schedule. Expand one to create a schedule for it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Richte die KI unter Mehr → KI-Assistent ein, um wiederkehrende Buchungen ohne Zeitplan zu finden."
+            "value" : "Diese wiederholen sich, haben aber keinen Zeitplan. Klappe eine auf, um dafür einen Zeitplan zu erstellen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set up AI in More → AI Assistant to find recurring transactions without a schedule."
+            "value" : "These repeat but have no schedule. Expand one to create a schedule for it."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Configura la IA en Más → Asistente de IA para buscar transacciones recurrentes sin programación."
+            "value" : "Se repiten pero no tienen programación. Despliega uno para crear una programación."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Configurez l’IA dans Plus → Assistant IA pour trouver les opérations récurrentes sans échéancier."
+            "value" : "Ils se répètent mais n’ont pas de programmation. Développez-en un pour lui créer une programmation."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Configura l’IA in Altro → Assistente IA per trovare le transazioni ricorrenti senza pianificazione."
+            "value" : "Si ripetono ma non hanno una pianificazione. Espandine uno per crearne una."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stel AI in via Meer → AI-assistent om terugkerende transacties zonder planning te vinden."
+            "value" : "Deze komen terug maar hebben geen planning. Klap er een open om er een planning voor te maken."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Configure a IA em Mais → Assistente de IA para encontrar transações recorrentes sem agendamento."
-          }
-        }
-      }
-    },
-    "No unscheduled recurring transactions found." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine wiederkehrenden Buchungen ohne Zeitplan gefunden."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No unscheduled recurring transactions found."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se encontraron transacciones recurrentes sin programación."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucune opération récurrente sans échéancier trouvée."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nessuna transazione ricorrente senza pianificazione trovata."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geen terugkerende transacties zonder planning gevonden."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nenhuma transação recorrente sem agendamento encontrada."
+            "value" : "Elas se repetem, mas não têm agendamento. Expanda uma para criar um agendamento."
           }
         }
       }
@@ -114217,52 +114171,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cobranças recorrentes"
-          }
-        }
-      }
-    },
-    "All recurring charges" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle wiederkehrenden Abbuchungen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All recurring charges"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todos los cargos recurrentes"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tous les débits récurrents"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tutti gli addebiti ricorrenti"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle terugkerende afschrijvingen"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todas as cobranças recorrentes"
           }
         }
       }
