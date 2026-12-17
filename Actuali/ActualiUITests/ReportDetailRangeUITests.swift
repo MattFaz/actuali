@@ -14,6 +14,7 @@ final class ReportDetailRangeUITests: XCTestCase {
             NSPredicate(format: "identifier BEGINSWITH 'subscriptions.charge.'")
         ).firstMatch
         XCTAssertTrue(recurring.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["subscriptions.totalScope"].exists)
         XCTAssertFalse(app.buttons["subscriptions.identify"].exists)
         recurring.tap()
     }

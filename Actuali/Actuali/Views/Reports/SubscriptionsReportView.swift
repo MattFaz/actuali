@@ -22,6 +22,9 @@ struct SubscriptionsReportView: View {
                             Section {
                                 LabeledContent("Estimated monthly cost", value: store.displayBalance(cost))
                                 change(delta)
+                            } footer: {
+                                Text("Includes all detected recurring charges, such as rent, bills and subscriptions.")
+                                    .accessibilityIdentifier("subscriptions.totalScope")
                             }
                         }
                         let names = Set(candidates.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()

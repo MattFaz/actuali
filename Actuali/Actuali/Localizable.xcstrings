@@ -113111,6 +113111,52 @@
         }
       }
     },
+    "Includes all detected recurring charges, such as rent, bills and subscriptions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enthält alle erkannten wiederkehrenden Abbuchungen wie Miete, Rechnungen und Abos."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includes all detected recurring charges, such as rent, bills and subscriptions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluye todos los cargos recurrentes detectados, como el alquiler, las facturas y las suscripciones."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprend tous les paiements récurrents détectés, comme le loyer, les factures et les abonnements."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include tutti gli addebiti ricorrenti rilevati, come affitto, bollette e abbonamenti."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omvat alle herkende terugkerende betalingen, zoals huur, rekeningen en abonnementen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inclui todas as cobranças recorrentes detectadas, como aluguel, contas e assinaturas."
+          }
+        }
+      }
+    },
     "Estimated monthly cost" : {
       "localizations" : {
         "de" : {

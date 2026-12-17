@@ -25,7 +25,7 @@ struct SubscriptionCandidateTests {
             let result = try #require(candidate(dates))
             #expect(result.monthlyCost == cost)
             #expect(result.monthlyChange == change)
-            #expect(result.isPriceRise)
+            #expect(result.monthlyChange > 0)
             #expect(!result.isScheduled)
         }
     }
@@ -37,7 +37,7 @@ struct SubscriptionCandidateTests {
         #expect(candidate(dates, amounts: [-1200, -1300, -1100]) == nil)
         #expect(candidate(dates, today: 20_260_418) == nil)
         #expect(candidate(dates, amounts: [-900, -1200, -1200])?.monthlyChange == -300)
-        #expect(candidate(dates, amounts: [-1500, -1500, -1200])?.isPriceRise == false)
+        #expect(candidate(dates, amounts: [-1500, -1500, -1200])?.monthlyChange == 0)
     }
 
     @Test func activeScheduleMatchesEvenAfterPriceChange() {

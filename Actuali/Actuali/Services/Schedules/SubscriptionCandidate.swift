@@ -60,10 +60,6 @@ struct SubscriptionCandidate: Identifiable {
         monthlyCost - cadence.monthlyCost(previous)
     }
 
-    var isPriceRise: Bool {
-        latest.amount < previous.amount
-    }
-
     init?(key: Key, charges: [Transaction], schedules: [ScheduleSummary], today: DayDate) {
         // ponytail: mixed purchases at one merchant can hide a series. Prefer
         // missing it to inferring a price rise from unrelated purchases.
