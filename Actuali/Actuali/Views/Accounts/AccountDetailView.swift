@@ -40,6 +40,7 @@ struct AccountDetailView: View {
     @State private var toolbarAddSourceID = UUID()
     @State private var addTransactionSource: AddTransactionSource?
     @State private var showingReconcile = false
+    @State private var reconciliationTarget: Int?
     @State private var showingWalletImport = false
     @State private var editingTransaction: Transaction?
     /// The account's note (GH #198). Starts `.unsupported` so the menu item
@@ -1081,6 +1082,12 @@ struct AccountDetailView: View {
             loanSection
             depositSection
             notesSection.animation(AppAnimation.disclosure, value: hideNotes)
+            if let target = reconciliationTarget {
+                ReconciliationBanner(accountID: account.id, target: target) {
+                    reconciliationTarget = nil
+                }
+                .id(target)
+            }
             transactionSection
         }
         // The header sections (balance, billing cycle, note) are one or two rows
@@ -1107,6 +1114,9 @@ struct AccountDetailView: View {
         .environment(\.quickAddNamespace, addTransactionNamespace)
         .navigationTitle(account.name)
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: account.id) {
+            reconciliationTarget = nil
+        }
         .task(id: accountIconPhotoLoadID) {
             loadedAccountIconImage = nil
             guard let budgetID = budgetStore.currentBudgetId,
@@ -1206,8 +1216,10 @@ struct AccountDetailView: View {
             }
         }
         .sheet(isPresented: $showingReconcile) {
-            ReconcileView(account: account)
-                .environmentObject(budgetStore)
+            ReconcileView(account: account) { targetBalance in
+                reconciliationTarget = targetBalance
+            }
+            .environmentObject(budgetStore)
         }
         .sheet(isPresented: $showingWalletImport) {
             WalletImportView(preselectedAccountId: account.id)

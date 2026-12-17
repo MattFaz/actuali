@@ -1,143 +1,54 @@
 import SwiftUI
+import UIKit
 
-/// Reconcile an account against the real bank balance, mirroring Actual's
-/// desktop flow: compare the entered bank balance to the account's cleared
-/// balance, offer a balance-adjustment transaction while they differ, and
-/// lock (mark reconciled) every cleared transaction once they match.
+/// The bank-balance entry step of Actual's reconciliation flow.
 struct ReconcileView: View {
-    @EnvironmentObject var budgetStore: BudgetStore
+    @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
     let account: Account
+    let onReconcile: (Int) -> Void
 
-    @State private var clearedBalance: Int?
     @State private var balanceText = ""
-    @State private var isWorking = false
+    @State private var isLoading = true
 
-    /// The entered bank balance in cents, nil while unparseable. AmountParser
-    /// absorbs locale separators and currency symbols the same way the
-    /// Shortcuts path does.
     private var targetCents: Int? {
         guard let dollars = AmountParser.parse(balanceText) else { return nil }
         return Transaction.cents(fromDollars: dollars)
-    }
-
-    private var difference: Int? {
-        guard let clearedBalance, let targetCents else { return nil }
-        return targetCents - clearedBalance
-    }
-
-    /// Signed so a shortfall and a surplus read differently at a glance.
-    private func differenceText(_ cents: Int) -> String {
-        (cents > 0 ? "+" : "") + budgetStore.formatCurrency(cents)
-    }
-
-    /// Which of the mutually exclusive sections below the entry fields is
-    /// showing. The section swap is animated off this rather than off
-    /// `difference`, which recomputes on every keystroke — an implicit
-    /// animation above a live text field would re-fire per character typed.
-    private enum ComparisonSection: Equatable {
-        case none
-        case invalidAmount
-        case difference
-        case reconciled
-    }
-
-    private var comparisonSection: ComparisonSection {
-        guard let difference else {
-            return clearedBalance != nil && !balanceText.isEmpty ? .invalidAmount : .none
-        }
-        return difference == 0 ? .reconciled : .difference
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    HStack {
-                        Text(String(localized: "reconcile.clearedBalance"))
-                        Spacer()
-                        if let clearedBalance {
-                            // Deliberately bypasses the hide-balances mask:
-                            // comparing exact amounts against the bank is the
-                            // whole point of reconciling.
-                            let text = budgetStore.formatCurrency(clearedBalance)
-                            Text(text)
-                                .fontWeight(.semibold)
-                                .animatedAmount(text)
-                        } else {
-                            ProgressView()
-                        }
-                    }
-                    HStack {
-                        Text(String(localized: "reconcile.bankBalance"))
-                        Spacer()
-                        // Credit-card and overdrawn accounts reconcile against
-                        // a negative bank balance, so the sign toggle is needed.
-                        AmountInputField(
-                            text: $balanceText,
-                            conventionalAmountEntry: budgetStore.conventionalAmountEntry,
-                            alignment: .right,
-                            allowsNegative: true,
-                            weight: .semibold
-                        )
-                    }
-                } footer: {
                     Text(String(localized: "reconcile.balancePrompt"))
-                }
+                        .fixedSize(horizontal: false, vertical: true)
 
-                if let difference {
-                    if difference == 0 {
-                        Section {
-                            Label("All reconciled!", systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
-                            Button {
-                                Task { await lock() }
-                            } label: {
-                                HStack {
-                                    Text("Lock Cleared Transactions")
-                                    if isWorking {
-                                        Spacer()
-                                        ProgressView()
-                                    }
-                                }
-                            }
-                            .disabled(isWorking)
-                        } footer: {
-                            Text("Locking marks every cleared transaction as reconciled so it can't be changed by accident.")
-                        }
-                    } else {
-                        Section {
-                            HStack {
-                                Text("Difference")
-                                Spacer()
-                                let text = differenceText(difference)
-                                Text(text)
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(.orange)
-                                    .animatedAmount(text)
-                            }
-                            Button {
-                                Task { await createAdjustment(difference) }
-                            } label: {
-                                Text("Create Adjustment Transaction")
-                            }
-                            .disabled(isWorking)
-                        } footer: {
-                            Text(String(format: String(localized: "Your cleared balance needs %@ to match the bank. The adjustment is a cleared transaction for that amount; you can lock afterwards."), budgetStore.formatCurrency(difference)))
+                    AmountInputField(
+                        text: $balanceText,
+                        conventionalAmountEntry: budgetStore.conventionalAmountEntry,
+                        alignment: .center,
+                        allowsNegative: true,
+                        autofocus: true
+                    )
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .accessibilityIdentifier("reconcile.balance")
+
+                    Button {
+                        guard let targetCents else { return }
+                        onReconcile(targetCents)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Text("Reconcile")
+                            Spacer()
                         }
                     }
-                } else if clearedBalance != nil, !balanceText.isEmpty {
-                    Section {
-                        Text("Enter a valid amount to compare balances.")
-                            .foregroundStyle(.secondary)
-                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(targetCents == nil || isLoading)
+                    .accessibilityIdentifier("reconcile.submit")
                 }
             }
-            // The moment the numbers meet, the difference section gives way
-            // to "All reconciled!" — the one thing this screen exists to
-            // show. The difference figure itself rolls on its own curve via
-            // `animatedAmount`, so this only has to cover the swap.
-            .animation(AppAnimation.appearance, value: comparisonSection)
             .navigationTitle("Reconcile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -145,50 +56,158 @@ struct ReconcileView: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .task { await loadClearedBalance(prefill: true) }
+            .task {
+                let clearedBalance = await budgetStore.clearedBalance(accountId: account.id)
+                guard !Task.isCancelled else { return }
+
+                if balanceText.isEmpty, let clearedBalance {
+                    balanceText = AmountInputField.text(
+                        for: Double(clearedBalance) / 100,
+                        conventionalAmountEntry: budgetStore.conventionalAmountEntry
+                    )
+                }
+                isLoading = false
+            }
+        }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// The reconciliation status stays above the register after the entry sheet
+/// closes, matching Actual's persistent reconciliation bar.
+struct ReconciliationBanner: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
+    let accountID: String
+    let target: Int
+    let onExit: () -> Void
+
+    @State private var clearedBalance: Int?
+    @State private var loadedVersion: Int?
+    @State private var isWorking = false
+    @State private var retryCount = 0
+
+    var body: some View {
+        let version = budgetStore.dataVersion
+        Section {
+            VStack(spacing: 12) {
+                if loadedVersion == nil {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("reconciliationBanner.loading")
+                } else {
+                    if let clearedBalance {
+                        if target == clearedBalance {
+                            Label("All reconciled!", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                                .accessibilityIdentifier("reconciliationBanner.allReconciled")
+                        } else {
+                            Text(String(
+                                format: String(localized: "reconcile.differenceMessage"),
+                                budgetStore.reconciliationAmount(clearedBalance),
+                                budgetStore.reconciliationAmount(target - clearedBalance, signed: true),
+                                budgetStore.reconciliationAmount(target)
+                            ))
+                            .accessibilityIdentifier("reconciliationBanner.difference")
+                        }
+                    } else {
+                        Text(String(localized: "reconcile.balanceLoadFailed"))
+                            .accessibilityIdentifier("reconciliationBanner.loadError")
+                    }
+
+                    HStack(spacing: 8) {
+                        if let clearedBalance {
+                            let matches = target == clearedBalance
+                            Button {
+                                guard !isWorking else { return }
+                                isWorking = true
+                                Task { await reconcile(clearedBalance) }
+                            } label: {
+                                actionLabel(matches ? "Lock transactions" : "Create transaction")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(loadedVersion != version)
+                            .accessibilityIdentifier(matches ? "reconciliationBanner.lock" : "reconciliationBanner.create")
+                        } else {
+                            Button("Retry") {
+                                loadedVersion = nil
+                                retryCount += 1
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("reconciliationBanner.retry")
+                        }
+                        Button(action: onExit) {
+                            actionLabel("Exit reconciliation")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("reconciliationBanner.exit")
+                    }
+                    .buttonBorderShape(.roundedRectangle(radius: 10))
+                    .controlSize(.small)
+                    .disabled(isWorking)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+            .listRowBackground(Color.clear)
+        }
+        .task(id: "\(accountID)-\(version)-\(retryCount)") {
+            let balance = await budgetStore.clearedBalance(accountId: accountID)
+            guard !Task.isCancelled else { return }
+            clearedBalance = balance
+            loadedVersion = version
         }
     }
 
-    private func loadClearedBalance(prefill: Bool) async {
-        clearedBalance = await budgetStore.clearedBalance(accountId: account.id)
-        if prefill, let clearedBalance, balanceText.isEmpty {
-            // Plain editable number, not the currency-formatted string — the
-            // field prefills to "already matches" like upstream's menu.
-            balanceText = String(format: "%.2f", Double(clearedBalance) / 100.0)
+    private func actionLabel(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.footnote.weight(.medium))
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+    }
+
+    private func reconcile(_ displayedBalance: Int) async {
+        defer { isWorking = false }
+        // A register edit can reach SQLite before the store publishes its next version.
+        guard await budgetStore.clearedBalance(accountId: accountID) == displayedBalance else {
+            retryCount += 1
+            return
         }
-    }
-
-    private func lock() async {
-        isWorking = true
-        defer { isWorking = false }
-        await budgetStore.lockClearedTransactions(accountId: account.id)
-        dismiss()
-    }
-
-    private func createAdjustment(_ diffCents: Int) async {
-        isWorking = true
-        defer { isWorking = false }
-        if await budgetStore.createReconciliationAdjustment(
-            accountId: account.id, amountCents: diffCents
-        ) {
-            // The cleared balance now includes the adjustment, so the
-            // difference collapses to zero and the lock action appears.
-            await loadClearedBalance(prefill: false)
+        if target == displayedBalance {
+            if await budgetStore.lockClearedTransactions(accountId: accountID) {
+                onExit()
+            }
+        } else if await budgetStore.createReconciliationAdjustment(
+            accountId: accountID, amountCents: target - displayedBalance
+        ), loadedVersion == budgetStore.dataVersion {
+            // A successful write can be followed by a failed store refresh.
+            retryCount += 1
         }
     }
 }
 
 #Preview {
-    ReconcileView(
-        account: Account(
-            id: "1",
-            name: "Checking",
-            type: .checking,
-            offBudget: false,
-            closed: false,
-            sortOrder: 0,
-            balance: 245_073
-        )
-    )
-    .environmentObject(BudgetStore.previewInstance())
+    ReconcileView(account: Account(
+        id: "1",
+        name: "Checking",
+        type: .checking,
+        offBudget: false,
+        closed: false,
+        sortOrder: 0,
+        balance: 245_073
+    )) { _ in }
+        .environmentObject(BudgetStore.previewInstance())
 }

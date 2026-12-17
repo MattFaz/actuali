@@ -10,11 +10,9 @@ struct BudgetStoreBatchEditTests {
         INSERT INTO accounts (id, name, offbudget, closed, sort_order, tombstone) VALUES
             ('acct-1', 'Checking', 0, 0, 1, 0),
             ('acct-2', 'Savings', 0, 0, 2, 0);
-
         INSERT INTO payees (id, name, transfer_acct, tombstone) VALUES
             ('payee-transfer-1', 'Transfer: Checking', 'acct-1', 0),
             ('payee-transfer-2', 'Transfer: Savings', 'acct-2', 0);
-
         INSERT INTO payee_mapping (id, targetId) VALUES
             ('payee-transfer-1', 'payee-transfer-1'),
             ('payee-transfer-2', 'payee-transfer-2');
@@ -22,6 +20,8 @@ struct BudgetStoreBatchEditTests {
         let store = BudgetStore.previewInstance()
         let syncClient = try await makeTestSyncClient(database: database)
         store.configureForTesting(database: database, syncClient: syncClient)
+        store.accounts = try await database.fetchAccounts()
+        store.payees = try await database.fetchPayees()
         return (store, database, tempURL)
     }
 
@@ -215,20 +215,40 @@ struct BudgetStoreBatchEditTests {
     }
 
     @Test
-    func mergeRequiresSameAccountSameAmountAndNoTransfers() {
+    func mergeRequiresSameAccountAndAmountAndCompatibleTransferDestinations() {
         let a = mergeable("a")
         var otherAccount = mergeable("b")
         otherAccount.accountId = "acct-2"
         var otherAmount = mergeable("c")
         otherAmount.amount = -100
+
         var transfer = mergeable("d")
         transfer.transferId = "other-leg"
+        transfer.transferAcct = "acct-2"
+        transfer.payeeId = "payee-transfer-2"
+
+        var sameDestination = mergeable("e")
+        sameDestination.transferId = "other-leg-2"
+        sameDestination.transferAcct = "acct-2"
+        sameDestination.payeeId = "payee-transfer-2"
+
+        var differentDestination = mergeable("f")
+        differentDestination.transferId = "other-leg-3"
+        differentDestination.transferAcct = "acct-3"
+        differentDestination.payeeId = "payee-transfer-3"
+
+        var incompleteTransfer = mergeable("g")
+        incompleteTransfer.transferAcct = "acct-2"
+        incompleteTransfer.payeeId = "payee-transfer-2"
 
         #expect(TransactionBulkEdit.canMerge(a, mergeable("b")))
         #expect(!TransactionBulkEdit.canMerge(a, a))
         #expect(!TransactionBulkEdit.canMerge(a, otherAccount))
         #expect(!TransactionBulkEdit.canMerge(a, otherAmount))
-        #expect(!TransactionBulkEdit.canMerge(a, transfer))
+        #expect(TransactionBulkEdit.canMerge(a, transfer))
+        #expect(TransactionBulkEdit.canMerge(transfer, sameDestination))
+        #expect(!TransactionBulkEdit.canMerge(transfer, differentDestination))
+        #expect(!TransactionBulkEdit.canMerge(transfer, incompleteTransfer))
     }
 
     @Test
@@ -277,6 +297,241 @@ struct BudgetStoreBatchEditTests {
         #expect(kept.categoryId == "cat-food")
         #expect(kept.cleared)
         #expect(store.error == nil)
+    }
+
+    @Test
+    func mergeTransferWithAnImportedNormalTransactionKeepsTheTransferPair() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_810, notes: "Transfer memo", cleared: false,
+            sourceId: "transfer-source"
+        )
+        let transfer = try #require(try await stored(database, "transfer-source"))
+        let partnerId = try #require(transfer.transferId)
+        let partner = try #require(try await database.fetchTransaction(id: partnerId))
+        let imported = mergeable("bank-imported", notes: "Bank memo", categoryId: "cat-test", financialId: "bank-1")
+        try await store.createTransaction(imported)
+
+        await store.mergeTransactions(transfer, imported)
+
+        let kept = try #require(try await stored(database, imported.id))
+        let keptPartner = try #require(try await stored(database, partner.id))
+        #expect(kept.transferId == partner.id)
+        #expect(kept.payeeId == transfer.payeeId, "the transfer payee replaces the ordinary payee")
+        #expect(keptPartner.transferId == kept.id)
+        #expect(kept.notes == "Bank memo")
+        #expect(kept.categoryId == nil, "a transfer between on-budget accounts carries no category")
+        #expect(try await stored(database, transfer.id) == nil)
+        #expect(store.error == nil)
+    }
+
+    @Test
+    func mergeKeepsTheTransferWhenTheOrdinaryTransactionIsLater() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_801, notes: "Transfer memo", cleared: false,
+            sourceId: "transfer-source"
+        )
+        let transfer = try #require(try await stored(database, "transfer-source"))
+        let partnerId = try #require(transfer.transferId)
+        let partner = try #require(try await database.fetchTransaction(id: partnerId))
+        let ordinary = mergeable("ordinary", date: 20_260_812)
+        try await store.createTransaction(ordinary)
+
+        #expect(await store.mergeTransactions(ordinary, transfer))
+
+        let kept = try #require(try await stored(database, transfer.id))
+        let keptPartner = try #require(try await stored(database, partner.id))
+        #expect(kept.transferId == partner.id)
+        #expect(keptPartner.transferId == transfer.id)
+        #expect(try await stored(database, ordinary.id) == nil)
+        #expect(store.error == nil)
+    }
+
+    @Test
+    func mergeRejectsTransfersWithSplitChildPartners() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_801, notes: nil, cleared: false, sourceId: "source-a"
+        )
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_803, notes: nil, cleared: false, sourceId: "source-b"
+        )
+        let sourceA = try #require(try await stored(database, "source-a"))
+        let sourceB = try #require(try await stored(database, "source-b"))
+        let partnerAId = try #require(sourceA.transferId)
+        let partnerBId = try #require(sourceB.transferId)
+
+        var parentA = mergeable("parent-a")
+        parentA.accountId = "acct-2"
+        parentA.amount = 4200
+        parentA.isParent = true
+        var parentB = mergeable("parent-b")
+        parentB.accountId = "acct-2"
+        parentB.amount = 4200
+        parentB.isParent = true
+        try await store.createTransaction(parentA)
+        try await store.createTransaction(parentB)
+        let parentAId = parentA.id
+        let parentBId = parentB.id
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(
+                sql: "UPDATE transactions SET isChild = 1, parent_id = ? WHERE id = ?",
+                arguments: [parentAId, partnerAId]
+            )
+            try db.execute(
+                sql: "UPDATE transactions SET isChild = 1, parent_id = ? WHERE id = ?",
+                arguments: [parentBId, partnerBId]
+            )
+        }
+
+        let mergeSucceeded = await store.mergeTransactions(sourceA, sourceB)
+        #expect(!mergeSucceeded)
+        #expect(try await stored(database, sourceA.id)?.transferId == partnerAId)
+        #expect(try await stored(database, sourceB.id)?.transferId == partnerBId)
+        #expect(try await database.fetchSplitChild(id: partnerAId)?.transferId == sourceA.id)
+        #expect(try await database.fetchSplitChild(id: partnerBId)?.transferId == sourceB.id)
+        #expect(store.error == BudgetStoreError.transferPartnerIsSplitChild.localizedDescription)
+    }
+
+    @Test
+    func mergeTransferBatchRollsBackEveryLegWhenMessagePersistenceFails() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_801, notes: "First transfer", cleared: false, sourceId: "source-a"
+        )
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_803, notes: "Second transfer", cleared: true, sourceId: "source-b"
+        )
+        let sourceA = try #require(try await stored(database, "source-a"))
+        let sourceB = try #require(try await stored(database, "source-b"))
+        let partnerAId = try #require(sourceA.transferId)
+        let partnerBId = try #require(sourceB.transferId)
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: """
+            CREATE TRIGGER reject_transfer_merge_message BEFORE INSERT ON messages_crdt
+            BEGIN SELECT RAISE(ABORT, 'test failure'); END;
+            """)
+        }
+
+        let mergeSucceeded = await store.mergeTransactions(sourceA, sourceB)
+        #expect(!mergeSucceeded)
+        #expect(try await stored(database, sourceA.id)?.transferId == partnerAId)
+        #expect(try await stored(database, sourceB.id)?.transferId == partnerBId)
+        #expect(try await stored(database, partnerAId)?.transferId == sourceA.id)
+        #expect(try await stored(database, partnerBId)?.transferId == sourceB.id)
+        #expect(store.error?.isEmpty == false)
+    }
+
+    @Test
+    func mergeTwoTransfersKeepsCategoriesOnlyOnTheOnBudgetLeg() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: "UPDATE accounts SET offbudget = 1 WHERE id = 'acct-1'")
+        }
+        store.accounts = try await database.fetchAccounts()
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_801, notes: nil, cleared: false, categoryId: "cat-test",
+            sourceId: "source-a"
+        )
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_803, notes: nil, cleared: false, categoryId: "cat-test",
+            sourceId: "source-b"
+        )
+        let sourceA = try #require(try await stored(database, "source-a"))
+        let sourceB = try #require(try await stored(database, "source-b"))
+        let partnerAId = try #require(sourceA.transferId)
+
+        #expect(sourceA.categoryId == nil)
+        #expect(try await stored(database, partnerAId)?.categoryId == "cat-test")
+        #expect(await store.mergeTransactions(sourceA, sourceB))
+
+        let keptSource = try #require(try await stored(database, sourceA.id))
+        let keptPartner = try #require(try await stored(database, partnerAId))
+        #expect(keptSource.categoryId == nil)
+        #expect(keptPartner.categoryId == "cat-test")
+    }
+
+    @Test
+    func mergeTwoTransfersChoosesTheSurvivingPartnerIndependently() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_801, notes: "First transfer", cleared: false,
+            sourceId: "source-a"
+        )
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_803, notes: "Second transfer", cleared: true,
+            sourceId: "source-b"
+        )
+
+        let sourceA = try #require(try await stored(database, "source-a"))
+        let sourceB = try #require(try await stored(database, "source-b"))
+        let partnerAId = try #require(sourceA.transferId)
+        let partnerBId = try #require(sourceB.transferId)
+        let partnerA = try #require(try await database.fetchTransaction(id: partnerAId))
+        let partnerB = try #require(try await database.fetchTransaction(id: partnerBId))
+
+        #expect(TransactionBulkEdit.canMerge(sourceA, sourceB))
+
+        // Source A wins on its earlier date; partner B wins independently.
+        var laterPartnerA = partnerA
+        laterPartnerA.date = 20_260_820
+        try database.updateTransaction(laterPartnerA)
+        var earlierPartnerB = partnerB
+        earlierPartnerB.date = 20_260_802
+        try database.updateTransaction(earlierPartnerB)
+
+        await store.mergeTransactions(sourceA, sourceB)
+
+        let keptSource = try #require(try await stored(database, sourceA.id))
+        let keptPartner = try #require(try await stored(database, partnerB.id))
+        #expect(keptSource.transferId == partnerB.id)
+        #expect(keptPartner.transferId == sourceA.id)
+        #expect(try await stored(database, sourceB.id) == nil)
+        #expect(try await stored(database, partnerA.id) == nil)
+        #expect(store.error == nil)
+    }
+
+    @Test
+    func mergeRefusesATransferWhosePartnerNoLongerPointsBack() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-2", amountCents: 4200,
+            date: 20_260_810, notes: nil, cleared: false,
+            sourceId: "transfer-source"
+        )
+        let transfer = try #require(try await stored(database, "transfer-source"))
+        let partnerId = try #require(transfer.transferId)
+        var partner = try #require(try await database.fetchTransaction(id: partnerId))
+        partner.transferId = nil
+        try database.updateTransaction(partner)
+
+        let normal = mergeable("normal")
+        try await store.createTransaction(normal)
+
+        await store.mergeTransactions(transfer, normal)
+
+        #expect(try await stored(database, transfer.id)?.transferId == partnerId)
+        #expect(try await stored(database, partner.id)?.transferId == nil)
+        #expect(try await stored(database, normal.id) != nil)
+        #expect(store.error?.isEmpty == false)
     }
 
     @Test

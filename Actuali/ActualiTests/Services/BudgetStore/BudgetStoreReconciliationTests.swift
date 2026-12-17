@@ -237,9 +237,8 @@ struct BudgetStoreReconciliationTests {
         try insertRow(url, id: "other-account", acct: "acct-2", amount: -400, cleared: true)
         try insertRow(url, id: "deleted", amount: -100, cleared: true, tombstone: true)
 
-        let locked = await store.lockClearedTransactions(accountId: "acct-1")
-
-        #expect(locked == 3)
+        let didLock = await store.lockClearedTransactions(accountId: "acct-1")
+        #expect(didLock)
         for id in ["cleared-1", "cleared-parent", "cleared-child"] {
             let updated = try #require(try row(url, id: id))
             #expect(updated["reconciled"] == 1, "expected \(id) to be locked")
@@ -250,6 +249,49 @@ struct BudgetStoreReconciliationTests {
         }
         // One CRDT message per newly locked row, none for the pre-locked one.
         #expect(try messages(url, column: "reconciled").count == 3)
+    }
+
+    @Test func lockClearedTransactionsTreatsNoEligibleRowsAsSuccess() async throws {
+        let (database, url) = try await makeTestDatabase(TestSchema.core)
+        defer { cleanup(url) }
+        let store = BudgetStore.previewInstance()
+        store.configureForTesting(database: database, syncClient: nil)
+
+        let didLock = await store.lockClearedTransactions(accountId: "acct-1")
+        #expect(didLock)
+    }
+
+    @Test func lockClearedTransactionsReportsFailureWhenSyncIsNotConfigured() async throws {
+        let (database, url) = try await makeTestDatabase(TestSchema.core)
+        defer { cleanup(url) }
+        let store = BudgetStore.previewInstance()
+        store.configureForTesting(database: database, syncClient: nil)
+        try insertRow(url, id: "cleared", amount: -500, cleared: true)
+
+        let didLock = await store.lockClearedTransactions(accountId: "acct-1")
+        #expect(!didLock)
+
+        let unchanged = try #require(try row(url, id: "cleared"))
+        #expect(unchanged["reconciled"] == 0)
+    }
+
+    @Test func reconciliationPreservesCentsButMasksTheEntireSignedAmountWhenHidden() {
+        let store = BudgetStore.previewInstance()
+        let hidden = store.hideBalances
+        let wholeUnits = store.hideDecimalPlaces
+        defer {
+            store.hideBalances = hidden
+            store.hideDecimalPlaces = wholeUnits
+        }
+        store.hideBalances = false
+        store.hideDecimalPlaces = true
+        #expect(store.reconciliationAmount(1001) == store.formatCurrency(1001))
+        #expect(store.reconciliationAmount(1, signed: true) == "+" + store.formatCurrency(1))
+        #expect(store.reconciliationAmount(-1, signed: true) == store.formatCurrency(-1))
+
+        store.hideBalances = true
+        #expect(store.reconciliationAmount(1, signed: true) == BudgetStore.hiddenBalanceText)
+        #expect(store.reconciliationAmount(-1, signed: true) == BudgetStore.hiddenBalanceText)
     }
 
     // MARK: - Adjustment transaction

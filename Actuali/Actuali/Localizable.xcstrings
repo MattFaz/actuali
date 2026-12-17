@@ -1703,6 +1703,102 @@
         }
       }
     },
+    "reconcile.balanceLoadFailed" : {
+      "comment" : "Message shown when the reconciliation banner cannot read the cleared balance.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der gebuchte Saldo konnte nicht geladen werden. Versuchen Sie es erneut oder beenden Sie den Abgleich."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load the cleared balance. Try again or exit reconciliation."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cargar el saldo conciliado. Inténtelo de nuevo o salga de la conciliación."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de charger le solde pointé. Réessayez ou quittez le rapprochement."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile caricare il saldo contabilizzato. Riprova o esci dalla riconciliazione."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het geboekte saldo kon niet worden geladen. Probeer het opnieuw of sluit de afstemming af."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar o saldo compensado. Tente novamente ou saia da conciliação."
+          }
+        }
+      }
+    },
+    "Retry" : {
+      "comment" : "Action to retry loading the cleared balance in the reconciliation banner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réessayer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprova"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opnieuw proberen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentar novamente"
+          }
+        }
+      }
+    },
     "Use recent questions in this chat to understand follow-ups." : {
       "localizations" : {
         "de" : {
@@ -66958,6 +67054,54 @@
         }
       }
     },
+    "error.transferPartnerIsSplitChild" : {
+      "comment" : "BudgetStore error: a transfer counterpart is a split child, so its parent totals cannot be updated by the merge",
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überweisungen mit gesplitteten Gegenbuchungen können nicht zusammengeführt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfers with split transaction partners cannot be merged."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pueden combinar transferencias con movimientos relacionados que forman parte de una división."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de fusionner des virements dont les contreparties font partie d'une transaction fractionnée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è possibile unire trasferimenti le cui contropartite fanno parte di una transazione suddivisa."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overboekingen met tegenboekingen die deel uitmaken van een gesplitste transactie kunnen niet worden samengevoegd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não é possível mesclar transferências cujas contrapartidas fazem parte de uma transação dividida."
+          }
+        }
+      }
+    },
     "error.transferPartnerMissing" : {
       "comment" : "BudgetStore error: the other side of a transfer no longer exists",
       "extractionState" : "stale",
@@ -92160,7 +92304,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter the current balance of the bank account you want to reconcile with."
+            "value" : "Enter the current balance of your bank account that you want to reconcile with:"
           }
         },
         "es" : {
@@ -126347,6 +126491,198 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Criptografado"
+          }
+        }
+      }
+    },
+    "Create transaction" : {
+      "comment" : "Action in the account reconciliation flow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transaktion erstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create transaction"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear transacción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer une transaction"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea transazione"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transactie aanmaken"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Criar transação"
+          }
+        }
+      }
+    },
+    "Exit reconciliation" : {
+      "comment" : "Action in the account reconciliation flow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgleich beenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit reconciliation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir de la conciliación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter le rapprochement"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esci dalla riconciliazione"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afstemming afsluiten"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sair da conciliação"
+          }
+        }
+      }
+    },
+    "Lock transactions" : {
+      "comment" : "Action in the account reconciliation flow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transaktionen sperren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock transactions"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear transacciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verrouiller les transactions"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blocca transazioni"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transacties vergrendelen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear transações"
+          }
+        }
+      }
+    },
+    "reconcile.differenceMessage" : {
+      "comment" : "Reconciliation banner: cleared balance, signed difference, and bank balance, in that order.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein gebuchter Saldo von %@ benötigt %@, um dem Banksaldo von %@ zu entsprechen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your cleared balance %@ needs %@ to match your bank's balance of %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu saldo liquidado de %@ necesita %@ para coincidir con el saldo bancario de %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre solde pointé de %@ doit être ajusté de %@ pour correspondre au solde bancaire de %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il saldo contabilizzato di %@ deve variare di %@ per corrispondere al saldo bancario di %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je geboekte saldo van %@ heeft %@ nodig om overeen te komen met je banksaldo van %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seu saldo compensado de %@ precisa de %@ para corresponder ao saldo bancário de %@"
           }
         }
       }
