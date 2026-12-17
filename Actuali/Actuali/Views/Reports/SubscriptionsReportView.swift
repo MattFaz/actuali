@@ -12,6 +12,12 @@ struct SubscriptionsReportView: View {
         Set(candidates.filter { !$0.isScheduled }.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()
     }
 
+    /// The unscheduled charges AI named. They move out of the full list, so no charge is listed twice.
+    nonisolated static func possible(_ candidates: [SubscriptionCandidate], matching names: Set<String>?) -> [SubscriptionCandidate] {
+        guard let names else { return [] }
+        return candidates.filter { !$0.isScheduled && names.contains($0.latest.payeeName ?? "") }
+    }
+
     var body: some View {
         Group {
             if let loadError {
@@ -32,7 +38,6 @@ struct SubscriptionsReportView: View {
                                     .accessibilityIdentifier("subscriptions.totalScope")
                             }
                         }
-                        let unscheduled = candidates.filter { !$0.isScheduled }
                         let names = Self.unscheduledPayeeNames(candidates)
                         if !names.isEmpty {
                             AIReviewSection(
@@ -41,47 +46,20 @@ struct SubscriptionsReportView: View {
                                 actionID: "recurring.identify", provided: .init(recurringPayees: names),
                                 prompt: RecurringAI.prompt, parse: RecurringAI.recurringPayees, result: $likely
                             ) { matches in
-                                let found = unscheduled.filter { matches.contains($0.latest.payeeName ?? "") }
+                                let found = Self.possible(candidates, matching: matches)
                                 if found.isEmpty {
                                     Text("No unscheduled recurring transactions found.")
                                 } else {
-                                    ForEach(found) { candidate in
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            LabeledContent(candidate.latest.payeeName ?? "", value: store.displayBalance(candidate.monthlyCost))
-                                            frequency(candidate.cadence)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        .accessibilityIdentifier("recurring.possible.\(candidate.id)")
-                                    }
+                                    ForEach(found) { row($0).accessibilityIdentifier("recurring.possible.\($0.id)") }
                                 }
                             }
                             .id(names)
                         }
-                        Section("All recurring charges") {
-                            ForEach(candidates) { candidate in
-                                DisclosureGroup {
-                                    ForEach(candidate.charges) { charge in
-                                        LabeledContent(charge.dateFormatted, value: store.displayBalance(-charge.amount))
-                                    }
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        LabeledContent(candidate.latest.payeeName ?? String(localized: "Unknown payee"),
-                                                       value: store.displayBalance(candidate.monthlyCost))
-                                        if let account = store.accounts.first(where: { $0.id == candidate.latest.accountId }) {
-                                            Text(account.name)
-                                        }
-                                        HStack {
-                                            frequency(candidate.cadence)
-                                            if candidate.isScheduled {
-                                                Label("Scheduled", systemImage: "calendar")
-                                            }
-                                        }
-                                        .foregroundStyle(.secondary)
-                                        change(candidate.monthlyChange)
-                                    }
-                                }
-                                .accessibilityIdentifier("subscriptions.charge.\(candidate.id)")
+                        let shown = Set(Self.possible(candidates, matching: likely).map(\.id))
+                        let rest = candidates.filter { !shown.contains($0.id) }
+                        if !rest.isEmpty {
+                            Section("All recurring charges") {
+                                ForEach(rest) { row($0).accessibilityIdentifier("subscriptions.charge.\($0.id)") }
                             }
                         }
                     }
@@ -98,6 +76,30 @@ struct SubscriptionsReportView: View {
             candidates = nil
             loadError = nil
             await load()
+        }
+    }
+
+    private func row(_ candidate: SubscriptionCandidate) -> some View {
+        DisclosureGroup {
+            ForEach(candidate.charges) { charge in
+                LabeledContent(charge.dateFormatted, value: store.displayBalance(-charge.amount))
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                LabeledContent(candidate.latest.payeeName ?? String(localized: "Unknown payee"),
+                               value: store.displayBalance(candidate.monthlyCost))
+                if let account = store.accounts.first(where: { $0.id == candidate.latest.accountId }) {
+                    Text(account.name)
+                }
+                HStack {
+                    frequency(candidate.cadence)
+                    if candidate.isScheduled {
+                        Label("Scheduled", systemImage: "calendar")
+                    }
+                }
+                .foregroundStyle(.secondary)
+                change(candidate.monthlyChange)
+            }
         }
     }
 

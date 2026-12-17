@@ -758,11 +758,12 @@ enum DemoDataSeeder {
         }
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
 
-        func scheduleDateJSON(_ next: Int) throws -> String {
+        func scheduleDate(_ next: Int) -> [String: Any] {
             // The pattern day must match the stored next date's day of month,
             // or the recurrence advances to the wrong day after the first
-            // post (nextOccurrence is built from the patterns).
-            try serialize([
+            // post (nextOccurrence is built from the patterns). An object, not
+            // a JSON string, as upstream stores it inside the rule conditions.
+            [
                 "frequency": "monthly",
                 "interval": 1,
                 "start": isoDay(next),
@@ -770,7 +771,7 @@ enum DemoDataSeeder {
                 "skipWeekend": false,
                 "weekendSolveMode": "after",
                 "endMode": "never",
-            ])
+            ]
         }
 
         // --- Rules and schedules ---
@@ -805,7 +806,7 @@ enum DemoDataSeeder {
             serialize([
                 ["op": "is", "field": "payee", "value": landlordId],
                 ["op": "is", "field": "account", "value": chaseId],
-                ["op": "isapprox", "field": "date", "value": scheduleDateJSON(rentNext)],
+                ["op": "isapprox", "field": "date", "value": scheduleDate(rentNext)],
                 ["op": "isapprox", "field": "amount", "value": -185_000],
             ]),
             serialize([
@@ -833,7 +834,7 @@ enum DemoDataSeeder {
             serialize([
                 ["op": "is", "field": "payee", "value": netflixId],
                 ["op": "is", "field": "account", "value": appleCardId],
-                ["op": "isapprox", "field": "date", "value": scheduleDateJSON(netflixNext)],
+                ["op": "isapprox", "field": "date", "value": scheduleDate(netflixNext)],
                 ["op": "isapprox", "field": "amount", "value": -2299],
             ]),
             serialize([
