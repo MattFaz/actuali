@@ -7,6 +7,22 @@ struct SubscriptionsReportView: View {
     @State private var likely: Set<String>?
     @State private var loadError: String?
 
+    /// Only unscheduled charges go to AI: a scheduled one needs nothing, and its payee stays on this device.
+    nonisolated static func unscheduledPayeeNames(_ candidates: [SubscriptionCandidate]) -> [String] {
+        Set(candidates.filter { !$0.isScheduled }.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()
+    }
+
+    /// The unscheduled charges AI named. The full list holds only scheduled charges, so no charge is listed twice.
+    nonisolated static func possible(_ candidates: [SubscriptionCandidate], matching names: Set<String>?) -> [SubscriptionCandidate] {
+        guard let names else { return [] }
+        return candidates.filter { !$0.isScheduled && names.contains($0.latest.payeeName ?? "") }
+    }
+
+    /// The full list: only charges with a schedule. An unscheduled one can appear only as an AI suggestion.
+    nonisolated static func listed(_ candidates: [SubscriptionCandidate]) -> [SubscriptionCandidate] {
+        candidates.filter(\.isScheduled)
+    }
+
     var body: some View {
         Group {
             if let loadError {
@@ -27,51 +43,27 @@ struct SubscriptionsReportView: View {
                                     .accessibilityIdentifier("subscriptions.totalScope")
                             }
                         }
-                        let names = Set(candidates.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()
+                        let names = Self.unscheduledPayeeNames(candidates)
                         if !names.isEmpty {
                             AIReviewSection(
-                                feature: .subscriptions, header: "Possible subscriptions", action: "Identify likely subscriptions",
-                                setup: "Set up AI in More → AI Assistant to identify likely subscriptions.",
-                                actionID: "subscriptions.identify", provided: .init(recurringPayees: names),
-                                prompt: SubscriptionAI.prompt, parse: SubscriptionAI.matchingPayees, result: $likely
+                                feature: .recurringTransactions, header: "Possible recurring transactions", action: "Find recurring transactions",
+                                setup: "Set up AI in More → AI Assistant to find recurring transactions without a schedule.",
+                                actionID: "recurring.identify", provided: .init(recurringPayees: names),
+                                prompt: RecurringAI.prompt, parse: RecurringAI.recurringPayees, result: $likely
                             ) { matches in
-                                let selected = candidates.filter { matches.contains($0.latest.payeeName ?? "") }
-                                if selected.isEmpty {
-                                    Text("No likely subscriptions identified.")
-                                } else if let cost = Int(exactly: selected.reduce(Int128(0)) { $0 + Int128($1.monthlyCost) }) {
-                                    LabeledContent("Estimated monthly cost of likely subscriptions", value: store.displayBalance(cost))
+                                let found = Self.possible(candidates, matching: matches)
+                                if found.isEmpty {
+                                    Text("No unscheduled recurring transactions found.")
+                                } else {
+                                    ForEach(found) { row($0).accessibilityIdentifier("recurring.possible.\($0.id)") }
                                 }
                             }
                             .id(names)
                         }
-                        Section("All recurring charges") {
-                            ForEach(candidates) { candidate in
-                                DisclosureGroup {
-                                    ForEach(candidate.charges) { charge in
-                                        LabeledContent(charge.dateFormatted, value: store.displayBalance(-charge.amount))
-                                    }
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        LabeledContent(candidate.latest.payeeName ?? String(localized: "Unknown payee"),
-                                                       value: store.displayBalance(candidate.monthlyCost))
-                                        if aiEnabled, let name = candidate.latest.payeeName, likely?.contains(name) == true {
-                                            Label("Likely subscription", systemImage: "sparkles")
-                                                .font(.caption)
-                                        }
-                                        if let account = store.accounts.first(where: { $0.id == candidate.latest.accountId }) {
-                                            Text(account.name)
-                                        }
-                                        HStack {
-                                            frequency(candidate.cadence)
-                                            if candidate.isScheduled {
-                                                Label("Scheduled", systemImage: "calendar")
-                                            }
-                                        }
-                                        .foregroundStyle(.secondary)
-                                        change(candidate.monthlyChange)
-                                    }
-                                }
-                                .accessibilityIdentifier("subscriptions.charge.\(candidate.id)")
+                        let scheduled = Self.listed(candidates)
+                        if !scheduled.isEmpty {
+                            Section("All recurring charges") {
+                                ForEach(scheduled) { row($0).accessibilityIdentifier("subscriptions.charge.\($0.id)") }
                             }
                         }
                     }
@@ -88,6 +80,25 @@ struct SubscriptionsReportView: View {
             candidates = nil
             loadError = nil
             await load()
+        }
+    }
+
+    private func row(_ candidate: SubscriptionCandidate) -> some View {
+        DisclosureGroup {
+            ForEach(candidate.charges) { charge in
+                LabeledContent(charge.dateFormatted, value: store.displayBalance(-charge.amount))
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                LabeledContent(candidate.latest.payeeName ?? String(localized: "Unknown payee"),
+                               value: store.displayBalance(candidate.monthlyCost))
+                if let account = store.accounts.first(where: { $0.id == candidate.latest.accountId }) {
+                    Text(account.name)
+                }
+                frequency(candidate.cadence)
+                    .foregroundStyle(.secondary)
+                change(candidate.monthlyChange)
+            }
         }
     }
 

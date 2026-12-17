@@ -271,12 +271,23 @@ struct DemoDataSeederTests {
         for schedule in schedules {
             #expect(schedule.payeeId != nil && schedule.accountId != nil,
                     "Schedule \(schedule.name ?? "?") is missing payee/account conditions")
-            guard case .recurring(let config) = try #require(schedule.dateCondition),
-                  let next = schedule.nextDate else { continue }
+            let condition = try #require(schedule.dateCondition)
+            guard case .recurring(let config) = condition else {
+                Issue.record("\(schedule.name ?? "?") has date condition \(condition), not a recurrence")
+                continue
+            }
+            let next = try #require(schedule.nextDate)
             let patternDays = config.patterns.filter { $0.type == "day" }.map(\.value)
             #expect(patternDays.contains(next.day),
                     "\(schedule.name ?? "?") recurs on \(patternDays) but next date is \(next)")
         }
+    }
+
+    /// Recurring Charges marks the seeded rent and Netflix charges as scheduled,
+    /// so only the unscheduled ones are offered to AI.
+    @Test func recurringChargesSeeSeededSchedules() async throws {
+        let charges = try await open(Self.defaultSeed).fetchSubscriptions()
+        #expect(charges.filter(\.isScheduled).compactMap(\.latest.payeeName).sorted() == ["Landlord Properties LLC", "Netflix"])
     }
 
     /// Seeded schedules must be strictly future-dated: the auto-poster

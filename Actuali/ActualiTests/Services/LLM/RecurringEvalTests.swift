@@ -3,7 +3,7 @@ import Testing
 @testable import Actuali
 
 @MainActor
-struct SubscriptionEvalTests {
+struct RecurringEvalTests {
     private struct Budget: AIBudgetData {
         func aiAccounts() -> [AINamedItem] {
             []
@@ -18,13 +18,13 @@ struct SubscriptionEvalTests {
         }
     }
 
-    @Test(.enabled(if: !AIEval.configs(for: .subscriptions).isEmpty))
-    func identifySubscriptions() async throws {
-        let feature = AIFeature.subscriptions
+    @Test(.enabled(if: !AIEval.configs(for: .recurringTransactions).isEmpty))
+    func identifyRecurringTransactions() async throws {
+        let feature = AIFeature.recurringTransactions
         let cases: [(String, [String], Set<String>)] = [
-            ("streaming", ["City Water", "Netflix", "Rent"], ["Netflix"]),
-            ("bills", ["Home loan", "Electricity", "Car insurance"], []),
-            ("memberships", ["Spotify Premium", "Groceries", "Gym membership"], ["Spotify Premium", "Gym membership"]),
+            ("bills", ["City Water", "Netflix", "Grocery Mart"], ["City Water", "Netflix"]),
+            ("shopping", ["Corner Cafe", "Shell Fuel", "Takeaway Pizza"], []),
+            ("loans", ["Home loan", "Car insurance", "Bright Electronics"], ["Home loan", "Car insurance"]),
         ]
         var readings: [AIEval.Reading] = []
         for config in AIEval.configs(for: feature) {
@@ -38,11 +38,11 @@ struct SubscriptionEvalTests {
                     var problems: [String] = []
                     var cost: Double?
                     do {
-                        let reply = try await client.completeReport(SubscriptionAI.prompt(context, locale: Locale(identifier: "en")), provider: config.provider)
+                        let reply = try await client.completeReport(RecurringAI.prompt(context, locale: Locale(identifier: "en")), provider: config.provider)
                         cost = reply.usage.costUSD(at: config.provider.prices(for: config.model))
-                        let result = try SubscriptionAI.matchingPayees(reply.text, in: context)
+                        let result = try RecurringAI.recurringPayees(reply.text, in: context)
                         if result != expected {
-                            problems.append("Unexpected subscriptions: \(result.sorted())")
+                            problems.append("Unexpected recurring payees: \(result.sorted())")
                         }
                     } catch {
                         problems.append(error.localizedDescription)

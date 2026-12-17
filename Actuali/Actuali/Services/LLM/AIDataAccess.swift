@@ -57,7 +57,8 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     case ruleSuggestions
     case payeeCleanup
     case smartInbox
-    case subscriptions
+    // The raw value is a UserDefaults key (usage log, sharing toggles), so it keeps the old name.
+    case recurringTransactions = "subscriptions"
     case unusualSpending
     case monthlyReview
 
@@ -156,9 +157,9 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 costLabel: String(localized: "Estimated cost per review"),
                 neverSent: String(localized: "AI receives the selected payee label and up to 30 payee names. Actuali adds no amounts, dates, notes or account details.")
             )
-        case .subscriptions:
+        case .recurringTransactions:
             Definition(
-                title: String(localized: "Subscriptions"),
+                title: String(localized: "Recurring Transactions"),
                 required: [.recurringPayees], optional: [],
                 // Estimated for 500 input and 80 output tokens.
                 models: Definition.Models(
@@ -167,7 +168,7 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 ),
                 usesLabel: String(localized: "Reviews"),
                 costLabel: String(localized: "Estimated cost per review"),
-                neverSent: String(localized: "AI receives up to 30 recurring payee names. Amounts, dates, notes and accounts stay on this device.")
+                neverSent: String(localized: "AI receives up to 30 names of recurring payees that have no schedule. Amounts, dates, notes and accounts stay on this device.")
             )
         case .unusualSpending:
             Definition(
