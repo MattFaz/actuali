@@ -131,11 +131,25 @@ struct BudgetStoreCreditCardTests {
             statementDay: 15,
             limit: nil,
             annualFee: 9500,
-            annualFeeRenewalDate: 20_260_320,
+            annualFeeRenewalDate: 20_240_229,
             addToSchedules: true
         )
         let scheduleId = try #require(store.creditCardConfigs["acct_chase"]?.annualFeeScheduleId)
         #expect(store.schedules.contains { $0.id == scheduleId && $0.postAmount == -9500 })
+
+        let created = try #require(store.schedules.first { $0.id == scheduleId })
+        guard case .recurring(let recurrence) = created.dateCondition else {
+            Issue.record("Expected a recurring fee")
+            return
+        }
+        for year in [2027, 2028] {
+            let start = DayDate(year: year, month: 1, day: 1)
+            #expect(ScheduleRecurrence.nextOccurrence(config: recurrence, onOrAfter: start)
+                == CreditCardCycle.nextFeeRenewal(anchor: recurrence.start, today: start))
+        }
+        try await store.skipScheduleNextDate(created)
+        let skipped = try #require(store.schedules.first { $0.id == scheduleId }?.nextDate)
+        #expect(skipped != created.nextDate)
 
         // Update fee amount -> updates existing schedule in place
         await store.setCreditCard(
@@ -143,11 +157,35 @@ struct BudgetStoreCreditCardTests {
             statementDay: 15,
             limit: nil,
             annualFee: 12500,
-            annualFeeRenewalDate: 20_260_320,
+            annualFeeRenewalDate: 20_240_229,
             addToSchedules: true
         )
         #expect(store.creditCardConfigs["acct_chase"]?.annualFeeScheduleId == scheduleId)
         #expect(store.schedules.contains { $0.id == scheduleId && $0.postAmount == -12500 })
+
+        #expect(store.schedules.first { $0.id == scheduleId }?.nextDate == skipped)
+
+        // A stale synced link must never let a different card delete this fee.
+        store.creditCardConfigs["other"] = CreditCardConfig(statementDay: 1, annualFeeScheduleId: scheduleId)
+        await store.setCreditCard(accountId: "other", statementDay: nil, limit: nil)
+        #expect(try await database.fetchSchedules().contains { $0.id == scheduleId })
+
+        // Reject the schedule tombstone. The card and its link must survive together.
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: """
+            CREATE TRIGGER reject_schedule BEFORE INSERT ON messages_crdt
+            WHEN NEW.dataset = 'schedules'
+            BEGIN SELECT RAISE(ABORT, 'forced schedule failure'); END;
+            """)
+        }
+        await store.setCreditCard(accountId: "acct_chase", statementDay: nil, limit: nil)
+        #expect(store.error != nil)
+        #expect(store.creditCardConfigs["acct_chase"]?.annualFeeScheduleId == scheduleId)
+        #expect(try await database.fetchCreditCardConfigs()["acct_chase"]?.annualFeeScheduleId == scheduleId)
+        #expect(try await database.fetchSchedules().contains { $0.id == scheduleId })
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: "DROP TRIGGER reject_schedule")
+        }
 
         // Remove card tracking -> deletes the linked schedule
         await store.setCreditCard(accountId: "acct_chase", statementDay: nil, limit: nil)

@@ -1729,10 +1729,14 @@ final class BudgetStore: ObservableObject {
         annualFeeRenewalDate: Int? = nil,
         addToSchedules: Bool = false
     ) async {
-        guard currentBudgetId != nil else { return }
+        guard let budgetId = currentBudgetId else { return }
         let previous = creditCardConfigs[accountId]
-        let existingScheduleId = previous?.annualFeeScheduleId
-        var config: CreditCardConfig? = statementDay.map {
+        if previous?.annualFeeScheduleId != nil, let scheduleLoadError {
+            error = scheduleLoadError
+            return
+        }
+        let existing = schedules.first { $0.id == previous?.annualFeeScheduleId && $0.accountId == accountId }
+        let config: CreditCardConfig? = statementDay.map {
             switch paymentDue {
             case .daysAfter(let days):
                 return CreditCardConfig(
@@ -1741,8 +1745,7 @@ final class BudgetStore: ObservableObject {
                     dueDay: nil,
                     limit: limit,
                     annualFee: annualFee,
-                    annualFeeRenewalDate: annualFeeRenewalDate,
-                    annualFeeScheduleId: existingScheduleId
+                    annualFeeRenewalDate: annualFeeRenewalDate
                 )
             case .dayOfMonth(let day):
                 // Older builds ignore `dueDay` and fall back to `dueOffsetDays`.
@@ -1756,93 +1759,49 @@ final class BudgetStore: ObservableObject {
                     dueDay: day,
                     limit: limit,
                     annualFee: annualFee,
-                    annualFeeRenewalDate: annualFeeRenewalDate,
-                    annualFeeScheduleId: existingScheduleId
+                    annualFeeRenewalDate: annualFeeRenewalDate
                 )
             }
         }
-        creditCardConfigs[accountId] = config
         guard let syncClient else {
-            creditCardConfigs[accountId] = previous
             error = String(localized: "Credit card settings need sync configured for this budget.")
             return
         }
+        var fields: ScheduleFormFields?
+        if addToSchedules, let fee = config?.annualFee, fee > 0,
+           let renewalDate = config?.annualFeeRenewalDate,
+           let anchor = DayDate(yyyymmdd: renewalDate) {
+            let name = accounts.first { $0.id == accountId }?.name ?? String(localized: "Credit Card")
+            // Yearly recurrence skips Feb 29 in short years. Use February's last day instead.
+            let recurrence = anchor.month == 2 && anchor.day == 29
+                ? RecurConfig(frequency: .monthly, interval: 12, start: anchor, patterns: [.init(type: "day", value: -1)])
+                : RecurConfig(frequency: .yearly, start: anchor)
+            fields = ScheduleFormFields(
+                name: existing?.name ?? String(format: String(localized: "%@ Annual Fee"), name),
+                payeeId: existing?.payeeId,
+                accountId: accountId,
+                amount: .fixed(-fee),
+                amountOp: .isExactly,
+                date: .recurring(recurrence),
+                postsTransaction: existing?.postsTransaction ?? true,
+                customUpcomingLength: existing?.customUpcomingLength
+            )
+        }
         do {
-            try await syncClient.setCreditCardConfig(accountId: accountId, config: config)
+            let saved = try await syncClient.saveCreditCard(
+                accountId: accountId, config: config, existing: existing, fields: fields
+            )
+            guard currentBudgetId == budgetId, self.syncClient === syncClient else { return }
+            creditCardConfigs[accountId] = saved
         } catch {
-            creditCardConfigs[accountId] = previous
             self.error = error.localizedDescription
             return
         }
-
-        let scheduleId = await syncAnnualFeeSchedule(
-            accountId: accountId,
-            existingScheduleId: existingScheduleId,
-            annualFee: statementDay == nil ? nil : annualFee,
-            renewalDate: statementDay == nil ? nil : annualFeeRenewalDate,
-            enabled: statementDay != nil && addToSchedules
-        )
-        if statementDay != nil, scheduleId != existingScheduleId {
-            config?.annualFeeScheduleId = scheduleId
-            creditCardConfigs[accountId] = config
-            do {
-                try await syncClient.setCreditCardConfig(accountId: accountId, config: config)
-            } catch {
-                // Roll back a newly created schedule so a failed config write never leaves an orphan.
-                if existingScheduleId == nil, let scheduleId,
-                   let created = schedules.first(where: { $0.id == scheduleId }) {
-                    try? await deleteSchedule(created)
-                }
-                creditCardConfigs[accountId] = previous
-                self.error = error.localizedDescription
-            }
+        if existing != nil || fields != nil {
+            await refreshDataOnly()
         }
-
         await loadCreditCardStatementDues()
         await scheduleCreditCardDueNotifications()
-    }
-
-    /// Creates, updates, or removes the yearly scheduled transaction linked to a card's annual fee.
-    func syncAnnualFeeSchedule(
-        accountId: String,
-        existingScheduleId: String?,
-        annualFee: Int?,
-        renewalDate: Int?,
-        enabled: Bool
-    ) async -> String? {
-        guard enabled,
-              let fee = annualFee, fee > 0,
-              let renewalDate,
-              let anchor = DayDate(yyyymmdd: renewalDate) else {
-            if let existingScheduleId,
-               let existing = schedules.first(where: { $0.id == existingScheduleId }) {
-                try? await deleteSchedule(existing)
-            }
-            return nil
-        }
-
-        let nextDate = CreditCardCycle.nextFeeRenewal(anchor: anchor)
-        let accountName = accounts.first(where: { $0.id == accountId })?.name ?? String(localized: "Credit Card")
-        let fields = ScheduleFormFields(
-            name: String(format: String(localized: "%@ Annual Fee"), accountName),
-            accountId: accountId,
-            amount: .fixed(-fee),
-            amountOp: .isExactly,
-            date: .recurring(RecurConfig(frequency: .yearly, start: nextDate)),
-            postsTransaction: true
-        )
-
-        do {
-            if let existingScheduleId,
-               let existing = schedules.first(where: { $0.id == existingScheduleId }) {
-                try await updateSchedule(existing, fields: fields, resetNextDate: true)
-                return existingScheduleId
-            }
-            return try await createSchedule(fields: fields)
-        } catch {
-            self.error = error.localizedDescription
-            return existingScheduleId
-        }
     }
 
     /// Loans whose account still exists and is open — what the Loans screen

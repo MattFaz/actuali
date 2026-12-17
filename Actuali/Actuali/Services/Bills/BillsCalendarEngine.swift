@@ -264,7 +264,7 @@ enum BillsCalendarEngine: Sendable {
         cycles: [String: CreditCardCycle],
         configs: [String: CreditCardConfig] = [:],
         statementDues: [String: [CreditCardCycle.StatementDue]] = [:],
-        activeScheduleIds: Set<String> = [],
+        schedules: [ScheduleSummary] = [],
         year: Int,
         month: Int,
         today: DayDate = .today()
@@ -347,7 +347,7 @@ enum BillsCalendarEngine: Sendable {
                let fee = config.annualFee, fee > 0,
                let renewalInt = config.annualFeeRenewalDate,
                let anchor = DayDate(yyyymmdd: renewalInt),
-               config.annualFeeScheduleId.map({ !activeScheduleIds.contains($0) }) ?? true {
+               !schedules.contains(where: { $0.id == config.annualFeeScheduleId && $0.accountId == account.id && !$0.completed }) {
                 let monthStart = DayDate(year: year, month: month, day: 1)
                 let renewalDate = CreditCardCycle.nextFeeRenewal(anchor: anchor, today: monthStart)
                 if renewalDate.year == year, renewalDate.month == month, renewalDate >= today {

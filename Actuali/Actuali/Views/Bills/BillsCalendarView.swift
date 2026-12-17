@@ -66,7 +66,7 @@ struct BillsCalendarView: View {
                 cycles: cycles,
                 configs: budgetStore.creditCardConfigs,
                 statementDues: budgetStore.creditCardStatementDues,
-                activeScheduleIds: Set(budgetStore.schedules.map(\.id)),
+                schedules: budgetStore.schedules,
                 year: selectedYear,
                 month: selectedMonth,
                 today: today

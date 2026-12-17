@@ -2389,18 +2389,26 @@ actor SyncClient {
         scheduleAutomaticSync()
     }
 
-    /// Create a schedule and its linked rule (optimistic local-first).
-    /// Mirrors loot-core `createSchedule`.
-    @discardableResult
-    func createSchedule(fields: ScheduleFormFields, today: DayDate = .today()) async throws -> String {
+    private func schedulePlan(
+        fields: ScheduleFormFields,
+        existing: ScheduleSummary?,
+        today: DayDate,
+        resetNextDate: Bool = false
+    ) throws -> ScheduleWritePlan {
         guard let database else { throw SyncError.notConfigured }
 
         if let name = fields.normalizedName,
-           try database.scheduleNameExists(name, excluding: nil) {
+           try database.scheduleNameExists(name, excluding: existing?.id) {
             throw ScheduleWriteError.duplicateName(name)
         }
 
-        let plan = try ScheduleWriteBuilder.createPlan(
+        if let existing {
+            return try ScheduleWriteBuilder.updatePlan(
+                schedule: existing, fields: fields, now: Self.nowMilliseconds(),
+                today: today, resetRequested: resetNextDate
+            )
+        }
+        return try ScheduleWriteBuilder.createPlan(
             fields: fields,
             scheduleId: UUID().uuidString.lowercased(),
             ruleId: UUID().uuidString.lowercased(),
@@ -2408,7 +2416,40 @@ actor SyncClient {
             now: Self.nowMilliseconds(),
             today: today
         )
+    }
 
+    /// The preference and its auto-posting schedule must succeed or fail together.
+    func saveCreditCard(
+        accountId: String,
+        config: CreditCardConfig?,
+        existing: ScheduleSummary?,
+        fields: ScheduleFormFields?
+    ) async throws -> CreditCardConfig? {
+        var config = config
+        var plan: ScheduleWritePlan
+        if let fields {
+            plan = try schedulePlan(fields: fields, existing: existing, today: .today())
+            config?.annualFeeScheduleId = plan.scheduleId
+        } else if let existing {
+            plan = ScheduleWriteBuilder.deletePlan(schedule: existing)
+        } else {
+            try await setCreditCardConfig(accountId: accountId, config: config)
+            return config
+        }
+        let value = try config.map { try String(decoding: JSONEncoder().encode($0), as: UTF8.self) }
+        plan.writes.append(.init(
+            dataset: "preferences", row: BudgetDatabase.creditCardPreferenceKey(for: accountId),
+            fields: [("value", value)]
+        ))
+        try await commit(plan)
+        return config
+    }
+
+    /// Create a schedule and its linked rule (optimistic local-first).
+    /// Mirrors loot-core `createSchedule`.
+    @discardableResult
+    func createSchedule(fields: ScheduleFormFields, today: DayDate = .today()) async throws -> String {
+        let plan = try schedulePlan(fields: fields, existing: nil, today: today)
         logger.debug("createSchedule() - id: \(plan.scheduleId, privacy: .private)")
         try await commit(plan)
         return plan.scheduleId
@@ -2422,21 +2463,7 @@ actor SyncClient {
         resetNextDate: Bool = false,
         today: DayDate = .today()
     ) async throws {
-        guard let database else { throw SyncError.notConfigured }
-
-        if let name = fields.normalizedName,
-           try database.scheduleNameExists(name, excluding: schedule.id) {
-            throw ScheduleWriteError.duplicateName(name)
-        }
-
-        let plan = try ScheduleWriteBuilder.updatePlan(
-            schedule: schedule,
-            fields: fields,
-            now: Self.nowMilliseconds(),
-            today: today,
-            resetRequested: resetNextDate
-        )
-
+        let plan = try schedulePlan(fields: fields, existing: schedule, today: today, resetNextDate: resetNextDate)
         logger.debug("updateSchedule() - id: \(schedule.id, privacy: .private)")
         try await commit(plan)
     }

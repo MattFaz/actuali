@@ -382,16 +382,27 @@ struct BillsCalendarEngineTests {
             annualFeeRenewalDate: 20_250_920,
             annualFeeScheduleId: "sch-fee"
         )
+        var linked = ScheduleSummary(
+            id: "sch-fee", accountId: account.id, amountOp: .isExactly,
+            postsTransaction: true, completed: false, isCustom: false
+        )
         let scheduledItems = BillsCalendarEngine.itemsForCreditCards(
             accounts: [account],
             cycles: ["acc-cc": cycle],
             configs: ["acc-cc": scheduledConfig],
-            activeScheduleIds: ["sch-fee"],
+            schedules: [linked],
             year: 2026,
             month: 9,
             today: DayDate(year: 2026, month: 9, day: 1)
         )
         #expect(!scheduledItems.contains { $0.id.hasPrefix("cc_fee_") })
+
+        linked.completed = true
+        let completedItems = BillsCalendarEngine.itemsForCreditCards(
+            accounts: [account], cycles: [account.id: cycle], configs: [account.id: scheduledConfig],
+            schedules: [linked], year: 2026, month: 9, today: DayDate(year: 2026, month: 9, day: 20)
+        )
+        #expect(completedItems.contains { $0.id == "cc_fee_acc-cc_20260920" && $0.status == .due })
     }
 
     @Test func skipWeekendAndBeforeSolveModeDoesNotLoopInfinitely() {

@@ -116,6 +116,21 @@ final class CreditCardDueNotifier {
         let accountsById = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0) })
         let today = DayDate.today(calendar: calendar, now: now)
 
+        func schedule(id: String, day: DayDate, content: @autoclosure () -> UNMutableNotificationContent) async {
+            let components = DateComponents(year: day.year, month: day.month, day: day.day, hour: 9, minute: 0)
+            guard let scheduledDate = calendar.date(from: components), scheduledDate > now else {
+                center.removePendingNotificationRequests(withIdentifiers: [id])
+                return
+            }
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            do {
+                try await center.add(UNNotificationRequest(identifier: id, content: content(), trigger: trigger))
+            } catch {
+                succeeded = false
+                notifLog.error("Failed to schedule notification: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+
         for accountId in accountIds {
             guard lastInputs == inputs else { return }
             let renewalIds = Self.renewalReminderOffsets.map { Self.renewalRequestIdentifier(accountId: accountId, offsetDays: $0) }
@@ -127,36 +142,14 @@ final class CreditCardDueNotifier {
                 let renewalDate = CreditCardCycle.nextFeeRenewal(anchor: anchor, today: today)
                 for offset in Self.renewalReminderOffsets {
                     guard lastInputs == inputs else { return }
-                    let reminderDay = renewalDate.adding(days: -offset)
-                    var components = DateComponents()
-                    components.year = reminderDay.year
-                    components.month = reminderDay.month
-                    components.day = reminderDay.day
-                    components.hour = 9
-                    components.minute = 0
-
-                    let id = Self.renewalRequestIdentifier(accountId: accountId, offsetDays: offset)
-                    guard let scheduledDate = calendar.date(from: components), scheduledDate > now else {
-                        center.removePendingNotificationRequests(withIdentifiers: [id])
-                        continue
-                    }
-
-                    let content = Self.makeRenewalContent(
-                        account: account,
-                        renewalDate: renewalDate,
-                        offsetDays: offset,
-                        annualFee: config.annualFee,
-                        currencyCode: currencyCode,
-                        narrowSymbol: narrowSymbol
+                    await schedule(
+                        id: Self.renewalRequestIdentifier(accountId: accountId, offsetDays: offset),
+                        day: renewalDate.adding(days: -offset),
+                        content: Self.makeRenewalContent(
+                            account: account, renewalDate: renewalDate, annualFee: config.annualFee,
+                            currencyCode: currencyCode, narrowSymbol: narrowSymbol
+                        )
                     )
-                    let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-                    let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
-                    do {
-                        try await center.add(request)
-                    } catch {
-                        succeeded = false
-                        notifLog.error("Failed to schedule renewal notification for \(account.name): \(error.localizedDescription, privacy: .public)")
-                    }
                 }
             } else if previous?.configs[accountId]?.annualFeeRenewalDate != nil {
                 center.removePendingNotificationRequests(withIdentifiers: renewalIds)
@@ -180,39 +173,14 @@ final class CreditCardDueNotifier {
             let dueDate = statementDue?.dueDate ?? cycle.upcomingDueDate(for: today)
             for offset in Self.reminderOffsets {
                 guard lastInputs == inputs else { return }
-                let reminderDay = dueDate.adding(days: -offset)
-                var components = DateComponents()
-                components.year = reminderDay.year
-                components.month = reminderDay.month
-                components.day = reminderDay.day
-                components.hour = 9
-                components.minute = 0
-
-                // Do not schedule notifications for dates/times already in the past.
-                let id = Self.requestIdentifier(accountId: accountId, offsetDays: offset)
-                guard let scheduledDate = calendar.date(from: components), scheduledDate > now else {
-                    center.removePendingNotificationRequests(withIdentifiers: [id])
-                    continue
-                }
-
-                let content = Self.makeContent(
-                    account: account,
-                    dueDate: dueDate,
-                    offsetDays: offset,
-                    statementDue: statementDue,
-                    currencyCode: currencyCode,
-                    narrowSymbol: narrowSymbol
+                await schedule(
+                    id: Self.requestIdentifier(accountId: accountId, offsetDays: offset),
+                    day: dueDate.adding(days: -offset),
+                    content: Self.makeContent(
+                        account: account, dueDate: dueDate, offsetDays: offset, statementDue: statementDue,
+                        currencyCode: currencyCode, narrowSymbol: narrowSymbol
+                    )
                 )
-
-                let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-                let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
-
-                do {
-                    try await center.add(request)
-                } catch {
-                    succeeded = false
-                    notifLog.error("Failed to schedule notification for \(account.name): \(error.localizedDescription, privacy: .public)")
-                }
             }
         }
         if !succeeded, lastInputs == inputs {
@@ -261,7 +229,6 @@ final class CreditCardDueNotifier {
     nonisolated static func makeRenewalContent(
         account: Account,
         renewalDate: DayDate,
-        offsetDays: Int,
         annualFee: Int?,
         currencyCode: String,
         narrowSymbol: Bool

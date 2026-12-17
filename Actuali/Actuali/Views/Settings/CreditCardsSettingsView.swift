@@ -246,7 +246,7 @@ struct CreditCardsSettingsView: View {
                             Text(mode.title).tag(mode)
                         }
                     }
-
+                    .accessibilityIdentifier("creditCard.annualFee.mode")
                     if selectedAnnualFeeMode == .amount {
                         HStack {
                             Text(String(localized: "Fee Amount"))
@@ -256,21 +256,24 @@ struct CreditCardsSettingsView: View {
                                 conventionalAmountEntry: budgetStore.conventionalAmountEntry,
                                 alignment: .right
                             )
+                            .accessibilityIdentifier("creditCard.annualFee.amount")
                         }
                     }
 
                     Toggle(String(localized: "Renewal Date"), isOn: $hasRenewalDate)
-
+                        .accessibilityIdentifier("creditCard.annualFee.hasDate")
                     if hasRenewalDate {
                         DatePicker(
                             String(localized: "Card Anniversary"),
                             selection: $selectedRenewalDate,
                             displayedComponents: .date
                         )
+                        .accessibilityIdentifier("creditCard.annualFee.date")
                     }
 
                     if selectedAnnualFeeMode == .amount, hasRenewalDate {
                         Toggle(String(localized: "Add to Scheduled Transactions"), isOn: $addAnnualFeeToSchedules)
+                            .accessibilityIdentifier("creditCard.annualFee.schedule")
                     }
                 } header: {
                     Text(String(localized: "Annual Fee & Anniversary"))
@@ -335,8 +338,7 @@ struct CreditCardsSettingsView: View {
         }
     }
 
-    /// nil for an empty, unparseable, or non-positive entry — all of which mean
-    /// "no limit" / "no fee" rather than an error worth blocking the save on.
+    /// A blank limit clears it. A selected fee requires a positive amount.
     private var enteredLimitCents: Int? {
         Self.positiveCents(from: selectedLimitText)
     }
@@ -480,14 +482,15 @@ struct CreditCardCycleRow: View {
             budgetStore.displayBalance(cycleSpend),
             dueText(short: false)
         )
-        guard let config = budgetStore.creditCardConfigs[account.id],
-              let renewal = CreditCardCycle.upcomingFeeRenewal(
-                  fee: config.annualFee,
-                  renewalDate: config.annualFeeRenewalDate
-              ) else {
-            return base
-        }
-        return "\(base), \(renewalNoticeText(for: renewal))"
+        guard let renewalNotice else { return base }
+        return "\(base), \(renewalNotice)"
+    }
+
+    private var renewalNotice: String? {
+        guard let config = budgetStore.creditCardConfigs[account.id] else { return nil }
+        return CreditCardCycle.upcomingFeeRenewal(
+            fee: config.annualFee, renewalDate: config.annualFeeRenewalDate
+        ).map(renewalNoticeText(for:))
     }
 
     var body: some View {
@@ -519,13 +522,6 @@ struct CreditCardCycleRow: View {
                     // spend text takes the squeeze at large Dynamic Type sizes.
                     .fixedSize()
             }
-
-            let renewalNotice = budgetStore.creditCardConfigs[account.id].flatMap {
-                CreditCardCycle.upcomingFeeRenewal(
-                    fee: $0.annualFee,
-                    renewalDate: $0.annualFeeRenewalDate
-                )
-            }.map(renewalNoticeText(for:))
 
             if let renewalNotice {
                 Text(renewalNotice)
