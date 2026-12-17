@@ -18,13 +18,14 @@ enum SyncedIcon {
         logoPrefix + url
     }
 
-    /// Extracts an http/https logo URL from a synced `logo:<url>` key, or nil otherwise.
+    /// Extracts a logo URL from a synced `logo:<url>` key, or nil otherwise. Only the
+    /// endpoint the picker writes is accepted, because synced rows are not trusted input.
     static func logoURL(forSynced key: String) -> String? {
         guard key.hasPrefix(logoPrefix) else { return nil }
         let urlString = String(key.dropFirst(logoPrefix.count))
-        guard !urlString.isEmpty,
-              let scheme = URL(string: urlString)?.scheme?.lowercased(),
-              scheme == "https" || scheme == "http" else { return nil }
+        guard let url = URL(string: urlString),
+              url.scheme?.lowercased() == "https",
+              url.host()?.lowercased() == "t1.gstatic.com" else { return nil }
         return urlString
     }
 

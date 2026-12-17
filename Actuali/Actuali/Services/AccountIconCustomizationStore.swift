@@ -47,11 +47,17 @@ final class AccountIconCustomizationStore: ObservableObject {
     private var loadedCustomizationKeys: Set<String> = []
     private var iconsEnabledByBudget: [String: Bool] = [:]
     private let imageEncoder = AccountIconImageEncoder.shared
+    private let urlSession: URLSession
 
-    init(defaults: UserDefaults = .standard, applicationSupportDirectory: URL? = nil) {
+    init(
+        defaults: UserDefaults = .standard,
+        applicationSupportDirectory: URL? = nil,
+        urlSession: URLSession = URLSession(configuration: .ephemeral)
+    ) {
         self.defaults = defaults
         self.applicationSupportDirectory = applicationSupportDirectory
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        self.urlSession = urlSession
     }
 
     func iconsEnabled(for budgetID: String?) -> Bool {
@@ -121,21 +127,14 @@ final class AccountIconCustomizationStore: ObservableObject {
             return image
         }
         if let logoURLString = customization.logoURL, let url = URL(string: logoURLString) {
-            guard let (data, response) = try? await URLSession.shared.data(from: url) else { return nil }
+            guard let (data, response) = try? await urlSession.data(from: url) else { return nil }
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 return nil
             }
-            let prepared = Self.flattenOntoWhite(data) ?? data
-            guard let jpeg = await imageEncoder.jpegThumbnail(from: prepared, maxPixelSize: 512, quality: 0.82),
-                  let image = UIImage(data: jpeg) else { return nil }
-            let fileURL = photoFileURL(for: budgetID, accountID: accountID)
-            guard await imageEncoder.write(jpeg, to: fileURL),
-                  var latest = self.customization(for: budgetID, accountID: accountID),
-                  latest.logoURL == logoURLString else { return nil }
-            latest.photoFilename = fileURL.lastPathComponent
-            save(latest, budgetID: budgetID, accountID: accountID)
-            cache(image, key: key, budgetID: budgetID)
-            return image
+            guard self.customization(for: budgetID, accountID: accountID)?.logoURL == logoURLString else {
+                return nil
+            }
+            return await storeLogo(data, logoURL: logoURLString, budgetID: budgetID, accountID: accountID)
         }
         return nil
     }
@@ -185,24 +184,31 @@ final class AccountIconCustomizationStore: ObservableObject {
 
     /// Saves a downloaded logo locally and syncs its `logoURL` across devices.
     func setLogo(_ imageData: Data, logoURL: String, budgetID: String?, accountID: String) async -> Bool {
-        guard let budgetID else { return false }
-        let prepared = Self.flattenOntoWhite(imageData) ?? imageData
+        guard let budgetID,
+              await storeLogo(imageData, logoURL: logoURL, budgetID: budgetID, accountID: accountID) != nil
+        else { return false }
+        let tintHex = customization(for: budgetID, accountID: accountID)?.tintHex ?? AccountIconCustomization.defaultTint
+        onChange?(.account(budgetID: budgetID, id: accountID, icon: nil, color: tintHex, logoURL: logoURL))
+        return true
+    }
+
+    /// Stores downloaded logo data as the account's local image, and returns what it cached.
+    private func storeLogo(_ data: Data, logoURL: String, budgetID: String, accountID: String) async -> UIImage? {
+        let prepared = Self.flattenOntoWhite(data) ?? data
         guard let jpeg = await imageEncoder.jpegThumbnail(from: prepared, maxPixelSize: 512, quality: 0.82),
-              let image = UIImage(data: jpeg) else { return false }
+              let image = UIImage(data: jpeg) else { return nil }
         let fileURL = photoFileURL(for: budgetID, accountID: accountID)
-        guard await imageEncoder.write(jpeg, to: fileURL) else { return false }
+        guard await imageEncoder.write(jpeg, to: fileURL) else { return nil }
 
         var value = customization(for: budgetID, accountID: accountID)
             ?? AccountIconCustomization(symbolName: nil, tintHex: AccountIconCustomization.defaultTint, photoFilename: nil)
         value.symbolName = nil
         value.photoFilename = fileURL.lastPathComponent
         value.logoURL = logoURL
-        let key = customizationKey(budgetID, accountID)
-        cache(image, key: key, budgetID: budgetID)
+        cache(image, key: customizationKey(budgetID, accountID), budgetID: budgetID)
         save(value, budgetID: budgetID, accountID: accountID)
         photoRevision &+= 1
-        onChange?(.account(budgetID: budgetID, id: accountID, icon: nil, color: value.tintHex, logoURL: logoURL))
-        return true
+        return image
     }
 
     private static func flattenOntoWhite(_ data: Data) -> Data? {

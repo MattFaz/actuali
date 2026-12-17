@@ -1767,7 +1767,7 @@ struct AccountRow: View {
     private var photoLoadID: String? {
         guard let budgetID = budgetStore.currentBudgetId,
               let target = iconCustomization?.photoFilename ?? iconCustomization?.logoURL else { return nil }
-        return "\(budgetID)|\(account.id)|\(target)|\(iconStore.photoRevision)|\(iconStore.revision)"
+        return "\(budgetID)|\(account.id)|\(target)|\(iconStore.photoRevision)"
     }
 
     /// Share of payoff or term completed (0...1), or nil when the account has no tracking.
