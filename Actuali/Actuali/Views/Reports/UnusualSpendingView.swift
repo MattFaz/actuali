@@ -18,6 +18,18 @@ struct SpendingDismissals {
     func dismiss(_ id: String) {
         defaults.set(["month": month, "ids": Array(ids.union([id]))], forKey: key)
     }
+
+    func visible(_ alerts: [UnusualSpending]) -> [UnusualSpending] {
+        let dismissed = ids
+        return alerts.filter { !dismissed.contains($0.id) }
+    }
+
+    /// Saves the alert on the card as dismissed and shows the next one.
+    func dismissFirst(of alerts: inout [UnusualSpending]) {
+        guard let alert = alerts.first else { return }
+        dismiss(alert.id)
+        alerts.removeFirst()
+    }
 }
 
 struct UnusualSpendingView: View {
@@ -54,8 +66,7 @@ struct UnusualSpendingView: View {
                 .id(alert.id)
                 .padding(.vertical, 4)
                 Button("Dismiss") {
-                    dismissals.dismiss(alert.id)
-                    alerts.removeFirst()
+                    dismissals.dismissFirst(of: &alerts)
                 }
                 .accessibilityIdentifier("unusualSpending.dismiss")
             }

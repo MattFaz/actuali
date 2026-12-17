@@ -68,72 +68,78 @@ struct DashboardView: View {
     }
 
     var body: some View {
-        if let loadError {
-            ContentUnavailableView(
-                "Could not load reports",
-                systemImage: "exclamationmark.triangle",
-                description: Text(loadError)
-            )
-        } else {
-            ScrollView {
-                // Regular width (iPad, never iPhone) tiles the cards two-up
-                // rather than running one column down the middle. Adaptive
-                // rather than a fixed pair, so a card never gets squeezed
-                // below phone width in a narrow window or beside a sidebar —
-                // below ~660 pt of content the grid falls back to one column.
-                LazyVStack(spacing: 12) {
-                    // Full width above the cards rather than taking a grid
-                    // cell of its own — it describes the whole dashboard.
-                    if let dismissals, dismissals.budgetId == budgetStore.currentBudgetId {
-                        UnusualSpendingView(alerts: $spendingAlerts, dismissals: dismissals)
+        Group {
+            if widgets.isEmpty, spendingAlerts.isEmpty {
+                ContentUnavailableView(
+                    "No widgets",
+                    systemImage: "chart.bar.xaxis",
+                    description: Text("Configure your dashboard in the Actual Budget webapp; it will sync here.")
+                )
+            } else if let loadError {
+                ContentUnavailableView(
+                    "Could not load reports",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(loadError)
+                )
+            } else {
+                dashboard
+            }
+        }
+        // Keyed to dataVersion so widgets recompute when transactions
+        // change anywhere in the app (edits on other tabs, sync,
+        // scheduled posts) — not just on first appearance. On the group,
+        // so a dashboard without widgets still loads its alerts.
+        .onChange(of: budgetStore.monthStartRule) { reportDataVersion += 1 }
+        .task(id: currentLoadRequest) {
+            await loadTransactions(request: currentLoadRequest)
+        }
+    }
+
+    private var dashboard: some View {
+        ScrollView {
+            // Regular width (iPad, never iPhone) tiles the cards two-up
+            // rather than running one column down the middle. Adaptive
+            // rather than a fixed pair, so a card never gets squeezed
+            // below phone width in a narrow window or beside a sidebar —
+            // below ~660 pt of content the grid falls back to one column.
+            LazyVStack(spacing: 12) {
+                // Full width above the cards rather than taking a grid
+                // cell of its own — it describes the whole dashboard.
+                if let dismissals, dismissals.budgetId == budgetStore.currentBudgetId {
+                    UnusualSpendingView(alerts: $spendingAlerts, dismissals: dismissals)
+                }
+                if hasUnsupportedWidgets {
+                    UnsupportedTypesNotice()
+                }
+                if horizontalSizeClass == .regular {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 320), spacing: 12)],
+                        spacing: 12
+                    ) {
+                        widgetCards
                     }
-                    if widgets.isEmpty {
-                        ContentUnavailableView(
-                            "No widgets",
-                            systemImage: "chart.bar.xaxis",
-                            description: Text("Configure your dashboard in the Actual Budget webapp; it will sync here.")
-                        )
-                    }
-                    if hasUnsupportedWidgets {
-                        UnsupportedTypesNotice()
-                    }
-                    if horizontalSizeClass == .regular {
-                        LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 320), spacing: 12)],
-                            spacing: 12
-                        ) {
-                            widgetCards
-                        }
-                    } else {
-                        ForEach(Self.rows(visibleWidgets), id: \.first?.id) { row in
-                            if row.count == 1 {
-                                widgetView(for: row[0])
-                            } else {
-                                // Sized to the taller of the pair; the fill behind
-                                // each card is the card's own, so the shorter one
-                                // reads as the same height.
-                                HStack(spacing: 12) {
-                                    ForEach(row, id: \.id) { widget in
-                                        widgetView(for: widget)
-                                            .frame(maxHeight: .infinity, alignment: .top)
-                                            .background(Color(.secondarySystemBackground))
-                                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                                    }
+                } else {
+                    ForEach(Self.rows(visibleWidgets), id: \.first?.id) { row in
+                        if row.count == 1 {
+                            widgetView(for: row[0])
+                        } else {
+                            // Sized to the taller of the pair; the fill behind
+                            // each card is the card's own, so the shorter one
+                            // reads as the same height.
+                            HStack(spacing: 12) {
+                                ForEach(row, id: \.id) { widget in
+                                    widgetView(for: widget)
+                                        .frame(maxHeight: .infinity, alignment: .top)
+                                        .background(Color(.secondarySystemBackground))
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
                                 }
-                                .fixedSize(horizontal: false, vertical: true)
                             }
+                            .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
-                .padding(.vertical)
             }
-            // Keyed to dataVersion so widgets recompute when transactions
-            // change anywhere in the app (edits on other tabs, sync,
-            // scheduled posts) — not just on first appearance.
-            .onChange(of: budgetStore.monthStartRule) { reportDataVersion += 1 }
-            .task(id: currentLoadRequest) {
-                await loadTransactions(request: currentLoadRequest)
-            }
+            .padding(.vertical)
         }
     }
 
@@ -270,8 +276,7 @@ struct DashboardView: View {
             forecastSchedules = loadedForecastSchedules
             trackingBudgetMonths = loadedTrackingBudgetMonths
             dismissals = budgetStore.currentBudgetId.map { SpendingDismissals(budgetId: $0, month: day.yyyymmdd / 100) }
-            let dismissed = dismissals?.ids ?? []
-            spendingAlerts = alerts.filter { !dismissed.contains($0.id) }
+            spendingAlerts = dismissals?.visible(alerts) ?? alerts
             reportTransactions = loadedTransactions
             reportEarliestMonth = ReportDetailRange.earliestMonth(dates: loadedTransactions.lazy.map(\.date))
             reportDate = today
