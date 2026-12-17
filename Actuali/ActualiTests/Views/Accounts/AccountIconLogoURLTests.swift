@@ -17,6 +17,13 @@ struct AccountIconLogoURLTests {
         #expect(url?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://online.citi.com&size=64")
     }
 
+    @Test func discardsPrivateURLComponents() {
+        let bare = AccountIconPickerSheet.faviconURL(for: "bank.example")
+        #expect(AccountIconPickerSheet.faviconURL(for: "bank.example?token=private#fragment") == bare)
+        #expect(AccountIconPickerSheet.faviconURL(for: "user:password@bank.example") == nil)
+        #expect(AccountIconPickerSheet.faviconURL(for: "bank..example") == nil)
+    }
+
     @Test func rejectsIncompleteOrInvalidDomains() {
         #expect(AccountIconPickerSheet.faviconURL(for: "") == nil)
         #expect(AccountIconPickerSheet.faviconURL(for: "chase") == nil)
@@ -33,6 +40,8 @@ struct AccountIconLogoURLTests {
         #expect(SyncedIcon.localName(forSynced: key) == nil)
         #expect(SyncedIcon.logoURL(forSynced: "logo:http://t1.gstatic.com/faviconV2?url=http://chase.com") == nil)
         #expect(SyncedIcon.logoURL(forSynced: "logo:https://evil.example.com/beacon.png") == nil)
+        #expect(SyncedIcon.logoURL(forSynced: "logo:https://t1.gstatic.com/other") == nil)
+        #expect(SyncedIcon.logoURL(forSynced: "logo:https://t1.gstatic.com:8443/faviconV2") == nil)
         #expect(SyncedIcon.logoURL(forSynced: "logo:javascript:alert(1)") == nil)
         #expect(SyncedIcon.logoURL(forSynced: "emoji:🏠") == nil)
     }
@@ -117,8 +126,51 @@ struct AccountIconLogoURLTests {
         )
         let loaded = await store.loadImage(for: "budget-1", accountID: "acc-2")
         #expect(loaded != nil)
-        #expect(store.customization(for: "budget-1", accountID: "acc-2")?.photoFilename == "acc-2.jpg")
-        #expect(store.photoRevision == 2)
+        let file = store.photoFileURL(for: "budget-1", accountID: "acc-2")
+        #expect(store.customization(for: "budget-1", accountID: "acc-2")?.photoFilename == file.lastPathComponent)
+        #expect(store.photoRevision == 1)
+        #expect(reportedLogos == [logo, logo])
+
+        let reopened = AccountIconCustomizationStore(
+            defaults: defaults, applicationSupportDirectory: tempDir,
+            urlSession: StubTransport.session { _ in
+                Issue.record("A cached logo should not need the network")
+                return .init(status: 500)
+            }
+        )
+        #expect(await reopened.loadImage(for: "budget-1", accountID: "acc-2") != nil)
+        reopened.applySynced(categories: [:], accounts: ["acc-2": .init(color: "123456")], budgetID: "budget-1")
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(await reopened.loadImage(for: "budget-1", accountID: "acc-2") == nil)
+    }
+
+    @Test @MainActor func delayedLogoCannotReplaceAnUploadedPhoto() async throws {
+        let suite = "AccountIconLogoURLTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let started = Gate()
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let png = try #require(Self.onePixelPNGData())
+        let store = AccountIconCustomizationStore(
+            defaults: defaults, applicationSupportDirectory: dir,
+            urlSession: StubTransport.session { _ in
+                started.open()
+                release.wait()
+                return .init(contentType: "image/png", body: png)
+            }
+        )
+        let url = try #require(AccountIconPickerSheet.faviconURL(for: "bank.example"))
+        store.applySynced(categories: [:], accounts: ["a": .init(icon: "logo:\(url.absoluteString)")], budgetID: "b")
+        let download = Task { await store.loadImage(for: "b", accountID: "a") }
+        await started.wait()
+        try #require(await store.setPhoto(png, budgetID: "b", accountID: "a"))
+        release.signal()
+        #expect(await download.value == nil)
+        #expect(store.customization(for: "b", accountID: "a")?.logoURL == nil)
+        #expect(store.image(for: "b", accountID: "a") != nil)
     }
 
     private static func onePixelPNGData() -> Data? {

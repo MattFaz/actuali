@@ -32,7 +32,7 @@ struct AccountIconPickerSheet: View {
     @State private var logoSourceURL: String?
     @State private var isLoadingLogo = false
     @State private var logoFetchFailed = false
-    @State private var logoFetchTrigger = 0
+    @State private var logoRequest: UUID?
 
     private let tints: [(hex: String, color: Color, name: LocalizedStringResource)] = [
         ("3478F6", .blue, "Blue"), ("8E5AE8", .purple, "Purple"), ("28A879", .green, "Green"),
@@ -102,9 +102,14 @@ struct AccountIconPickerSheet: View {
             .autocorrectionDisabled()
             .submitLabel(.search)
             .onSubmit {
-                logoFetchTrigger &+= 1
+                logoRequest = UUID()
             }
             .accessibilityIdentifier("accountIcon.logoDomain")
+            .onChange(of: domainInput) { logoRequest = nil }
+
+            Button("Search icons") { logoRequest = UUID() }
+                .disabled(isLoadingLogo || Self.faviconURL(for: domainInput) == nil)
+                .accessibilityIdentifier("accountIcon.searchLogo")
 
             if isLoadingLogo {
                 ProgressView()
@@ -138,7 +143,7 @@ struct AccountIconPickerSheet: View {
                     .foregroundStyle(.secondary)
                     .frame(height: 88)
             } else {
-                Text("Type a domain name to fetch its logo")
+                Text("Search sends the domain to Google to fetch its logo.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(height: 88)
@@ -153,7 +158,7 @@ struct AccountIconPickerSheet: View {
             Spacer()
         }
         .padding(24)
-        .task(id: "\(domainInput)|\(logoFetchTrigger)") {
+        .task(id: logoRequest) {
             await loadLogo(for: domainInput)
         }
     }
@@ -165,60 +170,40 @@ struct AccountIconPickerSheet: View {
         logoFetchFailed = false
         photoSaveFailed = false
 
-        guard let url = Self.faviconURL(for: rawInput) else {
+        guard logoRequest != nil, let url = Self.faviconURL(for: rawInput) else {
             isLoadingLogo = false
             return
         }
 
         isLoadingLogo = true
-        defer { isLoadingLogo = false }
-
-        do {
-            try await Task.sleep(for: .milliseconds(400))
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard !Task.isCancelled else { return }
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                logoFetchFailed = true
-                return
-            }
-            guard let image = UIImage(data: data) else {
-                logoFetchFailed = true
-                return
-            }
-            logoImageData = data
-            logoPreviewImage = image
-            logoSourceURL = url.absoluteString
-        } catch is CancellationError {
+        let data = await iconStore.downloadLogo(from: url)
+        guard !Task.isCancelled else { return }
+        isLoadingLogo = false
+        guard let data, let image = UIImage(data: data) else {
+            logoFetchFailed = true
             return
-        } catch {
-            if !Task.isCancelled {
-                logoFetchFailed = true
-            }
         }
+        logoImageData = data
+        logoPreviewImage = image
+        logoSourceURL = url.absoluteString
     }
 
-    /// Parses a domain or URL into Google's favicon endpoint URL, or `nil` when incomplete.
+    /// Only the hostname goes to Google and into the synced preference.
     nonisolated static func faviconURL(for input: String, size: Int = 128) -> URL? {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !trimmed.isEmpty else { return nil }
-
-        let host: String
-        if trimmed.contains("://") {
-            guard let parsedHost = URL(string: trimmed)?.host, !parsedHost.isEmpty else { return nil }
-            host = parsedHost
-        } else {
-            let beforePath = String(trimmed.split(separator: "/", maxSplits: 1).first ?? "")
-            host = beforePath.hasPrefix("www.") ? String(beforePath.dropFirst(4)) : beforePath
+        let hasScheme = trimmed.contains("://")
+        guard let parsed = URL(string: hasScheme ? trimmed : "https://" + trimmed),
+              parsed.scheme == "https" || parsed.scheme == "http",
+              parsed.user == nil, parsed.password == nil,
+              var host = parsed.host else { return nil }
+        if !hasScheme, host.hasPrefix("www.") {
+            host.removeFirst(4)
         }
-
-        guard !host.isEmpty,
-              host.contains("."),
-              !host.hasPrefix("."),
-              !host.hasSuffix("."),
-              host.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
-            return nil
-        }
-
+        guard host.contains("."), host.utf8.count <= 253,
+              host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ label in
+                  (1...63).contains(label.count) && !label.hasPrefix("-") && !label.hasSuffix("-")
+                      && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+              }) else { return nil }
         var components = URLComponents()
         components.scheme = "https"
         components.host = "t1.gstatic.com"

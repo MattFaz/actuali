@@ -11,18 +11,10 @@ struct AccountIconCustomization: Codable, Equatable {
     var photoFilename: String?
     var logoURL: String?
 
-    init(symbolName: String?, tintHex: String, photoFilename: String?, logoURL: String? = nil) {
-        self.symbolName = symbolName
-        self.tintHex = tintHex
-        self.photoFilename = photoFilename
-        self.logoURL = logoURL
-    }
-
     static let defaultTint = "3478F6"
 }
 
-/// Device-local account appearance. Both settings and files are namespaced by
-/// budget and account, and never enter Actual's synced database.
+/// Uploaded photos stay local. Synced logos keep a device-local JPEG cache.
 @MainActor
 final class AccountIconCustomizationStore: ObservableObject {
     static let shared = AccountIconCustomizationStore()
@@ -122,21 +114,40 @@ final class AccountIconCustomizationStore: ObservableObject {
                 at: photoFileURL(for: budgetID, accountID: accountID), maxPixelSize: 512, quality: 0.82
             ),
                 self.customization(for: budgetID, accountID: accountID)?.photoFilename == filename,
+                self.customization(for: budgetID, accountID: accountID)?.logoURL == customization.logoURL,
                 let image = UIImage(data: data) else { return nil }
             cache(image, key: key, budgetID: budgetID)
             return image
         }
-        if let logoURLString = customization.logoURL, let url = URL(string: logoURLString) {
-            guard let (data, response) = try? await urlSession.data(from: url) else { return nil }
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                return nil
-            }
-            guard self.customization(for: budgetID, accountID: accountID)?.logoURL == logoURLString else {
-                return nil
-            }
-            return await storeLogo(data, logoURL: logoURLString, budgetID: budgetID, accountID: accountID)
+        guard let logo = customization.logoURL, let url = URL(string: logo),
+              let data = await downloadLogo(from: url) else { return nil }
+        return await storeImage(data, logoURL: logo, budgetID: budgetID, accountID: accountID, fromSync: true)
+    }
+
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
         }
-        return nil
+    }
+
+    func downloadLogo(from url: URL) async -> Data? {
+        guard SyncedIcon.isLogoURL(url) else { return nil }
+        do {
+            let (bytes, response) = try await urlSession.bytes(from: url, delegate: NoRedirects())
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < 512 * 1024 else { return nil }
+                data.append(byte)
+            }
+            return data
+        } catch {
+            return nil
+        }
     }
 
     func setSymbol(_ symbol: String, tintHex: String, budgetID: String?, accountID: String) {
@@ -164,65 +175,45 @@ final class AccountIconCustomizationStore: ObservableObject {
     }
 
     func setPhoto(_ imageData: Data, budgetID: String?, accountID: String) async -> Bool {
-        guard let budgetID,
-              let jpeg = await imageEncoder.jpegThumbnail(from: imageData, maxPixelSize: 512, quality: 0.82),
-              let image = UIImage(data: jpeg) else { return false }
-        let fileURL = photoFileURL(for: budgetID, accountID: accountID)
-        guard await imageEncoder.write(jpeg, to: fileURL) else { return false }
-
-        var value = customization(for: budgetID, accountID: accountID)
-            ?? AccountIconCustomization(symbolName: nil, tintHex: AccountIconCustomization.defaultTint, photoFilename: nil)
-        value.symbolName = nil
-        value.photoFilename = fileURL.lastPathComponent
-        value.logoURL = nil
-        let key = customizationKey(budgetID, accountID)
-        cache(image, key: key, budgetID: budgetID)
-        save(value, budgetID: budgetID, accountID: accountID)
-        photoRevision &+= 1
-        return true
+        guard let budgetID else { return false }
+        return await storeImage(imageData, logoURL: nil, budgetID: budgetID, accountID: accountID) != nil
     }
 
-    /// Saves a downloaded logo locally and syncs its `logoURL` across devices.
     func setLogo(_ imageData: Data, logoURL: String, budgetID: String?, accountID: String) async -> Bool {
-        guard let budgetID,
-              await storeLogo(imageData, logoURL: logoURL, budgetID: budgetID, accountID: accountID) != nil
+        guard let budgetID, let url = URL(string: logoURL), SyncedIcon.isLogoURL(url),
+              await storeImage(imageData, logoURL: logoURL, budgetID: budgetID, accountID: accountID) != nil
         else { return false }
-        let tintHex = customization(for: budgetID, accountID: accountID)?.tintHex ?? AccountIconCustomization.defaultTint
+        let tintHex = customization(for: budgetID, accountID: accountID)?.tintHex
         onChange?(.account(budgetID: budgetID, id: accountID, icon: nil, color: tintHex, logoURL: logoURL))
         return true
     }
 
-    /// Stores downloaded logo data as the account's local image, and returns what it cached.
-    private func storeLogo(_ data: Data, logoURL: String, budgetID: String, accountID: String) async -> UIImage? {
-        let prepared = Self.flattenOntoWhite(data) ?? data
-        guard let jpeg = await imageEncoder.jpegThumbnail(from: prepared, maxPixelSize: 512, quality: 0.82),
+    private func storeImage(
+        _ data: Data, logoURL: String?, budgetID: String, accountID: String, fromSync: Bool = false
+    ) async -> UIImage? {
+        guard let jpeg = await imageEncoder.jpegThumbnail(from: data, maxPixelSize: 512, quality: 0.82),
               let image = UIImage(data: jpeg) else { return nil }
         let fileURL = photoFileURL(for: budgetID, accountID: accountID)
-        guard await imageEncoder.write(jpeg, to: fileURL) else { return nil }
-
-        var value = customization(for: budgetID, accountID: accountID)
-            ?? AccountIconCustomization(symbolName: nil, tintHex: AccountIconCustomization.defaultTint, photoFilename: nil)
-        value.symbolName = nil
-        value.photoFilename = fileURL.lastPathComponent
-        value.logoURL = logoURL
+        // Stage off the main actor. A sync download can lose to a local edit during either await.
+        let staged = fileURL.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        guard await imageEncoder.write(jpeg, to: staged) else { return nil }
+        let current = customization(for: budgetID, accountID: accountID)
+        guard !fromSync || (!Task.isCancelled && current?.logoURL == logoURL && current?.photoFilename == nil),
+              rename(staged.path, fileURL.path) == 0 else {
+            try? fileManager.removeItem(at: staged)
+            return nil
+        }
+        let value = AccountIconCustomization(
+            symbolName: nil, tintHex: current?.tintHex ?? AccountIconCustomization.defaultTint,
+            photoFilename: fileURL.lastPathComponent, logoURL: logoURL
+        )
         cache(image, key: customizationKey(budgetID, accountID), budgetID: budgetID)
         save(value, budgetID: budgetID, accountID: accountID)
-        photoRevision &+= 1
-        return image
-    }
-
-    private static func flattenOntoWhite(_ data: Data) -> Data? {
-        guard let image = UIImage(data: data) else { return nil }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = image.scale
-        format.opaque = true
-        let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
-        let flattened = renderer.image { context in
-            UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: image.size))
-            image.draw(at: .zero)
+        // The URL-to-filename transition already changes the view task ID on first download.
+        if !fromSync {
+            photoRevision &+= 1
         }
-        return flattened.pngData()
+        return image
     }
 
     /// Stable URL used for local files and storage tests.
@@ -282,60 +273,31 @@ final class AccountIconCustomizationStore: ObservableObject {
         for (id, value) in accounts {
             let current = customization(for: budgetID, accountID: id)
             guard current?.photoFilename == nil || current?.logoURL != nil else { continue }
-            if let key = value.icon, let syncedLogo = SyncedIcon.logoURL(forSynced: key) {
-                let isSameLogo = current?.logoURL == syncedLogo
-                if !isSameLogo, let current {
-                    removePhoto(current, budgetID: budgetID, accountID: id)
-                }
-                let next = AccountIconCustomization(
-                    symbolName: nil,
-                    tintHex: value.color ?? current?.tintHex ?? AccountIconCustomization.defaultTint,
-                    photoFilename: isSameLogo ? current?.photoFilename : nil,
-                    logoURL: syncedLogo
-                )
-                if next != current {
-                    save(next, budgetID: budgetID, accountID: id)
-                    if !isSameLogo {
-                        photoRevision &+= 1
-                    }
-                }
-            } else if let key = value.icon {
-                guard let name = SyncedIcon.localName(forSynced: key), IconChoice.isAvailable(name) else { continue }
-                let hadLogo = current?.logoURL != nil
-                if hadLogo, let current {
-                    removePhoto(current, budgetID: budgetID, accountID: id)
-                }
-                let next = AccountIconCustomization(
-                    symbolName: name,
-                    tintHex: value.color ?? current?.tintHex ?? AccountIconCustomization.defaultTint,
-                    photoFilename: nil
-                )
-                if next != current {
-                    save(next, budgetID: budgetID, accountID: id)
-                    if hadLogo {
-                        photoRevision &+= 1
-                    }
-                }
-            } else if let color = value.color {
-                let hadLogo = current?.logoURL != nil
-                if hadLogo, let current {
-                    removePhoto(current, budgetID: budgetID, accountID: id)
-                }
-                let next = AccountIconCustomization(symbolName: nil, tintHex: color, photoFilename: nil)
-                if next != current {
-                    save(next, budgetID: budgetID, accountID: id)
-                    if hadLogo {
-                        photoRevision &+= 1
-                    }
-                }
-            } else if let current {
+            if value.icon == nil, value.color == nil {
+                guard let current else { continue }
                 removePhoto(current, budgetID: budgetID, accountID: id)
                 let storeKey = customizationKey(budgetID, id)
                 defaults.removeObject(forKey: storeKey)
                 cachedCustomizations.removeValue(forKey: storeKey)
                 loadedCustomizationKeys.insert(storeKey)
                 revision &+= 1
-                photoRevision &+= 1
+                continue
+            }
+            let logo = value.icon.flatMap(SyncedIcon.logoURL(forSynced:))
+            var symbol: String?
+            if let key = value.icon, logo == nil {
+                guard let name = SyncedIcon.localName(forSynced: key), IconChoice.isAvailable(name) else { continue }
+                symbol = name
+            }
+            if let current, current.logoURL != logo {
+                removePhoto(current, budgetID: budgetID, accountID: id)
+            }
+            let next = AccountIconCustomization(
+                symbolName: symbol, tintHex: value.color ?? current?.tintHex ?? AccountIconCustomization.defaultTint,
+                photoFilename: current?.logoURL == logo ? current?.photoFilename : nil, logoURL: logo
+            )
+            if next != current {
+                save(next, budgetID: budgetID, accountID: id)
             }
         }
     }
@@ -494,6 +456,7 @@ actor AccountIconImageEncoder {
         guard let destination = CGImageDestinationCreateWithData(
             output, UTType.jpeg.identifier as CFString, 1, nil
         ) else { return nil }
+        // ImageIO composites transparent favicon pixels onto white by default for JPEG.
         CGImageDestinationAddImage(
             destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary
         )

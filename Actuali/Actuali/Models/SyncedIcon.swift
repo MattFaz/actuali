@@ -23,10 +23,13 @@ enum SyncedIcon {
     static func logoURL(forSynced key: String) -> String? {
         guard key.hasPrefix(logoPrefix) else { return nil }
         let urlString = String(key.dropFirst(logoPrefix.count))
-        guard let url = URL(string: urlString),
-              url.scheme?.lowercased() == "https",
-              url.host()?.lowercased() == "t1.gstatic.com" else { return nil }
+        guard let url = URL(string: urlString), isLogoURL(url) else { return nil }
         return urlString
+    }
+
+    static func isLogoURL(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && url.host()?.lowercased() == "t1.gstatic.com"
+            && url.port == nil && url.user == nil && url.password == nil && url.path == "/faviconV2"
     }
 
     static func syncedKey(forLocal name: String) -> String {
