@@ -7,6 +7,12 @@ struct CreditCardConfig: Codable, Equatable, Hashable, Sendable {
     var dueOffsetDays: Int = CreditCardCycle.defaultDueOffsetDays
     var dueDay: Int? = nil
     var limit: Int? = nil
+    /// Annual fee in cents: `nil` = not set, `0` = No Annual Fee (LTF), `> 0` = annual fee amount.
+    var annualFee: Int? = nil
+    /// Card anniversary / annual fee renewal date (`YYYYMMDD`).
+    var annualFeeRenewalDate: Int? = nil
+    /// Linked yearly schedule ID when "Add to Scheduled Transactions" is enabled.
+    var annualFeeScheduleId: String? = nil
 }
 
 extension CreditCardConfig {
@@ -19,6 +25,19 @@ extension CreditCardConfig {
             throw DecodingError.dataCorruptedError(forKey: .dueDay, in: container, debugDescription: "dueDay must be between 1 and 31")
         }
         limit = try container.decodeIfPresent(Int.self, forKey: .limit)
+        annualFee = try container.decodeIfPresent(Int.self, forKey: .annualFee)
+        if let annualFee, annualFee < 0 {
+            throw DecodingError.dataCorruptedError(forKey: .annualFee, in: container, debugDescription: "annualFee must be non-negative")
+        }
+        annualFeeRenewalDate = try container.decodeIfPresent(Int.self, forKey: .annualFeeRenewalDate)
+        if let annualFeeRenewalDate, DayDate(yyyymmdd: annualFeeRenewalDate) == nil {
+            throw DecodingError.dataCorruptedError(forKey: .annualFeeRenewalDate, in: container, debugDescription: "annualFeeRenewalDate must be a valid YYYYMMDD date")
+        }
+        annualFeeScheduleId = try container.decodeIfPresent(String.self, forKey: .annualFeeScheduleId)
+    }
+
+    var isNoAnnualFee: Bool {
+        annualFee == 0
     }
 
     var paymentDue: CreditCardCycle.PaymentDue {

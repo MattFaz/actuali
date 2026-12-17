@@ -49,5 +49,31 @@ struct CreditCardConfigTests {
         #expect(decoded.dueDay == 1)
         #expect(decoded.paymentDue == .dayOfMonth(1))
         #expect(decoded.limit == nil)
+        #expect(decoded.annualFee == nil)
+        #expect(decoded.annualFeeRenewalDate == nil)
+        #expect(decoded.annualFeeScheduleId == nil)
+    }
+
+    @Test func encodesAndDecodesAnnualFeeNoFeeAndSchedule() throws {
+        let ltf = CreditCardConfig(
+            statementDay: 10,
+            annualFee: 0,
+            annualFeeRenewalDate: 20_260_115
+        )
+        let ltfDecoded = try JSONDecoder().decode(CreditCardConfig.self, from: JSONEncoder().encode(ltf))
+        #expect(ltfDecoded.annualFee == 0)
+        #expect(ltfDecoded.isNoAnnualFee == true)
+        #expect(ltfDecoded.annualFeeRenewalDate == 20_260_115)
+
+        let paid = CreditCardConfig(
+            statementDay: 10,
+            annualFee: 9500,
+            annualFeeRenewalDate: 20_260_115,
+            annualFeeScheduleId: "sch-1"
+        )
+        let paidDecoded = try JSONDecoder().decode(CreditCardConfig.self, from: JSONEncoder().encode(paid))
+        #expect(paidDecoded.annualFee == 9500)
+        #expect(paidDecoded.isNoAnnualFee == false)
+        #expect(paidDecoded.annualFeeScheduleId == "sch-1")
     }
 }

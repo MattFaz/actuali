@@ -1724,34 +1724,81 @@ final class BudgetStore: ObservableObject {
         accountId: String,
         statementDay: Int?,
         paymentDue: CreditCardCycle.PaymentDue = .daysAfter(CreditCardCycle.defaultDueOffsetDays),
-        limit: Int?
+        limit: Int?,
+        annualFee: Int? = nil,
+        annualFeeRenewalDate: Int? = nil,
+        addToSchedules: Bool = false
     ) async {
-        guard currentBudgetId != nil else { return }
+        guard let budgetId = currentBudgetId else { return }
         let previous = creditCardConfigs[accountId]
+        if previous?.annualFeeScheduleId != nil, let scheduleLoadError {
+            error = scheduleLoadError
+            return
+        }
+        let existing = schedules.first { $0.id == previous?.annualFeeScheduleId && $0.accountId == accountId }
         let config: CreditCardConfig? = statementDay.map {
             switch paymentDue {
             case .daysAfter(let days):
-                return CreditCardConfig(statementDay: $0, dueOffsetDays: days, dueDay: nil, limit: limit)
+                return CreditCardConfig(
+                    statementDay: $0,
+                    dueOffsetDays: days,
+                    dueDay: nil,
+                    limit: limit,
+                    annualFee: annualFee,
+                    annualFeeRenewalDate: annualFeeRenewalDate
+                )
             case .dayOfMonth(let day):
                 // Older builds ignore `dueDay` and fall back to `dueOffsetDays`.
                 // Store the real gap so they stay close to the correct date.
                 let cycle = CreditCardCycle(statementDay: $0, paymentDue: .dayOfMonth(day))
                 let statement = cycle.previousStatementDate()
                 let offset = max(1, statement.days(until: cycle.dueDate(forStatement: statement)))
-                return CreditCardConfig(statementDay: $0, dueOffsetDays: offset, dueDay: day, limit: limit)
+                return CreditCardConfig(
+                    statementDay: $0,
+                    dueOffsetDays: offset,
+                    dueDay: day,
+                    limit: limit,
+                    annualFee: annualFee,
+                    annualFeeRenewalDate: annualFeeRenewalDate
+                )
             }
         }
-        creditCardConfigs[accountId] = config
         guard let syncClient else {
-            creditCardConfigs[accountId] = previous
             error = String(localized: "Credit card settings need sync configured for this budget.")
             return
         }
+        var fields: ScheduleFormFields?
+        if addToSchedules, let fee = config?.annualFee, fee > 0,
+           let renewalDate = config?.annualFeeRenewalDate,
+           let anchor = DayDate(yyyymmdd: renewalDate) {
+            let name = accounts.first { $0.id == accountId }?.name ?? String(localized: "Credit Card")
+            // Yearly recurrence skips Feb 29 in short years. Use February's last day instead.
+            let recurrence = anchor.month == 2 && anchor.day == 29
+                ? RecurConfig(frequency: .monthly, interval: 12, start: anchor, patterns: [.init(type: "day", value: -1)])
+                : RecurConfig(frequency: .yearly, start: anchor)
+            fields = ScheduleFormFields(
+                name: existing?.name ?? String(format: String(localized: "%@ Annual Fee"), name),
+                payeeId: existing?.payeeId,
+                accountId: accountId,
+                amount: .fixed(-fee),
+                amountOp: .isExactly,
+                date: .recurring(recurrence),
+                postsTransaction: existing?.postsTransaction ?? true,
+                customUpcomingLength: existing?.customUpcomingLength
+            )
+        }
         do {
-            try await syncClient.setCreditCardConfig(accountId: accountId, config: config)
+            let saved = try await syncClient.saveCreditCard(
+                accountId: accountId, config: config, existing: existing, fields: fields
+            )
+            guard currentBudgetId == budgetId, self.syncClient === syncClient else { return }
+            creditCardConfigs[accountId] = saved
         } catch {
-            creditCardConfigs[accountId] = previous
             self.error = error.localizedDescription
+            return
+        }
+        if existing != nil || fields != nil {
+            await refreshDataOnly()
         }
         await loadCreditCardStatementDues()
         await scheduleCreditCardDueNotifications()
@@ -1882,6 +1929,7 @@ final class BudgetStore: ObservableObject {
         await creditCardDueNotifier.scheduleNotifications(
             accounts: accounts,
             cycles: cycles,
+            configs: creditCardConfigs,
             statementDues: creditCardStatementDues,
             currencyCode: currencyCode,
             narrowSymbol: useNarrowCurrencySymbol

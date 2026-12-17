@@ -15,6 +15,18 @@ struct CreditCardsSettingsView: View {
         }
     }
 
+    enum AnnualFeeMode: CaseIterable, Hashable {
+        case notSet, noFee, amount
+
+        var title: String {
+            switch self {
+            case .notSet: String(localized: "Not Set")
+            case .noFee: String(localized: "No Annual Fee")
+            case .amount: String(localized: "Annual Fee")
+            }
+        }
+    }
+
     @State private var showingAddSheet = false
     @State private var editingAccountId: String?
     @State private var selectedAccountId = ""
@@ -25,6 +37,11 @@ struct CreditCardsSettingsView: View {
     /// Dot-decimal amount as typed, the format `AmountInputField` binds to.
     /// Empty means "no limit set".
     @State private var selectedLimitText = ""
+    @State private var selectedAnnualFeeMode: AnnualFeeMode = .notSet
+    @State private var selectedAnnualFeeText = ""
+    @State private var hasRenewalDate = false
+    @State private var selectedRenewalDate = Date()
+    @State private var addAnnualFeeToSchedules = false
     private var configuredCards: [(account: Account, cycle: CreditCardCycle)] {
         let accountsById = Dictionary(uniqueKeysWithValues: budgetStore.accounts.map { ($0.id, $0) })
         return Self.sortedCards(budgetStore.activeCreditCardStatementDays.compactMap { accountId, _ in
@@ -96,6 +113,7 @@ struct CreditCardsSettingsView: View {
                                 selectedDueOffset = CreditCardCycle.defaultDueOffsetDays
                             }
                             selectedLimitText = limitText(for: item.account.id)
+                            loadAnnualFeeState(for: item.account.id)
                             editingAccountId = item.account.id
                         } label: {
                             CreditCardCycleRow(account: item.account, cycle: item.cycle)
@@ -135,6 +153,11 @@ struct CreditCardsSettingsView: View {
                         selectedDueOffset = CreditCardCycle.defaultDueOffsetDays
                         selectedDueDay = 1
                         selectedLimitText = ""
+                        selectedAnnualFeeMode = .notSet
+                        selectedAnnualFeeText = ""
+                        hasRenewalDate = false
+                        selectedRenewalDate = Date()
+                        addAnnualFeeToSchedules = false
                         showingAddSheet = true
                     } label: {
                         Label(String(localized: "Add Credit Card"), systemImage: "plus")
@@ -217,6 +240,47 @@ struct CreditCardsSettingsView: View {
                     Text(String(localized: "The payment due date is either a set number of days after the statement closes, or a fixed day of the month. Your issuer sets it — check a recent statement, as it varies by card and country.\n\nA credit limit shows available credit on the account. Leave it empty to skip."))
                 }
 
+                Section {
+                    Picker(String(localized: "Annual Fee"), selection: $selectedAnnualFeeMode) {
+                        ForEach(AnnualFeeMode.allCases, id: \.self) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .accessibilityIdentifier("creditCard.annualFee.mode")
+                    if selectedAnnualFeeMode == .amount {
+                        HStack {
+                            Text(String(localized: "Fee Amount"))
+                            Spacer()
+                            AmountInputField(
+                                text: $selectedAnnualFeeText,
+                                conventionalAmountEntry: budgetStore.conventionalAmountEntry,
+                                alignment: .right
+                            )
+                            .accessibilityIdentifier("creditCard.annualFee.amount")
+                        }
+                    }
+
+                    Toggle(String(localized: "Renewal Date"), isOn: $hasRenewalDate)
+                        .accessibilityIdentifier("creditCard.annualFee.hasDate")
+                    if hasRenewalDate {
+                        DatePicker(
+                            String(localized: "Card Anniversary"),
+                            selection: $selectedRenewalDate,
+                            displayedComponents: .date
+                        )
+                        .accessibilityIdentifier("creditCard.annualFee.date")
+                    }
+
+                    if selectedAnnualFeeMode == .amount, hasRenewalDate {
+                        Toggle(String(localized: "Add to Scheduled Transactions"), isOn: $addAnnualFeeToSchedules)
+                            .accessibilityIdentifier("creditCard.annualFee.schedule")
+                    }
+                } header: {
+                    Text(String(localized: "Annual Fee & Anniversary"))
+                } footer: {
+                    Text(String(localized: "Choose No Annual Fee for lifetime-free cards. Set a renewal date to get a 30-day reminder before the anniversary, and optionally add it to Scheduled Transactions to post automatically."))
+                }
+
                 if isEditing {
                     Section {
                         Button(String(localized: "Remove Credit Card Tracking"), role: .destructive) {
@@ -247,34 +311,89 @@ struct CreditCardsSettingsView: View {
                             let paymentDue: CreditCardCycle.PaymentDue = (selectedDueMode == .dayOfMonth)
                                 ? .dayOfMonth(selectedDueDay)
                                 : .daysAfter(selectedDueOffset)
+                            let annualFee: Int? = switch selectedAnnualFeeMode {
+                            case .notSet: nil
+                            case .noFee: 0
+                            case .amount: enteredAnnualFeeCents
+                            }
+                            let renewalDate: Int? = hasRenewalDate
+                                ? DayDate.today(calendar: .current, now: selectedRenewalDate).yyyymmdd
+                                : nil
                             await budgetStore.setCreditCard(
                                 accountId: selectedAccountId,
                                 statementDay: selectedStatementDay,
                                 paymentDue: paymentDue,
-                                limit: enteredLimitCents
+                                limit: enteredLimitCents,
+                                annualFee: annualFee,
+                                annualFeeRenewalDate: renewalDate,
+                                addToSchedules: selectedAnnualFeeMode == .amount && hasRenewalDate && addAnnualFeeToSchedules
                             )
                         }
                         showingAddSheet = false
                         editingAccountId = nil
                     }
-                    .disabled(selectedAccountId.isEmpty)
+                    .disabled(selectedAccountId.isEmpty || (selectedAnnualFeeMode == .amount && enteredAnnualFeeCents == nil))
                 }
             }
         }
     }
 
-    /// nil for an empty, unparseable, or non-positive entry — all of which mean
-    /// "no limit" rather than an error worth blocking the save on.
+    /// A blank limit clears it. A selected fee requires a positive amount.
     private var enteredLimitCents: Int? {
-        guard let dollars = AmountParser.parse(selectedLimitText),
+        Self.positiveCents(from: selectedLimitText)
+    }
+
+    private var enteredAnnualFeeCents: Int? {
+        Self.positiveCents(from: selectedAnnualFeeText)
+    }
+
+    private nonisolated static func positiveCents(from text: String) -> Int? {
+        guard let dollars = AmountParser.parse(text),
               let cents = Transaction.cents(fromDollars: dollars),
               cents > 0 else { return nil }
         return cents
     }
 
+    private nonisolated static func decimalText(cents: Int) -> String {
+        String(format: "%.2f", Double(cents) / 100.0)
+    }
+
     private func limitText(for accountId: String) -> String {
         guard let cents = budgetStore.creditCardLimits[accountId], cents != 0 else { return "" }
-        return String(format: "%.2f", Double(cents) / 100.0)
+        return Self.decimalText(cents: cents)
+    }
+
+    private func loadAnnualFeeState(for accountId: String) {
+        guard let config = budgetStore.creditCardConfigs[accountId] else {
+            selectedAnnualFeeMode = .notSet
+            selectedAnnualFeeText = ""
+            hasRenewalDate = false
+            selectedRenewalDate = Date()
+            addAnnualFeeToSchedules = false
+            return
+        }
+        if let fee = config.annualFee {
+            if fee == 0 {
+                selectedAnnualFeeMode = .noFee
+                selectedAnnualFeeText = ""
+            } else {
+                selectedAnnualFeeMode = .amount
+                selectedAnnualFeeText = Self.decimalText(cents: fee)
+            }
+        } else {
+            selectedAnnualFeeMode = .notSet
+            selectedAnnualFeeText = ""
+        }
+        if let renewalInt = config.annualFeeRenewalDate,
+           let dayDate = DayDate(yyyymmdd: renewalInt),
+           let date = Calendar.current.date(from: DateComponents(year: dayDate.year, month: dayDate.month, day: dayDate.day)) {
+            hasRenewalDate = true
+            selectedRenewalDate = date
+        } else {
+            hasRenewalDate = false
+            selectedRenewalDate = Date()
+        }
+        addAnnualFeeToSchedules = config.annualFeeScheduleId != nil
     }
 }
 
@@ -343,6 +462,37 @@ struct CreditCardCycleRow: View {
         )
     }
 
+    private func renewalNoticeText(for renewal: CreditCardCycle.FeeRenewal) -> String {
+        if let fee = renewal.fee, fee > 0 {
+            let formatted = budgetStore.displayBalance(fee)
+            return renewal.daysUntil == 0
+                ? String(format: String(localized: "Annual fee %@ renews today"), formatted)
+                : String(format: String(localized: "Annual fee %1$@ renews in %2$lldd"), formatted, Int64(renewal.daysUntil))
+        }
+        return renewal.daysUntil == 0
+            ? String(localized: "Card anniversary today")
+            : String(format: String(localized: "Card anniversary in %lldd"), Int64(renewal.daysUntil))
+    }
+
+    private var rowAccessibilityLabel: String {
+        let base = String(
+            format: String(localized: "%@, balance %@, cycle spend %@, %@"),
+            account.name,
+            budgetStore.displayBalance(account.balance),
+            budgetStore.displayBalance(cycleSpend),
+            dueText(short: false)
+        )
+        guard let renewalNotice else { return base }
+        return "\(base), \(renewalNotice)"
+    }
+
+    private var renewalNotice: String? {
+        guard let config = budgetStore.creditCardConfigs[account.id] else { return nil }
+        return CreditCardCycle.upcomingFeeRenewal(
+            fee: config.annualFee, renewalDate: config.annualFeeRenewalDate
+        ).map(renewalNoticeText(for:))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             // Row 1: name + balance
@@ -372,14 +522,18 @@ struct CreditCardCycleRow: View {
                     // spend text takes the squeeze at large Dynamic Type sizes.
                     .fixedSize()
             }
+
+            if let renewalNotice {
+                Text(renewalNotice)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
         }
         .padding(.vertical, 2)
         // One element per card, worded like AccountDetailView's billing cycle
         // header — the long form carries the date the pill drops.
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            String(format: String(localized: "%@, balance %@, cycle spend %@, %@"), account.name, budgetStore.displayBalance(account.balance), budgetStore.displayBalance(cycleSpend), dueText(short: false))
-        )
+        .accessibilityLabel(rowAccessibilityLabel)
         // dataVersion is in the key so a transaction landing while this screen
         // is open refreshes the spend, the way AccountDetailView's reload does.
         .task(id: [cycle.statementDay, budgetStore.dataVersion]) {

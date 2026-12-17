@@ -33,6 +33,40 @@ struct CreditCardCycle: Equatable, Hashable {
     /// in `upcomingDueDate`.
     static let maxDueOffsetDays = 60
 
+    /// Days before an annual-fee renewal / card anniversary that the card surfaces a reminder.
+    static let renewalNoticeDays = 30
+
+    struct FeeRenewal: Equatable, Hashable, Sendable {
+        let date: DayDate
+        let daysUntil: Int
+        /// `nil` = not set, `0` = No Annual Fee (LTF), `> 0` = annual fee in cents.
+        let fee: Int?
+    }
+
+    /// Next yearly renewal date on or after `today`, advancing `anchor` in 12-month steps.
+    nonisolated static func nextFeeRenewal(anchor: DayDate, today: DayDate = .today()) -> DayDate {
+        var years = 0
+        var next = anchor
+        while next < today {
+            years += 1
+            next = anchor.adding(months: 12 * years)
+        }
+        return next
+    }
+
+    /// Returns the upcoming renewal when within `renewalNoticeDays` (30 days) of `today`.
+    nonisolated static func upcomingFeeRenewal(
+        fee: Int?,
+        renewalDate: Int?,
+        today: DayDate = .today()
+    ) -> FeeRenewal? {
+        guard let renewalDate, let anchor = DayDate(yyyymmdd: renewalDate) else { return nil }
+        let next = nextFeeRenewal(anchor: anchor, today: today)
+        let daysUntil = today.days(until: next)
+        guard (0...renewalNoticeDays).contains(daysUntil) else { return nil }
+        return FeeRenewal(date: next, daysUntil: daysUntil, fee: fee)
+    }
+
     init(statementDay: Int, paymentDue: PaymentDue = .daysAfter(Self.defaultDueOffsetDays)) {
         self.statementDay = statementDay
         self.paymentDue = paymentDue

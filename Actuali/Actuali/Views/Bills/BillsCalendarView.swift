@@ -64,7 +64,9 @@ struct BillsCalendarView: View {
             return BillsCalendarEngine.itemsForCreditCards(
                 accounts: budgetStore.accounts,
                 cycles: cycles,
+                configs: budgetStore.creditCardConfigs,
                 statementDues: budgetStore.creditCardStatementDues,
+                schedules: budgetStore.schedules,
                 year: selectedYear,
                 month: selectedMonth,
                 today: today
