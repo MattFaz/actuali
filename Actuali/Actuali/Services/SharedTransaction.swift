@@ -1,10 +1,15 @@
+import AppIntents
 import Foundation
 import Vision
 
 enum SharedTransaction {
-    struct Unreadable: LocalizedError {
+    struct Unreadable: LocalizedError, CustomLocalizedStringResourceConvertible {
         var errorDescription: String? {
-            String(localized: "No transaction text found. Share the message or a clearer screenshot.")
+            String(localized: localizedStringResource)
+        }
+
+        var localizedStringResource: LocalizedStringResource {
+            LocalizedStringResource("No transaction text found. Share the message or a clearer screenshot.")
         }
     }
 
@@ -12,7 +17,13 @@ enum SharedTransaction {
     static func recognize(_ data: Data) async throws -> String {
         var request = RecognizeTextRequest()
         request.automaticallyDetectsLanguage = true
-        let lines = try await request.perform(on: data)
+        let lines: [RecognizedTextObservation]
+        do {
+            lines = try await request.perform(on: data)
+        } catch {
+            try Task.checkCancellation()
+            throw Unreadable()
+        }
         let text = lines.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
         guard !text.isEmpty else { throw Unreadable() }
         return text
@@ -24,30 +35,39 @@ enum SharedTransaction {
         guard !body.isEmpty else { throw Unreadable() }
 
         // Vision can put the price on the line following its label.
-        let total = body.firstMatch(of: /(?i)\b(?:amount paid|total paid|paid today|amount charged)\b\s*[:=-]?\s*([^\r\n]+)/)
-            ?? body.firstMatch(of: /(?i)\b(?:grand total|order total|booking total|total(?: amount| price)?)\b\s*[:=-]?\s*([^\r\n]+)/)
+        let labels = body.matches(of: /(?i)\b(?:amount paid|total paid|paid today|amount charged)\b\s*[:=-]?\s*([^\r\n]+)/)
+            + body.matches(of: /(?i)\b(?:grand total|order total|booking total|total(?: amount| price)?)\b\s*[:=-]?\s*([^\r\n]+)/)
         let confirmation = body.contains(/(?i)\b(?:order|booking|reservation|confirmation)\b/)
         var parsed = TransactionTextParser.parseWithFallback(body)
         // The editor copies rawText into synced notes. Keep the document out of the queue.
         parsed.rawText = ""
         let currencyMarker = /(?i)\$|\brs\.?\s*\d/
-        if let total {
-            let price = String(total.1)
-            let payment = TransactionTextParser.parseWithFallback(price)
-            // A reference number or points balance after “Total” is not a price.
-            guard payment.sourceCurrencyCode != nil || price.contains(currencyMarker) ||
-                price.wholeMatch(of: /\s*\d[\d.,'\u{2019}\u{202F}\u{00A0}]*\s*/) != nil else {
-                throw Unreadable()
+        if !labels.isEmpty {
+            // Skip prose such as “Amount paid with Visa ending 1234”. A zero
+            // payment is still a match, so we never substitute the full booking cost.
+            parsed.amount = nil
+            for label in labels {
+                let price = String(label.1)
+                guard let amount = AmountParser.parse(price) else { continue }
+                let currency = TransactionTextParser.parseWithFallback(price).sourceCurrencyCode
+                let marked = price.contains(currencyMarker)
+                guard currency != nil || marked ||
+                    price.wholeMatch(of: /\s*\d[\d.,'\u{2019}\u{202F}\u{00A0}]*\s*/) != nil else { continue }
+                parsed.amount = amount
+                // Only bare totals inherit the document currency. A dollar
+                // sign on the total may represent a different currency.
+                if currency != nil || marked {
+                    parsed.sourceCurrencyCode = currency
+                }
+                break
             }
-            parsed.amount = AmountParser.parse(price)
-            parsed.sourceCurrencyCode = payment.sourceCurrencyCode
         } else if parsed.sourceCurrencyCode == nil, !body.contains(currencyMarker) {
             // A lone booking reference or card suffix is not an amount.
             throw Unreadable()
         }
-        if confirmation || total != nil {
+        if confirmation || !labels.isEmpty {
             // "Order received" and refund policies don't indicate an incoming payment.
-            parsed.isIncome = body.contains(/(?i)\b(?:refund issued|refunded|payment received|credited)\b/)
+            parsed.isIncome = body.contains(/(?i)\b(?:refund(?:ed)?|payment received|credited)\b(?!\s+polic(?:y|ies)\b)/)
         }
         if let merchant = body.firstMatch(of: /(?im)^[ \t]*(?:merchant|hotel|property|sold by|paid to|payee|booking at|order from)[: \t]+([^\r\n]+)/) {
             parsed.payee = String(merchant.1).trimmingCharacters(in: .whitespaces)

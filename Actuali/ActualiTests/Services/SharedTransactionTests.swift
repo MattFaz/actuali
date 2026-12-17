@@ -62,8 +62,37 @@ struct SharedTransactionTests {
         #expect(parsed.rawText.isEmpty)
     }
 
+    @Test func refundTotalIsIncome() async throws {
+        let refund = try await SharedTransaction.parse("Refund total: $20.00\nYour refund has been issued")
+        #expect(refund.isIncome)
+        #expect(refund.amount == 20)
+    }
+
+    @Test func bareTotalUsesDocumentCurrency() async throws {
+        let order = try await SharedTransaction.parse("Subtotal €40.00\nShipping €2.50\nOrder total: 42.50")
+        #expect(order.amount == 42.5)
+        #expect(order.sourceCurrencyCode == "EUR")
+    }
+
+    @Test func cardReferenceDoesNotHideOrderTotal() async throws {
+        let order = try await SharedTransaction.parse("Amount paid with Visa ending 1234\nSubtotal €40\nOrder total: $50.00")
+        #expect(order.amount == 50)
+        #expect(order.sourceCurrencyCode == nil)
+    }
+
+    @Test func zeroDepositDoesNotFallBackToFullPrice() async {
+        await #expect(throws: SharedTransaction.Unreadable.self) {
+            try await SharedTransaction.parse("Booking total: £400\nAmount paid: £0")
+        }
+    }
+
+    @Test func unreadableMessageIsAvailableToShortcuts() {
+        let error = SharedTransaction.Unreadable()
+        #expect(error.errorDescription == String(localized: error.localizedStringResource))
+    }
+
     @Test func invalidScreenshotCannotQueue() async {
-        await #expect(throws: (any Error).self) {
+        await #expect(throws: SharedTransaction.Unreadable.self) {
             try await SharedTransaction.recognize(Data("invalid".utf8))
         }
     }
