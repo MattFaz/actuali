@@ -7,6 +7,11 @@ struct SubscriptionsReportView: View {
     @State private var likely: Set<String>?
     @State private var loadError: String?
 
+    /// Only unscheduled charges go to AI: a scheduled one needs nothing, and its payee stays on this device.
+    nonisolated static func unscheduledPayeeNames(_ candidates: [SubscriptionCandidate]) -> [String] {
+        Set(candidates.filter { !$0.isScheduled }.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()
+    }
+
     var body: some View {
         Group {
             if let loadError {
@@ -27,9 +32,8 @@ struct SubscriptionsReportView: View {
                                     .accessibilityIdentifier("subscriptions.totalScope")
                             }
                         }
-                        // Only unscheduled charges go to AI: a scheduled one needs nothing.
                         let unscheduled = candidates.filter { !$0.isScheduled }
-                        let names = Set(unscheduled.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()
+                        let names = Self.unscheduledPayeeNames(candidates)
                         if !names.isEmpty {
                             AIReviewSection(
                                 feature: .recurringTransactions, header: "Possible recurring transactions", action: "Find recurring transactions",

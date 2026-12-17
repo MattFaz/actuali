@@ -57,7 +57,8 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     case ruleSuggestions
     case payeeCleanup
     case smartInbox
-    case recurringTransactions
+    // The raw value is a UserDefaults key (usage log, sharing toggles), so it keeps the old name.
+    case recurringTransactions = "subscriptions"
     case unusualSpending
     case monthlyReview
 
