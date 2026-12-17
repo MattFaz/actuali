@@ -19,16 +19,54 @@ enum TransactionBulkEdit {
         !transactions.isEmpty && transactions.allSatisfy { $0.schedule != nil }
     }
 
-    /// Whether two transactions can be merged, following Actual's rules
-    /// (loot-core `validForMerge`): same account and amount. Transfers are
-    /// left out for now.
+    /// Whether two transactions can be merged, following Actual's rules:
+    /// same account and amount, with transfers going to the same destination.
     nonisolated static func canMerge(_ a: Transaction, _ b: Transaction) -> Bool {
-        a.id != b.id
-            && a.accountId == b.accountId
-            && a.amount == b.amount
-            && a.transferId == nil && a.transferAcct == nil
-            && b.transferId == nil && b.transferAcct == nil
-            && a.parentId == nil && b.parentId == nil
+        guard a.id != b.id,
+              a.accountId == b.accountId,
+              a.amount == b.amount,
+              a.parentId == nil, b.parentId == nil else {
+            return false
+        }
+
+        let aIsTransfer = a.transferId != nil
+        let bIsTransfer = b.transferId != nil
+        guard (a.transferAcct != nil) == aIsTransfer,
+              (b.transferAcct != nil) == bIsTransfer else {
+            return false
+        }
+        if aIsTransfer || bIsTransfer {
+            guard !a.isParent, !b.isParent else { return false }
+        }
+        if aIsTransfer, a.transferAcct == a.accountId { return false }
+        if bIsTransfer, b.transferAcct == b.accountId { return false }
+        guard aIsTransfer, bIsTransfer else { return true }
+        return a.transferAcct == b.transferAcct && a.payeeId == b.payeeId
+    }
+
+    /// A transfer can only be merged when its other leg is a live, reciprocal
+    /// transaction in the destination account with the opposite amount.
+    nonisolated static func isValidTransferPair(
+        _ transfer: Transaction,
+        _ partner: Transaction
+    ) -> Bool {
+        guard let partnerId = transfer.transferId,
+              let destinationAccountId = transfer.transferAcct,
+              let sourceAccountId = partner.transferAcct,
+              destinationAccountId != transfer.accountId,
+              transfer.payeeId != nil, partner.payeeId != nil else {
+            return false
+        }
+        let oppositeAmounts = transfer.amount.magnitude == partner.amount.magnitude
+            && ((transfer.amount < 0 && partner.amount > 0)
+                || (transfer.amount > 0 && partner.amount < 0))
+        return partnerId == partner.id
+            && partner.transferId == transfer.id
+            && transfer.id != partner.id
+            && partner.accountId == destinationAccountId
+            && sourceAccountId == transfer.accountId
+            && oppositeAmounts
+            && !partner.isParent
     }
 
     /// Which of two mergeable transactions survives, per Actual's
@@ -8163,11 +8201,9 @@ final class BudgetStore: ObservableObject {
         await refreshDataOnly()
     }
 
-    /// Merge two transactions the way Actual does: the bank-imported one (else
-    /// the earlier one) is kept and fills in its blank payee, category and
-    /// notes from the other, which is then deleted. A split on the dropped
-    /// transaction moves to the kept one when that has none. All of it is one
-    /// atomic write. Only same-account, same-amount, non-transfer pairs merge.
+    /// Merge two matching transactions, preserving a transfer's paired leg
+    /// when one is present and merging both sides when both are transfers.
+    /// All row changes and their CRDT messages land in one atomic write.
     func mergeTransactions(_ first: Transaction, _ second: Transaction) async {
         guard let syncClient, let database else {
             self.error = BudgetStoreError.syncNotConfigured.localizedDescription
@@ -8184,6 +8220,28 @@ final class BudgetStore: ObservableObject {
                 )
                 return
             }
+
+            let firstPartner = try await transferPartner(for: first, in: database)
+            let secondPartner = try await transferPartner(for: second, in: database)
+            if first.transferId != nil,
+               firstPartner.map({ !TransactionBulkEdit.isValidTransferPair(first, $0) }) ?? true {
+                self.error = BudgetStoreError.transferPartnerMissing.localizedDescription
+                return
+            }
+            if second.transferId != nil,
+               secondPartner.map({ !TransactionBulkEdit.isValidTransferPair(second, $0) }) ?? true {
+                self.error = BudgetStoreError.transferPartnerMissing.localizedDescription
+                return
+            }
+            // ponytail: merging split-child partners also requires updating
+            // both parent split totals. Keep transfer merges top-level until
+            // those parent adjustments can be included in this same atomic write.
+            if let firstPartner, let secondPartner,
+               (firstPartner.parentId != nil || secondPartner.parentId != nil) {
+                self.error = BudgetStoreError.transferPartnerMissing.localizedDescription
+                return
+            }
+
             let imported = try await database.importedTransactionIds(among: [first.id, second.id])
             let (keep, drop) = TransactionBulkEdit.keepAndDrop(first, second, importedIds: imported)
             let keepChildren = keep.isParent ? try await database.fetchChildTransactions(parentId: keep.id) : []
@@ -8192,6 +8250,71 @@ final class BudgetStore: ObservableObject {
             var merged = TransactionBulkEdit.merged(keep: keep, drop: drop)
             var updates: [(transaction: Transaction, changedFields: Set<String>)] = []
             var deleted = [drop]
+
+            if let firstPartner, let secondPartner {
+                let partnerImported = try await database.importedTransactionIds(
+                    among: [firstPartner.id, secondPartner.id]
+                )
+                let (partnerKeep, partnerDrop) = TransactionBulkEdit.keepAndDrop(
+                    firstPartner, secondPartner, importedIds: partnerImported
+                )
+                var mergedPartner = TransactionBulkEdit.merged(keep: partnerKeep, drop: partnerDrop)
+                mergedPartner.transferId = keep.id
+
+                // Preserve categories only on the on-budget side of an
+                // on-budget/off-budget transfer, matching transfer saves.
+                let transfer = first
+                if !Self.transferLegTakesCategory(
+                    leg: merged.accountId,
+                    partner: transfer.transferAcct,
+                    offBudgetAccountIds: offBudgetAccountIds
+                ) {
+                    merged.categoryId = nil
+                    merged.categoryName = nil
+                }
+                if !Self.transferLegTakesCategory(
+                    leg: mergedPartner.accountId,
+                    partner: merged.accountId,
+                    offBudgetAccountIds: offBudgetAccountIds
+                ) {
+                    mergedPartner.categoryId = nil
+                    mergedPartner.categoryName = nil
+                }
+
+                merged.transferId = partnerKeep.id
+                merged.payeeId = transfer.payeeId
+                merged.payeeName = transfer.payeeName
+
+                var partnerFields = Self.changedFields(original: partnerKeep, updated: mergedPartner)
+                if partnerKeep.schedule != mergedPartner.schedule {
+                    partnerFields.insert("schedule")
+                }
+                if !partnerFields.isEmpty {
+                    updates.append((mergedPartner, partnerFields))
+                }
+                deleted.append(partnerDrop)
+            } else if let transferPartner = firstPartner ?? secondPartner {
+                let transfer = firstPartner == nil ? second : first
+                merged.transferId = transferPartner.id
+                merged.payeeId = transfer.payeeId
+                merged.payeeName = transfer.payeeName
+                if !Self.transferLegTakesCategory(
+                    leg: merged.accountId,
+                    partner: transfer.transferAcct,
+                    offBudgetAccountIds: offBudgetAccountIds
+                ) {
+                    merged.categoryId = nil
+                    merged.categoryName = nil
+                }
+
+                // The ordinary transaction may survive, so point the existing
+                // partner at it instead of leaving a link to the tombstone.
+                if transferPartner.transferId != keep.id {
+                    var relinkedPartner = transferPartner
+                    relinkedPartner.transferId = keep.id
+                    updates.append((relinkedPartner, ["transferred_id"]))
+                }
+            }
 
             if keepChildren.isEmpty, !dropChildren.isEmpty {
                 // The split moves over; the kept row becomes its parent.
@@ -8230,6 +8353,17 @@ final class BudgetStore: ObservableObject {
             self.error = String(format: String(localized: "Failed to merge transactions: %@"), error.localizedDescription)
         }
         await refreshDataOnly()
+    }
+
+    private func transferPartner(
+        for transaction: Transaction,
+        in database: BudgetDatabase
+    ) async throws -> Transaction? {
+        guard let partnerId = transaction.transferId else { return nil }
+        if let partner = try await database.fetchTransaction(id: partnerId) {
+            return partner
+        }
+        return try await database.fetchSplitChild(id: partnerId)
     }
 
     /// Tell the user which part of a batch edit stayed as it was.
