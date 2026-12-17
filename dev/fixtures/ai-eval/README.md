@@ -74,6 +74,8 @@ AskActualiEvalTests checks month comparisons, merchant spending, purchase amount
 
 MonthlyReviewEvalTests checks synthetic surplus and deficit summaries with qualitative trends alone and checks the exact amount in a detailed synthetic review.
 
+SubscriptionEvalTests checks whether the model separates subscriptions from recurring household bills using synthetic payee names.
+
 SmartInboxEvalTests checks which review task the model prioritizes using synthetic suggestion counts.
 
 RuleSuggestionEvalTests checks whether the model flags broad merchants and recognizes specialist payees using synthetic names and categories.

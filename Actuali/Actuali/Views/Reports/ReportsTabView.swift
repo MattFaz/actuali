@@ -68,6 +68,15 @@ struct ReportsTabView: View {
                                     .frame(minWidth: 44, minHeight: 44)
                                     .accessibilityIdentifier("askActuali.open")
                                 }
+                                NavigationLink {
+                                    SubscriptionsReportView()
+                                } label: {
+                                    Label("Recurring Charges", systemImage: "repeat.circle")
+                                        .labelStyle(.iconOnly)
+                                        .font(.title2)
+                                        .frame(width: 44, height: 44)
+                                }
+                                .accessibilityIdentifier("reports.subscriptions")
                             }
                             // Lined up with the dashboard cards below.
                             .padding(.horizontal, sideMargin)

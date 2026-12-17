@@ -2,6 +2,46 @@ import XCTest
 
 final class ReportDetailRangeUITests: XCTestCase {
     @MainActor
+    func testSubscriptionsOpenWithoutAI() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-llm.enabled", "NO"]
+        app.launch()
+        let open = app.buttons["reports.subscriptions"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["askActuali.open"].exists)
+        XCTAssertEqual(open.label, "Recurring Charges")
+        open.tap()
+        XCTAssertTrue(app.navigationBars["Recurring Charges"].waitForExistence(timeout: 10))
+        let recurring = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH 'subscriptions.charge.'")
+        ).firstMatch
+        XCTAssertTrue(recurring.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["subscriptions.totalScope"].exists)
+        XCTAssertFalse(app.buttons["subscriptions.identify"].exists)
+        recurring.tap()
+    }
+
+    @MainActor
+    func testSubscriptionsAskBeforeSharingPayees() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-llm.enabled", "YES",
+                               "-llm.provider", "openAICompatible", "-llm.custom.baseURL", "https://example.invalid/v1",
+                               "-llm.model.openAICompatible", "test-model"]
+        app.launch()
+        let open = app.buttons["reports.subscriptions"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        let identify = app.buttons["subscriptions.identify"]
+        XCTAssertTrue(identify.waitForExistence(timeout: 10))
+        identify.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.buttons["Send"].exists)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(identify.exists)
+    }
+
+    @MainActor
     func testExpandedReportsRequireConsentBeforeSending() {
         let app = XCUIApplication()
         app.launchArguments = ["-loadDemoData", "-initialTab", "3", "-shakeToHideBalances", "YES", "-llm.enabled", "YES",

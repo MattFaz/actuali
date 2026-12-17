@@ -414,6 +414,32 @@ struct AIContextTests {
         }
     }
 
+    @Test(arguments: LLMProvider.allCases)
+    func subscriptionsShareOnlyBoundedPayeeNames(_ provider: LLMProvider) async throws {
+        let budget = StubBudget([hidden])
+        let access = AIDataAccess(feature: .subscriptions)
+        let names = (1...30).map { "Service \($0)" } + ["Excluded"]
+        let provided = AIProvided(recurringPayees: names, question: "Secret question", transactionDescription: "Private", photos: images)
+        let context = AIContext(access: access, provided: provided, budget: budget)
+        #expect(budget.reads == 0)
+        #expect(AIManifest(access: access, context: context).lines == [.init(data: .recurringPayees, count: 30)])
+        let prompt = try SubscriptionAI.prompt(context, locale: .current)
+        #expect(prompt.images.isEmpty)
+        let text = try await requestText(prompt, provider: provider)
+        #expect(text.contains("Service 30"))
+        for secret in ["Excluded", "Private", "Secret", "cat-secret"] {
+            #expect(!text.contains(secret))
+        }
+        let other = AIContext(access: .init(feature: .smartInbox), provided: provided, budget: budget)
+        #expect(other.recurringPayees.isEmpty)
+        #expect(throws: LLMError.invalidResponse) { try SubscriptionAI.prompt(other, locale: .current) }
+        #expect(try SubscriptionAI.matchingPayees(#"{"subscriptions":[2,30]}"#, in: context) == ["Service 2", "Service 30"])
+        #expect(try SubscriptionAI.matchingPayees(#"{"subscriptions":[]}"#, in: context).isEmpty)
+        for reply in ["{}", #"{"subscriptions":[0]}"#, #"{"subscriptions":[31]}"#, #"{"subscriptions":["Other"]}"#] {
+            #expect(throws: LLMError.invalidResponse) { try SubscriptionAI.matchingPayees(reply, in: context) }
+        }
+    }
+
     @Test func inboxRestrictsModelToAvailableSuggestions() throws {
         for counts: [SmartInboxAI.Kind: Int] in [[.rule: 10], [.category: 2, .priceRise: 1, .duplicate: 0]] {
             let context = AIContext(access: .init(feature: .smartInbox), provided: .init(inboxCounts: counts), budget: StubBudget([]))
