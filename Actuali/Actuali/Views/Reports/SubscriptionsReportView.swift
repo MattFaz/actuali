@@ -3,6 +3,8 @@ import SwiftUI
 struct SubscriptionsReportView: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var candidates: [SubscriptionCandidate]?
+    @AppStorage(LLMSettings.enabledKey) private var aiEnabled = false
+    @State private var likely: Set<String>?
     @State private var loadError: String?
 
     var body: some View {
@@ -22,7 +24,24 @@ struct SubscriptionsReportView: View {
                                 change(delta)
                             }
                         }
-                        Section("Possible subscriptions") {
+                        let names = Set(candidates.compactMap(\.latest.payeeName).filter { !$0.isEmpty }).sorted()
+                        if !names.isEmpty {
+                            AIReviewSection(
+                                feature: .subscriptions, header: "Possible subscriptions", action: "Identify likely subscriptions",
+                                setup: "Set up AI in More → AI Assistant to identify likely subscriptions.",
+                                actionID: "subscriptions.identify", provided: .init(recurringPayees: names),
+                                prompt: SubscriptionAI.prompt, parse: SubscriptionAI.matchingPayees, result: $likely
+                            ) { matches in
+                                let selected = candidates.filter { matches.contains($0.latest.payeeName ?? "") }
+                                if selected.isEmpty {
+                                    Text("No likely subscriptions identified.")
+                                } else if let cost = Int(exactly: selected.reduce(Int128(0)) { $0 + Int128($1.monthlyCost) }) {
+                                    LabeledContent("Estimated monthly cost of likely subscriptions", value: store.displayBalance(cost))
+                                }
+                            }
+                            .id(names)
+                        }
+                        Section("Recurring charges") {
                             ForEach(candidates) { candidate in
                                 DisclosureGroup {
                                     ForEach(candidate.charges) { charge in
@@ -32,6 +51,10 @@ struct SubscriptionsReportView: View {
                                     VStack(alignment: .leading, spacing: 5) {
                                         LabeledContent(candidate.latest.payeeName ?? String(localized: "Unknown payee"),
                                                        value: store.displayBalance(candidate.monthlyCost))
+                                        if aiEnabled, let name = candidate.latest.payeeName, likely?.contains(name) == true {
+                                            Label("Likely subscription", systemImage: "sparkles")
+                                                .font(.caption)
+                                        }
                                         if let account = store.accounts.first(where: { $0.id == candidate.latest.accountId }) {
                                             Text(account.name)
                                         }
@@ -56,7 +79,9 @@ struct SubscriptionsReportView: View {
             }
         }
         .navigationTitle("Subscriptions")
+        .onChange(of: aiEnabled) { likely = nil }
         .task(id: store.databaseForLogger.map(ObjectIdentifier.init)) {
+            likely = nil
             candidates = nil
             loadError = nil
             await load()
@@ -87,6 +112,7 @@ struct SubscriptionsReportView: View {
         do {
             let results = try await database.fetchSubscriptions()
             guard !Task.isCancelled, database === store.databaseForLogger else { return }
+            likely = nil
             candidates = results
             loadError = nil
         } catch {

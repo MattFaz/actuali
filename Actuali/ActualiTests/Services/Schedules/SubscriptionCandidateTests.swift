@@ -54,7 +54,7 @@ struct SubscriptionCandidateTests {
     @Test func localReadGroupsMappedPayeesAndSkipsNonCharges() async throws {
         let (database, url) = try await makeTestDatabase(TestSchema.core)
         defer { cleanup(url) }
-        try database.dbQueueForTesting.write { db in
+        try await database.dbQueueForTesting.write { db in
             try db.execute(sql: """
             INSERT INTO accounts (id, name) VALUES ('a', 'Checking'), ('b', 'Savings');
             INSERT INTO payees (id, name) VALUES ('p', 'Music');
