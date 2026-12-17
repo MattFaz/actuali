@@ -311,7 +311,7 @@ struct BudgetStoreBatchEditTests {
         let transfer = try #require(try await stored(database, "transfer-source"))
         let partnerId = try #require(transfer.transferId)
         let partner = try #require(try await database.fetchTransaction(id: partnerId))
-        let imported = mergeable("bank-imported", notes: "Bank memo", financialId: "bank-1")
+        let imported = mergeable("bank-imported", notes: "Bank memo", categoryId: "cat-test", financialId: "bank-1")
         try await store.createTransaction(imported)
 
         await store.mergeTransactions(transfer, imported)
@@ -322,6 +322,7 @@ struct BudgetStoreBatchEditTests {
         #expect(kept.payeeId == transfer.payeeId, "the transfer payee replaces the ordinary payee")
         #expect(keptPartner.transferId == kept.id)
         #expect(kept.notes == "Bank memo")
+        #expect(kept.categoryId == nil, "a transfer between on-budget accounts carries no category")
         #expect(try await stored(database, transfer.id) == nil)
         #expect(store.error == nil)
     }

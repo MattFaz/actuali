@@ -68,7 +68,6 @@ enum TransactionBulkEdit {
                 || (transfer.amount > 0 && partner.amount < 0))
         return partnerId == partner.id
             && partner.transferId == transfer.id
-            && transfer.id != partner.id
             && partner.accountId == destinationAccountId
             && sourceAccountId == transfer.accountId
             && oppositeAmounts
@@ -8233,15 +8232,12 @@ final class BudgetStore: ObservableObject {
 
             let firstPartner = try await transferPartner(for: first, in: database)
             let secondPartner = try await transferPartner(for: second, in: database)
-            if first.transferId != nil,
-               firstPartner.map({ !TransactionBulkEdit.isValidTransferPair(first, $0) }) ?? true {
-                self.error = BudgetStoreError.transferPartnerMissing.localizedDescription
-                return false
-            }
-            if second.transferId != nil,
-               secondPartner.map({ !TransactionBulkEdit.isValidTransferPair(second, $0) }) ?? true {
-                self.error = BudgetStoreError.transferPartnerMissing.localizedDescription
-                return false
+            for (transaction, partner) in [(first, firstPartner), (second, secondPartner)]
+                where transaction.transferId != nil {
+                guard let partner, TransactionBulkEdit.isValidTransferPair(transaction, partner) else {
+                    self.error = BudgetStoreError.transferPartnerMissing.localizedDescription
+                    return false
+                }
             }
             // ponytail: merging split-child partners also requires updating
             // both parent split totals. Keep transfer merges top-level until
