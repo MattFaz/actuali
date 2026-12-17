@@ -10,11 +10,9 @@ struct BudgetStoreBatchEditTests {
         INSERT INTO accounts (id, name, offbudget, closed, sort_order, tombstone) VALUES
             ('acct-1', 'Checking', 0, 0, 1, 0),
             ('acct-2', 'Savings', 0, 0, 2, 0);
-
         INSERT INTO payees (id, name, transfer_acct, tombstone) VALUES
             ('payee-transfer-1', 'Transfer: Checking', 'acct-1', 0),
             ('payee-transfer-2', 'Transfer: Savings', 'acct-2', 0);
-
         INSERT INTO payee_mapping (id, targetId) VALUES
             ('payee-transfer-1', 'payee-transfer-1'),
             ('payee-transfer-2', 'payee-transfer-2');
@@ -393,7 +391,8 @@ struct BudgetStoreBatchEditTests {
             )
         }
 
-        #expect(!(await store.mergeTransactions(sourceA, sourceB)))
+        let mergeSucceeded = await store.mergeTransactions(sourceA, sourceB)
+        #expect(!mergeSucceeded)
         #expect(try await stored(database, sourceA.id)?.transferId == partnerAId)
         #expect(try await stored(database, sourceB.id)?.transferId == partnerBId)
         #expect(try await database.fetchSplitChild(id: partnerAId)?.transferId == sourceA.id)
@@ -424,7 +423,8 @@ struct BudgetStoreBatchEditTests {
             """)
         }
 
-        #expect(!(await store.mergeTransactions(sourceA, sourceB)))
+        let mergeSucceeded = await store.mergeTransactions(sourceA, sourceB)
+        #expect(!mergeSucceeded)
         #expect(try await stored(database, sourceA.id)?.transferId == partnerAId)
         #expect(try await stored(database, sourceB.id)?.transferId == partnerBId)
         #expect(try await stored(database, partnerAId)?.transferId == sourceA.id)

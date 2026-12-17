@@ -38,9 +38,15 @@ enum TransactionBulkEdit {
         if aIsTransfer || bIsTransfer {
             guard !a.isParent, !b.isParent else { return false }
         }
-        if aIsTransfer, a.transferAcct == a.accountId { return false }
-        if bIsTransfer, b.transferAcct == b.accountId { return false }
-        guard aIsTransfer, bIsTransfer else { return true }
+        if aIsTransfer, a.transferAcct == a.accountId {
+            return false
+        }
+        if bIsTransfer, b.transferAcct == b.accountId {
+            return false
+        }
+        guard aIsTransfer, bIsTransfer else {
+            return true
+        }
         return a.transferAcct == b.transferAcct && a.payeeId == b.payeeId
     }
 
@@ -8241,7 +8247,7 @@ final class BudgetStore: ObservableObject {
             // both parent split totals. Keep transfer merges top-level until
             // those parent adjustments can be included in this same atomic write.
             if let firstPartner, let secondPartner,
-               (firstPartner.parentId != nil || secondPartner.parentId != nil) {
+               firstPartner.parentId != nil || secondPartner.parentId != nil {
                 self.error = BudgetStoreError.transferPartnerIsSplitChild.localizedDescription
                 return false
             }
