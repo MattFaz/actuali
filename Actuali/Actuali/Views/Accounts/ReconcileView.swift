@@ -257,5 +257,5 @@ struct ReconciliationBanner: View {
         sortOrder: 0,
         balance: 245_073
     )) { _ in }
-    .environmentObject(BudgetStore.previewInstance())
+        .environmentObject(BudgetStore.previewInstance())
 }
