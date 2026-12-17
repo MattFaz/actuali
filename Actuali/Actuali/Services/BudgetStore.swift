@@ -11436,12 +11436,12 @@ extension BudgetStore {
             }
             for account in accounts where accountRows[account.id] == nil {
                 guard let local = iconStore.customization(for: budgetId, accountID: account.id),
-                      local.photoFilename == nil else { continue }
+                      local.photoFilename == nil || local.logoURL != nil else { continue }
+                let syncedIcon = local.logoURL.map(SyncedIcon.syncedLogoKey(forURL:))
+                    ?? local.symbolName.map(SyncedIcon.syncedKey(forLocal:))
                 try await syncClient.setPreference(
                     key: SyncedIcon.accountPrefix + account.id,
-                    value: SyncedIcon.encode(
-                        existing: nil, icon: local.symbolName.map(SyncedIcon.syncedKey(forLocal:)), color: local.tintHex
-                    )
+                    value: SyncedIcon.encode(existing: nil, icon: syncedIcon, color: local.tintHex)
                 )
             }
             try await reconcileSyncedSettings(database: database, syncClient: syncClient, budgetId: budgetId)
@@ -11461,9 +11461,11 @@ extension BudgetStore {
         case .category(let budget, let categoryId, let name):
             guard budget == budgetId else { return }
             (prefix, id, icon, color) = (SyncedIcon.categoryPrefix, categoryId, name.map(SyncedIcon.syncedKey(forLocal:)), nil)
-        case .account(let budget, let accountId, let name, let tint):
+        case .account(let budget, let accountId, let name, let tint, let logoURL):
             guard budget == budgetId else { return }
-            (prefix, id, icon, color) = (SyncedIcon.accountPrefix, accountId, name.map(SyncedIcon.syncedKey(forLocal:)), tint)
+            let syncedIcon = logoURL.map(SyncedIcon.syncedLogoKey(forURL:))
+                ?? name.map(SyncedIcon.syncedKey(forLocal:))
+            (prefix, id, icon, color) = (SyncedIcon.accountPrefix, accountId, syncedIcon, tint)
         }
         do {
             let existing = try await database.fetchPreference(id: prefix + id)

@@ -92,9 +92,10 @@ struct AccountDetailView: View {
 
     private var accountIconPhotoLoadID: String? {
         guard let budgetID = budgetStore.currentBudgetId,
-              let filename = accountIconStore.customization(for: budgetID, accountID: account.id)?.photoFilename
+              let customization = accountIconStore.customization(for: budgetID, accountID: account.id),
+              let target = customization.photoFilename ?? customization.logoURL
         else { return nil }
-        return "\(budgetID)|\(account.id)|\(filename)|\(accountIconStore.photoRevision)"
+        return "\(budgetID)|\(account.id)|\(target)|\(accountIconStore.photoRevision)"
     }
 
     private var statementDue: CreditCardCycle.StatementDue? {
@@ -1140,7 +1141,8 @@ struct AccountDetailView: View {
         .task(id: accountIconPhotoLoadID) {
             loadedAccountIconImage = nil
             guard let budgetID = budgetStore.currentBudgetId,
-                  accountIconStore.customization(for: budgetID, accountID: account.id)?.photoFilename != nil else {
+                  let customization = accountIconStore.customization(for: budgetID, accountID: account.id),
+                  customization.photoFilename != nil || customization.logoURL != nil else {
                 return
             }
             let image = await accountIconStore.loadImage(for: budgetID, accountID: account.id)

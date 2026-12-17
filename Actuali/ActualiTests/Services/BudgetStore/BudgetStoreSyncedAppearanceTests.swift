@@ -108,6 +108,17 @@ struct BudgetStoreSyncedAppearanceTests {
         }
     }
 
+    @Test func accountLogoRoundTripsThroughPreferences() async throws {
+        try await withStore { store, budgetId, queue in
+            let url = try #require(AccountIconPickerSheet.faviconURL(for: "bank.example")).absoluteString
+            await store.pushIconChange(.account(budgetID: budgetId, id: "acct", icon: nil, color: "3478F6", logoURL: url))
+            let written = try await rows(queue, SyncedIcon.accountPrefix)
+            #expect(SyncedIcon.values(in: written)["acct"] == .init(icon: "logo:\(url)", color: "3478F6"))
+            await store.reconcileSyncedAppearance()
+            #expect(icons.customization(for: budgetId, accountID: "acct")?.logoURL == url)
+        }
+    }
+
     @Test func choosingAnIconKeepsFieldsAnotherAppStored() async throws {
         try await withStore(rows: ["actuali:icon:category:cat": #"{"icon":"emoji:🏠","other":"x"}"#]) { store, budgetId, queue in
             await store.pushIconChange(.category(budgetID: budgetId, id: "cat", icon: "🎁"))

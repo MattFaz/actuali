@@ -989,9 +989,10 @@ private struct ImportedAccountHeader: View {
             .accessibilityIdentifier("review.markAccountReviewed.\(accountId)")
         }
         .textCase(nil)
-        .task(id: customization?.photoFilename.map { "\($0)|\(iconStore.photoRevision)" }) {
+        .task(id: (customization?.photoFilename ?? customization?.logoURL).map { "\($0)|\(iconStore.photoRevision)" }) {
             photo = nil
-            guard let budgetID = budgetStore.currentBudgetId, customization?.photoFilename != nil else { return }
+            guard let budgetID = budgetStore.currentBudgetId,
+                  customization?.photoFilename != nil || customization?.logoURL != nil else { return }
             let image = await iconStore.loadImage(for: budgetID, accountID: accountId)
             // A run the id change cancelled still finishes; it mustn't
             // overwrite what the newer run set.

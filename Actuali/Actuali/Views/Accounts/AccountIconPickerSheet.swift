@@ -6,6 +6,7 @@ import UIKit
 struct AccountIconPickerSheet: View {
     enum Mode: String, Identifiable {
         case icons
+        case logo
         case upload
 
         var id: String {
@@ -25,6 +26,13 @@ struct AccountIconPickerSheet: View {
     @State private var isCroppingPhoto = false
     @State private var tintHex = AccountIconCustomization.defaultTint
     @State private var photoSaveFailed = false
+    @State private var domainInput = ""
+    @State private var logoPreviewImage: UIImage?
+    @State private var logoImageData: Data?
+    @State private var logoSourceURL: String?
+    @State private var isLoadingLogo = false
+    @State private var logoFetchFailed = false
+    @State private var logoRequest: UUID?
 
     private let tints: [(hex: String, color: Color, name: LocalizedStringResource)] = [
         ("3478F6", .blue, "Blue"), ("8E5AE8", .purple, "Purple"), ("28A879", .green, "Green"),
@@ -37,6 +45,8 @@ struct AccountIconPickerSheet: View {
                 switch mode {
                 case .icons:
                     iconGrid
+                case .logo:
+                    logoPicker
                 case .upload:
                     uploadPicker
                 }
@@ -58,7 +68,7 @@ struct AccountIconPickerSheet: View {
                     }
                 }
             }
-            .navigationTitle(mode == .icons ? "Account icon" : "Upload")
+            .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -71,6 +81,141 @@ struct AccountIconPickerSheet: View {
             }
         }
         .presentationDragIndicator(.visible)
+    }
+
+    private var navigationTitle: LocalizedStringKey {
+        switch mode {
+        case .icons: "Account icon"
+        case .logo: "Logo"
+        case .upload: "Upload"
+        }
+    }
+
+    private var logoPicker: some View {
+        VStack(spacing: 20) {
+            TextField(text: $domainInput, prompt: Text(verbatim: "bankofamerica.com")) {
+                Text("Logo")
+            }
+            .textFieldStyle(.roundedBorder)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .submitLabel(.search)
+            .onSubmit {
+                logoRequest = UUID()
+            }
+            .accessibilityIdentifier("accountIcon.logoDomain")
+            .onChange(of: domainInput) { logoRequest = nil }
+
+            Button("Search icons") { logoRequest = UUID() }
+                .disabled(isLoadingLogo || Self.faviconURL(for: domainInput) == nil)
+                .accessibilityIdentifier("accountIcon.searchLogo")
+
+            if isLoadingLogo {
+                ProgressView()
+                    .frame(height: 88)
+            } else if let logoPreviewImage, let logoImageData, let logoSourceURL {
+                VStack(spacing: 12) {
+                    Image(uiImage: logoPreviewImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 72, height: 72)
+                        .background(Color.white)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 1))
+
+                    Button("Use Logo") {
+                        Task {
+                            let didSave = await iconStore.setLogo(
+                                logoImageData, logoURL: logoSourceURL, budgetID: budgetID, accountID: account.id
+                            )
+                            photoSaveFailed = !didSave
+                            if didSave {
+                                dismiss()
+                            }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("accountIcon.useLogo")
+                }
+            } else if logoFetchFailed {
+                Text("No logo found")
+                    .foregroundStyle(.secondary)
+                    .frame(height: 88)
+            } else {
+                Text("Search sends the domain to Google to fetch its logo.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(height: 88)
+            }
+
+            if photoSaveFailed {
+                Text("Couldn’t prepare that photo. Try another image.")
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            }
+
+            Spacer()
+        }
+        .padding(24)
+        .task(id: logoRequest) {
+            await loadLogo(for: domainInput)
+        }
+    }
+
+    private func loadLogo(for rawInput: String) async {
+        logoPreviewImage = nil
+        logoImageData = nil
+        logoSourceURL = nil
+        logoFetchFailed = false
+        photoSaveFailed = false
+
+        guard logoRequest != nil, let url = Self.faviconURL(for: rawInput) else {
+            isLoadingLogo = false
+            return
+        }
+
+        isLoadingLogo = true
+        let data = await iconStore.downloadLogo(from: url)
+        guard !Task.isCancelled else { return }
+        isLoadingLogo = false
+        guard let data, let image = UIImage(data: data) else {
+            logoFetchFailed = true
+            return
+        }
+        logoImageData = data
+        logoPreviewImage = image
+        logoSourceURL = url.absoluteString
+    }
+
+    /// Only the hostname goes to Google and into the synced preference.
+    nonisolated static func faviconURL(for input: String, size: Int = 128) -> URL? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let hasScheme = trimmed.contains("://")
+        guard let parsed = URL(string: hasScheme ? trimmed : "https://" + trimmed),
+              parsed.scheme == "https" || parsed.scheme == "http",
+              parsed.user == nil, parsed.password == nil,
+              var host = parsed.host else { return nil }
+        if !hasScheme, host.hasPrefix("www.") {
+            host.removeFirst(4)
+        }
+        guard host.contains("."), host.utf8.count <= 253,
+              host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ label in
+                  (1...63).contains(label.count) && !label.hasPrefix("-") && !label.hasSuffix("-")
+                      && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+              }) else { return nil }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "t1.gstatic.com"
+        components.path = "/faviconV2"
+        components.queryItems = [
+            URLQueryItem(name: "client", value: "SOCIAL"),
+            URLQueryItem(name: "type", value: "FAVICON"),
+            URLQueryItem(name: "fallback_opts", value: "TYPE,SIZE,URL"),
+            URLQueryItem(name: "url", value: "http://\(host)"),
+            URLQueryItem(name: "size", value: "\(size)"),
+        ]
+        return components.url
     }
 
     private var uploadPicker: some View {

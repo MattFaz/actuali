@@ -1766,8 +1766,8 @@ struct AccountRow: View {
 
     private var photoLoadID: String? {
         guard let budgetID = budgetStore.currentBudgetId,
-              let filename = iconCustomization?.photoFilename else { return nil }
-        return "\(budgetID)|\(account.id)|\(filename)|\(iconStore.photoRevision)"
+              let target = iconCustomization?.photoFilename ?? iconCustomization?.logoURL else { return nil }
+        return "\(budgetID)|\(account.id)|\(target)|\(iconStore.photoRevision)"
     }
 
     /// Share of payoff or term completed (0...1), or nil when the account has no tracking.
@@ -1824,7 +1824,7 @@ struct AccountRow: View {
             .task(id: photoLoadID) {
                 loadedAccountIconImage = nil
                 guard let budgetID = budgetStore.currentBudgetId,
-                      iconCustomization?.photoFilename != nil else {
+                      iconCustomization?.photoFilename != nil || iconCustomization?.logoURL != nil else {
                     return
                 }
                 let image = await iconStore.loadImage(for: budgetID, accountID: account.id)
@@ -1845,6 +1845,11 @@ struct AccountRow: View {
                         iconPickerMode = .icons
                     } label: {
                         Label("Icons", systemImage: "square.grid.2x2")
+                    }
+                    Button {
+                        iconPickerMode = .logo
+                    } label: {
+                        Label("Logo", systemImage: "globe")
                     }
                     Button {
                         iconPickerMode = .upload

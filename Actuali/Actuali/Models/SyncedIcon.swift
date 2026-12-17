@@ -7,10 +7,29 @@ import Foundation
 enum SyncedIcon {
     static let categoryPrefix = "actuali:icon:category:"
     static let accountPrefix = "actuali:icon:account:"
+    static let logoPrefix = "logo:"
 
     struct Value: Equatable {
         var icon: String?
         var color: String?
+    }
+
+    static func syncedLogoKey(forURL url: String) -> String {
+        logoPrefix + url
+    }
+
+    /// Extracts a logo URL from a synced `logo:<url>` key, or nil otherwise. Only the
+    /// endpoint the picker writes is accepted, because synced rows are not trusted input.
+    static func logoURL(forSynced key: String) -> String? {
+        guard key.hasPrefix(logoPrefix) else { return nil }
+        let urlString = String(key.dropFirst(logoPrefix.count))
+        guard let url = URL(string: urlString), isLogoURL(url) else { return nil }
+        return urlString
+    }
+
+    static func isLogoURL(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && url.host()?.lowercased() == "t1.gstatic.com"
+            && url.port == nil && url.user == nil && url.password == nil && url.path == "/faviconV2"
     }
 
     static func syncedKey(forLocal name: String) -> String {

@@ -48,7 +48,7 @@ struct SyncedIconStoreTests {
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         var tint: String?
         store.onChange = { change in
-            if case .account("a", "acct", nil, let color) = change {
+            if case .account("a", "acct", nil, let color, nil) = change {
                 tint = color
             }
         }
