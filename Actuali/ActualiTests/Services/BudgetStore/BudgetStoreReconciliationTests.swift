@@ -275,6 +275,25 @@ struct BudgetStoreReconciliationTests {
         #expect(unchanged["reconciled"] == 0)
     }
 
+    @Test func reconciliationPreservesCentsButMasksTheEntireSignedAmountWhenHidden() {
+        let store = BudgetStore.previewInstance()
+        let hidden = store.hideBalances
+        let wholeUnits = store.hideDecimalPlaces
+        defer {
+            store.hideBalances = hidden
+            store.hideDecimalPlaces = wholeUnits
+        }
+        store.hideBalances = false
+        store.hideDecimalPlaces = true
+        #expect(store.reconciliationAmount(1001) == store.formatCurrency(1001))
+        #expect(store.reconciliationAmount(1, signed: true) == "+" + store.formatCurrency(1))
+        #expect(store.reconciliationAmount(-1, signed: true) == store.formatCurrency(-1))
+
+        store.hideBalances = true
+        #expect(store.reconciliationAmount(1, signed: true) == BudgetStore.hiddenBalanceText)
+        #expect(store.reconciliationAmount(-1, signed: true) == BudgetStore.hiddenBalanceText)
+    }
+
     // MARK: - Adjustment transaction
 
     @Test func adjustmentTransactionIsClearedWithDifferenceAmount() async throws {

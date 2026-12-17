@@ -8295,6 +8295,12 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// Even a one-cent adjustment must be visible before the user creates it.
+    func reconciliationAmount(_ cents: Int, signed: Bool = false) -> String {
+        guard !hideBalances else { return Self.hiddenBalanceText }
+        return (signed && cents > 0 ? "+" : "") + formatCurrency(cents)
+    }
+
     /// Cleared balance for one account — the figure reconciliation compares
     /// against the bank. Nil when no budget is open or the read fails.
     func clearedBalance(accountId: String) async -> Int? {

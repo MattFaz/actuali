@@ -78,158 +78,96 @@ struct ReconcileView: View {
 /// closes, matching Actual's persistent reconciliation bar.
 struct ReconciliationBanner: View {
     @EnvironmentObject private var budgetStore: BudgetStore
-    @Binding var targetBalance: Int?
-    let account: Account
+    let accountID: String
+    let target: Int
+    let onExit: () -> Void
 
     @State private var clearedBalance: Int?
-    @State private var loadedTarget: Int?
-    @State private var loadedAccountID: String?
-    @State private var isLoading = true
+    @State private var loadedVersion: Int?
     @State private var isWorking = false
     @State private var retryCount = 0
 
     var body: some View {
-        if let target = targetBalance {
-            Section {
-                VStack(spacing: 12) {
-                    if isLoading {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .accessibilityIdentifier("reconciliationBanner.loading")
-                    } else if let clearedBalance {
-                        let difference = target - clearedBalance
-                        if difference == 0 {
+        let version = budgetStore.dataVersion
+        Section {
+            VStack(spacing: 12) {
+                if loadedVersion == nil {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("reconciliationBanner.loading")
+                } else {
+                    if let clearedBalance {
+                        if target == clearedBalance {
                             Label("All reconciled!", systemImage: "checkmark.circle.fill")
                                 .foregroundStyle(.green)
                                 .accessibilityIdentifier("reconciliationBanner.allReconciled")
-
-                            HStack(spacing: 8) {
-                                Button {
-                                    Task { await lockTransactions() }
-                                } label: {
-                                    actionLabel("Lock transactions")
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .buttonBorderShape(.roundedRectangle(radius: 10))
-                                .controlSize(.small)
-                                .disabled(isWorking || isLoading)
-                                .accessibilityIdentifier("reconciliationBanner.lock")
-
-                                Button {
-                                    exitReconciliation()
-                                } label: {
-                                    actionLabel("Exit reconciliation")
-                                }
-                                .buttonStyle(.bordered)
-                                .buttonBorderShape(.roundedRectangle(radius: 10))
-                                .controlSize(.small)
-                                .disabled(isWorking)
-                                .accessibilityIdentifier("reconciliationBanner.exit")
-                            }
                         } else {
-                            Text(
-                                String(
-                                    format: String(localized: "reconcile.differenceMessage"),
-                                    budgetStore.displayBalance(clearedBalance),
-                                    differenceText(difference),
-                                    budgetStore.displayBalance(target)
-                                )
-                            )
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
+                            Text(String(
+                                format: String(localized: "reconcile.differenceMessage"),
+                                budgetStore.reconciliationAmount(clearedBalance),
+                                budgetStore.reconciliationAmount(target - clearedBalance, signed: true),
+                                budgetStore.reconciliationAmount(target)
+                            ))
                             .accessibilityIdentifier("reconciliationBanner.difference")
-
-                            HStack(spacing: 8) {
-                                Button {
-                                    Task { await createAdjustment(difference) }
-                                } label: {
-                                    actionLabel("Create transaction")
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .buttonBorderShape(.roundedRectangle(radius: 10))
-                                .controlSize(.small)
-                                .disabled(isWorking || isLoading)
-                                .accessibilityIdentifier("reconciliationBanner.create")
-
-                                Button {
-                                    exitReconciliation()
-                                } label: {
-                                    actionLabel("Exit reconciliation")
-                                }
-                                .buttonStyle(.bordered)
-                                .buttonBorderShape(.roundedRectangle(radius: 10))
-                                .controlSize(.small)
-                                .disabled(isWorking || isLoading)
-                                .accessibilityIdentifier("reconciliationBanner.exit")
-                            }
                         }
                     } else {
                         Text(String(localized: "reconcile.balanceLoadFailed"))
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("reconciliationBanner.loadError")
+                    }
 
-                        HStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        if let clearedBalance {
+                            let matches = target == clearedBalance
+                            Button {
+                                guard !isWorking else { return }
+                                isWorking = true
+                                Task { await reconcile(clearedBalance) }
+                            } label: {
+                                actionLabel(matches ? "Lock transactions" : "Create transaction")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(loadedVersion != version)
+                            .accessibilityIdentifier(matches ? "reconciliationBanner.lock" : "reconciliationBanner.create")
+                        } else {
                             Button("Retry") {
+                                loadedVersion = nil
                                 retryCount += 1
                             }
                             .buttonStyle(.borderedProminent)
-                            .buttonBorderShape(.roundedRectangle(radius: 10))
-                            .controlSize(.small)
-                            .disabled(isWorking)
                             .accessibilityIdentifier("reconciliationBanner.retry")
-
-                            Button("Exit reconciliation") {
-                                exitReconciliation()
-                            }
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.roundedRectangle(radius: 10))
-                            .controlSize(.small)
-                            .disabled(isWorking)
-                            .accessibilityIdentifier("reconciliationBanner.exit")
                         }
+                        Button(action: onExit) {
+                            actionLabel("Exit reconciliation")
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("reconciliationBanner.exit")
                     }
+                    .buttonBorderShape(.roundedRectangle(radius: 10))
+                    .controlSize(.small)
+                    .disabled(isWorking)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity)
-                .background {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-                }
-                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                .listRowBackground(Color.clear)
             }
-            .task(id: "\(account.id)-\(target)-\(budgetStore.dataVersion)-\(retryCount)") {
-                await loadClearedBalance(target: target)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
             }
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+            .listRowBackground(Color.clear)
         }
-    }
-
-    private func loadClearedBalance(target: Int) async {
-        if loadedTarget != target || loadedAccountID != account.id || clearedBalance == nil {
-            clearedBalance = nil
-            isLoading = true
+        .task(id: "\(accountID)-\(version)-\(retryCount)") {
+            let balance = await budgetStore.clearedBalance(accountId: accountID)
+            guard !Task.isCancelled else { return }
+            clearedBalance = balance
+            loadedVersion = version
         }
-
-        let balance = await budgetStore.clearedBalance(accountId: account.id)
-        guard !Task.isCancelled else { return }
-
-        loadedTarget = target
-        loadedAccountID = account.id
-        clearedBalance = balance
-        isLoading = false
-    }
-
-    private func exitReconciliation() {
-        targetBalance = nil
-        loadedTarget = nil
-        loadedAccountID = nil
-        clearedBalance = nil
-        isLoading = true
     }
 
     private func actionLabel(_ title: LocalizedStringKey) -> some View {
@@ -241,25 +179,23 @@ struct ReconciliationBanner: View {
             .frame(maxWidth: .infinity)
     }
 
-    private func differenceText(_ cents: Int) -> String {
-        (cents > 0 ? "+" : "") + budgetStore.displayBalance(cents)
-    }
-
-    private func lockTransactions() async {
-        isWorking = true
+    private func reconcile(_ displayedBalance: Int) async {
         defer { isWorking = false }
-        if await budgetStore.lockClearedTransactions(accountId: account.id) {
-            exitReconciliation()
+        // A register edit can reach SQLite before the store publishes its next version.
+        guard await budgetStore.clearedBalance(accountId: accountID) == displayedBalance else {
+            retryCount += 1
+            return
         }
-    }
-
-    private func createAdjustment(_ difference: Int) async {
-        isWorking = true
-        defer { isWorking = false }
-        await budgetStore.createReconciliationAdjustment(
-            accountId: account.id,
-            amountCents: difference
-        )
+        if target == displayedBalance {
+            if await budgetStore.lockClearedTransactions(accountId: accountID) {
+                onExit()
+            }
+        } else if await budgetStore.createReconciliationAdjustment(
+            accountId: accountID, amountCents: target - displayedBalance
+        ), loadedVersion == budgetStore.dataVersion {
+            // A successful write can be followed by a failed store refresh.
+            retryCount += 1
+        }
     }
 }
 

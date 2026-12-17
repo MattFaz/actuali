@@ -1082,7 +1082,12 @@ struct AccountDetailView: View {
             loanSection
             depositSection
             notesSection.animation(AppAnimation.disclosure, value: hideNotes)
-            ReconciliationBanner(targetBalance: $reconciliationTarget, account: account)
+            if let target = reconciliationTarget {
+                ReconciliationBanner(accountID: account.id, target: target) {
+                    reconciliationTarget = nil
+                }
+                .id(target)
+            }
             transactionSection
         }
         // The header sections (balance, billing cycle, note) are one or two rows

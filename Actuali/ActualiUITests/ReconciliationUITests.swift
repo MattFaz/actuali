@@ -101,6 +101,23 @@ final class ReconciliationUITests: XCTestCase {
     }
 
     @MainActor
+    func testClearingAnotherTransactionUpdatesTheDifferenceAndAdjustmentRestoresMatch() {
+        let app = openChaseChecking()
+        let matched = reconcileAtCurrentBalance(in: app)
+        let pending = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'transaction.status.' AND label == 'Uncleared'")
+        ).firstMatch
+        XCTAssertTrue(pending.waitForExistence(timeout: 10))
+        pending.tap()
+
+        let create = app.buttons["reconciliationBanner.create"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        XCTAssertTrue(matched.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["reconciliationBanner.lock"].exists)
+    }
+
+    @MainActor
     func testMatchedReconciliationCanBeExitedWithoutLocking() {
         let app = openChaseChecking()
         let allReconciled = reconcileAtCurrentBalance(in: app)
