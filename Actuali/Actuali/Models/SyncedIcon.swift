@@ -7,10 +7,25 @@ import Foundation
 enum SyncedIcon {
     static let categoryPrefix = "actuali:icon:category:"
     static let accountPrefix = "actuali:icon:account:"
+    static let logoPrefix = "logo:"
 
     struct Value: Equatable {
         var icon: String?
         var color: String?
+    }
+
+    static func syncedLogoKey(forURL url: String) -> String {
+        logoPrefix + url
+    }
+
+    /// Extracts an http/https logo URL from a synced `logo:<url>` key, or nil otherwise.
+    static func logoURL(forSynced key: String) -> String? {
+        guard key.hasPrefix(logoPrefix) else { return nil }
+        let urlString = String(key.dropFirst(logoPrefix.count))
+        guard !urlString.isEmpty,
+              let scheme = URL(string: urlString)?.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return nil }
+        return urlString
     }
 
     static func syncedKey(forLocal name: String) -> String {
