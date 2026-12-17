@@ -27,4 +27,10 @@ struct SubscriptionsReportViewTests {
         let possible = SubscriptionsReportView.possible([rent, gym, water], matching: ["Rent", "Gym"])
         #expect(possible.map(\.id) == [gym.id])
     }
+
+    @Test func listedChargesAreScheduledOnes() throws {
+        let rent = try named("Rent", scheduled: true), gym = try named("Gym", scheduled: false)
+        #expect(SubscriptionsReportView.listed([rent, gym]).map(\.id) == [rent.id])
+        #expect(SubscriptionsReportView.possible([rent, gym], matching: ["Rent", "Gym"]).map(\.id) == [gym.id])
+    }
 }

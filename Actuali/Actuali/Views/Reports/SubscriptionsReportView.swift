@@ -18,6 +18,11 @@ struct SubscriptionsReportView: View {
         return candidates.filter { !$0.isScheduled && names.contains($0.latest.payeeName ?? "") }
     }
 
+    /// The full list: only charges with a schedule. An unscheduled one can appear only as an AI suggestion.
+    nonisolated static func listed(_ candidates: [SubscriptionCandidate]) -> [SubscriptionCandidate] {
+        candidates.filter(\.isScheduled)
+    }
+
     var body: some View {
         Group {
             if let loadError {
@@ -55,7 +60,7 @@ struct SubscriptionsReportView: View {
                             }
                             .id(names)
                         }
-                        let scheduled = candidates.filter(\.isScheduled)
+                        let scheduled = Self.listed(candidates)
                         if !scheduled.isEmpty {
                             Section("All recurring charges") {
                                 ForEach(scheduled) { row($0).accessibilityIdentifier("subscriptions.charge.\($0.id)") }
