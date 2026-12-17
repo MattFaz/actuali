@@ -66682,6 +66682,54 @@
         }
       }
     },
+    "error.transferPartnerIsSplitChild" : {
+      "comment" : "BudgetStore error: a transfer counterpart is a split child, so its parent totals cannot be updated by the merge",
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überweisungen mit gesplitteten Gegenbuchungen können nicht zusammengeführt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfers with split transaction partners cannot be merged."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pueden combinar transferencias con movimientos relacionados que forman parte de una división."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de fusionner des virements dont les contreparties font partie d'une transaction fractionnée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è possibile unire trasferimenti le cui contropartite fanno parte di una transazione suddivisa."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overboekingen met tegenboekingen die deel uitmaken van een gesplitste transactie kunnen niet worden samengevoegd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não é possível mesclar transferências cujas contrapartidas fazem parte de uma transação dividida."
+          }
+        }
+      }
+    },
     "error.transferPartnerMissing" : {
       "comment" : "BudgetStore error: the other side of a transfer no longer exists",
       "extractionState" : "stale",

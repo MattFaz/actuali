@@ -354,7 +354,7 @@ struct BudgetStoreBatchEditTests {
     }
 
     @Test
-    func mergeToolbarEligibilityRejectsTransfersWithSplitChildPartners() async throws {
+    func mergeRejectsTransfersWithSplitChildPartners() async throws {
         let (store, database, tempURL) = try await makeStore()
         defer { try? FileManager.default.removeItem(at: tempURL) }
         try await store.createTransfer(
@@ -393,13 +393,12 @@ struct BudgetStoreBatchEditTests {
             )
         }
 
-        #expect(!(await store.canMergeTransferSelection(sourceA, sourceB)))
         #expect(!(await store.mergeTransactions(sourceA, sourceB)))
         #expect(try await stored(database, sourceA.id)?.transferId == partnerAId)
         #expect(try await stored(database, sourceB.id)?.transferId == partnerBId)
         #expect(try await database.fetchSplitChild(id: partnerAId)?.transferId == sourceA.id)
         #expect(try await database.fetchSplitChild(id: partnerBId)?.transferId == sourceB.id)
-        #expect(store.error?.isEmpty == false)
+        #expect(store.error == BudgetStoreError.transferPartnerIsSplitChild.localizedDescription)
     }
 
     @Test
@@ -487,7 +486,7 @@ struct BudgetStoreBatchEditTests {
         let partnerA = try #require(try await database.fetchTransaction(id: partnerAId))
         let partnerB = try #require(try await database.fetchTransaction(id: partnerBId))
 
-        #expect(await store.canMergeTransferSelection(sourceA, sourceB))
+        #expect(TransactionBulkEdit.canMerge(sourceA, sourceB))
 
         // Source A wins on its earlier date; partner B wins independently.
         var laterPartnerA = partnerA

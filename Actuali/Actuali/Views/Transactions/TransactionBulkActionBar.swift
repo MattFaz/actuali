@@ -47,7 +47,6 @@ struct TransactionBulkActionBar: View {
     @State private var showingTagPicker = false
     @State private var showingSchedulePicker = false
     @State private var pickedCategoryId: String?
-    @State private var mergeEligibleTransferSelection: [Transaction] = []
 
     private var totalCount: Int {
         transactions.count
@@ -71,15 +70,11 @@ struct TransactionBulkActionBar: View {
         selectedCount > 1
     }
 
-    /// Split-child transfer partners need parent-total updates that this merge
-    /// doesn't perform, so only offer two-transfer merges when both partners are top-level.
+    /// Merge is offered for exactly two transactions that can be merged.
     private var canMergeSelection: Bool {
         guard selectedCount == 2 else { return false }
         let selected = selectedTransactions
-        guard selected.count == 2,
-              TransactionBulkEdit.canMerge(selected[0], selected[1]) else { return false }
-        let bothTransfers = selected.allSatisfy { $0.transferId != nil }
-        return !bothTransfers || mergeEligibleTransferSelection == selected
+        return selected.count == 2 && TransactionBulkEdit.canMerge(selected[0], selected[1])
     }
 
     var body: some View {
@@ -98,20 +93,6 @@ struct TransactionBulkActionBar: View {
         .padding(.bottom, 8)
         .contentShape(Rectangle())
         .animation(.snappy(duration: 0.25), value: showsSummary)
-        .task(id: selectedTransactions) {
-            let selected = selectedTransactions
-            mergeEligibleTransferSelection = []
-            guard selected.count == 2,
-                  selected.allSatisfy({ $0.transferId != nil }),
-                  TransactionBulkEdit.canMerge(selected[0], selected[1]) else {
-                return
-            }
-            guard await budgetStore.canMergeTransferSelection(selected[0], selected[1]),
-                  !Task.isCancelled else {
-                return
-            }
-            mergeEligibleTransferSelection = selected
-        }
         .onChange(of: transactions) {
             // Drop ids the list no longer holds (refilter, search, account
             // switch), so the counts match what the actions will touch.

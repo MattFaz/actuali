@@ -143,6 +143,7 @@ enum BudgetStoreError: LocalizedError, Equatable {
     case invalidAmount
     case missingTransferDestination
     case payeeCreationFailed(String)
+    case transferPartnerIsSplitChild
     case transferPartnerMissing
     case cannotConvertToTransfer
     case cannotConvertToSplit
@@ -198,6 +199,8 @@ enum BudgetStoreError: LocalizedError, Equatable {
             ReportStrings.format(
                 "error.payeeCreationFailed %@", message, locale: locale, bundle: bundle
             )
+        case .transferPartnerIsSplitChild:
+            ReportStrings.text("error.transferPartnerIsSplitChild", locale: locale, bundle: bundle)
         case .transferPartnerMissing:
             ReportStrings.text("error.transferPartnerMissing", locale: locale, bundle: bundle)
         case .cannotConvertToTransfer:
@@ -8201,29 +8204,6 @@ final class BudgetStore: ObservableObject {
         await refreshDataOnly()
     }
 
-    /// The toolbar uses the same fresh-row and transfer-pair checks as the merge.
-    /// Two transfer legs whose counterparts are split children are not supported:
-    /// merging them would also require changing both split-parent totals.
-    func canMergeTransferSelection(_ firstSelection: Transaction, _ secondSelection: Transaction) async -> Bool {
-        guard let database else { return false }
-        do {
-            guard let first = try await database.fetchTransaction(id: firstSelection.id),
-                  let second = try await database.fetchTransaction(id: secondSelection.id),
-                  first.transferId != nil,
-                  second.transferId != nil,
-                  TransactionBulkEdit.canMerge(first, second),
-                  let firstPartner = try await transferPartner(for: first, in: database),
-                  let secondPartner = try await transferPartner(for: second, in: database),
-                  TransactionBulkEdit.isValidTransferPair(first, firstPartner),
-                  TransactionBulkEdit.isValidTransferPair(second, secondPartner) else {
-                return false
-            }
-            return firstPartner.parentId == nil && secondPartner.parentId == nil
-        } catch {
-            return false
-        }
-    }
-
     /// Merge two matching transactions, preserving a transfer's paired leg
     /// when one is present and merging both sides when both are transfers.
     /// All row changes and their CRDT messages land in one atomic write.
@@ -8262,7 +8242,7 @@ final class BudgetStore: ObservableObject {
             // those parent adjustments can be included in this same atomic write.
             if let firstPartner, let secondPartner,
                (firstPartner.parentId != nil || secondPartner.parentId != nil) {
-                self.error = BudgetStoreError.transferPartnerMissing.localizedDescription
+                self.error = BudgetStoreError.transferPartnerIsSplitChild.localizedDescription
                 return false
             }
 
@@ -8287,10 +8267,9 @@ final class BudgetStore: ObservableObject {
 
                 // Preserve categories only on the on-budget side of an
                 // on-budget/off-budget transfer, matching transfer saves.
-                let transfer = first
                 if !Self.transferLegTakesCategory(
                     leg: merged.accountId,
-                    partner: transfer.transferAcct,
+                    partner: first.transferAcct,
                     offBudgetAccountIds: offBudgetAccountIds
                 ) {
                     merged.categoryId = nil
@@ -8306,8 +8285,6 @@ final class BudgetStore: ObservableObject {
                 }
 
                 merged.transferId = partnerKeep.id
-                merged.payeeId = transfer.payeeId
-                merged.payeeName = transfer.payeeName
 
                 var partnerFields = Self.changedFields(original: partnerKeep, updated: mergedPartner)
                 if partnerKeep.schedule != mergedPartner.schedule {
