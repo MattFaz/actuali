@@ -405,6 +405,7 @@ final class BudgetStore: ObservableObject {
                 depositConfigs = [:]
                 cardAccountMappings = [:]
                 monthStartRule = .load(for: currentBudgetId)
+                loadBudgetSettings()
                 excludedFromSpentCategoryIds = Self.loadExcludedFromSpentCategoryIds(for: currentBudgetId)
                 // Read before either write: both didSets save under the new id.
                 let matched = Self.loadMatchedTransactionIds(for: currentBudgetId)
@@ -948,10 +949,12 @@ final class BudgetStore: ObservableObject {
     }
 
     /// Whether Budget rows show a spent-vs-available progress bar.
-    /// Persisted to UserDefaults, defaults to on.
+    /// Persisted per budget, defaults to on.
     @Published var showBudgetProgressBars: Bool = true {
         didSet {
-            UserDefaults.standard.set(showBudgetProgressBars, forKey: "showBudgetProgressBars")
+            if showBudgetProgressBars != oldValue {
+                saveBudgetSetting(showBudgetProgressBars, forKey: "showBudgetProgressBars")
+            }
         }
     }
 
@@ -1113,12 +1116,14 @@ final class BudgetStore: ObservableObject {
     }
 
     /// Whether the Compact style's group headers total their columns.
-    /// Persisted to UserDefaults, defaults to on. Groups with long names are
+    /// Persisted per budget, defaults to on. Groups with long names are
     /// the reason this is optional: the totals cost the name real width, and
     /// not every budget file makes the sums worth it.
     @Published var showGroupTotals: Bool = true {
         didSet {
-            UserDefaults.standard.set(showGroupTotals, forKey: "showGroupTotals")
+            if showGroupTotals != oldValue {
+                saveBudgetSetting(showGroupTotals, forKey: "showGroupTotals")
+            }
         }
     }
 
@@ -1147,13 +1152,17 @@ final class BudgetStore: ObservableObject {
 
     @Published var showBalancePills: Bool = true {
         didSet {
-            UserDefaults.standard.set(showBalancePills, forKey: "showBalancePills")
+            if showBalancePills != oldValue {
+                saveBudgetSetting(showBalancePills, forKey: "showBalancePills")
+            }
         }
     }
 
     @Published var showGoalIcons: Bool = true {
         didSet {
-            UserDefaults.standard.set(showGoalIcons, forKey: "showGoalIcons")
+            if showGoalIcons != oldValue {
+                saveBudgetSetting(showGoalIcons, forKey: "showGoalIcons")
+            }
         }
     }
 
@@ -1166,18 +1175,22 @@ final class BudgetStore: ObservableObject {
     }
 
     /// Whether the Budget tab leaves out the Income group. The summary card
-    /// still shows income. Persisted to UserDefaults, defaults to off.
+    /// still shows income. Persisted per budget, defaults to off.
     @Published var hideIncomeGroup: Bool = false {
         didSet {
-            UserDefaults.standard.set(hideIncomeGroup, forKey: "hideIncomeGroup")
+            if hideIncomeGroup != oldValue {
+                saveBudgetSetting(hideIncomeGroup, forKey: "hideIncomeGroup")
+            }
         }
     }
 
-    /// Whether amount fields accept conventional decimal entry. Persisted to
-    /// UserDefaults and defaults to the established calculator-style entry.
+    /// Whether amount fields accept conventional decimal entry. Persisted
+    /// per budget and defaults to the established calculator-style entry.
     @Published var conventionalAmountEntry: Bool = false {
         didSet {
-            UserDefaults.standard.set(conventionalAmountEntry, forKey: "conventionalAmountEntry")
+            if conventionalAmountEntry != oldValue {
+                saveBudgetSetting(conventionalAmountEntry, forKey: "conventionalAmountEntry")
+            }
         }
     }
 
@@ -1248,11 +1261,23 @@ final class BudgetStore: ObservableObject {
     }
 
     /// Whether hidden categories and groups are included on the Budget tab.
-    /// Persisted locally so an item stays reachable until the user turns the
+    /// Persisted per budget so an item stays reachable until the user turns the
     /// view option off again.
     @Published var showHiddenCategories: Bool = false {
         didSet {
-            UserDefaults.standard.set(showHiddenCategories, forKey: "showHiddenCategories")
+            if showHiddenCategories != oldValue {
+                saveBudgetSetting(showHiddenCategories, forKey: "showHiddenCategories")
+            }
+        }
+    }
+
+    /// Whether an account's transactions show the balance after each one.
+    /// Persisted per budget, defaults to on.
+    @Published var showAccountRunningBalance: Bool = true {
+        didSet {
+            if showAccountRunningBalance != oldValue {
+                saveBudgetSetting(showAccountRunningBalance, forKey: "showAccountRunningBalance")
+            }
         }
     }
 
@@ -2959,6 +2984,40 @@ final class BudgetStore: ObservableObject {
         defaults.object(forKey: key) == nil ? defaultValue : defaults.bool(forKey: key)
     }
 
+    /// A `SyncedSettings` value for one budget. Until the budget has its own it
+    /// starts from the app-wide value, where these settings used to live.
+    static func loadBudgetSetting(_ key: String, default defaultValue: Bool, for budgetId: String?) -> Bool {
+        let defaults = UserDefaults.standard
+        let appWide = loadPersistedBool(key, default: defaultValue, from: defaults)
+        guard let budgetId else { return appWide }
+        return loadPersistedBool("\(key).\(budgetId)", default: appWide, from: defaults)
+    }
+
+    private func saveBudgetSetting(_ value: Bool, forKey key: String) {
+        UserDefaults.standard.set(value, forKey: currentBudgetId.map { "\(key).\($0)" } ?? key)
+    }
+
+    private func loadBudgetSettings() {
+        for setting in Self.syncedSettings {
+            self[keyPath: setting.value] = Self.loadBudgetSetting(
+                setting.key, default: setting.defaultValue, for: currentBudgetId
+            )
+        }
+    }
+
+    /// Drops a removed budget's settings and what it last synced, so a fresh
+    /// copy of it takes the synced values.
+    private func forgetBudgetSettings(for budgetId: String) {
+        for setting in Self.syncedSettings {
+            UserDefaults.standard.removeObject(forKey: "\(setting.key).\(budgetId)")
+        }
+        UserDefaults.standard.removeObject(forKey: Self.syncedSettingsBaseKey(for: budgetId))
+    }
+
+    private static func syncedSettingsBaseKey(for budgetId: String) -> String {
+        "syncedSettingsBase.\(budgetId)"
+    }
+
     static func loadAccountProgressBars() -> Bool {
         loadPersistedBool("showAccountProgressBars", default: true, from: .standard)
     }
@@ -2970,6 +3029,9 @@ final class BudgetStore: ObservableObject {
         // overrides as strings; checking for existence first preserves non-false defaults.
         func persistedBool(_ key: String, default defaultValue: Bool) -> Bool {
             Self.loadPersistedBool(key, default: defaultValue, from: defaults)
+        }
+        func budgetSetting(_ key: String, default defaultValue: Bool) -> Bool {
+            Self.loadBudgetSetting(key, default: defaultValue, for: defaults.string(forKey: "currentBudgetId"))
         }
 
         // Restore saved state. Preferences restore through the Published
@@ -3041,7 +3103,7 @@ final class BudgetStore: ObservableObject {
         _transactionDisplayMode = Published(initialValue: TransactionDisplayMode.persisted)
         _uncategorizedTapAction = Published(initialValue: UncategorizedTapAction.persisted)
         _showBudgetProgressBars = Published(
-            initialValue: persistedBool("showBudgetProgressBars", default: true)
+            initialValue: budgetSetting("showBudgetProgressBars", default: true)
         )
         _showInverseBudgetProgressBars = Published(
             initialValue: persistedBool("showInverseBudgetProgressBars", default: false)
@@ -3056,7 +3118,7 @@ final class BudgetStore: ObservableObject {
             initialValue: Self.loadCategoryStatusDotColors(from: defaults)
         )
         _showGroupTotals = Published(
-            initialValue: persistedBool("showGroupTotals", default: true)
+            initialValue: budgetSetting("showGroupTotals", default: true)
         )
         _showBudgetCheckInStrip = Published(
             initialValue: persistedBool("showBudgetCheckInStrip", default: true)
@@ -3076,17 +3138,17 @@ final class BudgetStore: ObservableObject {
             initialValue: persistedBool("showOverspentBadge", default: true)
         )
         _showBalancePills = Published(
-            initialValue: persistedBool("showBalancePills", default: true)
+            initialValue: budgetSetting("showBalancePills", default: true)
         )
         _showGoalIcons = Published(
-            initialValue: persistedBool("showGoalIcons", default: true)
+            initialValue: budgetSetting("showGoalIcons", default: true)
         )
         _showAccountProgressBars = Published(initialValue: Self.loadAccountProgressBars())
         _hideIncomeGroup = Published(
-            initialValue: persistedBool("hideIncomeGroup", default: false)
+            initialValue: budgetSetting("hideIncomeGroup", default: false)
         )
         _conventionalAmountEntry = Published(
-            initialValue: persistedBool("conventionalAmountEntry", default: false)
+            initialValue: budgetSetting("conventionalAmountEntry", default: false)
         )
         _useCalculatorKeypad = Published(
             initialValue: persistedBool("useCalculatorKeypad", default: false)
@@ -3110,8 +3172,12 @@ final class BudgetStore: ObservableObject {
         // bool(forKey:) defaults to false — the correct opt-in default.
         _hideZeroBudgetCategories = Published(initialValue: defaults
             .bool(forKey: "hideZeroBudgetCategories"))
-        _showHiddenCategories = Published(initialValue: defaults
-            .bool(forKey: "showHiddenCategories"))
+        _showHiddenCategories = Published(
+            initialValue: budgetSetting("showHiddenCategories", default: false)
+        )
+        _showAccountRunningBalance = Published(
+            initialValue: budgetSetting("showAccountRunningBalance", default: true)
+        )
         _hideClosedAccounts = Published(initialValue: defaults
             .bool(forKey: "hideClosedAccounts"))
 
@@ -3572,6 +3638,7 @@ final class BudgetStore: ObservableObject {
                 AccountIconCustomizationStore.shared.clear(budgetID: local.id)
                 forgetCachedCurrencyCode(for: local.id)
                 forgetAppleWalletLinks(for: local.id)
+                forgetBudgetSettings(for: local.id)
             }
 
             // The SimpleFIN access key goes too, for the same reason the
@@ -3717,6 +3784,7 @@ final class BudgetStore: ObservableObject {
         await intentWriterRegistry.allowWriters(for: local.id)
         forgetCachedCurrencyCode(for: local.id)
         forgetAppleWalletLinks(for: local.id)
+        forgetBudgetSettings(for: local.id)
     }
 
     /// Delete a budget's file on the Actual server — for every client — then
@@ -4413,6 +4481,7 @@ final class BudgetStore: ObservableObject {
             await scheduleCreditCardDueNotifications()
             guard database === openedDb else { return }
             loadedBudgetId = budgetId
+            await reconcileSyncedAppearance()
 
         } catch {
             // If a concurrent load replaced our database mid-fetch, this
@@ -4512,6 +4581,8 @@ final class BudgetStore: ObservableObject {
                 seedUnsupportedBankSync: seedUnsupportedBankSync,
                 goalTemplatesEnabled: goalTemplatesEnabled
             )
+            // Before the id moves, which loads them.
+            forgetBudgetSettings(for: DemoDataSeeder.budgetId)
             currentBudgetId = DemoDataSeeder.budgetId
             // Reseeding rebuilds the budget directory, but history and the
             // last viewed month persist in UserDefaults keyed by budget id and
@@ -4734,6 +4805,7 @@ final class BudgetStore: ObservableObject {
             isPublishingReload = false
             publishWidgetSnapshot()
             await scheduleCreditCardDueNotifications()
+            await reconcileSyncedAppearance()
         } catch is CancellationError {
             // The caller's task was cancelled (e.g. a .refreshable task the
             // system tore down). Nothing failed — never alarm the user.
@@ -11131,5 +11203,108 @@ final class BudgetStore: ObservableObject {
 
     private func currentMonthString() -> String {
         Self.yearMonthFormatter.string(from: Date())
+    }
+}
+
+// MARK: - Synced icons and display settings
+
+extension BudgetStore {
+    /// Brings icons and the display settings shared with Actua in step with the budget's synced
+    /// preferences (`SyncedIcon`, `SyncedSettings`): takes what other devices set, and writes what
+    /// this one set that isn't there yet. Failures wait for the next refresh.
+    func reconcileSyncedAppearance() async {
+        guard isOpenBudgetLoaded, let database, let syncClient, let budgetId = currentBudgetId else { return }
+        let iconStore = AccountIconCustomizationStore.shared
+        iconStore.onChange = { [weak self] change in
+            Task { await self?.pushIconChange(change) }
+        }
+        do {
+            let categoryRows = try await database.fetchPreferenceRows(prefix: SyncedIcon.categoryPrefix)
+            let accountRows = try await database.fetchPreferenceRows(prefix: SyncedIcon.accountPrefix)
+            guard self.database === database, currentBudgetId == budgetId else { return }
+            let categories = SyncedIcon.values(in: categoryRows)
+            let accountValues = SyncedIcon.values(in: accountRows)
+            iconStore.applySynced(categories: categories, accounts: accountValues, budgetID: budgetId)
+
+            // Icons chosen before they synced move into rows that don't exist yet.
+            let categoryIds = Set(categoryGroups.flatMap(\.categories).map(\.id))
+            for (id, name) in iconStore.categoryIcons(for: budgetId)
+                where categoryRows[id] == nil && categoryIds.contains(id) {
+                try await syncClient.setPreference(
+                    key: SyncedIcon.categoryPrefix + id,
+                    value: SyncedIcon.encode(existing: nil, icon: SyncedIcon.syncedKey(forLocal: name), color: nil)
+                )
+            }
+            for account in accounts where accountRows[account.id] == nil {
+                guard let local = iconStore.customization(for: budgetId, accountID: account.id),
+                      local.photoFilename == nil else { continue }
+                try await syncClient.setPreference(
+                    key: SyncedIcon.accountPrefix + account.id,
+                    value: SyncedIcon.encode(
+                        existing: nil, icon: local.symbolName.map(SyncedIcon.syncedKey(forLocal:)), color: local.tintHex
+                    )
+                )
+            }
+            try await reconcileSyncedSettings(database: database, syncClient: syncClient, budgetId: budgetId)
+        } catch {
+            logger.notice("Synced appearance reconcile failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Writes an icon the user just chose, keeping any fields another app stored in the same row.
+    func pushIconChange(_ change: AccountIconCustomizationStore.Change) async {
+        guard isOpenBudgetLoaded, let database, let syncClient, let budgetId = currentBudgetId else { return }
+        let prefix: String
+        let id: String
+        let icon: String?
+        let color: String?
+        switch change {
+        case .category(let budget, let categoryId, let name):
+            guard budget == budgetId else { return }
+            (prefix, id, icon, color) = (SyncedIcon.categoryPrefix, categoryId, name.map(SyncedIcon.syncedKey(forLocal:)), nil)
+        case .account(let budget, let accountId, let name, let tint):
+            guard budget == budgetId else { return }
+            (prefix, id, icon, color) = (SyncedIcon.accountPrefix, accountId, name.map(SyncedIcon.syncedKey(forLocal:)), tint)
+        }
+        do {
+            let existing = try await database.fetchPreference(id: prefix + id)
+            let value = SyncedIcon.encode(existing: existing, icon: icon, color: color)
+            guard value != existing else { return }
+            try await syncClient.setPreference(key: prefix + id, value: value)
+        } catch {
+            logger.notice("Could not sync icon: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// The display settings shared with Actua (`SyncedSettings`), each under its row's key.
+    static let syncedSettings: [(key: String, value: ReferenceWritableKeyPath<BudgetStore, Bool>, defaultValue: Bool)] = [
+        ("showHiddenCategories", \.showHiddenCategories, false),
+        ("showBudgetProgressBars", \.showBudgetProgressBars, true),
+        ("showGroupTotals", \.showGroupTotals, true),
+        ("showBalancePills", \.showBalancePills, true),
+        ("showGoalIcons", \.showGoalIcons, true),
+        ("hideIncomeGroup", \.hideIncomeGroup, false),
+        ("showAccountRunningBalance", \.showAccountRunningBalance, true),
+        ("conventionalAmountEntry", \.conventionalAmountEntry, false),
+    ]
+
+    private func reconcileSyncedSettings(database: BudgetDatabase, syncClient: SyncClient, budgetId: String) async throws {
+        let rows = try await database.fetchPreferenceRows(prefix: SyncedSettings.prefix)
+        guard self.database === database, currentBudgetId == budgetId else { return }
+        let remote = rows.compactMapValues { $0 }
+        let baseKey = Self.syncedSettingsBaseKey(for: budgetId)
+        let base = UserDefaults.standard.dictionary(forKey: baseKey) as? [String: String] ?? [:]
+        let local = Dictionary(uniqueKeysWithValues: Self.syncedSettings.map { ($0.key, String(self[keyPath: $0.value])) })
+        let plan = SyncedSettings.plan(local: local, base: base, remote: remote)
+        // Applied before the writes suspend, while this budget is still the open one.
+        for setting in Self.syncedSettings {
+            if let on = plan.apply[setting.key].flatMap(Bool.init) {
+                self[keyPath: setting.value] = on
+            }
+        }
+        for (key, value) in plan.write {
+            try await syncClient.setPreference(key: SyncedSettings.prefix + key, value: value)
+        }
+        UserDefaults.standard.set(plan.base, forKey: baseKey)
     }
 }

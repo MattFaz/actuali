@@ -26,6 +26,15 @@ enum IconChoice {
         return next == "\u{FE0F}" || next.properties.isEmojiModifier || next == "\u{200D}"
     }
 
+    /// Whether this device can draw `name`. A newer OS or app version may have synced a symbol or
+    /// Lucide icon that isn't here, which would render blank.
+    static func isAvailable(_ name: String) -> Bool {
+        if name.hasPrefix(lucidePrefix) {
+            return UIImage(named: "Lucide/\(name.dropFirst(lucidePrefix.count))") != nil
+        }
+        return isEmoji(name) || UIImage(systemName: name) != nil
+    }
+
     /// Names of the icons whose name or keywords contain every word of the query.
     static func matching(_ icons: [(name: String, keywords: String)], query: String) -> [String] {
         let words = query.split { $0.isWhitespace || $0 == "." || $0 == "-" }

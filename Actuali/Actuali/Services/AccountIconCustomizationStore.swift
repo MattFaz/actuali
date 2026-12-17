@@ -19,6 +19,15 @@ struct AccountIconCustomization: Codable, Equatable {
 final class AccountIconCustomizationStore: ObservableObject {
     static let shared = AccountIconCustomizationStore()
 
+    /// A change the user made, for syncing to the budget (see `SyncedIcon`). Changes applied
+    /// from the budget don't report.
+    enum Change {
+        case category(budgetID: String, id: String, icon: String?)
+        case account(budgetID: String, id: String, icon: String?, color: String?)
+    }
+
+    var onChange: ((Change) -> Void)?
+
     @Published private(set) var revision = 0
     @Published private(set) var photoRevision = 0
     private let defaults: UserDefaults
@@ -112,6 +121,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         value.tintHex = tintHex
         value.photoFilename = nil
         save(value, budgetID: budgetID, accountID: accountID)
+        onChange?(.account(budgetID: budgetID, id: accountID, icon: symbol, color: tintHex))
     }
 
     func setTint(_ tintHex: String, budgetID: String?, accountID: String) {
@@ -120,6 +130,9 @@ final class AccountIconCustomizationStore: ObservableObject {
             ?? AccountIconCustomization(symbolName: nil, tintHex: AccountIconCustomization.defaultTint, photoFilename: nil)
         value.tintHex = tintHex
         save(value, budgetID: budgetID, accountID: accountID)
+        if value.photoFilename == nil {
+            onChange?(.account(budgetID: budgetID, id: accountID, icon: value.symbolName, color: tintHex))
+        }
     }
 
     func setPhoto(_ imageData: Data, budgetID: String?, accountID: String) async -> Bool {
@@ -157,6 +170,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         cachedCustomizations.removeValue(forKey: key)
         loadedCustomizationKeys.insert(key)
         revision &+= 1
+        onChange?(.account(budgetID: budgetID, id: accountID, icon: nil, color: nil))
     }
 
     /// Category icons have their own namespace so pruning accounts never removes them.
@@ -170,6 +184,55 @@ final class AccountIconCustomizationStore: ObservableObject {
         icons[categoryID] = name
         defaults.set(icons.isEmpty ? nil : icons, forKey: "categoryIcons.\(budgetID)")
         revision &+= 1
+        onChange?(.category(budgetID: budgetID, id: categoryID, icon: name))
+    }
+
+    /// Takes the icons synced with the budget over the local ones. A cleared row removes the icon but
+    /// keeps a color it still has; an icon this device can't draw is skipped, and an account that has
+    /// a photo keeps it. Doesn't report a change, so nothing is written back.
+    func applySynced(
+        categories: [String: SyncedIcon.Value], accounts: [String: SyncedIcon.Value], budgetID: String
+    ) {
+        var icons = categoryIcons(for: budgetID)
+        for (id, value) in categories {
+            if let key = value.icon {
+                if let name = SyncedIcon.localName(forSynced: key), IconChoice.isAvailable(name) {
+                    icons[id] = name
+                }
+            } else {
+                icons[id] = nil
+            }
+        }
+        if icons != categoryIcons(for: budgetID) {
+            defaults.set(icons.isEmpty ? nil : icons, forKey: "categoryIcons.\(budgetID)")
+            revision &+= 1
+        }
+        for (id, value) in accounts {
+            let current = customization(for: budgetID, accountID: id)
+            guard current?.photoFilename == nil else { continue }
+            if let key = value.icon {
+                guard let name = SyncedIcon.localName(forSynced: key), IconChoice.isAvailable(name) else { continue }
+                let next = AccountIconCustomization(
+                    symbolName: name,
+                    tintHex: value.color ?? current?.tintHex ?? AccountIconCustomization.defaultTint,
+                    photoFilename: nil
+                )
+                if next != current {
+                    save(next, budgetID: budgetID, accountID: id)
+                }
+            } else if let color = value.color {
+                let next = AccountIconCustomization(symbolName: nil, tintHex: color, photoFilename: nil)
+                if next != current {
+                    save(next, budgetID: budgetID, accountID: id)
+                }
+            } else if current != nil {
+                let storeKey = customizationKey(budgetID, id)
+                defaults.removeObject(forKey: storeKey)
+                cachedCustomizations.removeValue(forKey: storeKey)
+                loadedCustomizationKeys.insert(storeKey)
+                revision &+= 1
+            }
+        }
     }
 
     func clear(budgetID: String) {

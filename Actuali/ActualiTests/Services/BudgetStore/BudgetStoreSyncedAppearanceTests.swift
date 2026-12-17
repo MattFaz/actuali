@@ -1,0 +1,122 @@
+import Foundation
+import GRDB
+import Testing
+@testable import Actuali
+
+/// The pass that brings a budget's synced icon and setting rows in step with the device.
+@Suite(.serialized) @MainActor
+struct BudgetStoreSyncedAppearanceTests {
+    private let icons = AccountIconCustomizationStore.shared
+
+    private func withStore(
+        rows: [String: String] = [:], localCategoryIcons: [String: String] = [:], localTint: String? = nil,
+        _ body: (BudgetStore, String, DatabaseQueue) async throws -> Void
+    ) async throws {
+        let (store, manager, root) = makeFileBackedStore()
+        let budgetId = "budget-\(UUID().uuidString)"
+        let previousBudgetId = UserDefaults.standard.object(forKey: "currentBudgetId")
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            icons.clear(budgetID: budgetId)
+            UserDefaults.standard.set(previousBudgetId, forKey: "currentBudgetId")
+            UserDefaults.standard.removeObject(forKey: "syncedSettingsBase.\(budgetId)")
+            for setting in BudgetStore.syncedSettings {
+                UserDefaults.standard.removeObject(forKey: "\(setting.key).\(budgetId)")
+            }
+        }
+        try seedBudget(id: budgetId, in: manager)
+        let queue = try DatabaseQueue(path: manager.databasePath(for: budgetId).path)
+        try await queue.write { db in
+            try db.execute(sql: "INSERT INTO accounts (id, name) VALUES ('acct', 'Checking')")
+            try db.execute(sql: "INSERT INTO category_groups (id, name) VALUES ('group', 'Group')")
+            try db.execute(sql: "INSERT INTO categories (id, name, cat_group) VALUES ('cat', 'Gifts', 'group')")
+            for (id, value) in rows {
+                try db.execute(sql: "INSERT INTO preferences (id, value) VALUES (?, ?)", arguments: [id, value])
+            }
+        }
+        for (id, icon) in localCategoryIcons {
+            icons.setCategoryIcon(icon, budgetID: budgetId, categoryID: id)
+        }
+        if let localTint {
+            icons.setTint(localTint, budgetID: budgetId, accountID: "acct")
+        }
+        store.currentBudgetId = budgetId
+        await store.loadLocalBudget(budgetId)
+        try await body(store, budgetId, queue)
+    }
+
+    /// The budget file's rows under `prefix`, keyed by the rest of the id.
+    private func rows(_ queue: DatabaseQueue, _ prefix: String) async throws -> [String: String?] {
+        try await queue.read { db in
+            var result: [String: String?] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT id, value FROM preferences WHERE id LIKE ?", arguments: ["\(prefix)%"]) {
+                let id: String = row["id"]
+                let value: String? = row["value"]
+                result[String(id.dropFirst(prefix.count))] = .some(value)
+            }
+            return result
+        }
+    }
+
+    @Test func openingABudgetWritesNoSettings() async throws {
+        try await withStore { _, _, queue in
+            let written = try await rows(queue, SyncedSettings.prefix)
+            #expect(written.isEmpty)
+        }
+    }
+
+    @Test func aChangedSettingIsWrittenOnTheNextPass() async throws {
+        try await withStore { store, _, queue in
+            store.showBalancePills.toggle()
+            await store.reconcileSyncedAppearance()
+            let written = try await rows(queue, SyncedSettings.prefix)
+            #expect(written == ["showBalancePills": String(store.showBalancePills)])
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func aSyncedSettingIsAppliedAndRemembered(value: Bool) async throws {
+        try await withStore(rows: ["actuali:setting:hideIncomeGroup": String(value)]) { store, budgetId, _ in
+            #expect(store.hideIncomeGroup == value)
+            let base = UserDefaults.standard.dictionary(forKey: "syncedSettingsBase.\(budgetId)") as? [String: String]
+            #expect(base?["hideIncomeGroup"] == String(value))
+        }
+    }
+
+    @Test func onlyIconsOfLiveCategoriesWithoutARowAreCopiedIn() async throws {
+        try await withStore(localCategoryIcons: ["cat": "🎁", "deleted": "🏠"]) { _, _, queue in
+            let written = try await rows(queue, SyncedIcon.categoryPrefix)
+            #expect(written == ["cat": #"{"icon":"emoji:🎁"}"#])
+        }
+    }
+
+    @Test func openingABudgetCopiesATintWithoutACustomSymbol() async throws {
+        try await withStore(localTint: "E34D59") { _, _, queue in
+            let written = try await rows(queue, SyncedIcon.accountPrefix)
+            #expect(written == ["acct": #"{"color":"E34D59"}"#])
+        }
+    }
+
+    @Test func anExistingRowWinsOverTheLocalIcon() async throws {
+        let row = #"{"icon":"emoji:🏠"}"#
+        try await withStore(
+            rows: ["actuali:icon:category:cat": row], localCategoryIcons: ["cat": "🎁"]
+        ) { _, budgetId, queue in
+            #expect(icons.categoryIcons(for: budgetId) == ["cat": "🏠"])
+            let written = try await rows(queue, SyncedIcon.categoryPrefix)
+            #expect(written == ["cat": row])
+        }
+    }
+
+    @Test func choosingAnIconKeepsFieldsAnotherAppStored() async throws {
+        try await withStore(rows: ["actuali:icon:category:cat": #"{"icon":"emoji:🏠","other":"x"}"#]) { store, budgetId, queue in
+            await store.pushIconChange(.category(budgetID: budgetId, id: "cat", icon: "🎁"))
+            let written = try await rows(queue, SyncedIcon.categoryPrefix)
+            #expect(written == ["cat": #"{"icon":"emoji:🎁","other":"x"}"#])
+
+            await store.pushIconChange(.category(budgetID: "another", id: "cat", icon: "🏦"))
+            let unchanged = try await rows(queue, SyncedIcon.categoryPrefix)
+            #expect(unchanged == ["cat": #"{"icon":"emoji:🎁","other":"x"}"#])
+        }
+    }
+}
