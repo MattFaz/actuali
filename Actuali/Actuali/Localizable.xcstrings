@@ -112973,7 +112973,7 @@
         }
       }
     },
-    "Recurring charges" : {
+    "Recurring Charges" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -112984,7 +112984,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recurring charges"
+            "value" : "Recurring Charges"
           }
         },
         "es" : {
@@ -113015,6 +113015,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cobranças recorrentes"
+          }
+        }
+      }
+    },
+    "All recurring charges" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle wiederkehrenden Abbuchungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All recurring charges"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos los cargos recurrentes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les débits récurrents"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti gli addebiti ricorrenti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle terugkerende afschrijvingen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas as cobranças recorrentes"
           }
         }
       }

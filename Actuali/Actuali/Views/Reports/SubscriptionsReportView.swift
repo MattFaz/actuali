@@ -44,7 +44,7 @@ struct SubscriptionsReportView: View {
                             }
                             .id(names)
                         }
-                        Section("Recurring charges") {
+                        Section("All recurring charges") {
                             ForEach(candidates) { candidate in
                                 DisclosureGroup {
                                     ForEach(candidate.charges) { charge in
@@ -81,7 +81,7 @@ struct SubscriptionsReportView: View {
                 ProgressView()
             }
         }
-        .navigationTitle("Subscriptions")
+        .navigationTitle("Recurring Charges")
         .onChange(of: aiEnabled) { likely = nil }
         .task(id: store.databaseForLogger.map(ObjectIdentifier.init)) {
             likely = nil

@@ -9,7 +9,9 @@ final class ReportDetailRangeUITests: XCTestCase {
         let open = app.buttons["reports.subscriptions"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["askActuali.open"].exists)
+        XCTAssertEqual(open.label, "Recurring Charges")
         open.tap()
+        XCTAssertTrue(app.navigationBars["Recurring Charges"].waitForExistence(timeout: 10))
         let recurring = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH 'subscriptions.charge.'")
         ).firstMatch

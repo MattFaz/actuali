@@ -71,7 +71,7 @@ struct ReportsTabView: View {
                                 NavigationLink {
                                     SubscriptionsReportView()
                                 } label: {
-                                    Label("Subscriptions", systemImage: "repeat.circle")
+                                    Label("Recurring Charges", systemImage: "repeat.circle")
                                         .labelStyle(.iconOnly)
                                         .font(.title2)
                                         .frame(width: 44, height: 44)
