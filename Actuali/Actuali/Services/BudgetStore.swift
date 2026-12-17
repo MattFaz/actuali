@@ -8201,13 +8201,37 @@ final class BudgetStore: ObservableObject {
         await refreshDataOnly()
     }
 
+    /// The toolbar uses the same fresh-row and transfer-pair checks as the merge.
+    /// Two transfer legs whose counterparts are split children are not supported:
+    /// merging them would also require changing both split-parent totals.
+    func canMergeTransferSelection(_ firstSelection: Transaction, _ secondSelection: Transaction) async -> Bool {
+        guard let database else { return false }
+        do {
+            guard let first = try await database.fetchTransaction(id: firstSelection.id),
+                  let second = try await database.fetchTransaction(id: secondSelection.id),
+                  first.transferId != nil,
+                  second.transferId != nil,
+                  TransactionBulkEdit.canMerge(first, second),
+                  let firstPartner = try await transferPartner(for: first, in: database),
+                  let secondPartner = try await transferPartner(for: second, in: database),
+                  TransactionBulkEdit.isValidTransferPair(first, firstPartner),
+                  TransactionBulkEdit.isValidTransferPair(second, secondPartner) else {
+                return false
+            }
+            return firstPartner.parentId == nil && secondPartner.parentId == nil
+        } catch {
+            return false
+        }
+    }
+
     /// Merge two matching transactions, preserving a transfer's paired leg
     /// when one is present and merging both sides when both are transfers.
     /// All row changes and their CRDT messages land in one atomic write.
-    func mergeTransactions(_ first: Transaction, _ second: Transaction) async {
+    @discardableResult
+    func mergeTransactions(_ first: Transaction, _ second: Transaction) async -> Bool {
         guard let syncClient, let database else {
             self.error = BudgetStoreError.syncNotConfigured.localizedDescription
-            return
+            return false
         }
         do {
             // Selection values can predate a sync or another local edit.
@@ -8218,7 +8242,7 @@ final class BudgetStore: ObservableObject {
                     "Only two transactions in the same account with the same amount can be merged.",
                     locale: .current, bundle: .main
                 )
-                return
+                return false
             }
 
             let firstPartner = try await transferPartner(for: first, in: database)
@@ -8226,12 +8250,12 @@ final class BudgetStore: ObservableObject {
             if first.transferId != nil,
                firstPartner.map({ !TransactionBulkEdit.isValidTransferPair(first, $0) }) ?? true {
                 self.error = BudgetStoreError.transferPartnerMissing.localizedDescription
-                return
+                return false
             }
             if second.transferId != nil,
                secondPartner.map({ !TransactionBulkEdit.isValidTransferPair(second, $0) }) ?? true {
                 self.error = BudgetStoreError.transferPartnerMissing.localizedDescription
-                return
+                return false
             }
             // ponytail: merging split-child partners also requires updating
             // both parent split totals. Keep transfer merges top-level until
@@ -8239,7 +8263,7 @@ final class BudgetStore: ObservableObject {
             if let firstPartner, let secondPartner,
                (firstPartner.parentId != nil || secondPartner.parentId != nil) {
                 self.error = BudgetStoreError.transferPartnerMissing.localizedDescription
-                return
+                return false
             }
 
             let imported = try await database.importedTransactionIds(among: [first.id, second.id])
@@ -8351,8 +8375,11 @@ final class BudgetStore: ObservableObject {
             try await syncClient.updateTransactions(updates)
         } catch {
             self.error = String(format: String(localized: "Failed to merge transactions: %@"), error.localizedDescription)
+            await refreshDataOnly()
+            return false
         }
         await refreshDataOnly()
+        return true
     }
 
     private func transferPartner(
