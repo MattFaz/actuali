@@ -25,7 +25,7 @@ struct AccountPickerView: View {
                 ContentUnavailableView.search(text: searchText)
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .pinnedBar(edge: .top) {
             PickerSearchBar(text: $searchText, clearButtonIdentifier: "accountPicker.clearSearch") {
                 TextField(String(localized: "Search accounts"), text: $searchText)
                     .focused($isSearchFocused)

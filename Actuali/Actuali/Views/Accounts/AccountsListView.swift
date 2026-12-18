@@ -1205,7 +1205,9 @@ private struct AccountTransactionsScreen: View {
                     .id(scope?.rawValue ?? "all")
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        // Before iOS 26 the list scrolls under an opaque strip in the page's
+        // own background, rather than rows showing through between chips.
+        .pinnedBar(edge: .top, fallback: AnyShapeStyle(Color(.systemGroupedBackground))) {
             if budgetStore.showTransactionStatusFilters {
                 TransactionFilterStrip(
                     selection: $budgetStore.transactionStatusFilter,
