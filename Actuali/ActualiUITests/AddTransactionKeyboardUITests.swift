@@ -171,6 +171,64 @@ final class AddTransactionKeyboardUITests: XCTestCase {
                           "category search field should remain a compact top bar")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5),
                       "category search field did not autofocus")
+        // Recent picks lead the list, above the keyboard.
+        let suggestion = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'categoryPicker.suggestion.'")
+        ).firstMatch
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5), "recent categories not suggested")
+        XCTAssertTrue(suggestion.isHittable, "suggestions should sit above the keyboard")
+    }
+
+    /// A budget's few accounts open as a menu from the row, so the amount
+    /// keeps its keypad and typing carries on after the pick.
+    @MainActor
+    func testAccountRowPicksFromAMenuWithoutLeavingTheAmount() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-presentAddTransaction"]
+        app.launch()
+
+        XCTAssertTrue(app.amountKeypad.waitForExistence(timeout: 10),
+                      "amount keyboard did not appear")
+        let account = app.buttons["addTransaction.account"]
+        XCTAssertTrue(account.waitForExistence(timeout: 5), "account row not found")
+        account.tap()
+
+        let savings = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ally Savings'")).firstMatch
+        XCTAssertTrue(savings.waitForExistence(timeout: 5), "Ally Savings not in the account menu")
+        XCTAssertFalse(app.navigationBars["Account"].exists, "the account row pushed a page")
+        savings.tap()
+
+        XCTAssertTrue(account.label.contains("Ally Savings"), "the pick did not reach the form: \(account.label)")
+        XCTAssertTrue(app.amountKeypad.exists, "picking an account took the keypad down")
+    }
+
+    /// Past the menu's limit the accounts open as a searchable sheet, focused
+    /// as it rises, like the payee picker.
+    @MainActor
+    func testManyAccountsOpenAFocusedSearchSheet() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-seedManyAccounts", "-presentAddTransaction"]
+        app.launch()
+
+        XCTAssertTrue(app.amountKeypad.waitForExistence(timeout: 10),
+                      "amount keyboard did not appear")
+        let account = app.buttons["addTransaction.account"]
+        XCTAssertTrue(account.waitForExistence(timeout: 5), "account row not found")
+        account.tap()
+
+        let search = app.textFields["accountPicker.searchField"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "account search sheet did not open")
+        XCTAssertTrue(app.buttons["accountPicker.close"].exists, "the sheet has no close button")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5),
+                      "account search did not autofocus")
+        search.typeText("Wallet 7")
+
+        let wallet = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'accountPicker.account.'")).firstMatch
+        XCTAssertTrue(wallet.waitForExistence(timeout: 5), "search found no account")
+        wallet.tap()
+
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5), "account sheet did not close")
+        XCTAssertTrue(account.label.contains("Wallet 7"), "the pick did not reach the form: \(account.label)")
     }
 
     @MainActor
@@ -195,9 +253,9 @@ final class AddTransactionKeyboardUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5),
                       "category search field did not autofocus")
 
-        let back = app.navigationBars.buttons.firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 5), "category picker back button not found")
-        back.tap()
+        let close = app.buttons["categoryPicker.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "category picker close button not found")
+        close.tap()
         XCTAssertTrue(searchField.waitForNonExistence(timeout: 5),
                       "category picker did not dismiss")
         XCTAssertTrue(app.amountKeypad.waitForNonExistence(timeout: 5),
@@ -249,9 +307,9 @@ final class AddTransactionKeyboardUITests: XCTestCase {
         let searchField = app.textFields["categoryPicker.search"]
         XCTAssertTrue(searchField.waitForExistence(timeout: 5),
                       "category search field not found")
-        let back = app.navigationBars.buttons.firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 5), "category picker back button not found")
-        back.tap()
+        let close = app.buttons["categoryPicker.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "category picker close button not found")
+        close.tap()
         XCTAssertTrue(searchField.waitForNonExistence(timeout: 5),
                       "category picker did not dismiss")
 
