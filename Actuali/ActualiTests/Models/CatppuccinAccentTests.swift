@@ -15,10 +15,10 @@ struct CatppuccinAccentTests {
 
     /// Latte in light mode, Mocha in dark, as on Actua.
     @Test func accentsFollowLatteAndMocha() {
-        #expect(hex(CatppuccinAccent.mauve.uiColor, dark: false) == 0x8839EF)
-        #expect(hex(CatppuccinAccent.mauve.uiColor, dark: true) == 0xCBA6F7)
+        #expect(hex(CatppuccinAccent.mauve.uiColor, dark: false) == 0x8839ef)
+        #expect(hex(CatppuccinAccent.mauve.uiColor, dark: true) == 0xcba6f7)
         #expect(hex(CatppuccinAccent.teal.uiColor, dark: false) == 0x179299)
-        #expect(hex(CatppuccinAccent.teal.uiColor, dark: true) == 0x94E2D5)
+        #expect(hex(CatppuccinAccent.teal.uiColor, dark: true) == 0x94e2d5)
     }
 
     @Test func thereAreFourteenDistinctAccents() {
@@ -31,7 +31,7 @@ struct CatppuccinAccentTests {
 
     /// Filled accents keep their label readable: white on Latte, Mocha's base on its pastels.
     @Test func textOnAnAccentIsReadableInBothModes() {
-        #expect(hex(CatppuccinAccent.blue.onAccentUIColor, dark: false) == 0xFFFFFF)
-        #expect(hex(CatppuccinAccent.blue.onAccentUIColor, dark: true) == 0x1E1E2E)
+        #expect(hex(CatppuccinAccent.blue.onAccentUIColor, dark: false) == 0xffffff)
+        #expect(hex(CatppuccinAccent.blue.onAccentUIColor, dark: true) == 0x1e1e2e)
     }
 }
