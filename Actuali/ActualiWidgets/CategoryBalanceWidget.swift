@@ -1,21 +1,5 @@
-import AppIntents
 import SwiftUI
 import WidgetKit
-
-struct CategoryBalanceWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(
-            kind: "CategoryBalanceWidget",
-            intent: SelectCategoriesIntent.self,
-            provider: CategoryBalanceProvider()
-        ) { entry in
-            CategoryBalanceWidgetView(entry: entry)
-        }
-        .configurationDisplayName(String(localized: "Category Balances"))
-        .description(String(localized: "Remaining available amount for your chosen categories."))
-        .supportedFamilies(WidgetFamily.systemFamilies())
-    }
-}
 
 struct CategoryBalanceEntry: TimelineEntry {
     let date: Date
@@ -51,36 +35,21 @@ struct CategoryBalanceEntry: TimelineEntry {
     )
 }
 
-struct CategoryBalanceProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> CategoryBalanceEntry {
-        .sample
-    }
-
-    func snapshot(for configuration: SelectCategoriesIntent, in context: Context) async -> CategoryBalanceEntry {
-        context.isPreview ? .sample : entry(for: configuration, in: context)
-    }
-
-    func timeline(for configuration: SelectCategoriesIntent, in context: Context) async -> Timeline<CategoryBalanceEntry> {
-        // The app pushes reloads after every data refresh; the midnight
-        // expiry only exists so a month rollover without an app launch
-        // swaps stale balances for the empty state.
-        let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        return Timeline(entries: [entry(for: configuration, in: context)], policy: .after(nextMidnight))
-    }
-
-    private func entry(for configuration: SelectCategoriesIntent, in context: Context) -> CategoryBalanceEntry {
-        let limit = WidgetRowLimits.categoryBalance.rows(for: context.family)
+extension CategoryBalanceEntry {
+    /// `categoryIds` is the edit sheet's Categories choice for this type;
+    /// empty falls back to the budget's first categories.
+    static func current(categoryIds: [String], showsProgressBars: Bool, family: WidgetFamily) -> CategoryBalanceEntry {
+        let limit = WidgetRowLimits.categoryBalance.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {
             return CategoryBalanceEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
         }
-        let chosenIds = (configuration.categories ?? []).map(\.id)
         return CategoryBalanceEntry(
             date: snapshot.generatedAt,
             balancesHidden: snapshot.balancesHidden,
-            categories: snapshot.categories(matching: chosenIds, limit: limit),
+            categories: snapshot.categories(matching: categoryIds, limit: limit),
             hasSnapshot: true,
-            barStyle: configuration.showsProgressBars ? snapshot.progressBarStyle : nil
+            barStyle: showsProgressBars ? snapshot.progressBarStyle : nil
         )
     }
 }

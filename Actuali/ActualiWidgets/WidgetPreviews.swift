@@ -2,7 +2,9 @@ import SwiftUI
 import WidgetKit
 
 // Preview-only sample entries and previews for every widget, kept out of the
-// widget files. The gallery and placeholders use each entry's `sample`.
+// widget files: the Home Screen widget's types (Signature's are in
+// SignatureWidgetPreviews), then the kinds beside it. The gallery and
+// placeholders use each entry's `sample`.
 
 extension WidgetFamily {
     /// Older WidgetKit SDKs mark this family unavailable on iOS, so check the
@@ -64,38 +66,38 @@ private extension CategoryBalanceEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    CategoryBalanceWidget()
+#Preview("Category Balances Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    CategoryBalanceEntry.previewSample(count: 1)
-    CategoryBalanceEntry.previewSample(count: 1, balancesHidden: true)
-    CategoryBalanceEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
-    CategoryBalanceEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
+    ActualiEntry(.categoryBalances(.previewSample(count: 1)))
+    ActualiEntry(.categoryBalances(.previewSample(count: 1, balancesHidden: true)))
+    ActualiEntry(.categoryBalances(CategoryBalanceEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)))
+    ActualiEntry(.categoryBalances(CategoryBalanceEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    CategoryBalanceWidget()
+#Preview("Category Balances Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    CategoryBalanceEntry.previewSample(count: 4)
-    CategoryBalanceEntry.previewSample(count: 4, barStyle: nil)
-    CategoryBalanceEntry.previewSample(count: 4, barStyle: WidgetProgressBarStyle(inverted: true))
-    CategoryBalanceEntry.previewSample(count: 4, balancesHidden: true)
+    ActualiEntry(.categoryBalances(.previewSample(count: 4)))
+    ActualiEntry(.categoryBalances(.previewSample(count: 4, barStyle: nil)))
+    ActualiEntry(.categoryBalances(.previewSample(count: 4, barStyle: WidgetProgressBarStyle(inverted: true))))
+    ActualiEntry(.categoryBalances(.previewSample(count: 4, balancesHidden: true)))
 }
 
-#Preview("Large", as: .systemLarge) {
-    CategoryBalanceWidget()
+#Preview("Category Balances Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
     // Ten chosen categories, every one of which Large fits.
-    CategoryBalanceEntry.previewSample(count: 10)
-    CategoryBalanceEntry.previewSample(count: WidgetRowLimits.fitted)
-    CategoryBalanceEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ActualiEntry(.categoryBalances(.previewSample(count: 10)))
+    ActualiEntry(.categoryBalances(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.categoryBalances(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
-    CategoryBalanceWidget()
+#Preview("Category Balances Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
 } timeline: {
-    CategoryBalanceEntry.previewSample(count: WidgetRowLimits.fitted)
-    CategoryBalanceEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ActualiEntry(.categoryBalances(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.categoryBalances(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
 }
 
 // MARK: - AccountBalance
@@ -131,34 +133,34 @@ private extension AccountBalanceEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    AccountBalanceWidget()
+#Preview("Account Balances Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    AccountBalanceEntry.previewSample(count: 1)
-    AccountBalanceEntry.previewSample(count: 1, balancesHidden: true)
-    AccountBalanceEntry(date: .now, balancesHidden: false, accounts: [], hasSnapshot: true)
-    AccountBalanceEntry(date: .now, balancesHidden: false, accounts: [], hasSnapshot: false)
+    ActualiEntry(.accountBalances(.previewSample(count: 1)))
+    ActualiEntry(.accountBalances(.previewSample(count: 1, balancesHidden: true)))
+    ActualiEntry(.accountBalances(AccountBalanceEntry(date: .now, balancesHidden: false, accounts: [], hasSnapshot: true)))
+    ActualiEntry(.accountBalances(AccountBalanceEntry(date: .now, balancesHidden: false, accounts: [], hasSnapshot: false)))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    AccountBalanceWidget()
+#Preview("Account Balances Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    AccountBalanceEntry.previewSample(count: 4)
-    AccountBalanceEntry.previewSample(count: 4, balancesHidden: true)
+    ActualiEntry(.accountBalances(.previewSample(count: 4)))
+    ActualiEntry(.accountBalances(.previewSample(count: 4, balancesHidden: true)))
 }
 
-#Preview("Large", as: .systemLarge) {
-    AccountBalanceWidget()
+#Preview("Account Balances Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
-    AccountBalanceEntry.previewSample(count: WidgetRowLimits.fitted)
-    AccountBalanceEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ActualiEntry(.accountBalances(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.accountBalances(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
-    AccountBalanceWidget()
+#Preview("Account Balances Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
 } timeline: {
-    AccountBalanceEntry.previewSample(count: WidgetRowLimits.fitted)
-    AccountBalanceEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ActualiEntry(.accountBalances(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.accountBalances(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
 }
 
 // MARK: - NetWorth
@@ -198,36 +200,56 @@ private extension NetWorthEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    NetWorthWidget()
+#Preview("Net Worth Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    NetWorthEntry.previewSample(count: 3)
-    NetWorthEntry.previewSample(count: 3, balancesHidden: true)
-    NetWorthEntry(date: .now, balancesHidden: false, netWorth: nil, formattedNetWorth: nil, accounts: [], hasSnapshot: false)
+    ActualiEntry(.netWorth(.previewSample(count: 3)))
+    ActualiEntry(.netWorth(.previewSample(count: 3, balancesHidden: true)))
+    ActualiEntry(.netWorth(NetWorthEntry(date: .now, balancesHidden: false, netWorth: nil, formattedNetWorth: nil, accounts: [], hasSnapshot: false)))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    NetWorthWidget()
+#Preview("Net Worth Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    NetWorthEntry.previewSample(count: 3)
-    NetWorthEntry.previewSample(count: 3, balancesHidden: true)
+    ActualiEntry(.netWorth(.previewSample(count: 3)))
+    ActualiEntry(.netWorth(.previewSample(count: 3, balancesHidden: true)))
     // Every account off-budget: a total, but no rows under it.
-    NetWorthEntry(date: .now, balancesHidden: false, netWorth: 900_000, formattedNetWorth: "$9,000.00", accounts: [], hasSnapshot: true)
-    NetWorthEntry(date: .now, balancesHidden: false, netWorth: nil, formattedNetWorth: nil, accounts: [], hasSnapshot: false)
+    ActualiEntry(.netWorth(NetWorthEntry(date: .now, balancesHidden: false, netWorth: 900_000, formattedNetWorth: "$9,000.00", accounts: [], hasSnapshot: true)))
+    ActualiEntry(.netWorth(NetWorthEntry(date: .now, balancesHidden: false, netWorth: nil, formattedNetWorth: nil, accounts: [], hasSnapshot: false)))
 }
 
-#Preview("Large", as: .systemLarge) {
-    NetWorthWidget()
+#Preview("Net Worth Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
-    NetWorthEntry.previewSample(count: WidgetRowLimits.fitted)
-    NetWorthEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ActualiEntry(.netWorth(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.netWorth(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
+#Preview("Net Worth Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
+} timeline: {
+    ActualiEntry(.netWorth(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.netWorth(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
+}
+
+// The Net Worth kind itself: the Lock Screen families.
+#Preview("Net Worth Rectangular", as: .accessoryRectangular) {
     NetWorthWidget()
 } timeline: {
-    NetWorthEntry.previewSample(count: WidgetRowLimits.fitted)
-    NetWorthEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    NetWorthEntry.sample
+    NetWorthEntry.previewSample(count: 3, balancesHidden: true)
+}
+
+#Preview("Net Worth Circular", as: .accessoryCircular) {
+    NetWorthWidget()
+} timeline: {
+    NetWorthEntry.sample
+}
+
+#Preview("Net Worth Inline", as: .accessoryInline) {
+    NetWorthWidget()
+} timeline: {
+    NetWorthEntry.sample
 }
 
 // MARK: - ToBeBudgeted
@@ -264,39 +286,59 @@ private extension ToBeBudgetedEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    ToBeBudgetedWidget()
+#Preview("To Be Budgeted Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    ToBeBudgetedEntry.previewSample(count: 0)
-    ToBeBudgetedEntry.previewSample(count: 0, balancesHidden: true)
-    ToBeBudgetedEntry.previewSample(count: 0, tracking: true)
-    ToBeBudgetedEntry(
+    ActualiEntry(.toBeBudgeted(.previewSample(count: 0)))
+    ActualiEntry(.toBeBudgeted(.previewSample(count: 0, balancesHidden: true)))
+    ActualiEntry(.toBeBudgeted(.previewSample(count: 0, tracking: true)))
+    ActualiEntry(.toBeBudgeted(ToBeBudgetedEntry(
         date: .now, balancesHidden: false, toBudget: nil, formattedToBudget: nil, formattedTotalBudgeted: nil,
         formattedTotalSpending: nil, unbudgeted: [], hasSnapshot: false, isTrackingBudget: false
-    )
+    )))
 }
 
-#Preview("Medium", as: .systemMedium) {
+#Preview("To Be Budgeted Medium", as: .systemMedium) {
+    ActualiWidget()
+} timeline: {
+    ActualiEntry(.toBeBudgeted(.previewSample(count: 0)))
+    ActualiEntry(.toBeBudgeted(.previewSample(count: 0, balancesHidden: true)))
+    ActualiEntry(.toBeBudgeted(.previewSample(count: 0, tracking: true)))
+}
+
+#Preview("To Be Budgeted Large", as: .systemLarge) {
+    ActualiWidget()
+} timeline: {
+    ActualiEntry(.toBeBudgeted(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.toBeBudgeted(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
+    ActualiEntry(.toBeBudgeted(.previewSample(count: 0)))
+}
+
+#Preview("To Be Budgeted Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
+} timeline: {
+    ActualiEntry(.toBeBudgeted(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.toBeBudgeted(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
+}
+
+// The To Be Budgeted kind itself: the Lock Screen families.
+#Preview("To Be Budgeted Rectangular", as: .accessoryRectangular) {
     ToBeBudgetedWidget()
 } timeline: {
-    ToBeBudgetedEntry.previewSample(count: 0)
-    ToBeBudgetedEntry.previewSample(count: 0, balancesHidden: true)
+    ToBeBudgetedEntry.sample
     ToBeBudgetedEntry.previewSample(count: 0, tracking: true)
 }
 
-#Preview("Large", as: .systemLarge) {
+#Preview("To Be Budgeted Circular", as: .accessoryCircular) {
     ToBeBudgetedWidget()
 } timeline: {
-    ToBeBudgetedEntry.previewSample(count: WidgetRowLimits.fitted)
-    ToBeBudgetedEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
-    ToBeBudgetedEntry.previewSample(count: 0)
+    ToBeBudgetedEntry.sample
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
+#Preview("To Be Budgeted Inline", as: .accessoryInline) {
     ToBeBudgetedWidget()
 } timeline: {
-    ToBeBudgetedEntry.previewSample(count: WidgetRowLimits.fitted)
-    ToBeBudgetedEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ToBeBudgetedEntry.sample
 }
 
 // MARK: - UpcomingBills
@@ -334,34 +376,34 @@ private extension UpcomingBillsEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    UpcomingBillsWidget()
+#Preview("Upcoming Bills Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    UpcomingBillsEntry.previewSample(count: 1)
-    UpcomingBillsEntry.previewSample(count: 1, balancesHidden: true)
-    UpcomingBillsEntry(date: .now, balancesHidden: false, bills: [], hasSnapshot: true)
-    UpcomingBillsEntry(date: .now, balancesHidden: false, bills: [], hasSnapshot: false)
+    ActualiEntry(.upcomingBills(.previewSample(count: 1)))
+    ActualiEntry(.upcomingBills(.previewSample(count: 1, balancesHidden: true)))
+    ActualiEntry(.upcomingBills(UpcomingBillsEntry(date: .now, balancesHidden: false, bills: [], hasSnapshot: true)))
+    ActualiEntry(.upcomingBills(UpcomingBillsEntry(date: .now, balancesHidden: false, bills: [], hasSnapshot: false)))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    UpcomingBillsWidget()
+#Preview("Upcoming Bills Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    UpcomingBillsEntry.previewSample(count: 3)
-    UpcomingBillsEntry.previewSample(count: 3, balancesHidden: true)
+    ActualiEntry(.upcomingBills(.previewSample(count: 3)))
+    ActualiEntry(.upcomingBills(.previewSample(count: 3, balancesHidden: true)))
 }
 
-#Preview("Large", as: .systemLarge) {
-    UpcomingBillsWidget()
+#Preview("Upcoming Bills Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
-    UpcomingBillsEntry.previewSample(count: WidgetRowLimits.fitted)
-    UpcomingBillsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ActualiEntry(.upcomingBills(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.upcomingBills(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
-    UpcomingBillsWidget()
+#Preview("Upcoming Bills Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
 } timeline: {
-    UpcomingBillsEntry.previewSample(count: WidgetRowLimits.fitted)
-    UpcomingBillsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ActualiEntry(.upcomingBills(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.upcomingBills(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
 }
 
 // MARK: - SpendingSummary
@@ -400,42 +442,42 @@ private extension SpendingSummaryEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    SpendingSummaryWidget()
+#Preview("Monthly Spending Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    SpendingSummaryEntry.previewSample(count: 0)
-    SpendingSummaryEntry.previewSample(count: 0, overbudget: true)
-    SpendingSummaryEntry.previewSample(count: 0, balancesHidden: true)
-    SpendingSummaryEntry(
+    ActualiEntry(.monthlySpending(.previewSample(count: 0)))
+    ActualiEntry(.monthlySpending(.previewSample(count: 0, overbudget: true)))
+    ActualiEntry(.monthlySpending(.previewSample(count: 0, balancesHidden: true)))
+    ActualiEntry(.monthlySpending(SpendingSummaryEntry(
         date: .now, balancesHidden: false, spentFraction: 0, isOverbudget: false, formattedTotalSpent: nil,
         formattedTotalBudgeted: nil, formattedTotalBudgetedWholeUnits: nil, formattedTotalIncome: nil, categories: [],
         hasSnapshot: false
-    )
+    )))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    SpendingSummaryWidget()
+#Preview("Monthly Spending Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    SpendingSummaryEntry.previewSample(count: 0)
-    SpendingSummaryEntry.previewSample(count: 0, overbudget: true)
-    SpendingSummaryEntry.previewSample(count: 0, balancesHidden: true)
+    ActualiEntry(.monthlySpending(.previewSample(count: 0)))
+    ActualiEntry(.monthlySpending(.previewSample(count: 0, overbudget: true)))
+    ActualiEntry(.monthlySpending(.previewSample(count: 0, balancesHidden: true)))
 }
 
-#Preview("Large", as: .systemLarge) {
-    SpendingSummaryWidget()
+#Preview("Monthly Spending Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
-    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted)
-    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted, overbudget: true)
-    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
-    SpendingSummaryEntry.previewSample(count: 0)
+    ActualiEntry(.monthlySpending(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.monthlySpending(.previewSample(count: WidgetRowLimits.fitted, overbudget: true)))
+    ActualiEntry(.monthlySpending(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
+    ActualiEntry(.monthlySpending(.previewSample(count: 0)))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
-    SpendingSummaryWidget()
+#Preview("Monthly Spending Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
 } timeline: {
-    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted)
-    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted, overbudget: true)
-    SpendingSummaryEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ActualiEntry(.monthlySpending(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.monthlySpending(.previewSample(count: WidgetRowLimits.fitted, overbudget: true)))
+    ActualiEntry(.monthlySpending(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
 }
 
 // MARK: - RecentTransactions
@@ -479,35 +521,35 @@ private extension RecentTransactionsEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    RecentTransactionsWidget()
+#Preview("Recent Transactions Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    RecentTransactionsEntry.previewSample(count: 3)
-    RecentTransactionsEntry.previewSample(count: 3, balancesHidden: true)
-    RecentTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)
+    ActualiEntry(.recentTransactions(.previewSample(count: 3)))
+    ActualiEntry(.recentTransactions(.previewSample(count: 3, balancesHidden: true)))
+    ActualiEntry(.recentTransactions(RecentTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    RecentTransactionsWidget()
+#Preview("Recent Transactions Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    RecentTransactionsEntry.previewSample(count: 5)
-    RecentTransactionsEntry.previewSample(count: 5, balancesHidden: true)
+    ActualiEntry(.recentTransactions(.previewSample(count: 5)))
+    ActualiEntry(.recentTransactions(.previewSample(count: 5, balancesHidden: true)))
 }
 
-#Preview("Large", as: .systemLarge) {
-    RecentTransactionsWidget()
+#Preview("Recent Transactions Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
-    RecentTransactionsEntry.previewSample(count: WidgetRowLimits.fitted)
-    RecentTransactionsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
-    RecentTransactionsEntry.previewSample(count: 2)
-    RecentTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: false)
+    ActualiEntry(.recentTransactions(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.recentTransactions(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
+    ActualiEntry(.recentTransactions(.previewSample(count: 2)))
+    ActualiEntry(.recentTransactions(RecentTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: false)))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
-    RecentTransactionsWidget()
+#Preview("Recent Transactions Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
 } timeline: {
-    RecentTransactionsEntry.previewSample(count: WidgetRowLimits.fitted)
-    RecentTransactionsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ActualiEntry(.recentTransactions(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.recentTransactions(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
 }
 
 // MARK: - TopSpending
@@ -550,37 +592,37 @@ private extension TopSpendingEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    TopSpendingWidget()
+#Preview("Top Spending Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    TopSpendingEntry.previewSample(count: 1)
-    TopSpendingEntry(date: .now, balancesHidden: false, categories: [TopSpendingEntry.sample.categories[1]], hasSnapshot: true)
-    TopSpendingEntry.previewSample(count: 1, balancesHidden: true)
-    TopSpendingEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
+    ActualiEntry(.topSpending(.previewSample(count: 1)))
+    ActualiEntry(.topSpending(TopSpendingEntry(date: .now, balancesHidden: false, categories: [TopSpendingEntry.sample.categories[1]], hasSnapshot: true)))
+    ActualiEntry(.topSpending(.previewSample(count: 1, balancesHidden: true)))
+    ActualiEntry(.topSpending(TopSpendingEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    TopSpendingWidget()
+#Preview("Top Spending Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    TopSpendingEntry.previewSample(count: 3)
-    TopSpendingEntry.previewSample(count: 3, balancesHidden: true)
-    TopSpendingEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
+    ActualiEntry(.topSpending(.previewSample(count: 3)))
+    ActualiEntry(.topSpending(.previewSample(count: 3, balancesHidden: true)))
+    ActualiEntry(.topSpending(TopSpendingEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)))
 }
 
-#Preview("Large", as: .systemLarge) {
-    TopSpendingWidget()
+#Preview("Top Spending Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
-    TopSpendingEntry.previewSample(count: WidgetRowLimits.fitted)
-    TopSpendingEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
-    TopSpendingEntry.previewSample(count: 2)
-    TopSpendingEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
+    ActualiEntry(.topSpending(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.topSpending(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
+    ActualiEntry(.topSpending(.previewSample(count: 2)))
+    ActualiEntry(.topSpending(TopSpendingEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
-    TopSpendingWidget()
+#Preview("Top Spending Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
 } timeline: {
-    TopSpendingEntry.previewSample(count: WidgetRowLimits.fitted)
-    TopSpendingEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
+    ActualiEntry(.topSpending(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.topSpending(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
 }
 
 // MARK: - DailyBurnRate
@@ -604,40 +646,40 @@ private extension DailyBurnRateEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    DailyBurnRateWidget()
+#Preview("Daily Burn Rate Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    DailyBurnRateEntry.previewSample()
-    DailyBurnRateEntry.previewSample(balancesHidden: true)
-    DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: nil, formattedSafeDailyRate: nil, isOverbudget: false)
+    ActualiEntry(.dailyBurnRate(.previewSample()))
+    ActualiEntry(.dailyBurnRate(.previewSample(balancesHidden: true)))
+    ActualiEntry(.dailyBurnRate(DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: nil, formattedSafeDailyRate: nil, isOverbudget: false)))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    DailyBurnRateWidget()
+#Preview("Daily Burn Rate Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    DailyBurnRateEntry.previewSample()
-    DailyBurnRateEntry.previewSample(overbudget: true)
-    DailyBurnRateEntry.previewSample(balancesHidden: true)
-    DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: "$12.00", formattedSafeDailyRate: nil, isOverbudget: false)
-    DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: nil, formattedSafeDailyRate: nil, isOverbudget: false)
+    ActualiEntry(.dailyBurnRate(.previewSample()))
+    ActualiEntry(.dailyBurnRate(.previewSample(overbudget: true)))
+    ActualiEntry(.dailyBurnRate(.previewSample(balancesHidden: true)))
+    ActualiEntry(.dailyBurnRate(DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: "$12.00", formattedSafeDailyRate: nil, isOverbudget: false)))
+    ActualiEntry(.dailyBurnRate(DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: nil, formattedSafeDailyRate: nil, isOverbudget: false)))
 }
 
-#Preview("Large", as: .systemLarge) {
-    DailyBurnRateWidget()
+#Preview("Daily Burn Rate Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
-    DailyBurnRateEntry.previewSample()
-    DailyBurnRateEntry.previewSample(overbudget: true)
-    DailyBurnRateEntry.previewSample(balancesHidden: true)
-    DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: nil, formattedSafeDailyRate: nil, isOverbudget: false)
+    ActualiEntry(.dailyBurnRate(.previewSample()))
+    ActualiEntry(.dailyBurnRate(.previewSample(overbudget: true)))
+    ActualiEntry(.dailyBurnRate(.previewSample(balancesHidden: true)))
+    ActualiEntry(.dailyBurnRate(DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: nil, formattedSafeDailyRate: nil, isOverbudget: false)))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
-    DailyBurnRateWidget()
+#Preview("Daily Burn Rate Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
 } timeline: {
-    DailyBurnRateEntry.previewSample()
-    DailyBurnRateEntry.previewSample(overbudget: true)
-    DailyBurnRateEntry.previewSample(balancesHidden: true)
-    DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: nil, formattedSafeDailyRate: nil, isOverbudget: false)
+    ActualiEntry(.dailyBurnRate(.previewSample()))
+    ActualiEntry(.dailyBurnRate(.previewSample(overbudget: true)))
+    ActualiEntry(.dailyBurnRate(.previewSample(balancesHidden: true)))
+    ActualiEntry(.dailyBurnRate(DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: nil, formattedSafeDailyRate: nil, isOverbudget: false)))
 }
 
 // MARK: - SpendingComparison
@@ -693,46 +735,46 @@ private extension SpendingComparisonEntry {
     )
 }
 
-#Preview("Small", as: .systemSmall) {
-    SpendingComparisonWidget()
+#Preview("Spending vs Last Month Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    SpendingComparisonEntry.previewSample(trend: .more)
-    SpendingComparisonEntry.previewSample(trend: .less)
-    SpendingComparisonEntry.previewSample(trend: .more, balancesHidden: true)
-    SpendingComparisonEntry.noLastMonth
-    SpendingComparisonEntry.empty
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .more)))
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .less)))
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .more, balancesHidden: true)))
+    ActualiEntry(.spendingVsLastMonth(SpendingComparisonEntry.noLastMonth))
+    ActualiEntry(.spendingVsLastMonth(.empty))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    SpendingComparisonWidget()
+#Preview("Spending vs Last Month Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    SpendingComparisonEntry.previewSample(trend: .more)
-    SpendingComparisonEntry.previewSample(trend: .less)
-    SpendingComparisonEntry.previewSample(trend: .same)
-    SpendingComparisonEntry.noLastMonth
-    SpendingComparisonEntry.previewSample(trend: .more, balancesHidden: true)
-    SpendingComparisonEntry.empty
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .more)))
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .less)))
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .same)))
+    ActualiEntry(.spendingVsLastMonth(SpendingComparisonEntry.noLastMonth))
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .more, balancesHidden: true)))
+    ActualiEntry(.spendingVsLastMonth(.empty))
 }
 
-#Preview("Large", as: .systemLarge) {
-    SpendingComparisonWidget()
+#Preview("Spending vs Last Month Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
-    SpendingComparisonEntry.previewSample(trend: .more)
-    SpendingComparisonEntry.previewSample(trend: .less)
-    SpendingComparisonEntry.noMovers
-    SpendingComparisonEntry.previewSample(trend: .more, balancesHidden: true)
-    SpendingComparisonEntry.noLastMonth
-    SpendingComparisonEntry.empty
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .more)))
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .less)))
+    ActualiEntry(.spendingVsLastMonth(SpendingComparisonEntry.noMovers))
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .more, balancesHidden: true)))
+    ActualiEntry(.spendingVsLastMonth(SpendingComparisonEntry.noLastMonth))
+    ActualiEntry(.spendingVsLastMonth(.empty))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
-    SpendingComparisonWidget()
+#Preview("Spending vs Last Month Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
 } timeline: {
-    SpendingComparisonEntry.previewSample(trend: .more)
-    SpendingComparisonEntry.noMovers
-    SpendingComparisonEntry.previewSample(trend: .more, balancesHidden: true)
-    SpendingComparisonEntry.noLastMonth
-    SpendingComparisonEntry.empty
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .more)))
+    ActualiEntry(.spendingVsLastMonth(SpendingComparisonEntry.noMovers))
+    ActualiEntry(.spendingVsLastMonth(.previewSample(trend: .more, balancesHidden: true)))
+    ActualiEntry(.spendingVsLastMonth(SpendingComparisonEntry.noLastMonth))
+    ActualiEntry(.spendingVsLastMonth(.empty))
 }
 
 // MARK: - LargestTransactions
@@ -775,41 +817,41 @@ private extension LargestTransactionsEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    LargestTransactionsWidget()
+#Preview("Largest Transactions Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    LargestTransactionsEntry.previewSample(count: 1)
-    LargestTransactionsEntry.previewSample(count: 1, balancesHidden: true)
-    LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)
-    LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: false)
+    ActualiEntry(.largestTransactions(.previewSample(count: 1)))
+    ActualiEntry(.largestTransactions(.previewSample(count: 1, balancesHidden: true)))
+    ActualiEntry(.largestTransactions(LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)))
+    ActualiEntry(.largestTransactions(LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: false)))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    LargestTransactionsWidget()
+#Preview("Largest Transactions Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    LargestTransactionsEntry.previewSample(count: 3)
-    LargestTransactionsEntry.previewSample(count: 1)
-    LargestTransactionsEntry.previewSample(count: 3, balancesHidden: true)
-    LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)
+    ActualiEntry(.largestTransactions(.previewSample(count: 3)))
+    ActualiEntry(.largestTransactions(.previewSample(count: 1)))
+    ActualiEntry(.largestTransactions(.previewSample(count: 3, balancesHidden: true)))
+    ActualiEntry(.largestTransactions(LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)))
 }
 
-#Preview("Large", as: .systemLarge) {
-    LargestTransactionsWidget()
+#Preview("Largest Transactions Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
-    LargestTransactionsEntry.previewSample(count: WidgetRowLimits.fitted)
-    LargestTransactionsEntry.previewSample(count: 2)
-    LargestTransactionsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
-    LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)
-    LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: false)
+    ActualiEntry(.largestTransactions(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.largestTransactions(.previewSample(count: 2)))
+    ActualiEntry(.largestTransactions(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
+    ActualiEntry(.largestTransactions(LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)))
+    ActualiEntry(.largestTransactions(LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: false)))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
-    LargestTransactionsWidget()
+#Preview("Largest Transactions Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
 } timeline: {
-    LargestTransactionsEntry.previewSample(count: WidgetRowLimits.fitted)
-    LargestTransactionsEntry.previewSample(count: 3)
-    LargestTransactionsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
-    LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)
+    ActualiEntry(.largestTransactions(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.largestTransactions(.previewSample(count: 3)))
+    ActualiEntry(.largestTransactions(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
+    ActualiEntry(.largestTransactions(LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: true)))
 }
 
 // MARK: - OverspentAlerts
@@ -870,43 +912,43 @@ private extension OverspentAlertsEntry {
     }
 }
 
-#Preview("Small", as: .systemSmall) {
-    OverspentAlertsWidget()
+#Preview("Overspent Alerts Small", as: .systemSmall) {
+    ActualiWidget()
 } timeline: {
-    OverspentAlertsEntry.previewSample(count: 5)
-    OverspentAlertsEntry.previewSample(count: 1)
-    OverspentAlertsEntry.previewSample(count: 4, balancesHidden: true)
-    OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
-    OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
+    ActualiEntry(.overspentAlerts(.previewSample(count: 5)))
+    ActualiEntry(.overspentAlerts(.previewSample(count: 1)))
+    ActualiEntry(.overspentAlerts(.previewSample(count: 4, balancesHidden: true)))
+    ActualiEntry(.overspentAlerts(OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)))
+    ActualiEntry(.overspentAlerts(OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)))
 }
 
-#Preview("Medium", as: .systemMedium) {
-    OverspentAlertsWidget()
+#Preview("Overspent Alerts Medium", as: .systemMedium) {
+    ActualiWidget()
 } timeline: {
-    OverspentAlertsEntry.previewSample(count: 5)
-    OverspentAlertsEntry.previewSample(count: 2)
-    OverspentAlertsEntry.previewSample(count: 4, balancesHidden: true)
-    OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
-    OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
+    ActualiEntry(.overspentAlerts(.previewSample(count: 5)))
+    ActualiEntry(.overspentAlerts(.previewSample(count: 2)))
+    ActualiEntry(.overspentAlerts(.previewSample(count: 4, balancesHidden: true)))
+    ActualiEntry(.overspentAlerts(OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)))
+    ActualiEntry(.overspentAlerts(OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)))
 }
 
-#Preview("Large", as: .systemLarge) {
-    OverspentAlertsWidget()
+#Preview("Overspent Alerts Large", as: .systemLarge) {
+    ActualiWidget()
 } timeline: {
-    OverspentAlertsEntry.previewSample(count: WidgetRowLimits.fitted)
-    OverspentAlertsEntry.previewSample(count: 3)
-    OverspentAlertsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
-    OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
-    OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
+    ActualiEntry(.overspentAlerts(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.overspentAlerts(.previewSample(count: 3)))
+    ActualiEntry(.overspentAlerts(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
+    ActualiEntry(.overspentAlerts(OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)))
+    ActualiEntry(.overspentAlerts(OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)))
 }
 
-#Preview("Extra Large Portrait", as: .previewExtraLargePortrait) {
-    OverspentAlertsWidget()
+#Preview("Overspent Alerts Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
 } timeline: {
-    OverspentAlertsEntry.previewSample(count: WidgetRowLimits.fitted)
-    OverspentAlertsEntry.previewSample(count: 3)
-    OverspentAlertsEntry.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)
-    OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)
+    ActualiEntry(.overspentAlerts(.previewSample(count: WidgetRowLimits.fitted)))
+    ActualiEntry(.overspentAlerts(.previewSample(count: 3)))
+    ActualiEntry(.overspentAlerts(.previewSample(count: WidgetRowLimits.fitted, balancesHidden: true)))
+    ActualiEntry(.overspentAlerts(OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: true)))
 }
 
 // MARK: - Overview

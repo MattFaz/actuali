@@ -1,20 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-struct TopSpendingWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(
-            kind: "TopSpendingWidget",
-            provider: TopSpendingProvider()
-        ) { entry in
-            TopSpendingWidgetView(entry: entry)
-        }
-        .configurationDisplayName(String(localized: "Top Spending"))
-        .description(String(localized: "The categories you've spent the most in this month."))
-        .supportedFamilies(WidgetFamily.systemFamilies())
-    }
-}
-
 struct TopSpendingEntry: TimelineEntry {
     let date: Date
     let balancesHidden: Bool
@@ -42,21 +28,8 @@ struct TopSpendingEntry: TimelineEntry {
     )
 }
 
-struct TopSpendingProvider: TimelineProvider {
-    func placeholder(in context: Context) -> TopSpendingEntry {
-        .sample
-    }
-
-    func getSnapshot(in context: Context, completion: @escaping (TopSpendingEntry) -> Void) {
-        completion(context.isPreview ? .sample : currentEntry(for: context.family))
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<TopSpendingEntry>) -> Void) {
-        let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [currentEntry(for: context.family)], policy: .after(nextMidnight)))
-    }
-
-    private func currentEntry(for family: WidgetFamily) -> TopSpendingEntry {
+extension TopSpendingEntry {
+    static func current(for family: WidgetFamily) -> TopSpendingEntry {
         let limit = WidgetRowLimits.topSpending.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {

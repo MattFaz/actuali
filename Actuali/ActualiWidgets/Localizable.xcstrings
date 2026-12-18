@@ -769,6 +769,53 @@
         }
       }
     },
+    "Actuali" : {
+      "comment" : "Widget gallery name of the Home Screen widget",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actuali"
+          }
+        }
+      }
+    },
     "Add Transaction" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1333,53 +1380,6 @@
         }
       }
     },
-    "Categories you've overspent this month." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Kategorien, die du diesen Monat überzogen hast."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Categories you've overspent this month."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las categorías en las que te has excedido este mes."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les catégories en dépassement ce mois-ci."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le categorie in cui hai sforato questo mese."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De categorieën die je deze maand hebt overschreden."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As categorias em que você excedeu o orçamento este mês."
-          }
-        }
-      }
-    },
     "Category" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1470,147 +1470,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saldos das categorias"
-          }
-        }
-      }
-    },
-    "Choose which account balances the widget shows." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle die Kontensalden für das Widget aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose which account balances the widget shows."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige los saldos de cuentas que muestra el widget."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez les soldes de comptes à afficher dans le widget."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scegli i saldi dei conti mostrati nel widget."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kies welke rekeningsaldi in de widget worden getoond."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolha os saldos de contas exibidos no widget."
-          }
-        }
-      }
-    },
-    "Choose which category balances the widget shows." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle die Kategorie-Salden für das Widget aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose which category balances the widget shows."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige los saldos de categorías que muestra el widget."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez les soldes de catégories à afficher dans le widget."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scegli i saldi delle categorie mostrati nel widget."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kies welke categoriesaldi in de widget worden getoond."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolha os saldos de categorias exibidos no widget."
-          }
-        }
-      }
-    },
-    "Current balance for your chosen accounts." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktueller Saldo für deine ausgewählten Konten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Current balance for your chosen accounts."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saldo actual de las cuentas seleccionadas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solde actuel pour vos comptes sélectionnés."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saldo attuale per i tuoi conti selezionati."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Huidig saldo voor je gekozen rekeningen."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saldo atual das suas contas escolhidas."
           }
         }
       }
@@ -1940,53 +1799,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De %@"
-          }
-        }
-      }
-    },
-    "How this month's spending compares with the same point last month." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wie Ihre Ausgaben in diesem Monat im Vergleich zum gleichen Zeitpunkt im Vormonat stehen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How this month's spending compares with the same point last month."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cómo se comparan tus gastos de este mes con el mismo momento del mes pasado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comment vos dépenses de ce mois se comparent à la même période le mois dernier."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Come si confrontano le spese di questo mese con lo stesso momento del mese scorso."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hoe je uitgaven deze maand zich verhouden tot hetzelfde moment vorige maand."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Como seus gastos deste mês se comparam ao mesmo ponto do mês passado."
           }
         }
       }
@@ -3306,6 +3118,53 @@
         }
       }
     },
+    "Old Money" : {
+      "comment" : "Edit Widget Theme option for Signature (a design name, kept in English)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Old Money"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Old Money"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Old Money"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Old Money"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Old Money"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Old Money"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Old Money"
+          }
+        }
+      }
+    },
     "Open Actuali" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3964,6 +3823,100 @@
         }
       }
     },
+    "Purple Automatic" : {
+      "comment" : "Edit Widget Theme option for Signature: purple, light or dark with the system appearance",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lila automatisch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Purple Automatic"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morado automático"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Violet automatique"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viola automatico"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paars automatisch"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roxo automático"
+          }
+        }
+      }
+    },
+    "Purple Dark" : {
+      "comment" : "Edit Widget Theme option for Signature: purple, dark in both appearances",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lila dunkel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Purple Dark"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morado oscuro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Violet sombre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viola scuro"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paars donker"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roxo escuro"
+          }
+        }
+      }
+    },
     "Quickly open Actuali to record a new transaction." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4147,53 +4100,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transações recentes"
-          }
-        }
-      }
-    },
-    "Remaining available amount for your chosen categories." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbleibender verfügbarer Betrag für die ausgewählten Kategorien."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remaining available amount for your chosen categories."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importe disponible restante para las categorías seleccionadas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Montant disponible restant pour les catégories choisies."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importo disponibile residuo per le categorie selezionate."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resterend beschikbaar bedrag voor je gekozen categorieën."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Valor disponível restante para as categorias escolhidas."
           }
         }
       }
@@ -4433,284 +4339,49 @@
         }
       }
     },
-    "Scheduled bills and upcoming transactions." : {
-      "extractionState" : "stale",
+    "Signature" : {
+      "comment" : "Edit Widget Type option: the Signature design (a name, kept in English)",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geplante Rechnungen und anstehende Transaktionen."
+            "value" : "Signature"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scheduled bills and upcoming transactions."
+            "value" : "Signature"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Facturas programadas y próximas transacciones."
+            "value" : "Signature"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Factures planifiées et transactions à venir."
+            "value" : "Signature"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fatture programmate e transazioni in scadenza."
+            "value" : "Signature"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geplande rekeningen en aankomende transacties."
+            "value" : "Signature"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Faturas agendadas e transações futuras."
-          }
-        }
-      }
-    },
-    "Select Accounts" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konten auswählen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select Accounts"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seleccionar cuentas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sélectionner des comptes"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seleziona conti"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rekeningen selecteren"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Selecionar contas"
-          }
-        }
-      }
-    },
-    "Select Categories" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kategorien auswählen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select Categories"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seleccionar categorías"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sélectionner des catégories"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seleziona categorie"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Categorieën selecteren"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Selecionar categorias"
-          }
-        }
-      }
-    },
-    "Signature - Dark" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Dark"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Dark"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Dark"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Dark"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Dark"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Dark"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Dark"
-          }
-        }
-      }
-    },
-    "Signature - Light" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Light"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Light"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Light"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Light"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Light"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Light"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Light"
-          }
-        }
-      }
-    },
-    "Signature - Old Money" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Old Money"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Old Money"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Old Money"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Old Money"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Old Money"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Old Money"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signature - Old Money"
+            "value" : "Signature"
           }
         }
       }
@@ -5045,53 +4716,6 @@
         }
       }
     },
-    "Summary of your spending versus budgeted amount this month." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Übersicht über Ausgaben im Vergleich zum Budget dieses Monats."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Summary of your spending versus budgeted amount this month."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resumen de tus gastos frente al importe presupuestado este mes."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Résumé de vos dépenses par rapport au montant budgété ce mois-ci."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Riepilogo delle spese rispetto all'importo a budget questo mese."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Overzicht van je uitgaven vergeleken met het begrote bedrag deze maand."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resumo dos seus gastos em relação ao valor orçado este mês."
-          }
-        }
-      }
-    },
     "Switch Tab" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5186,49 +4810,49 @@
         }
       }
     },
-    "The categories you've spent the most in this month." : {
-      "extractionState" : "stale",
+    "Theme" : {
+      "comment" : "Edit Widget option: the Signature widget's colour theme",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Kategorien, in denen du diesen Monat am meisten ausgegeben hast."
+            "value" : "Design"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The categories you've spent the most in this month."
+            "value" : "Theme"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las categorías en las que más has gastado este mes."
+            "value" : "Tema"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les catégories où vous avez le plus dépensé ce mois-ci."
+            "value" : "Thème"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le categorie in cui hai speso di più questo mese."
+            "value" : "Tema"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De categorieën waarin je deze maand het meest hebt uitgegeven."
+            "value" : "Thema"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As categorias em que você mais gastou este mês."
+            "value" : "Tema"
           }
         }
       }
@@ -5750,6 +5374,53 @@
         }
       }
     },
+    "Type" : {
+      "comment" : "Edit Widget option: what the widget shows (Signature, Account Balances, …)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Typ"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipo"
+          }
+        }
+      }
+    },
     "Unallocated funds available to assign to categories." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6078,53 +5749,6 @@
         }
       }
     },
-    "What you spend per day this month, and what you can still spend." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Was du diesen Monat pro Tag ausgibst und was du noch ausgeben kannst."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What you spend per day this month, and what you can still spend."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lo que gastas al día este mes y lo que aún puedes gastar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce que vous dépensez par jour ce mois-ci, et ce qu’il vous reste à dépenser."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quanto spendi al giorno questo mese e quanto puoi ancora spendere."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wat je deze maand per dag uitgeeft en wat je nog kunt uitgeven."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quanto você gasta por dia neste mês e quanto ainda pode gastar."
-          }
-        }
-      }
-    },
     "Widget" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6172,143 +5796,49 @@
         }
       }
     },
-    "Your biggest purchases this month." : {
-      "extractionState" : "stale",
+    "Your month at a glance. More styles are available when you edit this widget." : {
+      "comment" : "Widget gallery description of the Home Screen widget",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deine größten Einkäufe in diesem Monat."
+            "value" : "Ihr Monat auf einen Blick. Weitere Stile sind verfügbar, wenn Sie dieses Widget bearbeiten."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your biggest purchases this month."
+            "value" : "Your month at a glance. More styles are available when you edit this widget."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tus compras más grandes de este mes."
+            "value" : "Tu mes de un vistazo. Hay más estilos disponibles al editar este widget."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vos plus gros achats de ce mois-ci."
+            "value" : "Votre mois en un coup d'œil. D'autres styles sont disponibles en modifiant ce widget."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I tuoi acquisti più grandi di questo mese."
+            "value" : "Il tuo mese a colpo d'occhio. Altri stili sono disponibili quando modifichi questo widget."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Je grootste aankopen deze maand."
+            "value" : "Je maand in één oogopslag. Meer stijlen zijn beschikbaar als je deze widget bewerkt."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Suas maiores compras deste mês."
-          }
-        }
-      }
-    },
-    "Your latest transactions across all accounts." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine neuesten Transaktionen aus allen Konten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your latest transactions across all accounts."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tus últimas transacciones de todas las cuentas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vos dernières transactions sur tous vos comptes."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le tue ultime transazioni su tutti i conti."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je nieuwste transacties van alle rekeningen."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suas transações mais recentes em todas as contas."
-          }
-        }
-      }
-    },
-    "Your month at a glance, in Actual Budget style." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ihr Monat auf einen Blick, im Stil von Actual Budget."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your month at a glance, in Actual Budget style."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu mes de un vistazo, al estilo de Actual Budget."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre mois en un coup d'œil, façon Actual Budget."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il tuo mese a colpo d'occhio, in stile Actual Budget."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je maand in één oogopslag, in Actual Budget-stijl."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seu mês num relance, no estilo do Actual Budget."
+            "value" : "Seu mês num relance. Mais estilos estão disponíveis ao editar este widget."
           }
         }
       }

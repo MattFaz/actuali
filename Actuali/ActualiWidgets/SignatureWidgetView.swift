@@ -64,7 +64,7 @@ private extension Color {
 
 /// A variant's colour values (the standard's 6.1 and 6.6), or the accented
 /// values (6.4, 6.8) when the system tints the widget. Dark is dark in both
-/// appearances; Light takes Dark's values in Dark Mode, and Old Money takes
+/// appearances; Dynamic takes Dark's values in Dark Mode, and Old Money takes
 /// an emerald after-dark form of its own palette.
 struct SignatureTheme {
     let ground: [Color]
@@ -115,7 +115,7 @@ struct SignatureTheme {
         // Light grounds: 4.6:1 at Light's and Old Money's darkest stop, on glass too.
         let redOnLight = Color(hex: 0xa91e2c)
         switch (variant, colorScheme) {
-        case (.dark, _), (.light, .dark):
+        case (.dark, _), (.dynamic, .dark):
             // The track over glass is lighter than the ground's, and the bar's
             // leading purple measures 1.55:1 on it at the lightest ground stop
             // (1.67 at the midpoint, 1.80 at the darkest). On glass that stop
@@ -132,7 +132,7 @@ struct SignatureTheme {
                 serifAmounts: false, accented: false, red: red, redText: Color(hex: 0xe77b86), orange: orange, grey: grey,
                 glassBar: [Color(hex: 0x9a81d5), violet]
             )
-        case (.light, _):
+        case (.dynamic, _):
             let purple = Color(hex: 0x6b46c1)
             return SignatureTheme(
                 ground: [Color(hex: 0xfaf8fd), Color(hex: 0xf1ecfa), Color(hex: 0xe6dbf7)],
@@ -215,7 +215,7 @@ struct SignatureWidgetView: View {
     var body: some View {
         let theme = SignatureTheme.make(variant, accented: renderingMode == .accented, colorScheme: colorScheme)
         SignatureLayout(
-            entry: entry, variant: variant, family: family, theme: theme, locale: locale,
+            entry: entry, family: family, theme: theme, locale: locale,
             rowScale: Self.rowScale(dynamicTypeSize), axDrop: Self.axDrop(dynamicTypeSize),
             insets: insets
         )
@@ -295,7 +295,6 @@ enum Composition {
 
 struct SignatureLayout: View {
     let entry: SignatureEntry
-    let variant: SignatureVariant
     let family: WidgetFamily
     let theme: SignatureTheme
     let locale: Locale
@@ -416,7 +415,7 @@ struct SignatureLayout: View {
 
     private var tabBar: some View {
         SignatureTabBar(
-            selected: entry.tab, kind: variant.kind, family: family, theme: theme, iconsOnly: composition == .small
+            selected: entry.tab, family: family, theme: theme, iconsOnly: composition == .small
         )
     }
 
@@ -454,7 +453,6 @@ struct SignatureLayout: View {
 
 struct SignatureTabBar: View {
     let selected: SignatureTab
-    let kind: String
     let family: WidgetFamily
     let theme: SignatureTheme
     let iconsOnly: Bool
@@ -462,7 +460,7 @@ struct SignatureTabBar: View {
     var body: some View {
         HStack(spacing: SignatureToken.tabSpacing) {
             ForEach(SignatureTab.allCases, id: \.self) { tab in
-                Button(intent: SignatureTabIntent(tab: tab, kind: kind, family: family.signatureKey)) {
+                Button(intent: SignatureTabIntent(tab: tab, kind: ActualiWidgetType.kind, family: family.signatureKey)) {
                     segment(tab)
                 }
                 .buttonStyle(.plain)
@@ -966,6 +964,12 @@ struct SignatureParts {
                     .lineLimit(1)
                     .fixedSize()
             }
+            // When neither fits, ViewThatFits falls back to its last child;
+            // a fixed-size one would keep its full width and run out of its
+            // box (a long Next Bill name), so the last one truncates instead.
+            Text(text)
+                .font(.system(size: size).width(.condensed))
+                .lineLimit(1)
         }
         .foregroundStyle(theme.muted)
     }

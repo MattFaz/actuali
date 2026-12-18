@@ -2,116 +2,14 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The Signature range: one tabbed design in three colourways, each its own
-/// widget kind so the picker lists them separately. The families are the
-/// suite's own (`WidgetFamily.systemFamilies()`): Small, Medium and Large,
-/// plus Extra Large Portrait on iOS 27, which renders the XL composition.
-enum SignatureVariant: String, CaseIterable {
-    case dark, light, oldMoney
-
-    var kind: String {
-        switch self {
-        case .dark: "SignatureDarkWidget"
-        case .light: "SignatureLightWidget"
-        case .oldMoney: "SignatureOldMoneyWidget"
-        }
-    }
-
-    static var families: [WidgetFamily] {
-        WidgetFamily.systemFamilies()
-    }
-}
-
-struct SignatureDarkWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(
-            kind: SignatureVariant.dark.kind,
-            intent: SignatureDarkConfigurationIntent.self,
-            provider: SignatureProvider<SignatureDarkConfigurationIntent>(variant: .dark)
-        ) { entry in
-            SignatureWidgetView(entry: entry, variant: .dark)
-        }
-        .configurationDisplayName(String(localized: "Signature - Dark"))
-        .description(String(localized: "Your month at a glance, in Actual Budget style."))
-        .supportedFamilies(SignatureVariant.families)
-    }
-}
-
-struct SignatureLightWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(
-            kind: SignatureVariant.light.kind,
-            intent: SignatureLightConfigurationIntent.self,
-            provider: SignatureProvider<SignatureLightConfigurationIntent>(variant: .light)
-        ) { entry in
-            SignatureWidgetView(entry: entry, variant: .light)
-        }
-        .configurationDisplayName(String(localized: "Signature - Light"))
-        .description(String(localized: "Your month at a glance, in Actual Budget style."))
-        .supportedFamilies(SignatureVariant.families)
-    }
-}
-
-struct SignatureOldMoneyWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(
-            kind: SignatureVariant.oldMoney.kind,
-            intent: SignatureOldMoneyConfigurationIntent.self,
-            provider: SignatureProvider<SignatureOldMoneyConfigurationIntent>(variant: .oldMoney)
-        ) { entry in
-            SignatureWidgetView(entry: entry, variant: .oldMoney)
-        }
-        .configurationDisplayName(String(localized: "Signature - Old Money"))
-        .description(String(localized: "Your month at a glance, in Actual Budget style."))
-        .supportedFamilies(SignatureVariant.families)
-    }
-}
-
-// MARK: - Configuration
-
-/// Each variant owns its intent type: WidgetKit keys saved settings to the
-/// type, so a shared one would tie the variants' selections together, as
-/// Overview's once was to Category Balances. The entities and queries are
-/// Overview's, unchanged.
-protocol SignatureConfigurationIntent: WidgetConfigurationIntent {
-    var accounts: [WidgetAccountEntity]? { get }
-    var categories: [WidgetCategoryEntity]? { get }
-}
-
-struct SignatureDarkConfigurationIntent: SignatureConfigurationIntent {
-    static let title: LocalizedStringResource = "Signature - Dark"
-    static let description = IntentDescription("Your month at a glance, in Actual Budget style.")
-
-    /// Above Categories, as in Overview. nil / empty falls back to the
-    /// on-budget accounts.
-    @Parameter(title: "Accounts")
-    var accounts: [WidgetAccountEntity]?
-
-    /// nil / empty falls back to the budget's first categories.
-    @Parameter(title: "Categories")
-    var categories: [WidgetCategoryEntity]?
-}
-
-struct SignatureLightConfigurationIntent: SignatureConfigurationIntent {
-    static let title: LocalizedStringResource = "Signature - Light"
-    static let description = IntentDescription("Your month at a glance, in Actual Budget style.")
-
-    @Parameter(title: "Accounts")
-    var accounts: [WidgetAccountEntity]?
-
-    @Parameter(title: "Categories")
-    var categories: [WidgetCategoryEntity]?
-}
-
-struct SignatureOldMoneyConfigurationIntent: SignatureConfigurationIntent {
-    static let title: LocalizedStringResource = "Signature - Old Money"
-    static let description = IntentDescription("Your month at a glance, in Actual Budget style.")
-
-    @Parameter(title: "Accounts")
-    var accounts: [WidgetAccountEntity]?
-
-    @Parameter(title: "Categories")
-    var categories: [WidgetCategoryEntity]?
+/// The Theme setting, shown for the Signature type only.
+extension SignatureVariant: AppEnum {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Theme"
+    static let caseDisplayRepresentations: [SignatureVariant: DisplayRepresentation] = [
+        .dark: "Purple Dark",
+        .dynamic: "Purple Automatic",
+        .oldMoney: "Old Money",
+    ]
 }
 
 // MARK: - Tabs
@@ -172,39 +70,19 @@ struct SignatureEntry: TimelineEntry {
     let figures: SignatureFigures?
 }
 
-struct SignatureProvider<Intent: SignatureConfigurationIntent>: AppIntentTimelineProvider {
-    let variant: SignatureVariant
-
-    func placeholder(in context: Context) -> SignatureEntry {
-        .sample(tab: .overview)
-    }
-
-    func snapshot(for configuration: Intent, in context: Context) async -> SignatureEntry {
-        context.isPreview ? .sample(tab: .overview) : entries(for: configuration, in: context)[0]
-    }
-
-    func timeline(for configuration: Intent, in context: Context) async -> Timeline<SignatureEntry> {
-        let entries = entries(for: configuration, in: context)
-        return Timeline(entries: entries, policy: .after(entries.last?.date ?? .now))
-    }
-
+extension SignatureEntry {
     /// One snapshot read for the whole timeline, so every entry's figures
     /// come from the same version; each entry re-runs the freshness gate at
     /// its own date.
-    private func entries(for configuration: Intent, in context: Context) -> [SignatureEntry] {
+    static func timeline(accountIds: [String], categoryIds: [String], family: WidgetFamily) -> [SignatureEntry] {
         let now = Date.now
         let snapshot = WidgetSnapshotStore.standard()?.read()
-        let stored = SignatureTabStore.standard()?.tab(kind: variant.kind, family: context.family.signatureKey, at: now) ?? .overview
+        let stored = SignatureTabStore.standard()?.tab(kind: ActualiWidgetType.kind, family: family.signatureKey, at: now) ?? .overview
         return SignatureTimeline.dates(now: now, generatedAt: snapshot?.generatedAt).enumerated().map { index, date in
             SignatureEntry(
                 date: date,
                 tab: SignatureTimeline.tab(forEntryAt: index, stored: stored),
-                figures: SignatureFigures(
-                    snapshot: snapshot,
-                    accountIds: (configuration.accounts ?? []).map(\.id),
-                    categoryIds: (configuration.categories ?? []).map(\.id),
-                    now: date
-                )
+                figures: SignatureFigures(snapshot: snapshot, accountIds: accountIds, categoryIds: categoryIds, now: date)
             )
         }
     }

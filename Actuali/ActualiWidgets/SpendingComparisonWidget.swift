@@ -1,20 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-struct SpendingComparisonWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(
-            kind: "SpendingComparisonWidget",
-            provider: SpendingComparisonProvider()
-        ) { entry in
-            SpendingComparisonWidgetView(entry: entry)
-        }
-        .configurationDisplayName(String(localized: "Spending vs Last Month"))
-        .description(String(localized: "How this month's spending compares with the same point last month."))
-        .supportedFamilies(WidgetFamily.systemFamilies())
-    }
-}
-
 struct SpendingComparisonEntry: TimelineEntry {
     let date: Date
     let formattedThisMonth: String?
@@ -66,23 +52,10 @@ struct SpendingComparisonEntry: TimelineEntry {
     )
 }
 
-struct SpendingComparisonProvider: TimelineProvider {
-    func placeholder(in context: Context) -> SpendingComparisonEntry {
-        .sample
-    }
-
-    func getSnapshot(in context: Context, completion: @escaping (SpendingComparisonEntry) -> Void) {
-        completion(context.isPreview ? .sample : currentEntry())
-    }
-
+extension SpendingComparisonEntry {
     /// Last month's side is month to date, so it moves at midnight even
     /// without new data; the app's write reloads it sooner.
-    func getTimeline(in context: Context, completion: @escaping (Timeline<SpendingComparisonEntry>) -> Void) {
-        let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [currentEntry()], policy: .after(nextMidnight)))
-    }
-
-    private func currentEntry() -> SpendingComparisonEntry {
+    static func current() -> SpendingComparisonEntry {
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {
             return .empty
