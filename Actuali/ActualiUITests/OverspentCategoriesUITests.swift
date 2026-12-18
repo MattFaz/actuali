@@ -47,9 +47,9 @@ final class OverspentCategoriesUITests: XCTestCase {
 
         // Rows still drill into the month's transactions.
         rentRow.tap()
-        XCTAssertTrue(app.navigationBars["Edit Category"].waitForExistence(timeout: 5),
-                      "tapping the category name did not open the compact editor")
-        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["categoryDetails.balance"].waitForExistence(timeout: 5),
+                      "tapping the category name did not open Category Details")
+        app.buttons["categoryDetails.close"].tap()
 
         // Resolving is a visible action on the row's own balance.
         let cover = app.buttons["Cover overspending for Rent"]

@@ -38,9 +38,9 @@ final class CompactBudgetParityUITests: XCTestCase {
         app.buttons["Cancel"].tap()
 
         details.tap()
-        XCTAssertTrue(app.navigationBars["Edit Category"].waitForExistence(timeout: 5),
-                      "the category name opens the existing category editor")
-        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["categoryDetails.balance"].waitForExistence(timeout: 5),
+                      "the category name opens Category Details")
+        app.buttons["categoryDetails.close"].tap()
 
         let editBudget = app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH 'Edit budgeted amount for Groceries'")
