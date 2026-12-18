@@ -19,28 +19,28 @@ enum CatppuccinAccent: String, CaseIterable, Identifiable {
 
     private var hex: (latte: UInt32, mocha: UInt32) {
         switch self {
-        case .rosewater: (0xDC8A78, 0xF5E0DC)
-        case .flamingo: (0xDD7878, 0xF2CDCD)
-        case .pink: (0xEA76CB, 0xF5C2E7)
-        case .mauve: (0x8839EF, 0xCBA6F7)
-        case .red: (0xD20F39, 0xF38BA8)
-        case .maroon: (0xE64553, 0xEBA0AC)
-        case .peach: (0xFE640B, 0xFAB387)
-        case .yellow: (0xDF8E1D, 0xF9E2AF)
-        case .green: (0x40A02B, 0xA6E3A1)
-        case .teal: (0x179299, 0x94E2D5)
-        case .sky: (0x04A5E5, 0x89DCEB)
-        case .sapphire: (0x209FB5, 0x74C7EC)
-        case .blue: (0x1E66F5, 0x89B4FA)
-        case .lavender: (0x7287FD, 0xB4BEFE)
+        case .rosewater: (0xdc8a78, 0xf5e0dc)
+        case .flamingo: (0xdd7878, 0xf2cdcd)
+        case .pink: (0xea76cb, 0xf5c2e7)
+        case .mauve: (0x8839ef, 0xcba6f7)
+        case .red: (0xd20f39, 0xf38ba8)
+        case .maroon: (0xe64553, 0xeba0ac)
+        case .peach: (0xfe640b, 0xfab387)
+        case .yellow: (0xdf8e1d, 0xf9e2af)
+        case .green: (0x40a02b, 0xa6e3a1)
+        case .teal: (0x179299, 0x94e2d5)
+        case .sky: (0x04a5e5, 0x89dceb)
+        case .sapphire: (0x209fb5, 0x74c7ec)
+        case .blue: (0x1e66f5, 0x89b4fa)
+        case .lavender: (0x7287fd, 0xb4befe)
         }
     }
 
     private static func ui(_ rgb: UInt32) -> UIColor {
         UIColor(
-            red: CGFloat((rgb >> 16) & 0xFF) / 255,
-            green: CGFloat((rgb >> 8) & 0xFF) / 255,
-            blue: CGFloat(rgb & 0xFF) / 255,
+            red: CGFloat((rgb >> 16) & 0xff) / 255,
+            green: CGFloat((rgb >> 8) & 0xff) / 255,
+            blue: CGFloat(rgb & 0xff) / 255,
             alpha: 1
         )
     }
@@ -57,7 +57,7 @@ enum CatppuccinAccent: String, CaseIterable, Identifiable {
     /// Text on a filled accent: white on the saturated Latte tones, Mocha's
     /// base on its pastel ones.
     var onAccentUIColor: UIColor {
-        UIColor { $0.userInterfaceStyle == .dark ? Self.ui(0x1E1E2E) : .white }
+        UIColor { $0.userInterfaceStyle == .dark ? Self.ui(0x1e1e2e) : .white }
     }
 
     /// The saved choice, for UIKit views (the amount keypad) that are built
