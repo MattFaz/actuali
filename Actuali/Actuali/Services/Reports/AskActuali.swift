@@ -81,17 +81,6 @@ enum AskActuali: Equatable {
         }
     }
 
-    /// A complete question can be answered locally even with a provider selected.
-    /// Keep follow-ups and filters out of this path so they retain their context.
-    static func monthlyTotal(_ question: String) -> AskActuali? {
-        let text = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "?")))
-        if text == "how much did i spend compared to last month" {
-            return .spending(.init(period: .comparison))
-        }
-        guard let match = text.wholeMatch(of: /(?:how much did i spend|what did i spend|what have i spent|how much have i spent|total spending|spending|show me my expenses for) (last|this) month/) else { return nil }
-        return .spending(.init(period: match.1 == "last" ? .previous : .current))
-    }
-
     /// Limited offline mode when no AI provider is available.
     static func parse(
         _ question: String, after last: AskActuali?, format: ActualNumberFormat, currency: String,

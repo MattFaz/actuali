@@ -28,19 +28,6 @@ struct AskActualiTests {
         #expect(query(purchase, question: "Could I spare $300?") == nil)
     }
 
-    @Test func plainMonthlyTotalsDoNotNeedModelClassification() {
-        for question in ["How much did I spend last month?", "What did I spend last month?", "what did i spend last month",
-                         "Total spending last month", "Show me my expenses for last month"] {
-            #expect(AskActuali.monthlyTotal(question) == .spending(.init(period: .previous)))
-        }
-        #expect(AskActuali.monthlyTotal("What have I spent this month?") == .spending(.init(period: .current)))
-        #expect(AskActuali.monthlyTotal("How much did I spend compared to last month?") == .spending(.init(period: .comparison)))
-        for question in ["How much did I spend in March?", "What about last month?", "What did I spend at Target last month?",
-                         "Spending on Dining this month", "Total spending last month without #trip"] {
-            #expect(AskActuali.monthlyTotal(question) == nil)
-        }
-    }
-
     @Test func spendingConversation() throws {
         let first = try #require(ask("How much did I spend at Coffee House this month?"))
         let comparison = try #require(ask("Compare months", after: first))

@@ -9,21 +9,15 @@ struct AskActualiView: View {
     private struct Turn: Identifiable {
         let id = UUID()
         let question: String
-        enum Answer {
-            case local(AskActuali.Answer)
-            case generated(String, sources: [Transaction], range: String, spent: Int)
-        }
-
-        let answer: Answer
-
-        var query: AskActuali? {
-            guard case .local(let result) = answer else { return nil }
-            return result.query
-        }
+        let answer: String
+        let sources: [Transaction]
+        let range: String
+        let spent: Int
     }
 
     @State private var turns: [Turn] = []
     @State private var approved: AIDataAccess?
+    @State private var history: [AskActuali.Answer] = []
     @FocusState private var questionFocused: Bool
     @State private var input = ""
     @State private var error: String?
@@ -49,46 +43,44 @@ struct AskActualiView: View {
                             .padding(.horizontal)
                             .padding(.bottom, 8)
                         List {
-                            if turns.isEmpty, provider != nil {
+                            if turns.isEmpty, history.isEmpty, provider != nil {
                                 Text("Ask about spending, bills, goals or savings.").foregroundStyle(.secondary)
                             }
                             ForEach(turns) { turn in
-                                switch turn.answer {
-                                case .local(let answer):
-                                    Section {
-                                        response(answer)
-                                    } header: {
-                                        heading(answer.query)
-                                    }
-                                    .textCase(nil)
-                                case .generated(let answer, let sources, let range, let spent):
-                                    Section {
-                                        Text(verbatim: answer)
-                                            .textSelection(.enabled)
-                                            .accessibilityIdentifier("askActuali.answer")
-                                        if !sources.isEmpty {
-                                            DisclosureGroup {
-                                                ForEach(sources) { row in
-                                                    LabeledContent {
-                                                        Text(store.displayBalance(-row.amount, locale: locale))
-                                                    } label: {
-                                                        Text(verbatim: row.payeeName ?? String(localized: "No payee"))
-                                                        Text(verbatim: [row.dateFormatted, row.categoryName].compactMap(\.self).joined(separator: " · "))
-                                                    }
-                                                }
-                                            } label: {
-                                                VStack(alignment: .leading) {
-                                                    LabeledContent("Spending", value: store.displayBalance(spent, locale: locale))
-                                                    Text(verbatim: range).font(.caption)
+                                Section {
+                                    Text(verbatim: turn.answer)
+                                        .textSelection(.enabled)
+                                        .accessibilityIdentifier("askActuali.answer")
+                                    if !turn.sources.isEmpty {
+                                        DisclosureGroup {
+                                            ForEach(turn.sources) { row in
+                                                LabeledContent {
+                                                    Text(store.displayBalance(-row.amount, locale: locale))
+                                                } label: {
+                                                    Text(verbatim: row.payeeName ?? String(localized: "No payee"))
+                                                    Text(verbatim: [row.dateFormatted, row.categoryName].compactMap(\.self).joined(separator: " · "))
                                                 }
                                             }
-                                            .accessibilityIdentifier("askActuali.lookupSources")
+                                        } label: {
+                                            VStack(alignment: .leading) {
+                                                LabeledContent("Spending", value: store.displayBalance(turn.spent, locale: locale))
+                                                Text(verbatim: turn.range).font(.caption)
+                                            }
                                         }
-                                    } header: {
-                                        Text(verbatim: turn.question)
+                                        .accessibilityIdentifier("askActuali.lookupSources")
                                     }
-                                    .textCase(nil)
+                                } header: {
+                                    Text(verbatim: turn.question)
                                 }
+                                .textCase(nil)
+                            }
+                            ForEach(history) { answer in
+                                Section {
+                                    response(answer)
+                                } header: {
+                                    heading(answer.query)
+                                }
+                                .textCase(nil)
                             }
                         }
                     }
@@ -108,6 +100,7 @@ struct AskActualiView: View {
             .task(id: store.currentBudgetId) {
                 turns = []
                 approved = nil
+                history = []
                 snapshot = nil
                 input = ""
                 asking = false
@@ -174,16 +167,14 @@ struct AskActualiView: View {
             return
         }
         error = nil
-        if let total = AskActuali.monthlyTotal(value) {
-            show(total)
-        } else if let provider {
+        if let provider {
             if approved == LLMSettings().access(for: .askActuali, provider: provider), LLMSettings().hasConsented(to: provider) {
                 asking = true
             } else {
                 confirming = true
             }
         } else {
-            show(AskActuali.parse(value, after: turns.first?.query, format: store.numberFormat,
+            show(AskActuali.parse(value, after: history.first?.query, format: store.numberFormat,
                                   currency: store.currencyCode, categoryNames: categoryNames))
         }
     }
@@ -221,8 +212,9 @@ struct AskActualiView: View {
             }
             if !access.allowsReportData {
                 let context = AIContext(access: access, provided: provided, budget: store)
-                let reply = try await send(AskActualiAI.prompt(context), uses: 1)
-                show(AskActualiAI.query(reply, question: question, after: turns.first?.query,
+                let last = history.first?.query
+                let reply = try await send(AskActualiAI.prompt(context, provider: provider, after: last), uses: 1)
+                show(AskActualiAI.query(reply, question: question, after: last,
                                         format: store.numberFormat, currency: store.currencyCode, categories: categoryNames,
                                         payees: store.payees.map(\.name)))
                 return
@@ -254,7 +246,10 @@ struct AskActualiView: View {
             let reply = try await send(AskActualiAI.answerPrompt(context, locale: locale), uses: 0)
             let range = dates.map { "\($0.lowerBound.displayText) – \($0.upperBound.displayText)" } ?? ""
             let spending = report.spending
-            try append(.generated(AskActualiAI.answer(reply), sources: spending.current, range: range, spent: spending.amount))
+            try turns.insert(Turn(question: question, answer: AskActualiAI.answer(reply), sources: spending.current, range: range, spent: spending.amount), at: 0)
+            turns = Array(turns.prefix(8))
+            questionFocused = false
+            input = ""
         } catch {
             guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
@@ -266,14 +261,10 @@ struct AskActualiView: View {
             error = String(localized: "Try a question like “How much did I spend last month?”")
             return
         }
-        append(.local(snapshot.answer(query)))
-    }
-
-    private func append(_ answer: Turn.Answer) {
-        turns.insert(Turn(question: input.trimmingCharacters(in: .whitespacesAndNewlines), answer: answer), at: 0)
-        turns = Array(turns.prefix(8))
         questionFocused = false
         input = ""
+        history.insert(snapshot.answer(query), at: 0)
+        history = Array(history.prefix(8))
     }
 
     @ViewBuilder private func heading(_ query: AskActuali) -> some View {
