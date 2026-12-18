@@ -906,6 +906,7 @@ struct AccountsListView: View {
                         } label: {
                             Image(systemName: "plus")
                         }
+                        .tint(.primary)
                         .accessibilityLabel(String(localized: "accounts.add.title"))
                     }
                 }
@@ -996,6 +997,8 @@ struct AccountsListView: View {
                     } label: {
                         Image(systemName: "ellipsis")
                     }
+                    // Toolbar icons stay neutral, like MoreToolbarMenu, not the accent color.
+                    .tint(.primary)
                     .accessibilityLabel(String(localized: "Accounts options"))
                     .accessibilityHint(String(localized: "Account list display options"))
                     .accessibilityIdentifier("accounts.optionsMenu")
@@ -1019,6 +1022,7 @@ struct AccountsListView: View {
                                         .offset(x: 6, y: -6)
                                 }
                         }
+                        .tint(.primary)
                         .accessibilityLabel(String(localized: "Review"))
                         .accessibilityValue([
                             pendingCount > 0 ? String(localized: "\(pendingCount) pending") : nil,
@@ -1223,13 +1227,13 @@ private struct AccountTransactionsScreen: View {
 /// Green over positive, red over negative, primary at exactly zero — shared
 /// by every balance-displaying view so the copies don't drift.
 func balanceColor(for balance: Int) -> Color {
-    if balance > 0 {
-        return .green
+    if balance == 0 {
+        return .primary
     }
-    if balance < 0 {
-        return .red
+    if CatppuccinAccent.persisted != nil {
+        return CatppuccinAccent.balanceTint(negative: balance < 0)
     }
-    return .primary
+    return balance < 0 ? .red : .green
 }
 
 private extension [Account] {

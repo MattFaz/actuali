@@ -342,6 +342,23 @@ struct TransactionImpactTests {
     }
 
     @Test
+    func bulkCategorizingShowsEachMovedCategory() async throws {
+        let (database, url) = try await makeDatabase()
+        let store = try await makeStore(database)
+        defer {
+            store.closeDatabaseForTesting()
+            try? FileManager.default.removeItem(at: url)
+        }
+        let a = transaction("bulk-a", amount: -1000)
+        let b = transaction("bulk-b", amount: -500)
+        try database.insertTransaction(a)
+        try database.insertTransaction(b)
+        await store.setCategory("cat-fun", for: [a, b])
+        let deltas = Dictionary(uniqueKeysWithValues: store.transactionImpactCues.map { ($0.categoryId, $0.deltaCents) })
+        #expect(deltas == ["cat-food": 1500, "cat-fun": -1500])
+    }
+
+    @Test
     func failedWritesAndUnchangedBalancesShowNothing() async throws {
         let (database, url) = try await makeDatabase()
         let store = try await makeStore(database)
