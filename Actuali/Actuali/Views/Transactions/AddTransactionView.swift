@@ -1919,6 +1919,10 @@ struct AmountInputField: UIViewRepresentable {
         toolbar.frame.size.height += 4
         toolbar.autoresizingMask = [.flexibleWidth]
         toolbar.accessibilityIdentifier = "amountKeypad.accessory"
+        // The accessory sits in the keyboard's window, outside SwiftUI's .tint.
+        if let chosen = CatppuccinAccent.persisted {
+            toolbar.tintColor = chosen.uiColor
+        }
         field.inputAccessoryView = toolbar
     }
 

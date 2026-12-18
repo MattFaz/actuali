@@ -55,6 +55,7 @@ struct ActualiApp: App {
             }
             .environmentObject(budgetStore)
             .preferredColorScheme(budgetStore.appearanceMode.colorScheme)
+            .tint(budgetStore.accent?.color)
             .sideMarginRoot()
             .task {
                 #if DEBUG
