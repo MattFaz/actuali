@@ -1,14 +1,17 @@
 import SwiftUI
 
-/// Searchable account list pushed from the transaction form's account row.
-/// Modeled after `CategoryPickerView` — pushed via `.navigationDestination`,
-/// with a search bar pinned above the list. Reuses `AccountListBucket` to mirror
+/// Searchable account list: a sheet from the transaction form's account row
+/// when its menu would be too long, and pushed in receipt review.
+/// A search bar is pinned above the list. Reuses `AccountListBucket` to mirror
 /// the Accounts tab layout (On Budget first, then Off Budget).
 struct AccountPickerView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
     @Binding var selectedAccountId: String
     let accounts: [Account]
+    /// The transaction form presents this as a sheet, like its payee and
+    /// category pickers: an X to close, and focus that rises with the sheet.
+    var inSheet = false
     @State private var searchText = ""
     @FocusState private var isSearchFocused: Bool
 
@@ -36,11 +39,26 @@ struct AccountPickerView: View {
                     .accessibilityIdentifier("accountPicker.searchField")
             }
         }
-        // The navigation transition must settle before UIKit can claim the
-        // first responder for this destination.
+        .toolbar {
+            if inSheet {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Close")
+                    .accessibilityIdentifier("accountPicker.close")
+                }
+            }
+        }
         .task {
-            try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled else { return }
+            // A push must settle before UIKit can claim the first responder
+            // for its destination; a sheet takes it as it rises.
+            if !inSheet {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+            }
             isSearchFocused = true
         }
     }

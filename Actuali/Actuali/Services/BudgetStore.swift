@@ -2733,6 +2733,18 @@ final class BudgetStore: ObservableObject {
         return try await database.mostRecentCategoryId(forPayeeId: payeeId)
     }
 
+    /// Categories of the latest transactions, newest first, each once. Empty
+    /// when the budget can't be read: suggestions are a shortcut, not data.
+    func recentCategoryIds(limit: Int) async -> [String] {
+        guard let database else { return [] }
+        do {
+            return try await database.recentCategoryIds(limit: limit)
+        } catch {
+            logger.error("recentCategoryIds failed: \(error.localizedDescription, privacy: .public)")
+            return []
+        }
+    }
+
     /// `id` if that category still exists, else nil — so a category deleted
     /// since a shortcut was configured is dropped instead of written as a
     /// dangling id.

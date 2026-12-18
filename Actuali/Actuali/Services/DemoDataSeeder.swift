@@ -412,6 +412,14 @@ enum DemoDataSeeder {
         try insertAccount(db, id: carLoanId, name: "Toyota Auto Loan", type: "debt", sortOrder: 4, offBudget: true)
         // The deposit tracker's demo: a certificate of deposit, off-budget too.
         try insertAccount(db, id: cdId, name: "Ally 12-Month CD", type: "savings", sortOrder: 5, offBudget: true)
+        // More accounts than the transaction form's account menu holds, for
+        // the searchable sheet it falls back to.
+        if CommandLine.arguments.contains("-seedManyAccounts") {
+            for number in 1...8 {
+                try insertAccount(db, id: UUID().uuidString, name: "Wallet \(number)", type: "checking",
+                                  sortOrder: Double(5 + number))
+            }
+        }
 
         // --- Category groups + categories ---
         // Income group
