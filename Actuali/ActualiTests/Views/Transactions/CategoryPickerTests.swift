@@ -5,6 +5,26 @@ import Testing
 /// The picker follows the Budget tab: expense groups keep their stored order,
 /// income groups move to the bottom.
 struct CategoryPickerTests {
+    private func cat(_ id: String, group: String = "food", hidden: Bool = false) -> Actuali.Category {
+        Actuali.Category(id: id, name: id, groupId: group, isIncome: false, hidden: hidden, sortOrder: 0)
+    }
+
+    @Test func suggestionsLeadWithThePassedSuggestionThenRecentsEachOnce() {
+        let groups = [
+            CategoryGroup(id: "food", name: "Food", isIncome: false, hidden: false, sortOrder: 1,
+                          categories: [cat("a"), cat("b"), cat("c"), cat("d"), cat("secret", hidden: true)]),
+            CategoryGroup(id: "old", name: "Old", isIncome: false, hidden: true, sortOrder: 2,
+                          categories: [cat("archived", group: "old")]),
+        ]
+        let suggested = CategoryPickerView.suggestions(
+            cat("b"),
+            recentIds: ["gone", "secret", "b", "archived", "c", "a", "d"],
+            in: groups
+        )
+        #expect(suggested.map(\.id) == ["b", "c", "a"])
+        #expect(CategoryPickerView.suggestions(nil, recentIds: [], in: groups).isEmpty)
+    }
+
     @Test func movesIncomeGroupsToTheEndWithoutReorderingTheRest() {
         let groups = [
             CategoryGroup(
