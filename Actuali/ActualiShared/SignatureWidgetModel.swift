@@ -8,6 +8,49 @@ enum SignatureTab: String, CaseIterable, Codable, Sendable {
     case overview, budget, bills
 }
 
+/// What the one Home Screen widget shows, chosen in its settings. Raw values
+/// are persisted in every placement's saved settings, so they never change.
+enum ActualiWidgetType: String, CaseIterable, Sendable {
+    case signature, accountBalances, categoryBalances, netWorth, toBeBudgeted, upcomingBills, monthlySpending
+    case recentTransactions, topSpending, dailyBurnRate, spendingVsLastMonth, largestTransactions, overspentAlerts
+
+    /// The widget's kind, and the tab store's key for it. Permanent: it is
+    /// Signature Dark's, so the placements saved under it carry over.
+    static let kind = "SignatureDarkWidget"
+
+    /// The settings the edit sheet shows under Type. The intent's
+    /// parameterSummary lists the same per type, since WidgetKit can't read
+    /// it from here. Selections are per type and never carry across.
+    var settings: [ActualiWidgetSetting] {
+        switch self {
+        case .signature: [.theme, .signatureAccounts, .signatureCategories]
+        case .accountBalances: [.accounts]
+        case .categoryBalances: [.categories, .progressBars]
+        default: []
+        }
+    }
+}
+
+/// A setting of the Home Screen widget besides its type, in edit sheet order.
+enum ActualiWidgetSetting: Sendable {
+    case theme, signatureAccounts, signatureCategories, accounts, categories, progressBars
+}
+
+/// The Signature design's colourways, the widget's Theme setting. Raw values
+/// are persisted in saved settings, so they never change.
+enum SignatureVariant: String, CaseIterable, Sendable {
+    /// Dark in both appearances.
+    case dark
+    /// Light, or Dark's values in Dark Mode.
+    case dynamic
+    /// Its own light form, or an emerald after-dark one.
+    case oldMoney
+
+    /// The Theme setting's default. The intent's parameter repeats it as a
+    /// literal, the only default App Intents takes.
+    static let standard = SignatureVariant.dynamic
+}
+
 /// The selected tab, in the App Group defaults beside the snapshot. The tab
 /// intent writes it; the timeline provider reads it. A selection lasts until
 /// the next scheduled entry (midnight), so a scheduled refresh returns the
