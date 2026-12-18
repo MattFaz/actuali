@@ -502,9 +502,9 @@ struct AddTransactionView: View {
         guard isEditing, !userPickedCategory else { return }
         Task { @MainActor in
             guard let categoryId = try? await budgetStore.payeeHistoryCategoryId(
-                      forPayeeId: payeeId
-                  ), !userPickedCategory,
-                  matchingPayee(for: payeeName)?.id == payeeId else { return }
+                forPayeeId: payeeId
+            ), !userPickedCategory,
+            matchingPayee(for: payeeName)?.id == payeeId else { return }
             selectedCategoryId = categoryId
         }
     }
