@@ -1,0 +1,76 @@
+import SwiftUI
+
+extension View {
+    /// Liquid Glass for a surface that floats over content (toast, action bar,
+    /// overlay card) on iOS 26, and the material plus shadow it replaces
+    /// before that. Glass draws its own depth, so the shadow is fallback-only.
+    func floatingGlass(in shape: some Shape, fallback: Material = .regularMaterial) -> some View {
+        modifier(FloatingGlass(shape: shape, fallback: fallback))
+    }
+}
+
+private struct FloatingGlass<S: Shape>: ViewModifier {
+    let shape: S
+    let fallback: Material
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content
+                .background(fallback, in: shape)
+                .shadow(radius: 4)
+        }
+    }
+}
+
+extension View {
+    /// A bar pinned over scrolling content. On iOS 26 a `safeAreaBar`, so the
+    /// system's scroll edge effect softens what passes under it and its
+    /// controls float on their own glass; the opaque `fallback` before that.
+    @ViewBuilder
+    func pinnedBar(
+        edge: VerticalEdge,
+        fallback: AnyShapeStyle = AnyShapeStyle(.bar),
+        @ViewBuilder _ content: () -> some View
+    ) -> some View {
+        if #available(iOS 26.0, *) {
+            safeAreaBar(edge: edge, spacing: 0, content: content)
+        } else {
+            safeAreaInset(edge: edge, spacing: 0) {
+                content().background(fallback)
+            }
+        }
+    }
+
+    /// An interactive glass `shape` for a control in a pinned bar on iOS 26,
+    /// where content passes under it; `otherwise` gives its look before that.
+    @ViewBuilder
+    func glassOnIOS26(in shape: some Shape, @ViewBuilder otherwise: (Self) -> some View) -> some View {
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular.interactive(), in: shape)
+        } else {
+            otherwise(self)
+        }
+    }
+
+    /// Glass buttons for a floating action bar on iOS 26, bordered before. A
+    /// prominent one's label takes the accent's own text colour, since white
+    /// doesn't read on Mocha's pastel accents in dark mode.
+    @ViewBuilder
+    func glassButtonStyle(prominent: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            if prominent {
+                buttonStyle(.glassProminent).foregroundStyle(CatppuccinAccent.onPersistedAccent)
+            } else {
+                buttonStyle(.glass)
+            }
+        } else {
+            if prominent {
+                buttonStyle(.borderedProminent).foregroundStyle(CatppuccinAccent.onPersistedAccent)
+            } else {
+                buttonStyle(.bordered)
+            }
+        }
+    }
+}

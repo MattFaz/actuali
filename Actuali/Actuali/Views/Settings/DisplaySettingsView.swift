@@ -85,6 +85,8 @@ struct DisplaySettingsView: View {
                     }
                 }
 
+                AccentColorPicker(selection: $budgetStore.accent)
+
                 Toggle("Show Account Icons", isOn: showAccountTypeIcons)
 
                 // This list moves as the slider does, which is the preview.

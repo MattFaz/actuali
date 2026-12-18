@@ -56,7 +56,7 @@ enum TransactionImpact {
     }
 
     /// How long the popup stays up before it dismisses itself.
-    static let autoDismissSeconds = 4.2
+    static let autoDismissSeconds = 4.0
 }
 
 extension BudgetStore {

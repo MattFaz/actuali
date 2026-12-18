@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Floating glass cards that show how the last transaction change moved each
-/// budget category's available balance: before, the change, after. Driven by
-/// `BudgetStore.transactionImpactCues`; tapping dismisses it early.
+/// Balance impact pills: one per budget category the last change
+/// moved, showing the old balance, then the amount, then the new balance.
+/// Driven by `BudgetStore.transactionImpactCues`; tapping dismisses them early.
 struct TransactionImpactPopup: View {
     @EnvironmentObject private var budgetStore: BudgetStore
 
@@ -34,11 +34,21 @@ struct TransactionImpactPopup: View {
 private struct TransactionImpactCard: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let cue: TransactionImpactCue
 
+    private enum Stage {
+        case before, change, after
+    }
+
+    @State private var stage = Stage.before
+
+    /// The change's direction, colored like a balance: red or green, or
+    /// Catppuccin's Red and Green while an accent is on, so a red or peach
+    /// accent can't make money in read as money out.
     private var accent: Color {
-        cue.isExpense ? .red : .green
+        balanceColor(for: cue.deltaCents)
     }
 
     /// The month is named only when it isn't the current one, so a change to
@@ -47,54 +57,51 @@ private struct TransactionImpactCard: View {
         cue.month == TransactionImpact.month(forDate: Transaction.yyyymmdd(from: Date())) ? nil : MonthPicker.title(for: cue.month, locale: locale)
     }
 
+    private var value: String {
+        switch stage {
+        case .before: budgetStore.displayBalance(cue.balanceBeforeCents)
+        case .change: (cue.deltaCents > 0 ? "+" : "") + budgetStore.displayBalance(cue.deltaCents)
+        case .after: budgetStore.displayBalance(cue.balanceAfterCents)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: cue.isExpense ? "arrow.down.right" : "arrow.up.right")
-                .font(.headline.weight(.bold))
-                .foregroundStyle(accent)
-                .frame(width: 40, height: 40)
-                .background(accent.opacity(0.18), in: Circle())
-
-            VStack(spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(cue.categoryName)
-                        .font(.headline)
-                        .lineLimit(1)
-                    if let monthTitle {
-                        Text(monthTitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                HStack {
-                    Text(budgetStore.displayBalance(cue.balanceBeforeCents))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
-                    Text((cue.deltaCents > 0 ? "+" : "") + budgetStore.displayBalance(cue.deltaCents))
-                        .fontWeight(.semibold)
-                        .foregroundStyle(accent)
-                    Spacer(minLength: 4)
-                    Image(systemName: "arrow.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
-                    Text(budgetStore.displayBalance(cue.balanceAfterCents))
-                        .fontWeight(.bold)
-                        .foregroundStyle(cue.balanceAfterCents < 0 ? Color.red : Color.primary)
-                }
-                .font(.body.monospacedDigit())
+            Text(cue.categoryName)
+                .font(.subheadline.weight(.bold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            if let monthTitle {
+                Text(monthTitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .frame(maxWidth: .infinity)
+            // One slot; each new value slides up into it.
+            Text(value)
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(stage == .before ? Color.primary : accent)
+                .lineLimit(1)
+                .id(stage)
+                .transition(reduceMotion ? .identity : .asymmetric(
+                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                    removal: .move(edge: .top).combined(with: .opacity)
+                ))
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .modifier(TransactionImpactGlass())
-        .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .modifier(TransactionImpactGlass(tint: budgetStore.accent?.color ?? .accentColor))
+        .contentShape(Capsule())
         .onTapGesture {
             budgetStore.dismissTransactionImpactCues()
+        }
+        // Staged holds; a newer change to the same category starts over.
+        .task(id: cue) {
+            stage = .before
+            for (next, hold) in [(Stage.change, 900), (.after, 1300)] {
+                try? await Task.sleep(for: .milliseconds(hold))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.32)) { stage = next }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(budgetStore.spokenImpactText(cue))
@@ -104,25 +111,23 @@ private struct TransactionImpactCard: View {
     }
 }
 
-/// Liquid Glass on iOS 26 and a material before that. Both sit on a mostly
-/// opaque backing, with a hairline edge and a deeper shadow, so the card
-/// stays readable over busy list rows instead of dissolving into them.
+/// A Liquid Glass capsule on iOS 26 and a material before that, with enough
+/// backing to stay readable over list rows.
 private struct TransactionImpactGlass: ViewModifier {
-    private let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+    /// Passed in, not read from `Color.accentColor`: glass resolves that to
+    /// the asset's purple rather than the Catppuccin accent set with `.tint`.
+    let tint: Color
 
     func body(content: Content) -> some View {
         Group {
             if #available(iOS 26.0, *) {
-                content
-                    .background(Color(.systemBackground).opacity(0.8), in: shape)
-                    .glassEffect(.regular, in: shape)
+                content.glassEffect(.regular.tint(tint.opacity(0.18)).interactive(), in: .capsule)
             } else {
                 content
-                    .background(.regularMaterial, in: shape)
-                    .background(Color(.systemBackground).opacity(0.6), in: shape)
+                    .background(.regularMaterial, in: Capsule())
+                    .background(tint.opacity(0.18), in: Capsule())
             }
         }
-        .overlay(shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
-        .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
     }
 }

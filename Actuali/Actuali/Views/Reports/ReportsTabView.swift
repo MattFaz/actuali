@@ -49,7 +49,7 @@ struct ReportsTabView: View {
                         // A bar the cards scroll under, rather than a sibling
                         // above the scroll view that cut them off flush
                         // against the picker.
-                        .safeAreaInset(edge: .top, spacing: 0) {
+                        .pinnedBar(edge: .top) {
                             HStack {
                                 dashboardPicker
                                 NavigationLink {
@@ -58,6 +58,7 @@ struct ReportsTabView: View {
                                     Label("Monthly review", systemImage: "calendar.badge.clock")
                                         .labelStyle(.iconOnly)
                                         .frame(width: 44, height: 44)
+                                        .glassOnIOS26(in: Circle()) { $0 }
                                 }
                                 .accessibilityIdentifier("reports.monthlyReview")
                                 if aiEnabled {
@@ -66,6 +67,7 @@ struct ReportsTabView: View {
                                     }
                                     .labelStyle(.iconOnly)
                                     .frame(minWidth: 44, minHeight: 44)
+                                    .glassOnIOS26(in: Circle()) { $0 }
                                     .accessibilityIdentifier("askActuali.open")
                                 }
                                 NavigationLink {
@@ -75,17 +77,13 @@ struct ReportsTabView: View {
                                         .labelStyle(.iconOnly)
                                         .font(.title2)
                                         .frame(width: 44, height: 44)
+                                        .glassOnIOS26(in: Circle()) { $0 }
                                 }
                                 .accessibilityIdentifier("reports.subscriptions")
                             }
                             // Lined up with the dashboard cards below.
                             .padding(.horizontal, sideMargin)
                             .padding(.vertical, 8)
-                            // The navigation bar is hidden here, so the bar
-                            // covers the status bar strip as well.
-                            .background {
-                                Rectangle().fill(.bar).ignoresSafeArea(.container, edges: .top)
-                            }
                         }
                 }
             }
@@ -165,11 +163,14 @@ struct ReportsTabView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            // Same fill and radius as the widget cards it sits above.
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(.secondarySystemBackground))
-            )
+            // Before iOS 26, the same fill and radius as the widget cards
+            // it sits above.
+            .glassOnIOS26(in: Capsule()) {
+                $0.background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(.secondarySystemBackground))
+                )
+            }
             .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .disabled(pages.isEmpty)

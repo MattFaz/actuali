@@ -1705,6 +1705,9 @@ func budgetResultColor(_ amount: Int, isMasked: Bool) -> Color {
     if isMasked {
         return .primary
     }
+    if CatppuccinAccent.persisted != nil {
+        return CatppuccinAccent.balanceTint(negative: amount < 0)
+    }
     return amount < 0 ? .red : .green
 }
 
