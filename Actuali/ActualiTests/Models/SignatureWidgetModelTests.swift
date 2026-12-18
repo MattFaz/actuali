@@ -119,6 +119,35 @@ struct SignatureWidgetModelTests {
         #expect(fresh.daysInMonth == 31)
     }
 
+    // MARK: - The Home Screen widget
+
+    /// Saved placements are keyed to the kind and their settings hold these
+    /// raw values, so changing any of them resets or drops placements.
+    @Test func kindAndPersistedRawValuesNeverChange() {
+        #expect(ActualiWidgetType.kind == "SignatureDarkWidget")
+        #expect(ActualiWidgetType.allCases.map(\.rawValue) == [
+            "signature", "accountBalances", "categoryBalances", "netWorth", "toBeBudgeted", "upcomingBills",
+            "monthlySpending", "recentTransactions", "topSpending", "dailyBurnRate", "spendingVsLastMonth",
+            "largestTransactions", "overspentAlerts",
+        ])
+        #expect(SignatureVariant.allCases.map(\.rawValue) == ["dark", "dynamic", "oldMoney"])
+    }
+
+    @Test func themeDefaultsToDynamic() {
+        #expect(SignatureVariant.standard == .dynamic)
+    }
+
+    /// Each type shows only its own settings, and Signature, Account
+    /// Balances and Category Balances never share a selection.
+    @Test func eachTypeShowsOnlyItsOwnSettings() {
+        #expect(ActualiWidgetType.signature.settings == [.theme, .signatureAccounts, .signatureCategories])
+        #expect(ActualiWidgetType.accountBalances.settings == [.accounts])
+        #expect(ActualiWidgetType.categoryBalances.settings == [.categories, .progressBars])
+        for type in ActualiWidgetType.allCases where ![.signature, .accountBalances, .categoryBalances].contains(type) {
+            #expect(type.settings.isEmpty, "\(type) has fixed settings")
+        }
+    }
+
     // MARK: - Tabs (7.2, 7.3)
 
     private func tabStore() throws -> SignatureTabStore {
@@ -129,14 +158,14 @@ struct SignatureWidgetModelTests {
     @Test func selectedTabIsReadBackFromTheSharedStore() throws {
         let store = try tabStore()
         let now = date(2026, 12, 7)
-        #expect(store.tab(kind: "SignatureDarkWidget", family: "systemLarge", at: now, calendar: calendar) == .overview)
+        #expect(store.tab(kind: ActualiWidgetType.kind, family: "systemLarge", at: now, calendar: calendar) == .overview)
 
-        store.select(.bills, kind: "SignatureDarkWidget", family: "systemLarge", at: now)
+        store.select(.bills, kind: ActualiWidgetType.kind, family: "systemLarge", at: now)
 
-        #expect(store.tab(kind: "SignatureDarkWidget", family: "systemLarge", at: now.addingTimeInterval(60), calendar: calendar) == .bills)
-        // Another size, or another variant, keeps its own tab.
-        #expect(store.tab(kind: "SignatureDarkWidget", family: "systemSmall", at: now, calendar: calendar) == .overview)
-        #expect(store.tab(kind: "SignatureLightWidget", family: "systemLarge", at: now, calendar: calendar) == .overview)
+        #expect(store.tab(kind: ActualiWidgetType.kind, family: "systemLarge", at: now.addingTimeInterval(60), calendar: calendar) == .bills)
+        // Another size, or another kind, keeps its own tab.
+        #expect(store.tab(kind: ActualiWidgetType.kind, family: "systemSmall", at: now, calendar: calendar) == .overview)
+        #expect(store.tab(kind: "OtherWidget", family: "systemLarge", at: now, calendar: calendar) == .overview)
     }
 
     @Test func selectionLapsesAtTheNextScheduledRefresh() throws {
