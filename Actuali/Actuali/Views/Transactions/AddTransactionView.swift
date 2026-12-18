@@ -963,7 +963,7 @@ struct AddTransactionView: View {
                                     .fontWeight(.semibold)
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
+                            .glassButtonStyle()
                             .accessibilityIdentifier("addTransaction.schedule")
                         }
                         Button {
@@ -973,7 +973,7 @@ struct AddTransactionView: View {
                                 .fontWeight(.semibold)
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .glassButtonStyle(prominent: true)
                         .accessibilityIdentifier("addTransaction.save")
                     }
                     .controlSize(.large)
@@ -2595,7 +2595,7 @@ struct CategoryPickerView: View {
         .navigationTitle("Category")
         .tint(.primary)
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .pinnedBar(edge: .top) {
             PickerSearchBar(text: $searchText, clearButtonIdentifier: "categoryPicker.clearSearch") {
                 CategorySearchField(text: $searchText, isFocused: $searchFocused)
             }

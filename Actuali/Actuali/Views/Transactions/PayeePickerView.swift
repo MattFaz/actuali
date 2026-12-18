@@ -319,7 +319,7 @@ struct PayeePickerView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .pinnedBar(edge: .top) {
                 searchBar
             }
             .navigationTitle("Payee")
@@ -426,9 +426,8 @@ struct PickerSearchBar<Field: View>: View {
         // with `CapsuleSearchField`, so the two can't drift apart.
         .frame(minHeight: 44)
         .padding(.horizontal, 12)
-        .background(.quaternary, in: Capsule())
+        .glassOnIOS26(in: Capsule()) { $0.background(.quaternary, in: Capsule()) }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(.bar)
     }
 }

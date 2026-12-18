@@ -8,20 +8,30 @@ import SwiftUI
 /// say so, instead of letting the user read stale figures as final (GH #126).
 struct InitialSyncBanner: View {
     var body: some View {
-        HStack(spacing: 8) {
+        let label = HStack(spacing: 8) {
             ProgressView()
                 .controlSize(.small)
             Text("Syncing — amounts may not be up to date yet")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
-        .overlay(alignment: .bottom) {
-            Divider()
+        Group {
+            // A glass capsule above the navigation bar on iOS 26, the way
+            // the system shows a transient status; a full-width bar before.
+            if #available(iOS 26.0, *) {
+                label
+                    .glassEffect(.regular, in: Capsule())
+                    .padding(.vertical, 4)
+            } else {
+                label
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.bar)
+                    .overlay(alignment: .bottom) {
+                        Divider()
+                    }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("initialSyncBanner")
