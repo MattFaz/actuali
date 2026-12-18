@@ -44,6 +44,12 @@ final class ReportDetailRangeUITests: XCTestCase {
         let question = app.textFields["askActuali.question"]
         XCTAssertTrue(question.waitForExistence(timeout: 10))
         question.tap()
+        // The suggested total works locally even with a configured, unreachable provider.
+        typeSearchText("How much did I spend last month?", in: question)
+        app.buttons["askActuali.send"].tap()
+        XCTAssertTrue(app.buttons["askActuali.sources.0"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["reportConsent.send"].exists)
+        question.tap()
         typeSearchText("Why did spending jump?", in: question)
         app.buttons["askActuali.send"].tap()
         let send = app.buttons["reportConsent.send"]
