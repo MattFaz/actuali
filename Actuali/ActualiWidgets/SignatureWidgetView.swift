@@ -964,6 +964,12 @@ struct SignatureParts {
                     .lineLimit(1)
                     .fixedSize()
             }
+            // When neither fits, ViewThatFits falls back to its last child;
+            // a fixed-size one would keep its full width and run out of its
+            // box (a long Next Bill name), so the last one truncates instead.
+            Text(text)
+                .font(.system(size: size).width(.condensed))
+                .lineLimit(1)
         }
         .foregroundStyle(theme.muted)
     }
