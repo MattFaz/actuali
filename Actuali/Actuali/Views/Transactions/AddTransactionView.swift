@@ -400,7 +400,11 @@ struct AddTransactionView: View {
                     // would drop the balance subtitle and the section title.
                     Toggle(isOn: Binding(
                         get: { selectedAccountId == account.id },
-                        set: { if $0 { selectedAccountId = account.id } }
+                        set: {
+                            if $0 {
+                                selectedAccountId = account.id
+                            }
+                        }
                     )) {
                         Text(account.name)
                         Text(budgetStore.displayBalance(account.balance))
@@ -2614,7 +2618,9 @@ struct CategoryPickerView: View {
         // Every autofocusing caller presents this in a sheet. Focus taken
         // as it appears raises the keyboard together with the sheet.
         .onAppear {
-            if autofocusSearch { searchFocused = true }
+            if autofocusSearch {
+                searchFocused = true
+            }
         }
     }
 
