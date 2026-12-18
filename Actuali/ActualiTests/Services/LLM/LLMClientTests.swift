@@ -659,13 +659,36 @@ struct AIContextTests {
     }
 
     @Test(arguments: LLMProvider.allCases)
+    func askSchemaMatchesSpendingHistory(_ provider: LLMProvider) throws {
+        let context = AIContext(access: .init(feature: .askActuali), provided: .init(question: "How much did I spend last month?"), budget: StubBudget([]))
+        for last: AskActuali? in [nil, .bills, .spending(.init())] {
+            let prompt = AskActualiAI.prompt(context, provider: provider, after: last)
+            let schema = try #require(JSONSerialization.jsonObject(with: prompt.schema) as? [String: Any])
+            let fields = ["intent", "period", "filter", "value", "excluding"]
+            #expect(schema["required"] as? [String] == fields)
+            #expect(schema["x-order"] as? [String] == (provider.isOnDevice ? fields : nil))
+            let properties = try #require(schema["properties"] as? [String: [String: Any]])
+            let canInherit = last == .spending(.init())
+            for field in ["period", "filter"] {
+                let choices = try #require(properties[field]?["enum"] as? [String])
+                #expect(choices.contains("inherit") == canInherit)
+            }
+            #expect(prompt.system.contains("inherit") == canInherit)
+            #expect(prompt.system.contains(#"How much did I spend last month? => spending, previous, all, "", none"#))
+            if provider.isOnDevice, #available(iOS 26, *) {
+                _ = try JSONDecoder().decode(GenerationSchema.self, from: prompt.schema)
+            }
+        }
+    }
+
+    @Test(arguments: LLMProvider.allCases)
     func askSendsOnlyCurrentQuestion(_ provider: LLMProvider) async throws {
         let budget = StubBudget([hidden] + categories)
         let access = AIDataAccess(feature: .askActuali)
         let context = AIContext(access: access, provided: .init(question: "How did lunch compare?", transactionDescription: "Private", photos: images), budget: budget)
         #expect(budget.reads == 0)
         #expect(AIManifest(access: access, context: context).lines == [.init(data: .question, count: 1)])
-        let prompt = AskActualiAI.prompt(context)
+        let prompt = AskActualiAI.prompt(context, provider: provider, after: nil)
         #expect(prompt.images.isEmpty)
         let text = try await requestText(prompt, provider: provider)
         #expect(text.contains("How did lunch compare?"))

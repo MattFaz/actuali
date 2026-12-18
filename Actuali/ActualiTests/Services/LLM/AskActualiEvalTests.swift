@@ -22,6 +22,14 @@ struct AskActualiEvalTests {
     func interpretQuestions() async throws {
         let feature = AIFeature.askActuali
         let cases: [(String, AskActuali?)] = [
+            ("How much did I spend last month?", .spending(.init(period: .previous))),
+            ("What did I spend last month?", .spending(.init(period: .previous))),
+            ("what did i spend last month", .spending(.init(period: .previous))),
+            ("What have I spent this month?", .spending(.init(period: .current))),
+            ("Total spending last month", .spending(.init(period: .previous))),
+            ("Show me my expenses for last month", .spending(.init(period: .previous))),
+            ("How much did I spend compared to last month?", .spending(.init(period: .comparison))),
+            ("How much did I spend in March?", nil),
             ("Compare last month and this months grocery spend", .spending(.init(filter: .category("Groceries"), period: .comparison))),
             ("How much went to Starbucks last month?", .spending(.init(filter: .payee("Starbucks"), period: .previous))),
             ("Can I swing a $35 purchase?", .afford(cents: 3500)),
@@ -75,7 +83,7 @@ struct AskActualiEvalTests {
                     var problems: [String] = []
                     var cost: Double?
                     do {
-                        let reply = try await client.completeReport(AskActualiAI.prompt(context), provider: config.provider)
+                        let reply = try await client.completeReport(AskActualiAI.prompt(context, provider: config.provider, after: nil), provider: config.provider)
                         cost = reply.usage.costUSD(at: config.provider.prices(for: config.model))
                         let result = AskActualiAI.query(reply.text, question: text, after: nil, format: .commaDot, currency: "AUD", categories: ["Groceries"], payees: ["Starbucks"])
                         if result != expected {
