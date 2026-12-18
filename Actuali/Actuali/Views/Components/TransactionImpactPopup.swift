@@ -44,8 +44,11 @@ private struct TransactionImpactCard: View {
 
     @State private var stage = Stage.before
 
+    /// The change's direction, colored like a balance: red or green, or
+    /// Catppuccin's Red and Green while an accent is on, so a red or peach
+    /// accent can't make money in read as money out.
     private var accent: Color {
-        cue.isExpense ? .red : .green
+        balanceColor(for: cue.deltaCents)
     }
 
     /// The month is named only when it isn't the current one, so a change to
@@ -86,7 +89,7 @@ private struct TransactionImpactCard: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .modifier(TransactionImpactGlass())
+        .modifier(TransactionImpactGlass(tint: budgetStore.accent?.color ?? .accentColor))
         .contentShape(Capsule())
         .onTapGesture {
             budgetStore.dismissTransactionImpactCues()
@@ -111,12 +114,18 @@ private struct TransactionImpactCard: View {
 /// A Liquid Glass capsule on iOS 26 and a material before that, with enough
 /// backing to stay readable over list rows.
 private struct TransactionImpactGlass: ViewModifier {
+    /// Passed in, not read from `Color.accentColor`: glass resolves that to
+    /// the asset's purple rather than the Catppuccin accent set with `.tint`.
+    let tint: Color
+
     func body(content: Content) -> some View {
         Group {
             if #available(iOS 26.0, *) {
-                content.glassEffect(.regular.tint(Color.accentColor.opacity(0.18)).interactive(), in: .capsule)
+                content.glassEffect(.regular.tint(tint.opacity(0.18)).interactive(), in: .capsule)
             } else {
-                content.background(.regularMaterial, in: Capsule())
+                content
+                    .background(.regularMaterial, in: Capsule())
+                    .background(tint.opacity(0.18), in: Capsule())
             }
         }
         .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
