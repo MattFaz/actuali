@@ -37,7 +37,6 @@ struct AccountDetailView: View {
     /// by the source itself: an `isPresented` sheet built its content before
     /// a source set alongside the flag had reached it.
     @Namespace private var addTransactionNamespace
-    @State private var toolbarAddSourceID = UUID()
     @State private var addTransactionSource: AddTransactionSource?
     @State private var showingReconcile = false
     @State private var reconciliationTarget: Int?
@@ -995,22 +994,16 @@ struct AccountDetailView: View {
 
     @ToolbarContentBuilder
     private var accountToolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            if isSelecting {
+        // No + up here: the floating button opens the same sheet, and three
+        // buttons beside a long account name made iOS drop the menu.
+        if isSelecting {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Done") {
                     withAnimation {
                         isSelecting = false
                         selectedTransactionIds.removeAll()
                     }
                 }
-            } else {
-                Button {
-                    addTransactionSource = AddTransactionSource(id: toolbarAddSourceID)
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel("Add Transaction")
-                .matchedTransitionSource(id: toolbarAddSourceID, in: addTransactionNamespace)
             }
         }
         // An explicit menu rather than `.secondaryAction` items: iOS draws
