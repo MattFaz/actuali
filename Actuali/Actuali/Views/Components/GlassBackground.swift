@@ -54,18 +54,20 @@ extension View {
         }
     }
 
-    /// Glass buttons for a floating action bar on iOS 26, bordered before.
+    /// Glass buttons for a floating action bar on iOS 26, bordered before. A
+    /// prominent one's label takes the accent's own text colour, since white
+    /// doesn't read on Mocha's pastel accents in dark mode.
     @ViewBuilder
     func glassButtonStyle(prominent: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             if prominent {
-                buttonStyle(.glassProminent)
+                buttonStyle(.glassProminent).foregroundStyle(CatppuccinAccent.onPersistedAccent)
             } else {
                 buttonStyle(.glass)
             }
         } else {
             if prominent {
-                buttonStyle(.borderedProminent)
+                buttonStyle(.borderedProminent).foregroundStyle(CatppuccinAccent.onPersistedAccent)
             } else {
                 buttonStyle(.bordered)
             }

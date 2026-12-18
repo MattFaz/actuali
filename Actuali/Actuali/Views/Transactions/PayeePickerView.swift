@@ -319,8 +319,11 @@ struct PayeePickerView: View {
                     }
                 }
             }
-            .pinnedBar(edge: .top) {
-                searchBar
+            // Not a pinnedBar: a field in a safeAreaBar drops the select-all
+            // TextSelection write, so typing appended to the pre-filled name
+            // again (GH #486).
+            .safeAreaInset(edge: .top, spacing: 0) {
+                searchBar.background(.bar)
             }
             .navigationTitle("Payee")
             .navigationBarTitleDisplayMode(.inline)
