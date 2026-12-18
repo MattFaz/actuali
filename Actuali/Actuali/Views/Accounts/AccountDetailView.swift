@@ -994,18 +994,6 @@ struct AccountDetailView: View {
     }
 
     @ToolbarContentBuilder
-    private var runningBalanceToolbarItem: some ToolbarContent {
-        ToolbarItem(placement: .secondaryAction) {
-            Toggle(isOn: $budgetStore.showAccountRunningBalance) {
-                Label(
-                    "Show Running Balance",
-                    systemImage: showRunningBalance ? "eye" : "eye.slash"
-                )
-            }
-        }
-    }
-
-    @ToolbarContentBuilder
     private var accountToolbarContent: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             if isSelecting {
@@ -1025,73 +1013,70 @@ struct AccountDetailView: View {
                 .matchedTransitionSource(id: toolbarAddSourceID, in: addTransactionNamespace)
             }
         }
-        if !isSelecting {
-            ToolbarItem(placement: .secondaryAction) {
-                Button {
-                    withAnimation { isSelecting = true }
-                } label: {
-                    Label("Select Transactions", systemImage: "checkmark.circle")
+        // An explicit menu rather than `.secondaryAction` items: iOS draws
+        // the icons of an automatic overflow menu in the accent color, unlike
+        // every other menu in the app.
+        MoreToolbarMenu {
+            Section {
+                if !isSelecting {
+                    Button {
+                        withAnimation { isSelecting = true }
+                    } label: {
+                        Label("Select Transactions", systemImage: "checkmark.circle")
+                    }
+                }
+                if WalletImportView.isSupported {
+                    Button {
+                        showingWalletImport = true
+                    } label: {
+                        Label("Import from Wallet", systemImage: "wallet.pass")
+                    }
+                }
+                if budgetStore.unreviewedCount(forAccountId: account.id) > 0 {
+                    Button {
+                        budgetStore.markAccountReviewed(account.id)
+                    } label: {
+                        Label(String(localized: "Mark All Reviewed"), systemImage: "checkmark.circle")
+                    }
+                    .accessibilityIdentifier("accountDetail.markAllReviewed")
+                }
+                if budgetStore.bankSyncAccount(forAccountId: account.id) != nil {
+                    Button {
+                        Task { await budgetStore.runBankSync(accountIds: [account.id]) }
+                    } label: {
+                        Label("Sync from Bank", systemImage: "building.columns")
+                    }
+                    .disabled(budgetStore.isBankSyncing)
                 }
             }
-        }
-        if WalletImportView.isSupported {
-            ToolbarItem(placement: .secondaryAction) {
-                Button {
-                    showingWalletImport = true
-                } label: {
-                    Label("Import from Wallet", systemImage: "wallet.pass")
+            Section {
+                Toggle(isOn: $budgetStore.showTransactionStatusFilters) {
+                    Label("Status Filters", systemImage: "line.3.horizontal.decrease.circle")
                 }
-            }
-        }
-        if budgetStore.unreviewedCount(forAccountId: account.id) > 0 {
-            ToolbarItem(placement: .secondaryAction) {
-                Button {
-                    budgetStore.markAccountReviewed(account.id)
-                } label: {
-                    Label(String(localized: "Mark All Reviewed"), systemImage: "checkmark.circle")
+                TransactionGroupingToggle()
+                UpcomingSchedulesVisibilityToggle()
+                if note.supported {
+                    Toggle(isOn: $hideNotes) {
+                        Label(
+                            "Hide Notes",
+                            systemImage: hideNotes ? "eye.slash" : "eye"
+                        )
+                    }
+                    .accessibilityIdentifier("accountDetails.notesVisibility")
                 }
-                .accessibilityIdentifier("accountDetail.markAllReviewed")
-            }
-        }
-        if budgetStore.bankSyncAccount(forAccountId: account.id) != nil {
-            ToolbarItem(placement: .secondaryAction) {
-                Button {
-                    Task { await budgetStore.runBankSync(accountIds: [account.id]) }
-                } label: {
-                    Label("Sync from Bank", systemImage: "building.columns")
-                }
-                .disabled(budgetStore.isBankSyncing)
-            }
-        }
-        ToolbarItem(placement: .secondaryAction) {
-            Toggle(isOn: $budgetStore.showTransactionStatusFilters) {
-                Label("Status Filters", systemImage: "line.3.horizontal.decrease.circle")
-            }
-        }
-        ToolbarItem(placement: .secondaryAction) {
-            TransactionGroupingToggle()
-        }
-        ToolbarItem(placement: .secondaryAction) {
-            UpcomingSchedulesVisibilityToggle()
-        }
-
-        if note.supported {
-            ToolbarItem(placement: .secondaryAction) {
-                Toggle(isOn: $hideNotes) {
+                Toggle(isOn: $budgetStore.showAccountRunningBalance) {
                     Label(
-                        "Hide Notes",
-                        systemImage: hideNotes ? "eye.slash" : "eye"
+                        "Show Running Balance",
+                        systemImage: showRunningBalance ? "eye" : "eye.slash"
                     )
                 }
-                .accessibilityIdentifier("accountDetails.notesVisibility")
             }
-        }
-
-        ToolbarItem(placement: .secondaryAction) {
-            Button {
-                showingReconcile = true
-            } label: {
-                Label("Reconcile", systemImage: "lock.fill")
+            Section {
+                Button {
+                    showingReconcile = true
+                } label: {
+                    Label("Reconcile", systemImage: "lock.fill")
+                }
             }
         }
     }
@@ -1181,7 +1166,6 @@ struct AccountDetailView: View {
                 .accessibilityElement(children: .combine)
             }
             accountToolbarContent
-            runningBalanceToolbarItem
         }
         .safeAreaInset(edge: .bottom) {
             if isSelecting, let pager {
