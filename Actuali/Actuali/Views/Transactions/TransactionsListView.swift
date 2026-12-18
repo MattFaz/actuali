@@ -255,15 +255,13 @@ struct TransactionsListView: View {
                 }
                 .accessibilityIdentifier("transactions.selectionMode")
             }
-            ToolbarItem(placement: .secondaryAction) {
+            // An explicit menu, as on the account screen, so its icons
+            // aren't drawn in the accent color.
+            MoreToolbarMenu {
                 Toggle(isOn: $budgetStore.showTransactionStatusFilters) {
                     Label("Status Filters", systemImage: "line.3.horizontal.decrease.circle")
                 }
-            }
-            ToolbarItem(placement: .secondaryAction) {
                 TransactionGroupingToggle()
-            }
-            ToolbarItem(placement: .secondaryAction) {
                 UpcomingSchedulesVisibilityToggle()
             }
         }
@@ -427,10 +425,8 @@ struct TransactionPagingSentinel: View {
 
 /// Flat-vs-grouped switch for the transaction list toolbars.
 ///
-/// A Toggle rather than the Picker Settings uses: `.secondaryAction` silently
-/// drops a Picker when it collapses into the `…` menu (inline or not), while a
-/// Toggle renders — same as the "Status Filters" switch beside it.
-/// The mode only has two cases, so nothing is lost.
+/// A Toggle rather than the Picker Settings uses, like the "Status Filters"
+/// switch beside it: the mode only has two cases, so nothing is lost.
 struct TransactionGroupingToggle: View {
     @EnvironmentObject private var budgetStore: BudgetStore
 
