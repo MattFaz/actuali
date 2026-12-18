@@ -144,13 +144,13 @@ struct ReceiptReviewView: View {
         } else if currentPage == drafts.count {
             summaryPage
                 .disabled(isSaving)
-                .safeAreaInset(edge: .bottom) { pageBar(index: currentPage) }
+                .pinnedBar(edge: .bottom) { pageBar(index: currentPage) }
         } else {
             orderPage($drafts[currentPage], index: currentPage)
                 // A new order starts at its top, not where the last was scrolled to.
                 .id(drafts[currentPage].id)
                 .disabled(isSaving)
-                .safeAreaInset(edge: .bottom) { pageBar(index: currentPage) }
+                .pinnedBar(edge: .bottom) { pageBar(index: currentPage) }
         }
     }
 
@@ -534,7 +534,7 @@ struct ReceiptReviewView: View {
             HStack(spacing: 12) {
                 if index > 0 {
                     Button(String(localized: "Back")) { page = index - 1 }
-                        .buttonStyle(.bordered)
+                        .glassButtonStyle()
                         .accessibilityIdentifier("receiptImport.back")
                 }
                 // Several orders go on to the summary, which saves them.
@@ -544,7 +544,7 @@ struct ReceiptReviewView: View {
                     } label: {
                         Text(String(localized: "Next")).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .glassButtonStyle(prominent: true)
                     .accessibilityIdentifier("receiptImport.next")
                 } else {
                     Button {
@@ -552,7 +552,7 @@ struct ReceiptReviewView: View {
                     } label: {
                         Text(String(localized: "Save")).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .glassButtonStyle(prominent: true)
                     .accessibilityIdentifier("receiptImport.save")
                 }
             }
@@ -560,7 +560,6 @@ struct ReceiptReviewView: View {
             .disabled(isSaving)
         }
         .padding()
-        .background(.bar)
     }
 
     /// Joins this order onto the one before it, for photos of one order the

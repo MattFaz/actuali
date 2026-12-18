@@ -394,16 +394,47 @@ final class BudgetDisplayStyleUITests: XCTestCase {
         XCTAssertTrue(groceries.waitForExistence(timeout: 10))
         groceries.tap()
 
-        XCTAssertTrue(app.navigationBars["Edit Category"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.textFields["categoryEditor.name"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["categoryEditor.note"].waitForExistence(timeout: 5))
+        // Actua's layout: the balance up top, the actions and settings
+        // below, then the month's recent activity.
+        XCTAssertTrue(app.navigationBars["Groceries"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["categoryDetails.balance"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["categoryEditor.currentAmount"].exists)
         XCTAssertTrue(
             app.descendants(matching: .any)["categoryEditor.quickAssignHeader"]
                 .waitForExistence(timeout: 5)
         )
-        XCTAssertFalse(app.buttons["This Month's Transactions"].exists)
-        XCTAssertFalse(app.buttons["All Transactions"].exists)
-        XCTAssertFalse(app.staticTexts["Actions"].exists)
+        XCTAssertTrue(app.buttons["categoryEditor.note"].waitForExistence(timeout: 5))
+        let allTransactions = app.buttons["categoryDetails.allTransactions"]
+        if !allTransactions.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(allTransactions.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testCategoryDetailsRenamesFromTheMoreMenu() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-budgetDisplayStyle", "clean", "-initialTab", "1",
+        ]
+        app.launch()
+
+        let groceries = app.buttons["Details for Groceries"].firstMatch
+        XCTAssertTrue(groceries.waitForExistence(timeout: 10))
+        groceries.tap()
+        XCTAssertTrue(app.navigationBars["Groceries"].waitForExistence(timeout: 10))
+
+        app.navigationBars["Groceries"].buttons["More"].tap()
+        let rename = app.buttons["categoryDetails.rename"]
+        XCTAssertTrue(rename.waitForExistence(timeout: 5))
+        rename.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "Food Shopping")
+        app.alerts.buttons["Save"].tap()
+
+        XCTAssertTrue(app.navigationBars["Food Shopping"].waitForExistence(timeout: 5),
+                      "the title follows the rename while the sheet stays open")
     }
 
     @MainActor
