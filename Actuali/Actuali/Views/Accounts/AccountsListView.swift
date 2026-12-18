@@ -906,6 +906,7 @@ struct AccountsListView: View {
                         } label: {
                             Image(systemName: "plus")
                         }
+                        .tint(.primary)
                         .accessibilityLabel(String(localized: "accounts.add.title"))
                     }
                 }
@@ -996,7 +997,7 @@ struct AccountsListView: View {
                     } label: {
                         Image(systemName: "ellipsis")
                     }
-                    // Neutral like MoreToolbarMenu, not the accent color.
+                    // Toolbar icons stay neutral, like MoreToolbarMenu, not the accent color.
                     .tint(.primary)
                     .accessibilityLabel(String(localized: "Accounts options"))
                     .accessibilityHint(String(localized: "Account list display options"))
@@ -1021,6 +1022,7 @@ struct AccountsListView: View {
                                         .offset(x: 6, y: -6)
                                 }
                         }
+                        .tint(.primary)
                         .accessibilityLabel(String(localized: "Review"))
                         .accessibilityValue([
                             pendingCount > 0 ? String(localized: "\(pendingCount) pending") : nil,
