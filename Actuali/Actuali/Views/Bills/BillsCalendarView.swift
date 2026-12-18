@@ -466,14 +466,7 @@ struct BillsCalendarView: View {
                     activeFilter = filter
                 } label: {
                     Text(filter.label)
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(
-                            activeFilter == filter ? Color.accentColor : Color(uiColor: .tertiarySystemFill),
-                            in: Capsule()
-                        )
-                        .foregroundStyle(activeFilter == filter ? Color.white : Color.primary)
+                        .filterChip(isSelected: activeFilter == filter, unselectedFill: Color(uiColor: .tertiarySystemFill))
                 }
                 .buttonStyle(.plain)
             }
@@ -528,11 +521,7 @@ struct BillsCalendarView: View {
                         .frame(maxWidth: 160)
                 }
             }
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(isActive ? Color.accentColor : Color(uiColor: .tertiarySystemFill), in: Capsule())
-            .foregroundStyle(isActive ? Color.white : Color.primary)
+            .filterChip(isSelected: isActive, unselectedFill: Color(uiColor: .tertiarySystemFill))
         }
         .accessibilityLabel("Account")
         .accessibilityValue(accountFilterLabel ?? String(localized: "All Accounts"))

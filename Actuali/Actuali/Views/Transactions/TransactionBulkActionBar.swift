@@ -87,8 +87,7 @@ struct TransactionBulkActionBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .shadow(radius: 4)
+        .floatingGlass(in: RoundedRectangle(cornerRadius: 26, style: .continuous), fallback: .ultraThinMaterial)
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .contentShape(Rectangle())
