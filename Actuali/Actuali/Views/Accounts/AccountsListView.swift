@@ -996,6 +996,8 @@ struct AccountsListView: View {
                     } label: {
                         Image(systemName: "ellipsis")
                     }
+                    // Neutral like MoreToolbarMenu, not the accent color.
+                    .tint(.primary)
                     .accessibilityLabel(String(localized: "Accounts options"))
                     .accessibilityHint(String(localized: "Account list display options"))
                     .accessibilityIdentifier("accounts.optionsMenu")

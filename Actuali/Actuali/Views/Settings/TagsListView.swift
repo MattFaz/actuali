@@ -126,6 +126,8 @@ struct TagsListView: View {
                 } label: {
                     Image(systemName: "ellipsis")
                 }
+                // Neutral like MoreToolbarMenu, not the accent color.
+                .tint(.primary)
                 .accessibilityIdentifier("tagsList.menuButton")
             }
         }
