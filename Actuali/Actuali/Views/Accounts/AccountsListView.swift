@@ -1223,13 +1223,13 @@ private struct AccountTransactionsScreen: View {
 /// Green over positive, red over negative, primary at exactly zero — shared
 /// by every balance-displaying view so the copies don't drift.
 func balanceColor(for balance: Int) -> Color {
-    if balance > 0 {
-        return .green
+    if balance == 0 {
+        return .primary
     }
-    if balance < 0 {
-        return .red
+    if CatppuccinAccent.persisted != nil {
+        return CatppuccinAccent.balanceTint(negative: balance < 0)
     }
-    return .primary
+    return balance < 0 ? .red : .green
 }
 
 private extension [Account] {

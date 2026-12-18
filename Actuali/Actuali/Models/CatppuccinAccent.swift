@@ -60,6 +60,23 @@ enum CatppuccinAccent: String, CaseIterable, Identifiable {
         UIColor { $0.userInterfaceStyle == .dark ? Self.ui(0x1e1e2e) : .white }
     }
 
+    /// Catppuccin's Green or Red for a balance's sign, as Actua's Catppuccin
+    /// themes do on Android: they match the theme and still read as money in
+    /// and money out, whichever accent is chosen.
+    static func balanceTint(negative: Bool) -> Color {
+        (negative ? red : green).color
+    }
+
+    /// The same Green and Red for the budget statuses that mean on track or
+    /// overspent; nil keeps a state's own hue (gray, amber, blue).
+    static func statusTint(for state: CategoryProgressState) -> Color? {
+        switch state {
+        case .overspent: red.color
+        case .funded, .spending, .goalReached: green.color
+        case .unassigned, .spent, .goalInProgress, .goalOverfunded: nil
+        }
+    }
+
     /// The saved choice, for UIKit views (the amount keypad) that are built
     /// outside SwiftUI's tint; nil keeps the app's own accent.
     static var persisted: CatppuccinAccent? {

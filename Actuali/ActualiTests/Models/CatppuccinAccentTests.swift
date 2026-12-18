@@ -34,4 +34,14 @@ struct CatppuccinAccentTests {
         #expect(hex(CatppuccinAccent.blue.onAccentUIColor, dark: false) == 0xffffff)
         #expect(hex(CatppuccinAccent.blue.onAccentUIColor, dark: true) == 0x1e1e2e)
     }
+
+    @Test func onlyOnTrackAndOverspentStatusesTakeGreenAndRed() {
+        #expect(CatppuccinAccent.statusTint(for: .funded) != nil)
+        #expect(CatppuccinAccent.statusTint(for: .goalReached) != nil)
+        #expect(CatppuccinAccent.statusTint(for: .overspent) != nil)
+        #expect(CatppuccinAccent.statusTint(for: .goalInProgress) == nil)
+        #expect(CatppuccinAccent.statusTint(for: .spent) == nil)
+        #expect(hex(UIColor(CatppuccinAccent.balanceTint(negative: false)), dark: false) == 0x40a02b)
+        #expect(hex(UIColor(CatppuccinAccent.balanceTint(negative: true)), dark: true) == 0xf38ba8)
+    }
 }
