@@ -54,7 +54,8 @@ struct SignatureDarkConfigurationIntent: WidgetConfigurationIntent {
     @Parameter(title: "Type", default: .signature)
     var type: ActualiWidgetType
 
-    /// Default `SignatureVariant.standard`.
+    /// `SignatureVariant.standard`, spelled out: App Intents takes only a
+    /// literal default.
     @Parameter(title: "Theme", default: .dynamic)
     var theme: SignatureVariant
 
@@ -141,19 +142,19 @@ struct ActualiEntry: TimelineEntry {
 
     var date: Date {
         switch content {
-        case let .signature(entry, _): entry.date
-        case let .accountBalances(entry): entry.date
-        case let .categoryBalances(entry): entry.date
-        case let .netWorth(entry): entry.date
-        case let .toBeBudgeted(entry): entry.date
-        case let .upcomingBills(entry): entry.date
-        case let .monthlySpending(entry): entry.date
-        case let .recentTransactions(entry): entry.date
-        case let .topSpending(entry): entry.date
-        case let .dailyBurnRate(entry): entry.date
-        case let .spendingVsLastMonth(entry): entry.date
-        case let .largestTransactions(entry): entry.date
-        case let .overspentAlerts(entry): entry.date
+        case .signature(let entry, _): entry.date
+        case .accountBalances(let entry): entry.date
+        case .categoryBalances(let entry): entry.date
+        case .netWorth(let entry): entry.date
+        case .toBeBudgeted(let entry): entry.date
+        case .upcomingBills(let entry): entry.date
+        case .monthlySpending(let entry): entry.date
+        case .recentTransactions(let entry): entry.date
+        case .topSpending(let entry): entry.date
+        case .dailyBurnRate(let entry): entry.date
+        case .spendingVsLastMonth(let entry): entry.date
+        case .largestTransactions(let entry): entry.date
+        case .overspentAlerts(let entry): entry.date
         }
     }
 }
@@ -211,10 +212,9 @@ struct ActualiProvider: AppIntentTimelineProvider {
         return [ActualiEntry(content)]
     }
 
-    /// The gallery's and edit sheet's preview: each type's sample, never the
-    /// user's figures.
+    /// The gallery's preview: each type's sample, never the user's figures.
     private func sample(for configuration: SignatureDarkConfigurationIntent) -> ActualiEntry {
-        ActualiEntry(switch configuration.type {
+        let content: ActualiEntry.Content = switch configuration.type {
         case .signature: .signature(.sample(tab: .overview), theme: configuration.theme)
         case .accountBalances: .accountBalances(.sample)
         case .categoryBalances: .categoryBalances(.sample)
@@ -228,7 +228,8 @@ struct ActualiProvider: AppIntentTimelineProvider {
         case .spendingVsLastMonth: .spendingVsLastMonth(.sample)
         case .largestTransactions: .largestTransactions(.sample)
         case .overspentAlerts: .overspentAlerts(.sample)
-        })
+        }
+        return ActualiEntry(content)
     }
 }
 
@@ -240,19 +241,19 @@ struct ActualiWidgetView: View {
 
     var body: some View {
         switch entry.content {
-        case let .signature(entry, theme): SignatureWidgetView(entry: entry, variant: theme)
-        case let .accountBalances(entry): AccountBalanceWidgetView(entry: entry)
-        case let .categoryBalances(entry): CategoryBalanceWidgetView(entry: entry)
-        case let .netWorth(entry): NetWorthWidgetView(entry: entry)
-        case let .toBeBudgeted(entry): ToBeBudgetedWidgetView(entry: entry)
-        case let .upcomingBills(entry): UpcomingBillsWidgetView(entry: entry)
-        case let .monthlySpending(entry): SpendingSummaryWidgetView(entry: entry)
-        case let .recentTransactions(entry): RecentTransactionsWidgetView(entry: entry)
-        case let .topSpending(entry): TopSpendingWidgetView(entry: entry)
-        case let .dailyBurnRate(entry): DailyBurnRateWidgetView(entry: entry)
-        case let .spendingVsLastMonth(entry): SpendingComparisonWidgetView(entry: entry)
-        case let .largestTransactions(entry): LargestTransactionsWidgetView(entry: entry)
-        case let .overspentAlerts(entry): OverspentAlertsWidgetView(entry: entry)
+        case .signature(let entry, let theme): SignatureWidgetView(entry: entry, variant: theme)
+        case .accountBalances(let entry): AccountBalanceWidgetView(entry: entry)
+        case .categoryBalances(let entry): CategoryBalanceWidgetView(entry: entry)
+        case .netWorth(let entry): NetWorthWidgetView(entry: entry)
+        case .toBeBudgeted(let entry): ToBeBudgetedWidgetView(entry: entry)
+        case .upcomingBills(let entry): UpcomingBillsWidgetView(entry: entry)
+        case .monthlySpending(let entry): SpendingSummaryWidgetView(entry: entry)
+        case .recentTransactions(let entry): RecentTransactionsWidgetView(entry: entry)
+        case .topSpending(let entry): TopSpendingWidgetView(entry: entry)
+        case .dailyBurnRate(let entry): DailyBurnRateWidgetView(entry: entry)
+        case .spendingVsLastMonth(let entry): SpendingComparisonWidgetView(entry: entry)
+        case .largestTransactions(let entry): LargestTransactionsWidgetView(entry: entry)
+        case .overspentAlerts(let entry): OverspentAlertsWidgetView(entry: entry)
         }
     }
 }

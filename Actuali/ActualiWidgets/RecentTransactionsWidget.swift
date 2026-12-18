@@ -1,20 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-struct RecentTransactionsWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(
-            kind: "RecentTransactionsWidget",
-            provider: RecentTransactionsProvider()
-        ) { entry in
-            RecentTransactionsWidgetView(entry: entry)
-        }
-        .configurationDisplayName(String(localized: "Recent Transactions"))
-        .description(String(localized: "Your latest transactions across all accounts."))
-        .supportedFamilies(WidgetFamily.systemFamilies())
-    }
-}
-
 struct RecentTransactionsEntry: TimelineEntry {
     let date: Date
     let balancesHidden: Bool
@@ -33,21 +19,8 @@ struct RecentTransactionsEntry: TimelineEntry {
     )
 }
 
-struct RecentTransactionsProvider: TimelineProvider {
-    func placeholder(in context: Context) -> RecentTransactionsEntry {
-        .sample
-    }
-
-    func getSnapshot(in context: Context, completion: @escaping (RecentTransactionsEntry) -> Void) {
-        completion(context.isPreview ? .sample : currentEntry(for: context.family))
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<RecentTransactionsEntry>) -> Void) {
-        let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [currentEntry(for: context.family)], policy: .after(nextMidnight)))
-    }
-
-    private func currentEntry(for family: WidgetFamily) -> RecentTransactionsEntry {
+extension RecentTransactionsEntry {
+    static func current(for family: WidgetFamily) -> RecentTransactionsEntry {
         let limit = WidgetRowLimits.recentTransactions.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {

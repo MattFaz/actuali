@@ -1,20 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-struct DailyBurnRateWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(
-            kind: "DailyBurnRateWidget",
-            provider: DailyBurnRateProvider()
-        ) { entry in
-            DailyBurnRateWidgetView(entry: entry)
-        }
-        .configurationDisplayName(String(localized: "Daily Burn Rate"))
-        .description(String(localized: "What you spend per day this month, and what you can still spend."))
-        .supportedFamilies(WidgetFamily.systemFamilies())
-    }
-}
-
 struct DailyBurnRateEntry: TimelineEntry {
     let date: Date
     /// nil leaves the widget to its empty state.
@@ -46,23 +32,10 @@ struct DailyBurnRateEntry: TimelineEntry {
     )
 }
 
-struct DailyBurnRateProvider: TimelineProvider {
-    func placeholder(in context: Context) -> DailyBurnRateEntry {
-        .sample
-    }
-
-    func getSnapshot(in context: Context, completion: @escaping (DailyBurnRateEntry) -> Void) {
-        completion(context.isPreview ? .sample : currentEntry())
-    }
-
+extension DailyBurnRateEntry {
     /// Both rates divide by today's day number, so they go stale at midnight
     /// even without new data; the app's write reloads them sooner.
-    func getTimeline(in context: Context, completion: @escaping (Timeline<DailyBurnRateEntry>) -> Void) {
-        let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [currentEntry()], policy: .after(nextMidnight)))
-    }
-
-    private func currentEntry() -> DailyBurnRateEntry {
+    static func current() -> DailyBurnRateEntry {
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {
             return DailyBurnRateEntry(date: .now, formattedAverageSpendPerDay: nil, formattedSafeDailyRate: nil, isOverbudget: false)

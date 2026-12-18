@@ -1,20 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-struct UpcomingBillsWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(
-            kind: "UpcomingBillsWidget",
-            provider: UpcomingBillsProvider()
-        ) { entry in
-            UpcomingBillsWidgetView(entry: entry)
-        }
-        .configurationDisplayName(String(localized: "Upcoming Bills"))
-        .description(String(localized: "Scheduled bills and upcoming transactions."))
-        .supportedFamilies(WidgetFamily.systemFamilies())
-    }
-}
-
 struct UpcomingBillsEntry: TimelineEntry {
     let date: Date
     let balancesHidden: Bool
@@ -33,21 +19,8 @@ struct UpcomingBillsEntry: TimelineEntry {
     )
 }
 
-struct UpcomingBillsProvider: TimelineProvider {
-    func placeholder(in context: Context) -> UpcomingBillsEntry {
-        .sample
-    }
-
-    func getSnapshot(in context: Context, completion: @escaping (UpcomingBillsEntry) -> Void) {
-        completion(context.isPreview ? .sample : currentEntry(for: context.family))
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<UpcomingBillsEntry>) -> Void) {
-        let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [currentEntry(for: context.family)], policy: .after(nextMidnight)))
-    }
-
-    private func currentEntry(for family: WidgetFamily) -> UpcomingBillsEntry {
+extension UpcomingBillsEntry {
+    static func current(for family: WidgetFamily) -> UpcomingBillsEntry {
         let limit = WidgetRowLimits.upcomingBills.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {

@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-// Preview-only states for the Signature widgets, one preview per family.
+// Preview-only states for the Signature type, one preview per family.
 // Each timeline steps through the same states, so a timeline index names one
 // state everywhere:
 // 0 Overview, 1 Budget, 2 Bills, 3 Overview without a payday, 4 Bills
@@ -29,36 +29,69 @@ private enum SignaturePreviewStates {
     }
 }
 
-// Dark only; the audit sheets below cover Light and Old Money.
+// Purple Dark only; the audit sheets below cover the other themes.
 #Preview("Dark Small", as: .systemSmall) {
-    SignatureDarkWidget()
+    ActualiWidget()
 } timeline: {
     for entry in SignaturePreviewStates.all {
-        entry
+        ActualiEntry(.signature(entry, theme: .dark))
     }
 }
 
 #Preview("Dark Medium", as: .systemMedium) {
-    SignatureDarkWidget()
+    ActualiWidget()
 } timeline: {
     for entry in SignaturePreviewStates.all {
-        entry
+        ActualiEntry(.signature(entry, theme: .dark))
     }
 }
 
 #Preview("Dark Large", as: .systemLarge) {
-    SignatureDarkWidget()
+    ActualiWidget()
 } timeline: {
     for entry in SignaturePreviewStates.all {
-        entry
+        ActualiEntry(.signature(entry, theme: .dark))
     }
 }
 
 #Preview("Dark Extra Large Portrait", as: .previewExtraLargePortrait) {
-    SignatureDarkWidget()
+    ActualiWidget()
 } timeline: {
     for entry in SignaturePreviewStates.all {
-        entry
+        ActualiEntry(.signature(entry, theme: .dark))
+    }
+}
+
+// Every theme, on the Overview tab: Purple Dark, Purple Automatic, Old Money.
+#Preview("Themes Small", as: .systemSmall) {
+    ActualiWidget()
+} timeline: {
+    for theme in SignatureVariant.allCases {
+        ActualiEntry(.signature(.sample(tab: .overview), theme: theme))
+    }
+}
+
+#Preview("Themes Medium", as: .systemMedium) {
+    ActualiWidget()
+} timeline: {
+    for theme in SignatureVariant.allCases {
+        ActualiEntry(.signature(.sample(tab: .overview), theme: theme))
+    }
+}
+
+#Preview("Themes Large", as: .systemLarge) {
+    ActualiWidget()
+} timeline: {
+    for theme in SignatureVariant.allCases {
+        ActualiEntry(.signature(.sample(tab: .overview), theme: theme))
+    }
+}
+
+#Preview("Themes Extra Large Portrait", as: .previewExtraLargePortrait) {
+    ActualiWidget()
+} timeline: {
+    for theme in SignatureVariant.allCases {
+        ActualiEntry(.signature(.sample(tab: .overview), theme: theme))
     }
 }
 
@@ -95,7 +128,7 @@ private struct SignatureAuditCell: View {
         let theme = SignatureTheme.make(variant, accented: accented, colorScheme: colorScheme)
         let insets = EdgeInsets(top: 15, leading: 18, bottom: 15, trailing: 18)
         SignatureLayout(
-            entry: entry, variant: variant, family: family, theme: theme, locale: locale,
+            entry: entry, family: family, theme: theme, locale: locale,
             rowScale: SignatureWidgetView.rowScale(dynamicType), axDrop: SignatureWidgetView.axDrop(dynamicType),
             insets: insets
         )
@@ -127,7 +160,7 @@ private struct SignatureAuditSheet: View {
     var dynamicType: DynamicTypeSize = .large
     /// The families the widgets declare: Extra Large Portrait only where it
     /// exists, so the list never holds Large twice.
-    var families: [WidgetFamily] = SignatureVariant.families
+    var families: [WidgetFamily] = WidgetFamily.systemFamilies()
     var entries: [SignatureEntry] = SignatureTab.allCases.map { .sample(tab: $0) }
 
     var body: some View {
@@ -154,12 +187,12 @@ private struct SignatureAuditSheet: View {
     SignatureAuditSheet(variant: .dark, dynamicType: .accessibility5)
 }
 
-#Preview("Audit Light", traits: .sizeThatFitsLayout) {
-    SignatureAuditSheet(variant: .light)
+#Preview("Audit Automatic", traits: .sizeThatFitsLayout) {
+    SignatureAuditSheet(variant: .dynamic)
 }
 
-#Preview("Audit Light AX 5", traits: .sizeThatFitsLayout) {
-    SignatureAuditSheet(variant: .light, dynamicType: .accessibility5)
+#Preview("Audit Automatic AX 5", traits: .sizeThatFitsLayout) {
+    SignatureAuditSheet(variant: .dynamic, dynamicType: .accessibility5)
 }
 
 #Preview("Audit Old Money", traits: .sizeThatFitsLayout) {
@@ -170,10 +203,10 @@ private struct SignatureAuditSheet: View {
     SignatureAuditSheet(variant: .oldMoney, dynamicType: .accessibility5)
 }
 
-// The dark forms pinned, whatever the canvas appearance: Light takes Dark's
+// The dark forms pinned, whatever the canvas appearance: Automatic takes Dark's
 // values, Old Money its emerald form.
-#Preview("Audit Light Dark Mode", traits: .sizeThatFitsLayout) {
-    SignatureAuditSheet(variant: .light)
+#Preview("Audit Automatic Dark Mode", traits: .sizeThatFitsLayout) {
+    SignatureAuditSheet(variant: .dynamic)
         .environment(\.colorScheme, .dark)
 }
 
@@ -186,8 +219,8 @@ private struct SignatureAuditSheet: View {
     SignatureAuditSheet(variant: .dark, accented: true)
 }
 
-#Preview("Audit accented Light", traits: .sizeThatFitsLayout) {
-    SignatureAuditSheet(variant: .light, accented: true)
+#Preview("Audit accented Automatic", traits: .sizeThatFitsLayout) {
+    SignatureAuditSheet(variant: .dynamic, accented: true)
 }
 
 #Preview("Audit accented Old Money", traits: .sizeThatFitsLayout) {

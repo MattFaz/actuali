@@ -1,21 +1,5 @@
-import AppIntents
 import SwiftUI
 import WidgetKit
-
-struct AccountBalanceWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(
-            kind: "AccountBalanceWidget",
-            intent: SelectAccountsIntent.self,
-            provider: AccountBalanceProvider()
-        ) { entry in
-            AccountBalanceWidgetView(entry: entry)
-        }
-        .configurationDisplayName(String(localized: "Account Balances"))
-        .description(String(localized: "Current balance for your chosen accounts."))
-        .supportedFamilies(WidgetFamily.systemFamilies())
-    }
-}
 
 struct AccountBalanceEntry: TimelineEntry {
     let date: Date
@@ -36,30 +20,18 @@ struct AccountBalanceEntry: TimelineEntry {
     )
 }
 
-struct AccountBalanceProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> AccountBalanceEntry {
-        .sample
-    }
-
-    func snapshot(for configuration: SelectAccountsIntent, in context: Context) async -> AccountBalanceEntry {
-        context.isPreview ? .sample : entry(for: configuration, in: context)
-    }
-
-    func timeline(for configuration: SelectAccountsIntent, in context: Context) async -> Timeline<AccountBalanceEntry> {
-        let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        return Timeline(entries: [entry(for: configuration, in: context)], policy: .after(nextMidnight))
-    }
-
-    private func entry(for configuration: SelectAccountsIntent, in context: Context) -> AccountBalanceEntry {
-        let limit = WidgetRowLimits.accountBalance.rows(for: context.family)
+extension AccountBalanceEntry {
+    /// `accountIds` is the edit sheet's Accounts choice for this type; empty
+    /// falls back to the on-budget accounts.
+    static func current(accountIds: [String], family: WidgetFamily) -> AccountBalanceEntry {
+        let limit = WidgetRowLimits.accountBalance.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read() else {
             return AccountBalanceEntry(date: .now, balancesHidden: false, accounts: [], hasSnapshot: false)
         }
-        let chosenIds = (configuration.accounts ?? []).map(\.id)
         return AccountBalanceEntry(
             date: snapshot.generatedAt,
             balancesHidden: snapshot.balancesHidden,
-            accounts: snapshot.accounts(matching: chosenIds, limit: limit),
+            accounts: snapshot.accounts(matching: accountIds, limit: limit),
             hasSnapshot: true
         )
     }

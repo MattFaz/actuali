@@ -11,9 +11,8 @@ struct NetWorthWidget: Widget {
         }
         .configurationDisplayName(String(localized: "Net Worth"))
         .description(String(localized: "Total balance across all your accounts."))
-        .supportedFamilies(
-            WidgetFamily.systemFamilies(adding: [.accessoryCircular, .accessoryRectangular, .accessoryInline])
-        )
+        // The Home Screen sizes are the universal widget's Net Worth type.
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -43,15 +42,18 @@ struct NetWorthProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (NetWorthEntry) -> Void) {
-        completion(context.isPreview ? .sample : currentEntry(for: context.family))
+        completion(context.isPreview ? .sample : .current(for: context.family))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<NetWorthEntry>) -> Void) {
         let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [currentEntry(for: context.family)], policy: .after(nextMidnight)))
+        completion(Timeline(entries: [.current(for: context.family)], policy: .after(nextMidnight)))
     }
+}
 
-    private func currentEntry(for family: WidgetFamily) -> NetWorthEntry {
+extension NetWorthEntry {
+    /// Also the universal widget's Net Worth type, at the Home Screen sizes.
+    static func current(for family: WidgetFamily) -> NetWorthEntry {
         let limit = WidgetRowLimits.netWorth.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read() else {
             return NetWorthEntry(date: .now, balancesHidden: false, netWorth: nil, formattedNetWorth: nil, accounts: [], hasSnapshot: false)
