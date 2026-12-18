@@ -150,6 +150,8 @@ struct SchedulesListView: View {
                 } label: {
                     Label(ReportStrings.text("Options", locale: locale), systemImage: "ellipsis")
                 }
+                // Neutral like MoreToolbarMenu, not the accent color.
+                .tint(.primary)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
