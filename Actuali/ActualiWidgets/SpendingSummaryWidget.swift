@@ -1,20 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-struct SpendingSummaryWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(
-            kind: "SpendingSummaryWidget",
-            provider: SpendingSummaryProvider()
-        ) { entry in
-            SpendingSummaryWidgetView(entry: entry)
-        }
-        .configurationDisplayName(String(localized: "Monthly Spending"))
-        .description(String(localized: "Summary of your spending versus budgeted amount this month."))
-        .supportedFamilies(WidgetFamily.systemFamilies())
-    }
-}
-
 struct SpendingSummaryEntry: TimelineEntry {
     let date: Date
     let balancesHidden: Bool
@@ -43,21 +29,8 @@ struct SpendingSummaryEntry: TimelineEntry {
     )
 }
 
-struct SpendingSummaryProvider: TimelineProvider {
-    func placeholder(in context: Context) -> SpendingSummaryEntry {
-        .sample
-    }
-
-    func getSnapshot(in context: Context, completion: @escaping (SpendingSummaryEntry) -> Void) {
-        completion(context.isPreview ? .sample : currentEntry(for: context.family))
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<SpendingSummaryEntry>) -> Void) {
-        let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [currentEntry(for: context.family)], policy: .after(nextMidnight)))
-    }
-
-    private func currentEntry(for family: WidgetFamily) -> SpendingSummaryEntry {
+extension SpendingSummaryEntry {
+    static func current(for family: WidgetFamily) -> SpendingSummaryEntry {
         // Small and Medium show totals only.
         let limit = WidgetRowLimits.spendingSummary.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),

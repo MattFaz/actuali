@@ -11,9 +11,8 @@ struct ToBeBudgetedWidget: Widget {
         }
         .configurationDisplayName(String(localized: "To Be Budgeted"))
         .description(String(localized: "Unallocated funds available to assign to categories."))
-        .supportedFamilies(
-            WidgetFamily.systemFamilies(adding: [.accessoryCircular, .accessoryRectangular, .accessoryInline])
-        )
+        // The Home Screen sizes are the universal widget's To Be Budgeted type.
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -54,15 +53,18 @@ struct ToBeBudgetedProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (ToBeBudgetedEntry) -> Void) {
-        completion(context.isPreview ? .sample : currentEntry(for: context.family))
+        completion(context.isPreview ? .sample : .current(for: context.family))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ToBeBudgetedEntry>) -> Void) {
         let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [currentEntry(for: context.family)], policy: .after(nextMidnight)))
+        completion(Timeline(entries: [.current(for: context.family)], policy: .after(nextMidnight)))
     }
+}
 
-    private func currentEntry(for family: WidgetFamily) -> ToBeBudgetedEntry {
+extension ToBeBudgetedEntry {
+    /// Also the universal widget's To Be Budgeted type, at the Home Screen sizes.
+    static func current(for family: WidgetFamily) -> ToBeBudgetedEntry {
         // Medium shows the budgeted/spending summary rather than rows.
         let limit = WidgetRowLimits.toBeBudgeted.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),

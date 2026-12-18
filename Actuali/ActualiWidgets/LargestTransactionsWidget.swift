@@ -1,20 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-struct LargestTransactionsWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(
-            kind: "LargestTransactionsWidget",
-            provider: LargestTransactionsProvider()
-        ) { entry in
-            LargestTransactionsWidgetView(entry: entry)
-        }
-        .configurationDisplayName(String(localized: "Largest Transactions"))
-        .description(String(localized: "Your biggest purchases this month."))
-        .supportedFamilies(WidgetFamily.systemFamilies())
-    }
-}
-
 struct LargestTransactionsEntry: TimelineEntry {
     let date: Date
     /// When true the rows arrive newest first rather than largest first, so
@@ -41,23 +27,10 @@ struct LargestTransactionsEntry: TimelineEntry {
     )
 }
 
-struct LargestTransactionsProvider: TimelineProvider {
-    func placeholder(in context: Context) -> LargestTransactionsEntry {
-        .sample
-    }
-
-    func getSnapshot(in context: Context, completion: @escaping (LargestTransactionsEntry) -> Void) {
-        completion(context.isPreview ? .sample : currentEntry(for: context.family))
-    }
-
+extension LargestTransactionsEntry {
     /// The list is this month's, so it goes stale when the month rolls over
     /// even without new data; the app's write reloads it sooner.
-    func getTimeline(in context: Context, completion: @escaping (Timeline<LargestTransactionsEntry>) -> Void) {
-        let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [currentEntry(for: context.family)], policy: .after(nextMidnight)))
-    }
-
-    private func currentEntry(for family: WidgetFamily) -> LargestTransactionsEntry {
+    static func current(for family: WidgetFamily) -> LargestTransactionsEntry {
         let limit = WidgetRowLimits.largestTransactions.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {

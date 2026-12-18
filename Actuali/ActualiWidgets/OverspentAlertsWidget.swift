@@ -1,20 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-struct OverspentAlertsWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(
-            kind: "OverspentAlertsWidget",
-            provider: OverspentAlertsProvider()
-        ) { entry in
-            OverspentAlertsWidgetView(entry: entry)
-        }
-        .configurationDisplayName(String(localized: "Overspent Alerts"))
-        .description(String(localized: "Categories you've overspent this month."))
-        .supportedFamilies(WidgetFamily.systemFamilies())
-    }
-}
-
 struct OverspentAlertsEntry: TimelineEntry {
     let date: Date
     /// When true the rows are every category in budget order rather than
@@ -42,23 +28,10 @@ struct OverspentAlertsEntry: TimelineEntry {
     )
 }
 
-struct OverspentAlertsProvider: TimelineProvider {
-    func placeholder(in context: Context) -> OverspentAlertsEntry {
-        .sample
-    }
-
-    func getSnapshot(in context: Context, completion: @escaping (OverspentAlertsEntry) -> Void) {
-        completion(context.isPreview ? .sample : currentEntry())
-    }
-
+extension OverspentAlertsEntry {
     /// Balances are this month's, so they go stale when the month rolls
     /// over even without new data; the app's write reloads it sooner.
-    func getTimeline(in context: Context, completion: @escaping (Timeline<OverspentAlertsEntry>) -> Void) {
-        let nextMidnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [currentEntry()], policy: .after(nextMidnight)))
-    }
-
-    private func currentEntry() -> OverspentAlertsEntry {
+    static func current() -> OverspentAlertsEntry {
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {
             return OverspentAlertsEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
