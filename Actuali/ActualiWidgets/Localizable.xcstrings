@@ -4059,12 +4059,12 @@
       }
     },
     "Purple Automatic" : {
-      "comment" : "Edit Widget Theme option for Signature (a design name, kept in English)",
+      "comment" : "Edit Widget Theme option for Signature: purple, light or dark with the system appearance",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Automatic"
+            "value" : "Lila automatisch"
           }
         },
         "en" : {
@@ -4076,42 +4076,42 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Automatic"
+            "value" : "Morado automático"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Automatic"
+            "value" : "Violet automatique"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Automatic"
+            "value" : "Viola automatico"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Automatic"
+            "value" : "Paars automatisch"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Automatic"
+            "value" : "Roxo automático"
           }
         }
       }
     },
     "Purple Dark" : {
-      "comment" : "Edit Widget Theme option for Signature (a design name, kept in English)",
+      "comment" : "Edit Widget Theme option for Signature: purple, dark in both appearances",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Dark"
+            "value" : "Lila dunkel"
           }
         },
         "en" : {
@@ -4123,31 +4123,31 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Dark"
+            "value" : "Morado oscuro"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Dark"
+            "value" : "Violet sombre"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Dark"
+            "value" : "Viola scuro"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Dark"
+            "value" : "Paars donker"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Purple Dark"
+            "value" : "Roxo escuro"
           }
         }
       }
