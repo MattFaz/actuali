@@ -8218,12 +8218,14 @@ final class BudgetStore: ObservableObject {
         }
         reportSkipped(locked: locked, unsupported: unsupported)
         guard !updated.isEmpty else { return }
-        do {
-            try await syncClient.updateTransactions(updated, changedFields: ["category"])
-        } catch {
-            self.error = String(format: String(localized: "Failed to categorize transaction: %@"), error.localizedDescription)
+        await withImpactCue(for: transactions + updated) {
+            do {
+                try await syncClient.updateTransactions(updated, changedFields: ["category"])
+            } catch {
+                self.error = String(format: String(localized: "Failed to categorize transaction: %@"), error.localizedDescription)
+            }
+            await refreshDataOnly()
         }
-        await refreshDataOnly()
     }
 
     /// Add a `#tag` to the note of several transactions as one sync write,
