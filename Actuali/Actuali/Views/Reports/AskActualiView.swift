@@ -40,6 +40,7 @@ struct AskActualiView: View {
                         Text(verbatim: disclosure)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                            .padding(.horizontal)
                             .padding(.bottom, 8)
                         List {
                             if turns.isEmpty, history.isEmpty, provider != nil {
@@ -211,8 +212,9 @@ struct AskActualiView: View {
             }
             if !access.allowsReportData {
                 let context = AIContext(access: access, provided: provided, budget: store)
-                let reply = try await send(AskActualiAI.prompt(context), uses: 1)
-                show(AskActualiAI.query(reply, question: question, after: history.first?.query,
+                let last = history.first?.query
+                let reply = try await send(AskActualiAI.prompt(context, provider: provider, after: last), uses: 1)
+                show(AskActualiAI.query(reply, question: question, after: last,
                                         format: store.numberFormat, currency: store.currencyCode, categories: categoryNames,
                                         payees: store.payees.map(\.name)))
                 return
