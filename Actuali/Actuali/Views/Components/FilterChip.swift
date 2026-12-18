@@ -7,7 +7,10 @@ extension View {
     func filterChip(isSelected: Bool, unselectedFill: Color = Color(.secondarySystemGroupedBackground)) -> some View {
         self
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            // Mocha's pastel accents don't carry white text in dark mode.
+            .foregroundStyle(isSelected
+                ? Color(uiColor: CatppuccinAccent.persisted?.onAccentUIColor ?? .white)
+                : Color.primary)
             .padding(.horizontal, 12)
             .frame(minHeight: 32)
             .modifier(FilterChipBackground(isSelected: isSelected, unselectedFill: unselectedFill))
