@@ -1122,6 +1122,10 @@ final class BudgetStore: ObservableObject {
     private(set) var statusColorWidgetPublish: Task<Void, Never>?
 
     func categoryStatusDotColor(for state: CategoryProgressState) -> Color {
+        if categoryStatusDotColors[state.rawValue] == nil, accent != nil,
+           let tint = CatppuccinAccent.statusTint(for: state) {
+            return tint
+        }
         let components = categoryStatusDotColors[state.rawValue].flatMap(Self.colorComponents(from:))
         if components == nil {
             logger.debug("Invalid persisted category status color for \(state.rawValue, privacy: .public)")
