@@ -19,7 +19,7 @@ final class ReconciliationUITests: XCTestCase {
     }
 
     @MainActor
-    private func reconcileAtCurrentBalance(in app: XCUIApplication) -> XCUIElement {
+    private func openReconcileSheet(in app: XCUIApplication) {
         // Reconcile sits in the toolbar's overflow menu.
         let moreButton = app.navigationBars.buttons["More"]
         XCTAssertTrue(moreButton.waitForExistence(timeout: 10))
@@ -29,9 +29,19 @@ final class ReconciliationUITests: XCTestCase {
         XCTAssertTrue(reconcileButton.waitForExistence(timeout: 10))
         reconcileButton.tap()
 
-        XCTAssertTrue(app.staticTexts[
-            "Enter the current balance of your bank account that you want to reconcile with:"
-        ].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["reconcile.bankBalanceHeading"].waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            app.descendants(matching: .any)["reconcile.title"].waitForExistence(timeout: 5),
+            "the reconciliation sheet should expose an accessible title"
+        )
+    }
+
+    @MainActor
+    private func reconcileAtCurrentBalance(in app: XCUIApplication) -> XCUIElement {
+        openReconcileSheet(in: app)
+        XCTAssertTrue(app.staticTexts["reconcile.inActual.label"].exists)
+        XCTAssertTrue(app.staticTexts["reconcile.difference.label"].exists)
+
         let submit = app.buttons["reconcile.submit"]
         XCTAssertTrue(submit.waitForExistence(timeout: 10))
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: submit)
@@ -41,6 +51,53 @@ final class ReconciliationUITests: XCTestCase {
         let allReconciled = app.descendants(matching: .any)["reconciliationBanner.allReconciled"].firstMatch
         XCTAssertTrue(allReconciled.waitForExistence(timeout: 10))
         return allReconciled
+    }
+
+    @MainActor
+    func testReconcileOpensWithLoadedBalanceAndAutomaticKeypad() {
+        let app = openChaseChecking()
+        openReconcileSheet(in: app)
+
+        let amount = app.textFields["reconcile.balance"]
+        let sign = app.buttons["reconcile.sign"]
+        let inActual = app.staticTexts["reconcile.inActual.value"]
+        let difference = app.staticTexts["reconcile.difference.value"]
+
+        XCTAssertTrue(amount.waitForExistence(timeout: 10))
+        XCTAssertNotEqual(amount.value as? String, "0.00", "the cleared balance should load before the amount field appears")
+        XCTAssertTrue(sign.waitForExistence(timeout: 5))
+        XCTAssertTrue(inActual.exists)
+        XCTAssertTrue(difference.exists)
+        XCTAssertTrue(app.amountKeypad.waitForExistence(timeout: 5), "the amount field should autofocus after its balance loads")
+    }
+
+    @MainActor
+    func testReconcileSignTogglesWithoutChangingAmount() {
+        let app = openChaseChecking()
+        openReconcileSheet(in: app)
+
+        let sign = app.buttons["reconcile.sign"]
+        let amount = app.textFields["reconcile.balance"]
+        XCTAssertTrue(sign.waitForExistence(timeout: 10))
+        XCTAssertTrue(amount.waitForExistence(timeout: 10))
+
+        let originalSign = sign.value as? String
+        let originalAmount = amount.value as? String
+        let difference = app.staticTexts["reconcile.difference.value"]
+        XCTAssertNotNil(originalSign)
+        XCTAssertNotNil(originalAmount)
+        XCTAssertTrue(difference.waitForExistence(timeout: 5))
+        let originalDifference = difference.label
+
+        sign.tap()
+        XCTAssertNotEqual(sign.value as? String, originalSign)
+        XCTAssertNotEqual(difference.label, originalDifference)
+        XCTAssertEqual(amount.value as? String, originalAmount)
+
+        sign.tap()
+        XCTAssertEqual(sign.value as? String, originalSign)
+        XCTAssertEqual(difference.label, originalDifference)
+        XCTAssertEqual(amount.value as? String, originalAmount)
     }
 
     @MainActor

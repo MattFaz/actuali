@@ -157,6 +157,34 @@ struct CurrencyAmountFormatTests {
         }
     }
 
+    @Test(arguments: [
+        (ActualNumberFormat.commaDot, "$0.00"),
+        (.dotComma, "$0,00"),
+        (.spaceComma, "$0,00"),
+        (.apostropheDot, "$0.00"),
+        (.commaDotIn, "$0.00"),
+    ])
+    func symbolAffixesFollowEveryNumberFormat(format: ActualNumberFormat, expected: String) {
+        let formatted = CurrencyAmountFormat.string(
+            cents: 0,
+            currencyCode: "USD",
+            narrowSymbol: true,
+            numberFormat: format,
+            locale: enUS
+        )
+        #expect(formatted == expected)
+
+        let affixes = CurrencyAmountFormat.symbolAffixes(in: formatted)
+        #expect(affixes.prefix == "$")
+        #expect(affixes.suffix.isEmpty)
+    }
+
+    @Test func symbolAffixesPreserveSuffixCurrencySpacing() {
+        let affixes = CurrencyAmountFormat.symbolAffixes(in: "0,00 €")
+        #expect(affixes.prefix.isEmpty)
+        #expect(affixes.suffix == " €")
+    }
+
     @Test func numberFormatRawValuesMatchActualPreferenceKeys() {
         #expect(ActualNumberFormat.allCases.map(\.rawValue) == [
             "comma-dot",
