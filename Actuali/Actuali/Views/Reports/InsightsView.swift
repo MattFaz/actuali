@@ -58,6 +58,7 @@ struct InsightsView: View {
     @State private var generation = 0
     @State private var snapshot: Snapshot?
     @State private var loadError: String?
+    @State private var drill: InsightsDrill?
 
     private var request: Request {
         Request(database: store.databaseForLogger.map(ObjectIdentifier.init), version: store.dataVersion, today: .today())
@@ -82,6 +83,7 @@ struct InsightsView: View {
             .padding(.vertical)
         }
         .pinnedBar(edge: .top) { bar }
+        .navigationDestination(item: $drill) { InsightsTransactionsList(title: $0.title, ids: $0.ids) }
         .task(id: request) { await load(request) }
         .task(id: query) { await compute(query) }
     }
@@ -226,7 +228,7 @@ struct InsightsView: View {
             }
         case .spending:
             if let spending = snapshot.spending {
-                InsightsSpendingPage(spending: spending, groupBy: $groupBy)
+                InsightsSpendingPage(spending: spending, groupBy: $groupBy) { drill = $0 }
             }
         case .trends:
             if let trend = snapshot.trend {
@@ -303,6 +305,35 @@ private struct SectionTitle: View {
     }
 }
 
+/// Transactions a chart tap opens.
+private struct InsightsDrill: Hashable, Identifiable {
+    let title: String
+    let ids: [String]
+
+    var id: Self {
+        self
+    }
+}
+
+/// The month a chart selection falls in, as an index into `months`.
+private func monthIndex(_ date: Date?, in months: [DayDate]) -> Int? {
+    guard let date else { return nil }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let parts = calendar.dateComponents([.year, .month], from: date)
+    return months.firstIndex { $0.year == parts.year && $0.month == parts.month }
+}
+
+/// "November 2026", for the month a chart tap picked.
+private struct MonthTitle: View {
+    @Environment(\.locale) private var locale
+    let month: DayDate
+
+    var body: some View {
+        Text(verbatim: month.utcDate.formatted(Date.FormatStyle(locale: locale, timeZone: .gmt).month(.wide).year()))
+    }
+}
+
 /// The transactions behind a slice, a day or a payee.
 private struct InsightsTransactionsList: View {
     @EnvironmentObject private var store: BudgetStore
@@ -339,6 +370,7 @@ private struct InsightsOverviewPage: View {
     let overview: InsightsOverview
     let period: InsightsPeriod
     let today: DayDate
+    @State private var selected: Date?
 
     var body: some View {
         hero
@@ -360,20 +392,43 @@ private struct InsightsOverviewPage: View {
             }
             .insightsCard()
         }
+        let picked = monthIndex(selected, in: overview.months.map(\.month))
         VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(title: "Cash Flow", caption: "The last 6 months")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Cash Flow").font(.headline)
+                if let picked {
+                    let month = overview.months[picked]
+                    HStack(spacing: 4) {
+                        MonthTitle(month: month.month).fontWeight(.semibold)
+                        Text(verbatim: "·")
+                        Text("Income")
+                        Money(cents: month.flow.income)
+                        Text(verbatim: "·")
+                        Text("Spent")
+                        Money(cents: month.flow.spent)
+                    }
+                    .font(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                } else {
+                    Text("The last 6 months").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Chart {
-                ForEach(overview.months) { month in
+                ForEach(Array(overview.months.enumerated()), id: \.offset) { index, month in
                     BarMark(x: .value("Month", month.month.utcDate, unit: .month),
                             y: .value("Amount", Double(month.flow.income) / 100))
                         .foregroundStyle(by: .value("Kind", String(localized: "Income", locale: locale)))
                         .position(by: .value("Kind", String(localized: "Income", locale: locale)))
+                        .opacity(picked == nil || picked == index ? 1 : 0.35)
                     BarMark(x: .value("Month", month.month.utcDate, unit: .month),
                             y: .value("Amount", Double(month.flow.spent) / 100))
                         .foregroundStyle(by: .value("Kind", String(localized: "Spent", locale: locale)))
                         .position(by: .value("Kind", String(localized: "Spent", locale: locale)))
+                        .opacity(picked == nil || picked == index ? 1 : 0.35)
                 }
             }
+            .chartXSelection(value: $selected)
             .chartForegroundStyleScale([String(localized: "Income", locale: locale): Color.green,
                                         String(localized: "Spent", locale: locale): Color.accentColor])
             .chartXAxis {
@@ -547,6 +602,8 @@ private struct InsightsSpendingPage: View {
     @Environment(\.locale) private var locale
     let spending: InsightsSpending
     @Binding var groupBy: InsightsGroupBy
+    let open: (InsightsDrill) -> Void
+    @State private var angle: Double?
 
     private static let palette: [Color] = [.accentColor, .orange, .teal, .pink, .indigo, .yellow, .mint, .brown]
     private static let shown = 8
@@ -584,6 +641,12 @@ private struct InsightsSpendingPage: View {
                         Money(cents: spending.total).font(.title2.bold()).minimumScaleFactor(0.6).lineLimit(1)
                     }
                     .padding(40)
+                }
+                .chartAngleSelection(value: $angle)
+                .onChange(of: angle) { _, value in
+                    guard let value, let slice = slice(at: value) else { return }
+                    angle = nil
+                    open(InsightsDrill(title: name(slice.id, slice.name), ids: slice.transactionIds))
                 }
                 .frame(height: 220)
                 .accessibilityHidden(true)
@@ -626,6 +689,18 @@ private struct InsightsSpendingPage: View {
             }
             .insightsCard()
         }
+    }
+
+    /// The slice under a tap, from its running total round the donut.
+    private func slice(at value: Double) -> InsightsSlice? {
+        var end = 0.0
+        for slice in spending.slices.prefix(Self.shown) {
+            end += Double(slice.amount)
+            if value <= end {
+                return slice
+            }
+        }
+        return nil
     }
 
     private func sliceRow(_ slice: InsightsSlice, color: Color) -> some View {
@@ -682,6 +757,7 @@ private struct InsightsTrendsPage: View {
     let heatmap: [InsightsDay]
     let payees: [InsightsSlice]
     let today: DayDate
+    @State private var selected: Date?
 
     private var categoryName: String {
         guard let category else { return String(localized: "All spending", locale: locale) }
@@ -712,10 +788,16 @@ private struct InsightsTrendsPage: View {
                 .glassOnIOS26(in: Capsule()) { $0.background(Color(.tertiarySystemFill), in: Capsule()) }
             }
             .accessibilityIdentifier("insights.trendCategory")
+            let picked = monthIndex(selected, in: trend.months.map(\.month))
             HStack(alignment: .firstTextBaseline) {
-                Text("Usually").foregroundStyle(.secondary)
-                Money(cents: trend.average).font(.title2.bold())
-                Text("a month").foregroundStyle(.secondary)
+                if let picked {
+                    MonthTitle(month: trend.months[picked].month).foregroundStyle(.secondary)
+                    Money(cents: trend.months[picked].amount).font(.title2.bold())
+                } else {
+                    Text("Usually").foregroundStyle(.secondary)
+                    Money(cents: trend.average).font(.title2.bold())
+                    Text("a month").foregroundStyle(.secondary)
+                }
             }
             Chart {
                 ForEach(Array(trend.months.enumerated()), id: \.offset) { index, month in
@@ -723,6 +805,7 @@ private struct InsightsTrendsPage: View {
                             y: .value("Amount", Double(month.amount) / 100))
                         .foregroundStyle(index == trend.months.count - 1 ? Color.accentColor.opacity(0.45) : Color.accentColor)
                         .cornerRadius(4)
+                        .opacity(picked == nil || picked == index ? 1 : 0.35)
                 }
                 RuleMark(y: .value("Amount", Double(trend.average) / 100))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
@@ -734,6 +817,7 @@ private struct InsightsTrendsPage: View {
                 }
             }
             .chartYAxis(store.hideBalances ? .hidden : .automatic)
+            .chartXSelection(value: $selected)
             .frame(height: 200)
             .accessibilityHidden(true)
             Text("The faded bar is this month so far. The dashed line is your 12-month average.")
@@ -826,8 +910,10 @@ private struct InsightsNetWorthPage: View {
     @EnvironmentObject private var store: BudgetStore
     let netWorth: InsightsNetWorth
     let forecast: InsightsForecast
+    @State private var selected: Date?
 
     var body: some View {
+        let picked = monthIndex(selected, in: netWorth.months.map(\.month))
         VStack(alignment: .leading, spacing: 10) {
             Text("Net Worth")
                 .font(.subheadline.weight(.semibold))
@@ -848,7 +934,15 @@ private struct InsightsNetWorthPage: View {
                 LineMark(x: .value("Month", month.month.utcDate, unit: .month), y: .value("Net Worth", Double(month.amount) / 100))
                     .foregroundStyle(Color.accentColor)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                if let picked, netWorth.months[picked].id == month.id {
+                    RuleMark(x: .value("Month", month.month.utcDate, unit: .month))
+                        .foregroundStyle(.secondary)
+                    PointMark(x: .value("Month", month.month.utcDate, unit: .month), y: .value("Net Worth", Double(month.amount) / 100))
+                        .foregroundStyle(Color.accentColor)
+                        .symbolSize(80)
+                }
             }
+            .chartXSelection(value: $selected)
             .chartXAxis {
                 AxisMarks(values: .stride(by: .month, count: 3)) {
                     AxisValueLabel(format: .dateTime.month(.abbreviated))
@@ -857,6 +951,14 @@ private struct InsightsNetWorthPage: View {
             .chartYAxis(.hidden)
             .frame(height: 150)
             .accessibilityHidden(true)
+            if let picked {
+                HStack(spacing: 4) {
+                    MonthTitle(month: netWorth.months[picked].month)
+                    Spacer()
+                    Money(cents: netWorth.months[picked].amount).fontWeight(.semibold)
+                }
+                .font(.subheadline)
+            }
             HStack {
                 VStack(alignment: .leading) {
                     Text("Assets").font(.caption).foregroundStyle(.secondary)
