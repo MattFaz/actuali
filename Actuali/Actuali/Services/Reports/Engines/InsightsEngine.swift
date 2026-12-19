@@ -26,20 +26,55 @@ enum InsightsPeriod: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The period up to and including `today`.
-    func range(today: DayDate) -> ClosedRange<DayDate> {
+    /// The period up to and including `today`, in months that start where
+    /// the month start setting says.
+    func range(today: DayDate, rule: MonthStartRule = .calendarMonth) -> ClosedRange<DayDate> {
         switch self {
-        case .thisMonth: today.monthStart...today
-        case .lastThreeMonths: today.monthStart.adding(months: -2)...today
+        case .thisMonth: InsightsMonths(rule: rule).period(0, from: today).lowerBound...today
+        case .lastThreeMonths: InsightsMonths(rule: rule).period(-2, from: today).lowerBound...today
         case .yearToDate: DayDate(year: today.year, month: 1, day: 1)...today
         }
     }
 
     /// The same span one period earlier: last month to the same day, the three
     /// months before, or last year to date.
-    func previous(today: DayDate) -> ClosedRange<DayDate> {
-        let current = range(today: today)
-        return current.lowerBound.adding(months: -months)...current.upperBound.adding(months: -months)
+    func previous(today: DayDate, rule: MonthStartRule = .calendarMonth) -> ClosedRange<DayDate> {
+        let current = range(today: today, rule: rule)
+        guard self != .yearToDate else {
+            return current.lowerBound.adding(months: -12)...current.upperBound.adding(months: -12)
+        }
+        // As far into its month as today is into this one, or that month's end.
+        let months = InsightsMonths(rule: rule)
+        let start = months.period(0, from: today).lowerBound
+        let last = months.period(-self.months, from: today)
+        let end = min(last.lowerBound.adding(days: start.days(until: today)), last.upperBound)
+        return months.period(1 - 2 * self.months, from: today).lowerBound...end
+    }
+}
+
+/// Months as the month start setting draws them: a month can run from the
+/// 25th to the 24th, say, and is named after the month it starts in.
+struct InsightsMonths: Sendable {
+    let rule: MonthStartRule
+
+    /// The month `offset` months from the one holding `day`.
+    func period(_ offset: Int, from day: DayDate) -> ClosedRange<DayDate> {
+        let (start, end) = rule.range(relativeTo: day.utcDate, first: offset, last: offset)
+        return DayDate(utc: start)...DayDate(utc: end)
+    }
+
+    /// The first of the calendar month that names that month, for charts.
+    func name(_ offset: Int, from day: DayDate) -> DayDate {
+        let anchor = DayDate(utc: rule.anchor(containing: day.utcDate))
+        return DayDate(year: anchor.year, month: anchor.month, day: 1).adding(months: offset)
+    }
+}
+
+extension DayDate {
+    /// The UTC day of a date from `MonthStartRule`, which works in UTC.
+    init(utc date: Date) {
+        let parts = MonthStartRule.calendar.dateComponents([.year, .month, .day], from: date)
+        self.init(year: parts.year!, month: parts.month!, day: parts.day!)
     }
 }
 
@@ -70,6 +105,7 @@ struct InsightsData: Sendable {
     var budget: [CategoryBudget] = []
     var schedules: [InsightsSchedule] = []
     var today = DayDate.today()
+    var monthStartRule = MonthStartRule.calendarMonth
 }
 
 struct InsightsCashFlow: Equatable, Sendable {
@@ -238,6 +274,7 @@ struct InsightsEngine: Sendable {
 
     private let data: InsightsData
     let today: DayDate
+    let months: InsightsMonths
     private let categories: [String: Category]
     private let accountNames: [String: String]
     /// Accounts in scope: the chosen ones, or every on-budget account.
@@ -247,6 +284,7 @@ struct InsightsEngine: Sendable {
     init(data: InsightsData, accountIds: Set<String>? = nil) {
         self.data = data
         today = data.today
+        months = InsightsMonths(rule: data.monthStartRule)
         categories = Dictionary(data.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         accountNames = Dictionary(data.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let scope = accountIds.flatMap { $0.isEmpty ? nil : $0 }
@@ -288,14 +326,13 @@ struct InsightsEngine: Sendable {
 
     func monthFlows(count: Int) -> [InsightsMonthFlow] {
         (0..<count).reversed().map { back in
-            let month = today.monthStart.adding(months: -back)
-            return InsightsMonthFlow(month: month, flow: cashFlow(month...month.monthEnd))
+            InsightsMonthFlow(month: months.name(-back, from: today), flow: cashFlow(months.period(-back, from: today)))
         }
     }
 
     func overview(_ period: InsightsPeriod) -> InsightsOverview {
-        let range = period.range(today: today)
-        let previous = period.previous(today: today)
+        let range = period.range(today: today, rule: data.monthStartRule)
+        let previous = period.previous(today: today, rule: data.monthStartRule)
         let flow = cashFlow(range)
         let previousFlow = cashFlow(previous)
         let monthYmd = today.monthStart.yyyymmdd...today.monthEnd.yyyymmdd
@@ -303,7 +340,8 @@ struct InsightsEngine: Sendable {
         for row in classified where row.kind == .expense && row.transaction.amount < 0 && monthYmd.contains(row.transaction.date) {
             counts[row.transaction.categoryId, default: 0] += 1
         }
-        // Overspent first, then everyday spending closest to its budget, then bills.
+        // The budget keeps calendar months whatever the month start, so its
+        // pace does too. Overspent first, then everyday spending closest to its budget, then bills.
         let pace = data.budget
             .filter { $0.budgeted > 0 }
             .map { InsightsPaceLine(categoryId: $0.categoryId, name: $0.categoryName, spent: -$0.spent,
@@ -398,7 +436,8 @@ struct InsightsEngine: Sendable {
     }
 
     func spending(_ period: InsightsPeriod, by groupBy: InsightsGroupBy) -> InsightsSpending {
-        spending(period.range(today: today), previous: period.previous(today: today), by: groupBy)
+        spending(period.range(today: today, rule: data.monthStartRule),
+                 previous: period.previous(today: today, rule: data.monthStartRule), by: groupBy)
     }
 
     func spending(_ range: ClosedRange<DayDate>, previous: ClosedRange<DayDate>?, by groupBy: InsightsGroupBy) -> InsightsSpending {
@@ -427,43 +466,42 @@ struct InsightsEngine: Sendable {
     /// Expense categories by spending over the last 12 months, largest first:
     /// the trend's choices.
     func trendCategories() -> [InsightsSlice] {
-        spending(today.monthStart.adding(months: -11)...today, previous: nil, by: .category).slices
+        spending(months.period(-11, from: today).lowerBound...today, previous: nil, by: .category).slices
     }
 
     /// Spending in one category (or all spending, for nil) per month over the
     /// last `count` months.
     func trend(categoryId: String?, count: Int = 12) -> InsightsTrend {
         let months = (0..<count).reversed().map { back in
-            let month = today.monthStart.adding(months: -back)
-            let ymd = month.yyyymmdd...month.monthEnd.yyyymmdd
+            let period = self.months.period(-back, from: today)
+            let ymd = period.lowerBound.yyyymmdd...period.upperBound.yyyymmdd
             let amount = classified.reduce(0) { sum, row in
                 guard row.kind == .expense, ymd.contains(row.transaction.date),
                       categoryId == nil || (row.transaction.categoryId ?? Self.uncategorized) == categoryId else { return sum }
                 return sum - row.transaction.amount
             }
-            return (month, amount)
+            return (self.months.name(-back, from: today), amount)
         }
         return InsightsTrend(categoryId: categoryId, months: months)
     }
 
-    /// Spending per day of the month holding `month`, up to today for the
-    /// current month.
-    func heatmap(month: DayDate) -> [InsightsDay] {
-        let start = month.monthStart
-        let last = start == today.monthStart ? today.day : start.monthEnd.day
+    /// Spending per day of the month holding `day`, up to today.
+    func heatmap(month day: DayDate) -> [InsightsDay] {
+        let period = months.period(0, from: day)
+        let ymd = period.lowerBound.yyyymmdd...min(period.upperBound, today).yyyymmdd
         var byDay: [Int: [Transaction]] = [:]
-        for row in classified where row.kind == .expense && row.transaction.date / 100 == start.yyyymmdd / 100 {
-            byDay[row.transaction.date % 100, default: []].append(row.transaction)
+        for row in classified where row.kind == .expense && ymd.contains(row.transaction.date) {
+            byDay[row.transaction.date, default: []].append(row.transaction)
         }
-        return (1...start.monthEnd.day).map { day in
-            let rows = day <= last ? byDay[day] ?? [] : []
-            return InsightsDay(date: DayDate(year: start.year, month: start.month, day: day),
-                               amount: max(-rows.reduce(0) { $0 + $1.amount }, 0), transactionIds: rows.map(\.id))
+        return (0...period.lowerBound.days(until: period.upperBound)).map { offset in
+            let date = period.lowerBound.adding(days: offset)
+            let rows = byDay[date.yyyymmdd] ?? []
+            return InsightsDay(date: date, amount: max(-rows.reduce(0) { $0 + $1.amount }, 0), transactionIds: rows.map(\.id))
         }
     }
 
     func topPayees(_ period: InsightsPeriod, count: Int = 5) -> [InsightsSlice] {
-        Array(spending(period.range(today: today), previous: nil, by: .payee).slices.prefix(count))
+        Array(spending(period.range(today: today, rule: data.monthStartRule), previous: nil, by: .payee).slices.prefix(count))
     }
 
     /// Net worth across every open account (and closed ones still holding a
@@ -478,8 +516,8 @@ struct InsightsEngine: Sendable {
             total - history.reduce(0) { $1.date > day.yyyymmdd ? $0 + $1.amount : $0 }
         }
         let months = (0..<count).reversed().map { back in
-            let month = today.monthStart.adding(months: -back)
-            return InsightsMonthValue(month: month, amount: back == 0 ? total : value(at: month.monthEnd))
+            InsightsMonthValue(month: self.months.name(-back, from: today),
+                               amount: back == 0 ? total : value(at: self.months.period(-back, from: today).upperBound))
         }
         let balances = accounts
             .map { InsightsAccountBalance(id: $0.id, name: $0.name, balance: $0.balance, offBudget: $0.offBudget) }
@@ -494,11 +532,12 @@ struct InsightsEngine: Sendable {
         )
     }
 
-    /// The balance of the accounts in scope at the end of this month: today's
+    /// The balance of the accounts in scope at the end of this month (as the
+    /// month start setting draws it): today's
     /// balance plus every scheduled occurrence from today on. A transfer
     /// between two accounts in scope moves nothing.
     func forecast() -> InsightsForecast {
-        let end = today.monthEnd
+        let end = months.period(0, from: today).upperBound
         let start = data.accounts.filter { scope.contains($0.id) }.reduce(0) { $0 + $1.balance }
         var deltas: [DayDate: Int] = [:]
         var occurrences = 0

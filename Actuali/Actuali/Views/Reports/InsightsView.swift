@@ -25,6 +25,7 @@ struct InsightsView: View {
         let database: ObjectIdentifier?
         let version: Int
         let today: DayDate
+        let monthStartRule: MonthStartRule
     }
 
     private struct Query: Equatable {
@@ -61,7 +62,8 @@ struct InsightsView: View {
     @State private var drill: InsightsDrill?
 
     private var request: Request {
-        Request(database: store.databaseForLogger.map(ObjectIdentifier.init), version: store.dataVersion, today: .today())
+        Request(database: store.databaseForLogger.map(ObjectIdentifier.init), version: store.dataVersion, today: .today(),
+                monthStartRule: store.monthStartRule)
     }
 
     private var query: Query {
@@ -69,20 +71,24 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                if let loadError {
-                    ContentUnavailableView("Could not load reports", systemImage: "exclamationmark.triangle",
-                                           description: Text(loadError))
-                } else if let snapshot, let engine {
-                    content(snapshot, today: engine.today)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 240)
+        // The bar sits above the page rather than pinned inside it, so pull
+        // to refresh (the tab syncs) pulls the page and leaves the bar put.
+        VStack(spacing: 0) {
+            bar
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if let loadError {
+                        ContentUnavailableView("Could not load reports", systemImage: "exclamationmark.triangle",
+                                               description: Text(loadError))
+                    } else if let snapshot, let engine {
+                        content(snapshot, today: engine.today)
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 240)
+                    }
                 }
+                .padding(.vertical)
             }
-            .padding(.vertical)
         }
-        .pinnedBar(edge: .top) { bar }
         .navigationDestination(item: $drill) { InsightsTransactionsList(title: $0.title, ids: $0.ids) }
         .task(id: request) { await load(request) }
         .task(id: query) { await compute(query) }
@@ -92,35 +98,24 @@ struct InsightsView: View {
 
     private var bar: some View {
         HStack(spacing: 8) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(Page.allCases) { item in
-                        Button {
-                            page = item
-                        } label: {
-                            Text(item.title).filterChip(isSelected: page == item)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("insights.page.\(item.rawValue)")
-                        .accessibilityAddTraits(page == item ? .isSelected : [])
-                    }
+            // Segmented rather than a strip of chips: all four pages fit, and
+            // it takes the system's glass on iOS 26.
+            Picker("Page", selection: $page) {
+                ForEach(Page.allCases) { item in
+                    Text(item.title).tag(item)
                 }
             }
-            .scrollIndicators(.hidden)
-            if page != .netWorth {
-                Menu {
+            .pickerStyle(.segmented)
+            .controlSize(.large)
+            .accessibilityIdentifier("insights.page")
+            Menu {
+                if page != .netWorth {
                     Picker("Period", selection: $period) {
                         ForEach(InsightsPeriod.allCases) { Text(Self.title(of: $0)).tag($0) }
                     }
-                } label: {
-                    Label("Period", systemImage: "calendar")
-                        .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 44)
-                        .glassOnIOS26(in: Circle()) { $0 }
+                    .pickerStyle(.inline)
+                    .accessibilityIdentifier("insights.period")
                 }
-                .accessibilityIdentifier("insights.period")
-            }
-            Menu {
                 Button("Show Actual dashboards", systemImage: "square.grid.2x2", action: onShowDashboards)
                     .accessibilityIdentifier("insights.showDashboards")
             } label: {
@@ -131,8 +126,7 @@ struct InsightsView: View {
             }
             .accessibilityIdentifier("insights.more")
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 16)
+        .padding(.horizontal, 16)
         .padding(.vertical, 4)
     }
 
@@ -173,7 +167,8 @@ struct InsightsView: View {
                             .filter { $0 >= request.today }
                     )
                 },
-                today: request.today
+                today: request.today,
+                monthStartRule: request.monthStartRule
             )
             let built = try await ReportComputation.compute(transactions: []) { _ in InsightsEngine(data: data) }
             guard request == self.request else { return }
@@ -858,7 +853,7 @@ private struct InsightsTrendsPage: View {
 
     private var heatmapCard: some View {
         let top = max(heatmap.map(\.amount).max() ?? 0, 1)
-        let lead = (today.monthStart.weekday - calendar.firstWeekday + 7) % 7
+        let lead = ((heatmap.first?.date ?? today).weekday - calendar.firstWeekday + 7) % 7
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
         let ordered = Array(symbols[(calendar.firstWeekday - 1)...] + symbols[..<(calendar.firstWeekday - 1)])
         let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
