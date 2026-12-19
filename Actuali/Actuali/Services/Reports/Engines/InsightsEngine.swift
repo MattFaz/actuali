@@ -223,7 +223,10 @@ struct InsightsTrend: Equatable, Sendable {
 
 struct InsightsDay: Equatable, Sendable, Identifiable {
     let date: DayDate
+    /// Spending, net of refunds: what shades the day.
     let amount: Int
+    var income = 0
+    /// Every income and spending transaction that day.
     let transactionIds: [String]
 
     var id: DayDate {
@@ -485,18 +488,20 @@ struct InsightsEngine: Sendable {
         return InsightsTrend(categoryId: categoryId, months: months)
     }
 
-    /// Spending per day of the month holding `day`, up to today.
+    /// Spending and income per day of the month holding `day`, up to today.
     func heatmap(month day: DayDate) -> [InsightsDay] {
         let period = months.period(0, from: day)
         let ymd = period.lowerBound.yyyymmdd...min(period.upperBound, today).yyyymmdd
-        var byDay: [Int: [Transaction]] = [:]
-        for row in classified where row.kind == .expense && ymd.contains(row.transaction.date) {
-            byDay[row.transaction.date, default: []].append(row.transaction)
+        var byDay: [Int: [(transaction: Transaction, kind: Kind)]] = [:]
+        for row in classified where ymd.contains(row.transaction.date) {
+            byDay[row.transaction.date, default: []].append(row)
         }
         return (0...period.lowerBound.days(until: period.upperBound)).map { offset in
             let date = period.lowerBound.adding(days: offset)
             let rows = byDay[date.yyyymmdd] ?? []
-            return InsightsDay(date: date, amount: max(-rows.reduce(0) { $0 + $1.amount }, 0), transactionIds: rows.map(\.id))
+            let spent = -rows.filter { $0.kind == .expense }.reduce(0) { $0 + $1.transaction.amount }
+            let income = rows.filter { $0.kind == .income }.reduce(0) { $0 + $1.transaction.amount }
+            return InsightsDay(date: date, amount: max(spent, 0), income: income, transactionIds: rows.map(\.transaction.id))
         }
     }
 

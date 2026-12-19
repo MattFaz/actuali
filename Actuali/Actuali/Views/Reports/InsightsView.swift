@@ -307,10 +307,18 @@ private func monthIndex(_ date: Date?, in months: [DayDate]) -> Int? {
     return months.firstIndex { $0.year == parts.year && $0.month == parts.month }
 }
 
-/// Picks the month under a tap, or clears it on a second tap. A tap rather
-/// than the chart's own selection, which in a scroll view waits for a press.
+/// Picks the month under a tap (again to clear it), or slides along the
+/// months under a sideways drag. Drawn by hand rather than the chart's own
+/// selection, which in a scroll view waits for a press; a drag that's mostly
+/// up or down is left to the scroll view.
 private struct MonthTap: ViewModifier {
     @Binding var selected: Date?
+
+    private static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }()
 
     func body(content: Content) -> some View {
         content
@@ -320,20 +328,30 @@ private struct MonthTap: ViewModifier {
                 GeometryReader { geometry in
                     Color.clear
                         .contentShape(Rectangle())
-                        .onTapGesture { location in
-                            guard let frame = proxy.plotFrame else { return }
-                            let x = location.x - geometry[frame].origin.x
-                            guard let date: Date = proxy.value(atX: x) else { return }
-                            var calendar = Calendar(identifier: .gregorian)
-                            calendar.timeZone = .gmt
-                            if let selected, calendar.isDate(selected, equalTo: date, toGranularity: .month) {
-                                self.selected = nil
-                            } else {
-                                selected = date
-                            }
-                        }
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { drag in
+                                    let move = drag.translation
+                                    guard abs(move.width) > 6, abs(move.width) > abs(move.height) else { return }
+                                    selected = month(at: drag.location, proxy: proxy, geometry: geometry) ?? selected
+                                }
+                                .onEnded { drag in
+                                    guard abs(drag.translation.width) < 6, abs(drag.translation.height) < 6,
+                                          let month = month(at: drag.location, proxy: proxy, geometry: geometry) else { return }
+                                    selected = month == selected ? nil : month
+                                }
+                        )
                 }
             }
+    }
+
+    /// The first of the month under `location`, so a slide only changes the
+    /// selection (and buzzes) as it crosses into another month.
+    private func month(at location: CGPoint, proxy: ChartProxy, geometry: GeometryProxy) -> Date? {
+        guard let frame = proxy.plotFrame else { return nil }
+        let x = min(max(location.x - geometry[frame].origin.x, 0), geometry[frame].width - 1)
+        guard let date: Date = proxy.value(atX: x) else { return nil }
+        return Self.calendar.dateInterval(of: .month, for: date)?.start
     }
 }
 
@@ -830,6 +848,7 @@ private struct InsightsTrendsPage: View {
     let payees: [InsightsSlice]
     let today: DayDate
     @State private var selected: Date?
+    @State private var selectedDay: DayDate?
 
     private var categoryName: String {
         guard let category else { return String(localized: "All spending", locale: locale) }
@@ -862,14 +881,9 @@ private struct InsightsTrendsPage: View {
             .accessibilityIdentifier("insights.trendCategory")
             let picked = monthIndex(selected, in: trend.months.map(\.month))
             HStack(alignment: .firstTextBaseline) {
-                if let picked {
-                    MonthTitle(month: trend.months[picked].month).foregroundStyle(.secondary)
-                    Money(cents: trend.months[picked].amount).font(.title2.bold())
-                } else {
-                    Text("Usually").foregroundStyle(.secondary)
-                    Money(cents: trend.average).font(.title2.bold())
-                    Text("a month").foregroundStyle(.secondary)
-                }
+                Text("Usually").foregroundStyle(.secondary)
+                Money(cents: trend.average).font(.title2.bold())
+                Text("a month").foregroundStyle(.secondary)
             }
             Chart {
                 ForEach(Array(trend.months.enumerated()), id: \.offset) { index, month in
@@ -878,6 +892,16 @@ private struct InsightsTrendsPage: View {
                         .foregroundStyle(index == trend.months.count - 1 ? Color.accentColor.opacity(0.45) : Color.accentColor)
                         .cornerRadius(4)
                         .opacity(picked == nil || picked == index ? 1 : 0.35)
+                        .annotation(position: .top, spacing: 4) {
+                            if picked == index {
+                                // Formatted here: chart annotations don't get the
+                                // store, so `Money` can't be used inside them.
+                                Text(verbatim: store.displayBalance(month.amount, locale: locale))
+                                    .font(.caption.bold())
+                                    .monospacedDigit()
+                                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                            }
+                        }
                 }
                 RuleMark(y: .value("Amount", Double(trend.average) / 100))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
@@ -929,6 +953,7 @@ private struct InsightsTrendsPage: View {
     }
 
     private var heatmapCard: some View {
+        let picked = heatmap.first { $0.date == selectedDay }
         let top = max(heatmap.map(\.amount).max() ?? 0, 1)
         let lead = ((heatmap.first?.date ?? today).weekday - calendar.firstWeekday + 7) % 7
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
@@ -945,7 +970,38 @@ private struct InsightsTrendsPage: View {
                     cell(day, intensity: Double(day.amount) / Double(top))
                 }
             }
+            if let picked {
+                NavigationLink {
+                    InsightsTransactionsList(title: picked.date.displayText, ids: picked.transactionIds)
+                } label: {
+                    HStack(spacing: 12) {
+                        Text(verbatim: picked.date.displayText).font(.subheadline.weight(.semibold))
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Text("Income").foregroundStyle(.secondary)
+                                Money(cents: picked.income).foregroundStyle(picked.income > 0 ? Color.green : Color.primary)
+                            }
+                            HStack(spacing: 4) {
+                                Text("Spent").foregroundStyle(.secondary)
+                                Money(cents: picked.amount)
+                            }
+                        }
+                        .font(.subheadline)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .padding(12)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(picked.transactionIds.isEmpty)
+                .accessibilityIdentifier("insights.calendarDay")
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
+        .animation(.snappy, value: selectedDay)
+        .sensoryFeedback(.selection, trigger: selectedDay)
         .insightsCard()
     }
 
@@ -959,18 +1015,25 @@ private struct InsightsTrendsPage: View {
                 .overlay(shape.strokeBorder(Color(.separator), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                 .accessibilityHidden(true)
         } else {
-            NavigationLink {
-                InsightsTransactionsList(title: day.date.displayText, ids: day.transactionIds)
+            Button {
+                selectedDay = selectedDay == day.date ? nil : day.date
             } label: {
                 label
                     .foregroundStyle(intensity > 0.5 ? Color.white : Color.primary)
                     .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
                     .background(day.amount > 0 ? Color.accentColor.opacity(0.15 + 0.85 * intensity) : Color(.tertiarySystemFill),
                                 in: shape)
-                    .overlay { if day.date == today { shape.strokeBorder(.primary, lineWidth: 2) } }
+                    .overlay {
+                        if selectedDay == day.date {
+                            shape.strokeBorder(Color.accentColor, lineWidth: 2.5)
+                        } else if day.date == today {
+                            shape.strokeBorder(.primary, lineWidth: 2)
+                        }
+                    }
+                    .scaleEffect(selectedDay == day.date ? 1.12 : 1)
             }
             .buttonStyle(.plain)
-            .disabled(day.transactionIds.isEmpty)
+            .accessibilityAddTraits(selectedDay == day.date ? .isSelected : [])
             .accessibilityLabel(Text(verbatim: "\(day.date.displayText), \(store.displayBalance(day.amount))"))
         }
     }
