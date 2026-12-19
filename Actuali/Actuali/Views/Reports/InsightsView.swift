@@ -28,8 +28,9 @@ struct InsightsView: View {
         let monthStartRule: MonthStartRule
     }
 
+    /// What the pages show. The page itself isn't part of it: every page is
+    /// worked out at once, so switching pages is instant.
     private struct Query: Equatable {
-        let page: Page
         let period: InsightsPeriod
         let groupBy: InsightsGroupBy
         let trendCategory: String?
@@ -56,6 +57,8 @@ struct InsightsView: View {
     @State private var groupBy = InsightsGroupBy.category
     @State private var trendCategory: String?
     @State private var engine: InsightsEngine?
+    /// This month's budget, for covering or topping up from the pace rows.
+    @State private var budgetMonth: BudgetMonth?
     @State private var generation = 0
     @State private var snapshot: Snapshot?
     @State private var loadError: String?
@@ -66,7 +69,7 @@ struct InsightsView: View {
     }
 
     private var query: Query {
-        Query(page: page, period: period, groupBy: groupBy, trendCategory: trendCategory, generation: generation)
+        Query(period: period, groupBy: groupBy, trendCategory: trendCategory, generation: generation)
     }
 
     var body: some View {
@@ -98,13 +101,17 @@ struct InsightsView: View {
         HStack(spacing: 8) {
             // Segmented rather than a strip of chips: all four pages fit, and
             // it takes the system's glass on iOS 26.
-            Picker("Page", selection: $page) {
+            Picker("Insights", selection: $page) {
                 ForEach(Page.allCases) { item in
                     Text(item.title).tag(item)
                 }
             }
             .pickerStyle(.segmented)
             .controlSize(.large)
+            // Floats on glass like the ⋯ circle beside it, though the bar
+            // sits above the page (so pull to refresh stays in the page).
+            .padding(4)
+            .modifier(StillGlass())
             .accessibilityIdentifier("insights.page")
             Menu {
                 if page != .netWorth {
@@ -142,7 +149,8 @@ struct InsightsView: View {
         guard let database = store.databaseForLogger else { return }
         do {
             let month = String(format: "%04d-%02d", request.today.year, request.today.month)
-            let budget = try await database.fetchBudgetMonth(month: month).categoryBudgets
+            let thisMonth = try await database.fetchBudgetMonth(month: month)
+            let budget = thisMonth.categoryBudgets
             let schedules = try await database.fetchForecastSchedules()
             let transactions = try await database.fetchTransactionsForReports()
             try Task.checkCancellation()
@@ -171,6 +179,7 @@ struct InsightsView: View {
             let built = try await ReportComputation.compute(transactions: []) { _ in InsightsEngine(data: data) }
             guard request == self.request else { return }
             engine = built
+            budgetMonth = thisMonth
             loadError = nil
             generation += 1
         } catch is CancellationError {
@@ -193,20 +202,14 @@ struct InsightsView: View {
 
     private nonisolated static func snapshot(_ engine: InsightsEngine, query: Query) -> Snapshot {
         var snapshot = Snapshot()
-        switch query.page {
-        case .overview:
-            snapshot.overview = engine.overview(query.period)
-        case .spending:
-            snapshot.spending = engine.spending(query.period, by: query.groupBy)
-        case .trends:
-            snapshot.trendChoices = engine.trendCategories()
-            snapshot.trend = engine.trend(categoryId: query.trendCategory)
-            snapshot.heatmap = engine.heatmap(month: engine.today)
-            snapshot.payees = engine.topPayees(query.period)
-        case .netWorth:
-            snapshot.netWorth = engine.netWorth()
-            snapshot.forecast = engine.forecast()
-        }
+        snapshot.overview = engine.overview(query.period)
+        snapshot.spending = engine.spending(query.period, by: query.groupBy)
+        snapshot.trendChoices = engine.trendCategories()
+        snapshot.trend = engine.trend(categoryId: query.trendCategory)
+        snapshot.heatmap = engine.heatmap(month: engine.today)
+        snapshot.payees = engine.topPayees(query.period)
+        snapshot.netWorth = engine.netWorth()
+        snapshot.forecast = engine.forecast()
         return snapshot
     }
 
@@ -217,7 +220,7 @@ struct InsightsView: View {
         switch page {
         case .overview:
             if let overview = snapshot.overview {
-                InsightsOverviewPage(overview: overview, period: $period, today: today)
+                InsightsOverviewPage(overview: overview, period: $period, today: today, budgetMonth: budgetMonth)
             }
         case .spending:
             if let spending = snapshot.spending {
@@ -305,6 +308,18 @@ private func monthIndex(_ date: Date?, in months: [DayDate]) -> Int? {
     calendar.timeZone = .gmt
     let parts = calendar.dateComponents([.year, .month], from: date)
     return months.firstIndex { $0.year == parts.year && $0.month == parts.month }
+}
+
+/// Glass that doesn't bounce under a finger, for the segmented control,
+/// whose own drag would fight interactive glass.
+private struct StillGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: Capsule())
+        } else {
+            content
+        }
+    }
 }
 
 /// Picks the month under a tap (again to clear it), or slides along the
@@ -401,15 +416,21 @@ private struct InsightsOverviewPage: View {
     let overview: InsightsOverview
     @Binding var period: InsightsPeriod
     let today: DayDate
+    let budgetMonth: BudgetMonth?
     @State private var selected: Date?
+    @State private var details: CategoryBudget?
+    @State private var transfer: BudgetTransferContext?
 
     var body: some View {
         hero
+            .sheet(item: $details) { CategoryBudgetDetailSheet(category: $0) }
+            .sheet(item: $transfer) { BudgetTransferSheet(context: $0) }
         if !overview.pace.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
                 SectionTitle(title: "Budget pace", caption: "The line marks today.")
                 ForEach(overview.pace.prefix(8)) { line in
-                    PaceRow(line: line, monthShare: Double(overview.dayOfMonth) / Double(overview.daysInMonth))
+                    PaceRow(line: line, monthShare: Double(overview.dayOfMonth) / Double(overview.daysInMonth),
+                            fix: fix(for: line.categoryId)) { details = category(line.categoryId) }
                 }
             }
             .insightsCard()
@@ -466,7 +487,7 @@ private struct InsightsOverviewPage: View {
         if !overview.insights.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(Array(overview.insights.enumerated()), id: \.offset) { _, insight in
-                    InsightRow(insight: insight)
+                    InsightRow(insight: insight, fix: insight.categoryId.flatMap(fix(for:)))
                 }
             }
             .insightsCard()
@@ -517,6 +538,28 @@ private struct InsightsOverviewPage: View {
         .accessibilityIdentifier("insights.hero")
     }
 
+    private func category(_ id: String) -> CategoryBudget? {
+        budgetMonth?.categoryBudgets.first { $0.categoryId == id }
+    }
+
+    /// Cover for an overspent category, or a top-up for one on pace to run
+    /// out; nil when it's fine. Both open the move-money sheet, so nothing
+    /// changes until it's confirmed there.
+    private func fix(for categoryId: String) -> PaceFix? {
+        guard let budgetMonth, let category = category(categoryId),
+              let line = overview.pace.first(where: { $0.categoryId == categoryId }) else { return nil }
+        if category.available < 0 {
+            return PaceFix(isCover: true, amount: -category.available) {
+                transfer = BudgetTransferContext(category: category, budget: budgetMonth)
+            }
+        }
+        let topUp = line.topUp(dayOfMonth: overview.dayOfMonth, daysInMonth: overview.daysInMonth)
+        guard topUp > 0 else { return nil }
+        return PaceFix(isCover: false, amount: topUp) {
+            transfer = BudgetTransferContext(category: category, budget: budgetMonth, topUp: topUp)
+        }
+    }
+
     private func stats(_ flow: InsightsCashFlow, font: Font) -> some View {
         HStack(alignment: .top) {
             stat("Income", flow.income, change: flow.income - overview.previousCashFlow.income, upIsGood: true, font: font)
@@ -542,6 +585,7 @@ private struct InsightRow: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.locale) private var locale
     let insight: Insight
+    var fix: PaceFix?
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -551,11 +595,16 @@ private struct InsightRow: View {
                 .frame(width: 36, height: 36)
                 .background(tint.opacity(0.15), in: Circle())
                 .accessibilityHidden(true)
-            Text(message)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(message)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let fix {
+                    PaceFixButton(fix: fix)
+                }
+            }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private func amount(_ cents: Int) -> String {
@@ -564,11 +613,11 @@ private struct InsightRow: View {
 
     private var message: String {
         switch insight {
-        case .onPaceToOverspend(let name, let date, let over):
+        case .onPaceToOverspend(_, let name, let date, let over):
             let day = date.utcDate.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, timeZone: .gmt)
                 .month(.abbreviated).day())
             return String(localized: "\(name) runs out around \(day) at this rate, \(amount(over)) over by month end.", locale: locale)
-        case .overspent(let name, let over):
+        case .overspent(_, let name, let over):
             return String(localized: "\(name) is \(amount(over)) over budget.", locale: locale)
         case .schedulesDue(let count, let out):
             return String(localized: "\(count) scheduled payments due in the next 7 days, \(amount(out)) in all.", locale: locale)
@@ -595,11 +644,49 @@ private struct InsightRow: View {
     }
 }
 
+/// The one-tap fix offered next to a pace row or highlight.
+private struct PaceFix {
+    let isCover: Bool
+    let amount: Int
+    let action: () -> Void
+}
+
+/// "Cover" or "Top up $12" as a small glass capsule.
+private struct PaceFixButton: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.locale) private var locale
+    let fix: PaceFix
+
+    var body: some View {
+        Button(action: fix.action) {
+            Group {
+                if fix.isCover {
+                    Text("Cover")
+                } else {
+                    Text("Top up \(store.displayBalance(fix.amount, locale: locale))")
+                }
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(fix.isCover ? Color.red : Color.accentColor)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 32)
+            .glassOnIOS26(in: Capsule()) { $0.background(Color(.tertiarySystemFill), in: Capsule()) }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(fix.isCover ? "insights.cover" : "insights.topUp")
+    }
+}
+
 private struct PaceRow: View {
     @EnvironmentObject private var store: BudgetStore
+    @Environment(\.locale) private var locale
     @ObservedObject private var icons = AccountIconCustomizationStore.shared
     let line: InsightsPaceLine
     let monthShare: Double
+    var fix: PaceFix?
+    var open: () -> Void = {}
 
     private var color: Color {
         if line.isOver {
@@ -612,6 +699,30 @@ private struct PaceRow: View {
     }
 
     var body: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            // The row opens Category Details, as on the Budget tab.
+            Button(action: open) { row }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("insights.pace.\(line.categoryId)")
+            if let fix {
+                PaceFixButton(fix: fix)
+            }
+        }
+        .contextMenu {
+            Button("Category Details", systemImage: "info.circle", action: open)
+            if let fix {
+                Button(action: fix.action) {
+                    if fix.isCover {
+                        Label("Cover Overspending", systemImage: "arrow.left.arrow.right")
+                    } else {
+                        Label("Top up \(store.displayBalance(fix.amount, locale: locale))", systemImage: "plus.circle")
+                    }
+                }
+            }
+        }
+    }
+
+    private var row: some View {
         HStack(spacing: 12) {
             if let icon = icons.categoryIcons(for: store.currentBudgetId)[line.categoryId] {
                 CustomIcon(name: icon, size: 17)
@@ -643,6 +754,7 @@ private struct PaceRow: View {
                 .accessibilityHidden(true)
             }
         }
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

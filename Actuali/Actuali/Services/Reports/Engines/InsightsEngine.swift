@@ -142,9 +142,19 @@ struct InsightsPaceLine: Equatable, Sendable, Identifiable {
     let spent: Int
     let budgeted: Int
     var transactions = 0
+    /// What's left to spend, carryover included: negative when overspent.
+    var available = 0
 
     var id: String {
         categoryId
+    }
+
+    /// What everyday spending needs added to last the month at its pace so
+    /// far, or 0. Overspent categories are covered (`available`) instead.
+    func topUp(dayOfMonth: Int, daysInMonth: Int) -> Int {
+        guard isEveryday, available >= 0, spent > 0, dayOfMonth > 0 else { return 0 }
+        let stillToSpend = spent * daysInMonth / dayOfMonth - spent
+        return max(stillToSpend - available, 0)
     }
 
     var ratio: Double {
@@ -163,12 +173,20 @@ struct InsightsPaceLine: Equatable, Sendable, Identifiable {
 enum Insight: Equatable, Sendable {
     /// At this month's rate the category passes its budget on `date`, `over`
     /// cents over by month end.
-    case onPaceToOverspend(name: String, date: DayDate, over: Int)
-    case overspent(name: String, over: Int)
+    case onPaceToOverspend(categoryId: String, name: String, date: DayDate, over: Int)
+    case overspent(categoryId: String, name: String, over: Int)
     /// Schedules due in the next 7 days and the money they move out (positive).
     case schedulesDue(count: Int, out: Int)
     /// The category whose spending rose the most against the previous period.
     case spendingUp(name: String, delta: Int)
+
+    /// The budget category a highlight is about, when it's one.
+    var categoryId: String? {
+        switch self {
+        case .onPaceToOverspend(let id, _, _, _), .overspent(let id, _, _): id
+        default: nil
+        }
+    }
 }
 
 struct InsightsOverview: Equatable, Sendable {
@@ -348,7 +366,7 @@ struct InsightsEngine: Sendable {
         let pace = data.budget
             .filter { $0.budgeted > 0 }
             .map { InsightsPaceLine(categoryId: $0.categoryId, name: $0.categoryName, spent: -$0.spent,
-                                    budgeted: $0.budgeted, transactions: counts[$0.categoryId] ?? 0) }
+                                    budgeted: $0.budgeted, transactions: counts[$0.categoryId] ?? 0, available: $0.available) }
             .sorted { ($0.isOver ? 1 : 0, $0.isEveryday ? 1 : 0, $0.ratio) > ($1.isOver ? 1 : 0, $1.isEveryday ? 1 : 0, $1.ratio) }
         return InsightsOverview(
             cashFlow: flow,
@@ -368,14 +386,15 @@ struct InsightsEngine: Sendable {
         let days = today.monthEnd.day
         for line in pace {
             if line.isOver {
-                out.append(.overspent(name: line.name, over: line.spent - line.budgeted))
+                out.append(.overspent(categoryId: line.categoryId, name: line.name, over: line.spent - line.budgeted))
             } else if line.isEveryday, line.spent > 0 {
                 let projected = line.spent * days / today.day
                 if projected > line.budgeted {
                     // The day the month's daily rate crosses the budget.
                     let crossDay = (line.budgeted * today.day + line.spent - 1) / line.spent
                     let date = DayDate(year: today.year, month: today.month, day: min(max(crossDay, today.day), days))
-                    out.append(.onPaceToOverspend(name: line.name, date: date, over: projected - line.budgeted))
+                    out.append(.onPaceToOverspend(categoryId: line.categoryId, name: line.name, date: date,
+                                                  over: projected - line.budgeted))
                 }
             }
         }
