@@ -59,7 +59,6 @@ struct InsightsView: View {
     @State private var generation = 0
     @State private var snapshot: Snapshot?
     @State private var loadError: String?
-    @State private var drill: InsightsDrill?
 
     private var request: Request {
         Request(database: store.databaseForLogger.map(ObjectIdentifier.init), version: store.dataVersion, today: .today(),
@@ -89,7 +88,6 @@ struct InsightsView: View {
                 .padding(.vertical)
             }
         }
-        .navigationDestination(item: $drill) { InsightsTransactionsList(title: $0.title, ids: $0.ids) }
         .task(id: request) { await load(request) }
         .task(id: query) { await compute(query) }
     }
@@ -223,7 +221,7 @@ struct InsightsView: View {
             }
         case .spending:
             if let spending = snapshot.spending {
-                InsightsSpendingPage(spending: spending, groupBy: $groupBy) { drill = $0 }
+                InsightsSpendingPage(spending: spending, groupBy: $groupBy)
             }
         case .trends:
             if let trend = snapshot.trend {
@@ -300,16 +298,6 @@ private struct SectionTitle: View {
     }
 }
 
-/// Transactions a chart tap opens.
-private struct InsightsDrill: Hashable, Identifiable {
-    let title: String
-    let ids: [String]
-
-    var id: Self {
-        self
-    }
-}
-
 /// The month a chart selection falls in, as an index into `months`.
 private func monthIndex(_ date: Date?, in months: [DayDate]) -> Int? {
     guard let date else { return nil }
@@ -325,24 +313,27 @@ private struct MonthTap: ViewModifier {
     @Binding var selected: Date?
 
     func body(content: Content) -> some View {
-        content.chartOverlay { proxy in
-            GeometryReader { geometry in
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture { location in
-                        guard let frame = proxy.plotFrame else { return }
-                        let x = location.x - geometry[frame].origin.x
-                        guard let date: Date = proxy.value(atX: x) else { return }
-                        var calendar = Calendar(identifier: .gregorian)
-                        calendar.timeZone = .gmt
-                        if let selected, calendar.isDate(selected, equalTo: date, toGranularity: .month) {
-                            self.selected = nil
-                        } else {
-                            selected = date
+        content
+            .animation(.snappy, value: selected)
+            .sensoryFeedback(.selection, trigger: selected)
+            .chartOverlay { proxy in
+                GeometryReader { geometry in
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            guard let frame = proxy.plotFrame else { return }
+                            let x = location.x - geometry[frame].origin.x
+                            guard let date: Date = proxy.value(atX: x) else { return }
+                            var calendar = Calendar(identifier: .gregorian)
+                            calendar.timeZone = .gmt
+                            if let selected, calendar.isDate(selected, equalTo: date, toGranularity: .month) {
+                                self.selected = nil
+                            } else {
+                                selected = date
+                            }
                         }
-                    }
+                }
             }
-        }
     }
 }
 
@@ -633,7 +624,7 @@ private struct InsightsSpendingPage: View {
     @Environment(\.locale) private var locale
     let spending: InsightsSpending
     @Binding var groupBy: InsightsGroupBy
-    let open: (InsightsDrill) -> Void
+    @State private var selectedSlice: String?
 
     private static let palette: [Color] = [.accentColor, .orange, .teal, .pink, .indigo, .yellow, .mint, .brown]
     private static let shown = 8
@@ -660,18 +651,46 @@ private struct InsightsSpendingPage: View {
             ContentUnavailableView("No spending in this period", systemImage: "chart.pie")
         } else {
             VStack(spacing: 16) {
+                let picked = spending.slices.prefix(Self.shown).first { $0.id == selectedSlice }
                 Chart(Array(spending.slices.prefix(Self.shown).enumerated()), id: \.element.id) { index, slice in
-                    SectorMark(angle: .value("Amount", Double(slice.amount)), innerRadius: .ratio(0.62), angularInset: 1.5)
+                    // The picked slice stands out to the full radius; the rest
+                    // step back and fade.
+                    SectorMark(angle: .value("Amount", Double(slice.amount)), innerRadius: .ratio(0.62),
+                               outerRadius: .ratio(picked == nil || picked?.id == slice.id ? 1 : 0.92), angularInset: 1.5)
                         .cornerRadius(4)
                         .foregroundStyle(Self.palette[index % Self.palette.count])
+                        .opacity(picked == nil || picked?.id == slice.id ? 1 : 0.35)
                 }
                 .chartBackground { _ in
-                    VStack(spacing: 2) {
-                        Text("Spent").font(.caption).foregroundStyle(.secondary)
-                        Money(cents: spending.total).font(.title2.bold()).minimumScaleFactor(0.6).lineLimit(1)
+                    GeometryReader { geometry in
+                        // Sized to the hole, so a long amount shrinks rather
+                        // than running over the ring.
+                        let hole = min(geometry.size.width, geometry.size.height) * 0.62 * 0.8
+                        VStack(spacing: 2) {
+                            if let picked {
+                                Text(verbatim: name(picked.id, picked.name))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Money(cents: picked.amount).font(.title3.bold())
+                                Text(picked.share.formatted(.percent.precision(.fractionLength(0))))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("Spent").font(.caption).foregroundStyle(.secondary)
+                                Money(cents: spending.total).font(.title3.bold())
+                            }
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .multilineTextAlignment(.center)
+                        .frame(width: hole, height: hole)
+                        .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                        .animation(.snappy, value: picked?.id)
                     }
-                    .padding(40)
                 }
+                .animation(.snappy, value: selectedSlice)
+                .sensoryFeedback(.selection, trigger: selectedSlice)
                 // A plain tap, worked out from where it lands on the ring:
                 // the chart's own selection waits for a press in a scroll view.
                 .chartOverlay { _ in
@@ -679,8 +698,9 @@ private struct InsightsSpendingPage: View {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { location in
-                                guard let slice = slice(at: location, in: geometry.size) else { return }
-                                open(InsightsDrill(title: name(slice.id, slice.name), ids: slice.transactionIds))
+                                // A slice shows its amount; again, or the hole, clears it.
+                                let slice = slice(at: location, in: geometry.size)
+                                selectedSlice = slice?.id == selectedSlice ? nil : slice?.id
                             }
                     }
                 }
@@ -858,6 +878,11 @@ private struct InsightsTrendsPage: View {
                         .foregroundStyle(index == trend.months.count - 1 ? Color.accentColor.opacity(0.45) : Color.accentColor)
                         .cornerRadius(4)
                         .opacity(picked == nil || picked == index ? 1 : 0.35)
+                        .annotation(position: .top, spacing: 4) {
+                            if picked == index {
+                                Money(cents: month.amount).font(.caption.bold())
+                            }
+                        }
                 }
                 RuleMark(y: .value("Amount", Double(trend.average) / 100))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
