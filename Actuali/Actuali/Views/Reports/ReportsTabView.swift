@@ -10,6 +10,9 @@ struct ReportsTabView: View {
     @Environment(\.locale) private var locale
     @Environment(\.sideMargin) private var sideMargin
     @AppStorage(LLMSettings.enabledKey) private var aiEnabled = false
+    /// Insights or the budget's Actual dashboards. Device-wide, like the
+    /// other display choices: Insights has nothing to sync.
+    @AppStorage("reports.showInsights") private var showInsights = false
     @State private var showingAskActuali = false
     @State private var pages: [DashboardPage] = []
     @State private var selectedPageId: String?
@@ -26,7 +29,10 @@ struct ReportsTabView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if !hasLoaded {
+                if showInsights, budgetStore.databaseForLogger != nil {
+                    InsightsView { showInsights = false }
+                        .id(currentLoadRequest.databaseID)
+                } else if !hasLoaded {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let loadError {
@@ -52,6 +58,13 @@ struct ReportsTabView: View {
                         .pinnedBar(edge: .top) {
                             HStack {
                                 dashboardPicker
+                                Button("Insights", systemImage: "sparkles") {
+                                    showInsights = true
+                                }
+                                .labelStyle(.iconOnly)
+                                .frame(width: 44, height: 44)
+                                .glassOnIOS26(in: Circle()) { $0 }
+                                .accessibilityIdentifier("reports.showInsights")
                                 NavigationLink {
                                     MonthlyReviewView(month: budgetStore.currentBudgetMonth?.month ?? BudgetMonthMath.currentMonth())
                                 } label: {
