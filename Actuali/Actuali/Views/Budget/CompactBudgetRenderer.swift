@@ -94,6 +94,8 @@ struct CompactBudgetSummary: View {
     let showsSpent: Bool
     let showsBudgeted: Bool
     var isHeaderDocked = false
+    /// False when a surrounding card (the glass panel) draws it.
+    var drawsCard = true
 
     private var overview: CompactBudgetOverview {
         CompactBudgetOverview(
@@ -164,15 +166,7 @@ struct CompactBudgetSummary: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(
-            Color(CompactBudgetCard.fill),
-            in: CompactBudgetCard.shape(bottomSquare: isHeaderDocked)
-        )
-        .overlay(alignment: .bottom) {
-            if isHeaderDocked {
-                Divider()
-            }
-        }
+        .modifier(CompactSummarySurface(isHeaderDocked: isHeaderDocked, drawsCard: drawsCard))
         .animation(CompactBudgetCard.morph, value: isHeaderDocked)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(
@@ -186,6 +180,55 @@ struct CompactBudgetSummary: View {
         switch stat.kind {
         case .balance, .projected, .saved: true
         case .toBudget, .income, .budgeted, .spent: false
+        }
+    }
+}
+
+/// A group header's own card: the overview's glass on iOS 26, the flat fill
+/// before. Not drawn in the top panel, whose glass card holds the header.
+struct CompactHeaderSurface: ViewModifier {
+    let draws: Bool
+    let topSquare: Bool
+
+    func body(content: Content) -> some View {
+        if !draws {
+            content
+        } else if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: CompactBudgetCard.shape(topSquare: topSquare))
+        } else {
+            content.background(Color(CompactBudgetCard.fill), in: CompactBudgetCard.shape(topSquare: topSquare))
+        }
+    }
+}
+
+/// The summary's card: Liquid Glass on iOS 26, and before that the fill that
+/// squares off its bottom, with a divider, where a group header docks to it.
+private struct CompactSummarySurface: ViewModifier {
+    let isHeaderDocked: Bool
+    let drawsCard: Bool
+
+    func body(content: Content) -> some View {
+        if !drawsCard {
+            content
+        } else if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular, in: CompactBudgetCard.shape(bottomSquare: isHeaderDocked))
+                .overlay(alignment: .bottom) {
+                    if isHeaderDocked {
+                        Divider()
+                    }
+                }
+        } else {
+            content
+                .background(
+                    Color(CompactBudgetCard.fill),
+                    in: CompactBudgetCard.shape(bottomSquare: isHeaderDocked)
+                )
+                .overlay(alignment: .bottom) {
+                    if isHeaderDocked {
+                        Divider()
+                    }
+                }
         }
     }
 }
@@ -288,6 +331,7 @@ struct CompactBudgetGroupHeader: View {
     var isConnectedToSummary = false
     var dockID = ""
     var dockTracker: CompactDockTracker?
+    var drawsSurface = true
 
     private var presentation: CompactBudgetGroupHeaderPresentation {
         CompactBudgetGroupHeaderPresentation(totals: totals, showsSpent: showsSpent, showsBudgeted: showsBudgeted)
@@ -321,10 +365,7 @@ struct CompactBudgetGroupHeader: View {
         let actions = menuActions
         headerContent
             .foregroundStyle(.primary)
-            .background(
-                Color(CompactBudgetCard.fill),
-                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary)
-            )
+            .modifier(CompactHeaderSurface(draws: drawsSurface, topSquare: isConnectedToSummary))
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
                 dockTracker?.setHeaderTop($0, for: dockID)
@@ -692,6 +733,7 @@ struct CompactIncomeGroupHeader: View {
     var isConnectedToSummary = false
     var dockID = ""
     var dockTracker: CompactDockTracker?
+    var drawsSurface = true
 
     private var layout: CompactBudgetTableLayout {
         CompactBudgetTableLayout(isTrackingBudget: isTrackingBudget, showsSpent: showsSpent, showsBudgeted: showsBudgeted)
@@ -722,10 +764,7 @@ struct CompactIncomeGroupHeader: View {
         let actions = menuActions
         headerContent
             .foregroundStyle(.primary)
-            .background(
-                Color(CompactBudgetCard.fill),
-                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary)
-            )
+            .modifier(CompactHeaderSurface(draws: drawsSurface, topSquare: isConnectedToSummary))
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
                 dockTracker?.setHeaderTop($0, for: dockID)

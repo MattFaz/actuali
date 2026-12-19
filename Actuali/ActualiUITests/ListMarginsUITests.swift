@@ -76,12 +76,14 @@ final class ListMarginsUITests: XCTestCase {
     private func cardInsets(_ app: XCUIApplication) -> [(String, (leading: CGFloat, trailing: CGFloat))] {
         let window = app.windows.firstMatch
         var result: [(String, (leading: CGFloat, trailing: CGFloat))] = []
-        func measure(_ element: XCUIElement, _ name: String) {
+        // `padding` is what a Liquid Glass card's reported frame leaves out: it
+        // reports the content inside the glass, not the card's own padding.
+        func measure(_ element: XCUIElement, _ name: String, padding: CGFloat = 0) {
             guard element.waitForExistence(timeout: 10) else {
                 return XCTFail("\(name) should be visible")
             }
-            result.append((name, (element.frame.minX - window.frame.minX,
-                                  window.frame.maxX - element.frame.maxX)))
+            result.append((name, (element.frame.minX - padding - window.frame.minX,
+                                  window.frame.maxX - (element.frame.maxX + padding))))
         }
         func topBox(_ id: String) -> XCUIElement {
             app.descendants(matching: .any).matching(identifier: id).firstMatch
@@ -91,7 +93,7 @@ final class ListMarginsUITests: XCTestCase {
         app.tabBars.buttons["Accounts"].tap()
         measure(topBox("accounts.topBox"), "Accounts summary")
         app.tabBars.buttons["Budget"].tap()
-        measure(topBox("budget.topBox"), "Clean budget summary")
+        measure(topBox("budget.topBox"), "Clean budget summary", padding: 16)
         openAddTransactionSheet(in: app)
         // The amount row, found by the close button beside the amount: the
         // pages under the sheet stay in the hierarchy.
