@@ -1217,9 +1217,11 @@ private struct InsightsTrendsPage: View {
 
 private struct InsightsNetWorthPage: View {
     @EnvironmentObject private var store: BudgetStore
+    @Environment(\.locale) private var locale
     let netWorth: InsightsNetWorth
     let forecast: InsightsForecast
     @State private var selected: Date?
+    @State private var expanded: String?
 
     var body: some View {
         let picked = monthIndex(selected, in: netWorth.months.map(\.month))
@@ -1296,23 +1298,93 @@ private struct InsightsNetWorthPage: View {
         .insightsCard()
         .accessibilityElement(children: .combine)
 
-        VStack(alignment: .leading, spacing: 4) {
+        accountsCard
+    }
+
+    /// The accounts folded into the groups the Accounts tab uses (or on and
+    /// off budget, without groups), each with its total and share; a group
+    /// opens to its accounts. A flat list ran long for anyone with many.
+    private var accountsCard: some View {
+        let buckets = InsightsAccountGroup.grouping(
+            netWorth.accounts, accounts: store.accounts, groups: store.accountGroups,
+            names: (other: String(localized: "Other", locale: locale), onBudget: String(localized: "On Budget", locale: locale),
+                    offBudget: String(localized: "Off Budget", locale: locale))
+        )
+        let assets = max(buckets.map { max($0.total, 0) }.reduce(0, +), 1)
+        return VStack(alignment: .leading, spacing: 12) {
             SectionTitle(title: "Accounts")
-            ForEach(netWorth.accounts) { account in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(verbatim: account.name).lineLimit(1)
-                        if account.offBudget {
-                            Text("Off budget").font(.caption).foregroundStyle(.secondary)
+            // What the assets are made of, one segment per group.
+            GeometryReader { proxy in
+                HStack(spacing: 2) {
+                    ForEach(Array(buckets.enumerated()), id: \.element.id) { index, bucket in
+                        if bucket.total > 0 {
+                            Self.palette[index % Self.palette.count]
+                                .frame(width: max(proxy.size.width * Double(bucket.total) / Double(assets) - 2, 2))
                         }
                     }
-                    Spacer()
-                    Money(cents: account.balance).foregroundStyle(account.balance < 0 ? .red : .primary)
                 }
-                .padding(.vertical, 6)
-                .accessibilityElement(children: .combine)
+                .clipShape(Capsule())
+            }
+            .frame(height: 10)
+            .accessibilityHidden(true)
+            VStack(spacing: 0) {
+                ForEach(Array(buckets.enumerated()), id: \.element.id) { index, bucket in
+                    Button {
+                        expanded = expanded == bucket.id ? nil : bucket.id
+                    } label: {
+                        HStack(spacing: 10) {
+                            Circle()
+                                .fill(bucket.total > 0 ? Self.palette[index % Self.palette.count] : Color.red)
+                                .frame(width: 10, height: 10)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: bucket.name).lineLimit(1)
+                                if bucket.total > 0 {
+                                    Text((Double(bucket.total) / Double(assets)).formatted(.percent.precision(.fractionLength(0))))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Money(cents: bucket.total)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(bucket.total < 0 ? .red : .primary)
+                            Image(systemName: "chevron.down")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .rotationEffect(.degrees(expanded == bucket.id ? 180 : 0))
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("insights.accountGroup.\(bucket.id)")
+                    if expanded == bucket.id {
+                        VStack(spacing: 0) {
+                            ForEach(bucket.accounts) { account in
+                                HStack {
+                                    Text(verbatim: account.name).lineLimit(1)
+                                    Spacer()
+                                    Money(cents: account.balance).foregroundStyle(account.balance < 0 ? .red : .secondary)
+                                }
+                                .font(.subheadline)
+                                .padding(.vertical, 6)
+                                .padding(.leading, 20)
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                    if index < buckets.count - 1 {
+                        Divider()
+                    }
+                }
             }
         }
+        .animation(.snappy, value: expanded)
         .insightsCard()
     }
+
+    private static let palette: [Color] = [.accentColor, .teal, .orange, .indigo, .mint, .pink, .yellow, .brown]
 }

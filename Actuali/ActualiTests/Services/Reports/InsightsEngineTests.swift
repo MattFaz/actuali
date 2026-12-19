@@ -232,6 +232,26 @@ struct InsightsEngineTests {
         #expect(e.topPayees(.thisMonth).map(\.name) == ["Market", "Cafe"])
     }
 
+    @Test func accountsFoldIntoTheirGroupsOrOnAndOffBudget() {
+        let names = (other: "Other", onBudget: "On", offBudget: "Off")
+        let balances = engine([]).netWorth().accounts + [
+            InsightsAccountBalance(id: "empty", name: "Empty", balance: 0, offBudget: false),
+        ]
+        // No groups in use: on and off budget, empty accounts left out.
+        let plain = InsightsAccountGroup.grouping(balances, accounts: accounts, groups: [], names: names)
+        #expect(plain.map(\.id) == ["off", "on"])
+        #expect(plain.map(\.total) == [2_240_000, 283_000])
+
+        var grouped = accounts
+        grouped[0].groupId = "cash"
+        grouped[1].groupId = "cash"
+        let groups = [AccountGroup(id: "cash", name: "Everyday", sortOrder: 0),
+                      AccountGroup(id: "gone", name: "Gone", sortOrder: 1, tombstone: true)]
+        let folded = InsightsAccountGroup.grouping(balances, accounts: grouped, groups: groups, names: names)
+        #expect(folded.map(\.name) == ["Other", "Everyday"])
+        #expect(folded.last?.accounts.map(\.id) == ["chq", "card"])
+    }
+
     @Test func netWorthWalksBackFromTodaysBalances() {
         let nw = engine([
             tx(20_261_210, 100_000, "pay"),
