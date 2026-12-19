@@ -52,6 +52,12 @@ struct ReportsTabView: View {
                     // so their inputs and computed state belong to that dashboard.
                     DashboardView(widgets: widgets)
                         .id(dashboardGeneration)
+                        // Here rather than on the whole tab, so Insights keeps
+                        // its own pull off its chip strip.
+                        .refreshable {
+                            await budgetStore.sync()
+                            requestReload()
+                        }
                         // A bar the cards scroll under, rather than a sibling
                         // above the scroll view that cut them off flush
                         // against the picker.
@@ -134,10 +140,6 @@ struct ReportsTabView: View {
             // the first page.
             .onChange(of: budgetStore.defaultDashboardPageId) { _, newValue in
                 selectedPageId = newValue
-                requestReload()
-            }
-            .refreshable {
-                await budgetStore.sync()
                 requestReload()
             }
         }
