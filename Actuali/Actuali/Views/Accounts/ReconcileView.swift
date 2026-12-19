@@ -42,23 +42,19 @@ struct ReconcileView: View {
     }
 
     private var reconciliationMessage: String {
-        let key = Self.messageKey(targetCents: targetCents, clearedBalance: clearedBalance)
-        switch key {
-        case "reconcile.balancePrompt":
+        guard let targetCents, let clearedBalance else {
             return String(localized: "reconcile.balancePrompt")
-        case "reconcile.allReconciled":
-            return String(localized: "reconcile.allReconciled")
-        case "reconcile.adjustmentAdds", "reconcile.adjustmentSubtracts":
-            guard let targetCents, let clearedBalance else {
-                return String(localized: "reconcile.balancePrompt")
-            }
+        }
+
+        switch Self.messageKey(targetCents: targetCents, clearedBalance: clearedBalance) {
+        case "reconcile.adjustmentAdds":
             let amount = budgetStore.reconciliationAmount(abs(targetCents - clearedBalance))
-            let format = key == "reconcile.adjustmentAdds"
-                ? String(localized: "reconcile.adjustmentAdds")
-                : String(localized: "reconcile.adjustmentSubtracts")
-            return String(format: format, amount)
+            return String(format: String(localized: "reconcile.adjustmentAdds"), amount)
+        case "reconcile.adjustmentSubtracts":
+            let amount = budgetStore.reconciliationAmount(abs(targetCents - clearedBalance))
+            return String(format: String(localized: "reconcile.adjustmentSubtracts"), amount)
         default:
-            return String(localized: "reconcile.balancePrompt")
+            return String(localized: "reconcile.allReconciled")
         }
     }
 
