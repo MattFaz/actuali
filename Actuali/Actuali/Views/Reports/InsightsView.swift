@@ -87,6 +87,8 @@ struct InsightsView: View {
             }
             .padding(.vertical)
         }
+        // Each page opens at its top, not wherever the last one was left.
+        .id(page)
         // On the page itself, before the bar goes on, so the bar's chip strip
         // (a scroll view too) doesn't take the pull.
         .refreshable { await store.sync() }
