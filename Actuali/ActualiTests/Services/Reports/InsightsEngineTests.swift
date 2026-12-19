@@ -66,6 +66,29 @@ struct InsightsEngineTests {
         #expect(InsightsPeriod.yearToDate.previous(today: today) == day(20_250_101)...day(20_251_215))
     }
 
+    @Test func monthsFollowTheMonthStartSetting() {
+        var rule = MonthStartRule.calendarMonth
+        rule.day = 25
+        // Today, Dec 15, falls in the month that runs Nov 25 to Dec 24.
+        #expect(InsightsPeriod.thisMonth.range(today: today, rule: rule) == day(20_261_125)...today)
+        #expect(InsightsPeriod.thisMonth.previous(today: today, rule: rule) == day(20_261_025)...day(20_261_114))
+        #expect(InsightsPeriod.lastThreeMonths.range(today: today, rule: rule) == day(20_260_925)...today)
+
+        let e = InsightsEngine(data: InsightsData(
+            transactions: [tx(20_261_124, -1000, "food"), tx(20_261_125, -2000, "food"), tx(20_261_226, -4000, "food")],
+            accounts: accounts, categories: categories, today: today, monthStartRule: rule
+        ))
+        let trend = e.trend(categoryId: "food", count: 2)
+        // Named after the month each starts in.
+        #expect(trend.months.map(\.month) == [day(20_261_001), day(20_261_101)])
+        #expect(trend.months.map(\.amount) == [1000, 2000])
+        let heatmap = e.heatmap(month: today)
+        #expect(heatmap.first?.date == day(20_261_125))
+        #expect(heatmap.last?.date == day(20_261_224))
+        #expect(heatmap.first?.amount == 2000)
+        #expect(e.forecast().date == day(20_261_224))
+    }
+
     @Test func cashFlowCountsIncomeAndNetSpendingButNotTransfersBetweenBudgetAccounts() throws {
         let e = engine([
             tx(20_261_201, 400_000, "pay"),
