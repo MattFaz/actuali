@@ -59,6 +59,7 @@ struct InsightsView: View {
     @State private var engine: InsightsEngine?
     /// This month's budget, for covering or topping up from the pace rows.
     @State private var budgetMonth: BudgetMonth?
+    @State private var drill: InsightsDrill?
     @State private var generation = 0
     @State private var snapshot: Snapshot?
     @State private var loadError: String?
@@ -73,24 +74,26 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        // The bar sits above the page rather than pinned inside it, so pull
-        // to refresh (the tab syncs) pulls the page and leaves the bar put.
-        VStack(spacing: 0) {
-            bar
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    if let loadError {
-                        ContentUnavailableView("Could not load reports", systemImage: "exclamationmark.triangle",
-                                               description: Text(loadError))
-                    } else if let snapshot, let engine {
-                        content(snapshot, today: engine.today)
-                    } else {
-                        ProgressView().frame(maxWidth: .infinity, minHeight: 240)
-                    }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if let loadError {
+                    ContentUnavailableView("Could not load reports", systemImage: "exclamationmark.triangle",
+                                           description: Text(loadError))
+                } else if let snapshot, let engine {
+                    content(snapshot, today: engine.today)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 240)
                 }
-                .padding(.vertical)
             }
+            .padding(.vertical)
         }
+        // On the page itself, before the bar goes on, so the bar's chip strip
+        // (a scroll view too) doesn't take the pull.
+        .refreshable { await store.sync() }
+        // Pinned like the transactions list's filter strip: the page scrolls
+        // under the system's scroll edge effect and the controls float on glass.
+        .pinnedBar(edge: .top, fallback: AnyShapeStyle(Color(.systemGroupedBackground))) { bar }
+        .navigationDestination(item: $drill) { InsightsTransactionsList(title: $0.title, ids: $0.ids) }
         .task(id: request) { await load(request) }
         .task(id: query) { await compute(query) }
     }
@@ -98,41 +101,58 @@ struct InsightsView: View {
     // MARK: - Bar
 
     private var bar: some View {
-        HStack(spacing: 8) {
-            // Segmented rather than a strip of chips: all four pages fit, and
-            // it takes the system's glass on iOS 26.
-            Picker("Insights", selection: $page) {
-                ForEach(Page.allCases) { item in
-                    Text(item.title).tag(item)
-                }
-            }
-            .pickerStyle(.segmented)
-            .controlSize(.large)
-            // Floats on glass like the ⋯ circle beside it, though the bar
-            // sits above the page (so pull to refresh stays in the page).
-            .padding(4)
-            .modifier(StillGlass())
-            .accessibilityIdentifier("insights.page")
-            Menu {
-                if page != .netWorth {
-                    Picker("Period", selection: $period) {
-                        ForEach(InsightsPeriod.allCases) { Text(Self.title(of: $0)).tag($0) }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Insights").font(.title2.bold())
+                Spacer()
+                // One glass capsule for both, like a navigation bar's group.
+                HStack(spacing: 0) {
+                    if page != .netWorth {
+                        Menu {
+                            Picker("Period", selection: $period) {
+                                ForEach(InsightsPeriod.allCases) { Text(Self.title(of: $0)).tag($0) }
+                            }
+                        } label: {
+                            Label("Period", systemImage: "calendar")
+                                .labelStyle(.iconOnly)
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityIdentifier("insights.period")
                     }
-                    .pickerStyle(.inline)
-                    .accessibilityIdentifier("insights.period")
+                    Menu {
+                        Button("Show Actual dashboards", systemImage: "square.grid.2x2", action: onShowDashboards)
+                            .accessibilityIdentifier("insights.showDashboards")
+                    } label: {
+                        Label("More", systemImage: "ellipsis")
+                            .labelStyle(.iconOnly)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityIdentifier("insights.more")
                 }
-                Button("Show Actual dashboards", systemImage: "square.grid.2x2", action: onShowDashboards)
-                    .accessibilityIdentifier("insights.showDashboards")
-            } label: {
-                Label("More", systemImage: "ellipsis")
-                    .labelStyle(.iconOnly)
-                    .frame(width: 44, height: 44)
-                    .glassOnIOS26(in: Circle()) { $0 }
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 4)
+                .glassOnIOS26(in: Capsule()) { $0 }
             }
-            .accessibilityIdentifier("insights.more")
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Page.allCases) { item in
+                        Button {
+                            page = item
+                        } label: {
+                            Text(item.title).filterChip(isSelected: page == item)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("insights.page.\(item.rawValue)")
+                        .accessibilityAddTraits(page == item ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .scrollIndicators(.hidden)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 4)
     }
 
     static func title(of period: InsightsPeriod) -> LocalizedStringKey {
@@ -224,7 +244,7 @@ struct InsightsView: View {
             }
         case .spending:
             if let spending = snapshot.spending {
-                InsightsSpendingPage(spending: spending, groupBy: $groupBy)
+                InsightsSpendingPage(spending: spending, groupBy: $groupBy) { drill = $0 }
             }
         case .trends:
             if let trend = snapshot.trend {
@@ -310,15 +330,13 @@ private func monthIndex(_ date: Date?, in months: [DayDate]) -> Int? {
     return months.firstIndex { $0.year == parts.year && $0.month == parts.month }
 }
 
-/// Glass that doesn't bounce under a finger, for the segmented control,
-/// whose own drag would fight interactive glass.
-private struct StillGlass: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: Capsule())
-        } else {
-            content
-        }
+/// Transactions a chart opens.
+private struct InsightsDrill: Hashable, Identifiable {
+    let title: String
+    let ids: [String]
+
+    var id: Self {
+        self
     }
 }
 
@@ -699,27 +717,23 @@ private struct PaceRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            // The row opens Category Details, as on the Budget tab.
-            Button(action: open) { row }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("insights.pace.\(line.categoryId)")
-            if let fix {
-                PaceFixButton(fix: fix)
-            }
-        }
-        .contextMenu {
-            Button("Category Details", systemImage: "info.circle", action: open)
-            if let fix {
-                Button(action: fix.action) {
-                    if fix.isCover {
-                        Label("Cover Overspending", systemImage: "arrow.left.arrow.right")
-                    } else {
-                        Label("Top up \(store.displayBalance(fix.amount, locale: locale))", systemImage: "plus.circle")
+        // The row opens Category Details, as on the Budget tab; a long press
+        // also offers the fix.
+        Button(action: open) { row }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("insights.pace.\(line.categoryId)")
+            .contextMenu {
+                Button("Category Details", systemImage: "info.circle", action: open)
+                if let fix {
+                    Button(action: fix.action) {
+                        if fix.isCover {
+                            Label("Cover Overspending", systemImage: "arrow.left.arrow.right")
+                        } else {
+                            Label("Top up \(store.displayBalance(fix.amount, locale: locale))", systemImage: "plus.circle")
+                        }
                     }
                 }
             }
-        }
     }
 
     private var row: some View {
@@ -766,7 +780,9 @@ private struct InsightsSpendingPage: View {
     @Environment(\.locale) private var locale
     let spending: InsightsSpending
     @Binding var groupBy: InsightsGroupBy
+    let open: (InsightsDrill) -> Void
     @State private var selectedSlice: String?
+    @State private var showsList = false
 
     private static let palette: [Color] = [.accentColor, .orange, .teal, .pink, .indigo, .yellow, .mint, .brown]
     private static let shown = 8
@@ -802,6 +818,8 @@ private struct InsightsSpendingPage: View {
                         .cornerRadius(4)
                         .foregroundStyle(Self.palette[index % Self.palette.count])
                         .opacity(picked == nil || picked?.id == slice.id ? 1 : 0.35)
+                        .accessibilityLabel(Text(verbatim: name(slice.id, slice.name)))
+                        .accessibilityValue(Text(verbatim: "\(store.displayBalance(slice.amount, locale: locale)), \(slice.share.formatted(.percent.precision(.fractionLength(0))))"))
                 }
                 .chartBackground { _ in
                     GeometryReader { geometry in
@@ -840,35 +858,46 @@ private struct InsightsSpendingPage: View {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { location in
-                                // A slice shows its amount; again, or the hole, clears it.
-                                let slice = slice(at: location, in: geometry.size)
-                                selectedSlice = slice?.id == selectedSlice ? nil : slice?.id
+                                tap(at: location, in: geometry.size, picked: picked)
                             }
                     }
                 }
-                .frame(height: 220)
-                .accessibilityHidden(true)
-                VStack(spacing: 0) {
-                    ForEach(Array(spending.slices.prefix(Self.shown).enumerated()), id: \.element.id) { index, slice in
-                        NavigationLink {
-                            InsightsTransactionsList(title: name(slice.id, slice.name), ids: slice.transactionIds)
-                        } label: {
-                            sliceRow(slice, color: Self.palette[index % Self.palette.count])
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("insights.slice.\(slice.id)")
-                        if index < min(spending.slices.count, Self.shown) - 1 {
-                            Divider()
+                .frame(height: 290)
+                // The pie leads; the list is there for the small slices.
+                Button {
+                    showsList.toggle()
+                } label: {
+                    HStack {
+                        Text(showsList ? "Hide" : "Show All")
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .rotationEffect(.degrees(showsList ? 180 : 0))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("insights.sliceList")
+                if showsList {
+                    VStack(spacing: 0) {
+                        ForEach(Array(spending.slices.prefix(Self.shown).enumerated()), id: \.element.id) { index, slice in
+                            Button {
+                                open(InsightsDrill(title: name(slice.id, slice.name), ids: slice.transactionIds))
+                            } label: {
+                                sliceRow(slice, color: Self.palette[index % Self.palette.count])
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("insights.slice.\(slice.id)")
+                            if index < min(spending.slices.count, Self.shown) - 1 {
+                                Divider()
+                            }
                         }
                     }
-                }
-                if spending.slices.count > Self.shown {
-                    Text("…and \(spending.slices.count - Self.shown) more")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
+            .animation(.snappy, value: showsList)
             .insightsCard()
         }
 
@@ -889,14 +918,26 @@ private struct InsightsSpendingPage: View {
         }
     }
 
-    /// The slice under a tap on the ring, which starts at the top and runs
-    /// clockwise.
-    private func slice(at location: CGPoint, in size: CGSize) -> InsightsSlice? {
+    /// A slice shows its amount; tapping it again, or the middle, opens its
+    /// transactions. Anywhere else clears it.
+    private func tap(at location: CGPoint, in size: CGSize, picked: InsightsSlice?) {
         let dx = location.x - size.width / 2
         let dy = location.y - size.height / 2
         let radius = min(size.width, size.height) / 2
         let distance = (dx * dx + dy * dy).squareRoot()
-        guard distance <= radius, distance >= radius * 0.5 else { return nil }
+        let hit = distance <= radius && distance >= radius * 0.5 ? slice(at: location, in: size) : nil
+        if let picked, distance < radius * 0.5 || hit?.id == picked.id {
+            open(InsightsDrill(title: name(picked.id, picked.name), ids: picked.transactionIds))
+        } else {
+            selectedSlice = hit?.id
+        }
+    }
+
+    /// The slice under a point on the ring, which starts at the top and runs
+    /// clockwise.
+    private func slice(at location: CGPoint, in size: CGSize) -> InsightsSlice? {
+        let dx = location.x - size.width / 2
+        let dy = location.y - size.height / 2
         var turn = atan2(dx, -dy) / (2 * .pi)
         if turn < 0 {
             turn += 1
