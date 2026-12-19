@@ -331,6 +331,18 @@ enum CurrencyAmountFormat {
         return formatted.replacingCharacters(in: first...last, with: digits)
     }
 
+    /// Split a formatted currency string around its numeric span, preserving
+    /// locale-specific symbol placement and spacing.
+    static func symbolAffixes(in formatted: String) -> (prefix: String, suffix: String) {
+        guard let firstDigit = formatted.firstIndex(where: { $0.isWholeNumber }),
+              let lastDigit = formatted.lastIndex(where: { $0.isWholeNumber })
+        else { return ("", "") }
+        return (
+            String(formatted[..<firstDigit]),
+            String(formatted[formatted.index(after: lastDigit)...])
+        )
+    }
+
     private static func replacingNumericPart(
         in currencyString: String,
         with numericString: String
