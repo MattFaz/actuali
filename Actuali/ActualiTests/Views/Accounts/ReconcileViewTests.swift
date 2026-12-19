@@ -3,13 +3,13 @@ import Testing
 
 struct ReconcileViewTests {
     @Test func plainAmountUsesTheSelectedSign() {
-        #expect(ReconcileView.resolvedTargetCents(from: "200.00", isNegative: false) == 20_000)
-        #expect(ReconcileView.resolvedTargetCents(from: "200.00", isNegative: true) == -20_000)
+        #expect(ReconcileView.resolvedTargetCents(from: "200.00", isNegative: false) == 20000)
+        #expect(ReconcileView.resolvedTargetCents(from: "200.00", isNegative: true) == -20000)
     }
 
     @Test func negativeCalculatorResultKeepsItsOwnSign() {
-        #expect(ReconcileView.resolvedTargetCents(from: "-200.00", isNegative: false) == -20_000)
-        #expect(ReconcileView.resolvedTargetCents(from: "-200.00", isNegative: true) == -20_000)
+        #expect(ReconcileView.resolvedTargetCents(from: "-200.00", isNegative: false) == -20000)
+        #expect(ReconcileView.resolvedTargetCents(from: "-200.00", isNegative: true) == -20000)
     }
 
     @Test func invalidAmountHasNoTarget() {

@@ -30,9 +30,13 @@ struct ReconcileView: View {
 
     /// Chooses the localized explanation from the signed difference.
     nonisolated static func messageKey(targetCents: Int?, clearedBalance: Int?) -> String {
-        guard let targetCents, let clearedBalance else { return "reconcile.balancePrompt" }
+        guard let targetCents, let clearedBalance else {
+            return "reconcile.balancePrompt"
+        }
         let difference = targetCents - clearedBalance
-        if difference == 0 { return "reconcile.allReconciled" }
+        if difference == 0 {
+            return "reconcile.allReconciled"
+        }
         return difference > 0 ? "reconcile.adjustmentAdds" : "reconcile.adjustmentSubtracts"
     }
 
