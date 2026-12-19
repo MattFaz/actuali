@@ -40,6 +40,14 @@ struct ReconcileView: View {
         return difference > 0 ? "reconcile.adjustmentAdds" : "reconcile.adjustmentSubtracts"
     }
 
+    /// Uses the same Dynamic Type font as the amount field for its currency affixes.
+    private var currencyAffixFont: Font {
+        let descriptor = UIFontDescriptor
+            .preferredFontDescriptor(withTextStyle: .extraLargeTitle)
+            .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.bold]])
+        return Font(UIFont(descriptor: descriptor, size: 0))
+    }
+
     /// Keep the currency symbol/code in its locale-defined position around the amount.
     private var currencyAffixes: (prefix: String, suffix: String) {
         CurrencyAmountFormat.symbolAffixes(in: budgetStore.formatCurrency(0))
@@ -92,7 +100,7 @@ struct ReconcileView: View {
 
                         if !currencyAffixes.prefix.isEmpty {
                             Text(currencyAffixes.prefix)
-                                .font(.system(.extraLargeTitle, weight: .bold))
+                                .font(currencyAffixFont)
                         }
 
                         if isLoading {
@@ -116,7 +124,7 @@ struct ReconcileView: View {
 
                         if !currencyAffixes.suffix.isEmpty {
                             Text(currencyAffixes.suffix)
-                                .font(.system(.extraLargeTitle, weight: .bold))
+                                .font(currencyAffixFont)
                         }
 
                         Color.clear
