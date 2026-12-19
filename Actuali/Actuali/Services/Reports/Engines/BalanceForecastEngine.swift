@@ -266,7 +266,7 @@ enum BalanceForecastEngine {
 
     /// Port of `getFutureOccurrenceDates` (forecast-schedules.ts): the stored
     /// next date, then recurrence expansion through `endDate`.
-    private static func occurrenceDates(for schedule: Schedule, endDate: DayDate) -> [DayDate] {
+    static func occurrenceDates(for schedule: Schedule, endDate: DayDate) -> [DayDate] {
         switch schedule.dateCondition {
         case .fixed(let date):
             date <= endDate ? [date] : []

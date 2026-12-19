@@ -160,7 +160,7 @@ struct IconPicker: View {
                 }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .pinnedBar(edge: .top) {
             if tab == .lucide || tab == .symbols {
                 PickerSearchBar(text: $query, clearButtonIdentifier: "\(identifier).clearSearch") {
                     TextField("Search icons", text: $query)

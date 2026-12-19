@@ -319,8 +319,11 @@ struct PayeePickerView: View {
                     }
                 }
             }
+            // Not a pinnedBar: a field in a safeAreaBar drops the select-all
+            // TextSelection write, so typing appended to the pre-filled name
+            // again (GH #486).
             .safeAreaInset(edge: .top, spacing: 0) {
-                searchBar
+                searchBar.background(.bar)
             }
             .navigationTitle("Payee")
             .navigationBarTitleDisplayMode(.inline)
@@ -426,9 +429,8 @@ struct PickerSearchBar<Field: View>: View {
         // with `CapsuleSearchField`, so the two can't drift apart.
         .frame(minHeight: 44)
         .padding(.horizontal, 12)
-        .background(.quaternary, in: Capsule())
+        .glassOnIOS26(in: Capsule()) { $0.background(.quaternary, in: Capsule()) }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(.bar)
     }
 }

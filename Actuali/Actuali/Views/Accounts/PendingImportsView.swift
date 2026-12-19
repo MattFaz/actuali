@@ -68,7 +68,7 @@ struct PendingImportsView: View {
                         case .imported: importedList(showsNote: !hasTabs)
                         }
                     }
-                    .safeAreaInset(edge: .top, spacing: 0) {
+                    .pinnedBar(edge: .top) {
                         if hasTabs {
                             Picker(String(localized: "Review"), selection: Binding(
                                 get: { tab },
@@ -80,11 +80,10 @@ struct PendingImportsView: View {
                             .pickerStyle(.segmented)
                             .padding(.horizontal)
                             .padding(.vertical, 8)
-                            .background(.bar)
                             .accessibilityIdentifier("review.tabs")
                         }
                     }
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                    .pinnedBar(edge: .bottom) {
                         if tab == .toApprove, approvalCount > 1 {
                             Button {
                                 approveAll()
@@ -100,7 +99,7 @@ struct PendingImportsView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 6)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .glassButtonStyle(prominent: true)
                             .disabled(Self.blocksApproval(
                                 isProcessing: isProcessing,
                                 isBankSyncing: budgetStore.isBankSyncing,
@@ -108,7 +107,6 @@ struct PendingImportsView: View {
                             ))
                             .padding(.horizontal)
                             .padding(.vertical, 8)
-                            .background(.bar)
                             .accessibilityIdentifier("review.approveAll")
                         }
                     }

@@ -10,6 +10,9 @@ struct ReportsTabView: View {
     @Environment(\.locale) private var locale
     @Environment(\.sideMargin) private var sideMargin
     @AppStorage(LLMSettings.enabledKey) private var aiEnabled = false
+    /// Insights or the budget's Actual dashboards. Device-wide, like the
+    /// other display choices: Insights has nothing to sync.
+    @AppStorage("reports.showInsights") private var showInsights = false
     @State private var showingAskActuali = false
     @State private var pages: [DashboardPage] = []
     @State private var selectedPageId: String?
@@ -26,7 +29,10 @@ struct ReportsTabView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if !hasLoaded {
+                if showInsights, budgetStore.databaseForLogger != nil {
+                    InsightsView { showInsights = false }
+                        .id(currentLoadRequest.databaseID)
+                } else if !hasLoaded {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let loadError {
@@ -46,18 +52,32 @@ struct ReportsTabView: View {
                     // so their inputs and computed state belong to that dashboard.
                     DashboardView(widgets: widgets)
                         .id(dashboardGeneration)
+                        // Here rather than on the whole tab, so Insights keeps
+                        // its own pull off its chip strip.
+                        .refreshable {
+                            await budgetStore.sync()
+                            requestReload()
+                        }
                         // A bar the cards scroll under, rather than a sibling
                         // above the scroll view that cut them off flush
                         // against the picker.
-                        .safeAreaInset(edge: .top, spacing: 0) {
+                        .pinnedBar(edge: .top) {
                             HStack {
                                 dashboardPicker
+                                Button("Insights", systemImage: "sparkles") {
+                                    showInsights = true
+                                }
+                                .labelStyle(.iconOnly)
+                                .frame(width: 44, height: 44)
+                                .glassOnIOS26(in: Circle()) { $0 }
+                                .accessibilityIdentifier("reports.showInsights")
                                 NavigationLink {
                                     MonthlyReviewView(month: budgetStore.currentBudgetMonth?.month ?? BudgetMonthMath.currentMonth())
                                 } label: {
                                     Label("Monthly review", systemImage: "calendar.badge.clock")
                                         .labelStyle(.iconOnly)
                                         .frame(width: 44, height: 44)
+                                        .glassOnIOS26(in: Circle()) { $0 }
                                 }
                                 .accessibilityIdentifier("reports.monthlyReview")
                                 if aiEnabled {
@@ -66,6 +86,7 @@ struct ReportsTabView: View {
                                     }
                                     .labelStyle(.iconOnly)
                                     .frame(minWidth: 44, minHeight: 44)
+                                    .glassOnIOS26(in: Circle()) { $0 }
                                     .accessibilityIdentifier("askActuali.open")
                                 }
                                 NavigationLink {
@@ -75,17 +96,13 @@ struct ReportsTabView: View {
                                         .labelStyle(.iconOnly)
                                         .font(.title2)
                                         .frame(width: 44, height: 44)
+                                        .glassOnIOS26(in: Circle()) { $0 }
                                 }
                                 .accessibilityIdentifier("reports.subscriptions")
                             }
                             // Lined up with the dashboard cards below.
                             .padding(.horizontal, sideMargin)
                             .padding(.vertical, 8)
-                            // The navigation bar is hidden here, so the bar
-                            // covers the status bar strip as well.
-                            .background {
-                                Rectangle().fill(.bar).ignoresSafeArea(.container, edges: .top)
-                            }
                         }
                 }
             }
@@ -125,10 +142,6 @@ struct ReportsTabView: View {
                 selectedPageId = newValue
                 requestReload()
             }
-            .refreshable {
-                await budgetStore.sync()
-                requestReload()
-            }
         }
         .initialSyncBanner()
     }
@@ -165,11 +178,14 @@ struct ReportsTabView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            // Same fill and radius as the widget cards it sits above.
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(.secondarySystemBackground))
-            )
+            // Before iOS 26, the same fill and radius as the widget cards
+            // it sits above.
+            .glassOnIOS26(in: Capsule()) {
+                $0.background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(.secondarySystemBackground))
+                )
+            }
             .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .disabled(pages.isEmpty)

@@ -327,6 +327,21 @@ struct CategoryBudgetProgressTests {
         #expect(funded.coverLimit(fromCategoryId: nil) == 9000)
     }
 
+    @Test func aTopUpCoversItsAmountForACategoryStillInTheGreen() {
+        let dining = makeCategory(id: "dining", groupId: "home", budgeted: 20000, spent: -18800, available: 1200)
+        let spare = makeCategory(id: "spare", groupId: "home", budgeted: 30000, spent: 0, available: 30000)
+        let context = BudgetTransferContext(
+            category: dining,
+            budget: BudgetMonth(month: dining.month, categoryBudgets: [spare], toBudget: 4000),
+            topUp: 18853
+        )
+        // Brings money in, like covering, though the balance is positive.
+        #expect(context.amount == -18853)
+        #expect(context.canUseToBudget)
+        #expect(context.suggestedCoverAmount(fromCategoryId: "spare") == 18853)
+        #expect(context.suggestedCoverAmount(fromCategoryId: nil) == 4000)
+    }
+
     @Test func toBudgetTransferUsesCategoriesAsTheOtherEndpoint() {
         let partial = makeCategory(id: "partial", groupId: "home", budgeted: 3000, spent: 0, available: 3000)
         let large = makeCategory(id: "large", groupId: "other", budgeted: 12000, spent: 0, available: 12000)
