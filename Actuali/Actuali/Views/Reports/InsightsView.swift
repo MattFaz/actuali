@@ -501,12 +501,12 @@ private struct InsightsOverviewPage: View {
                     .foregroundStyle(.secondary)
             }
             Divider()
-            HStack(alignment: .top) {
-                stat("Income", flow.income, change: flow.income - overview.previousCashFlow.income, upIsGood: true)
-                Spacer()
-                stat("Spent", flow.spent, change: flow.spent - overview.previousCashFlow.spent, upIsGood: false)
-                Spacer()
-                stat("A day", overview.dailyAverage, change: overview.dailyAverage - overview.previousDailyAverage, upIsGood: false)
+            // One size for all three, the largest that keeps each on one line.
+            ViewThatFits(in: .horizontal) {
+                ForEach([Font.headline, .subheadline.weight(.semibold), .footnote.weight(.semibold),
+                         .caption.weight(.semibold)], id: \.self) { font in
+                    stats(flow, font: font)
+                }
             }
             Text("Arrows compare with the same days of the period before.")
                 .font(.caption)
@@ -517,12 +517,24 @@ private struct InsightsOverviewPage: View {
         .accessibilityIdentifier("insights.hero")
     }
 
-    private func stat(_ title: LocalizedStringKey, _ cents: Int, change: Int, upIsGood: Bool) -> some View {
+    private func stats(_ flow: InsightsCashFlow, font: Font) -> some View {
+        HStack(alignment: .top) {
+            stat("Income", flow.income, change: flow.income - overview.previousCashFlow.income, upIsGood: true, font: font)
+            Spacer(minLength: 8)
+            stat("Spent", flow.spent, change: flow.spent - overview.previousCashFlow.spent, upIsGood: false, font: font)
+            Spacer(minLength: 8)
+            stat("A day", overview.dailyAverage, change: overview.dailyAverage - overview.previousDailyAverage,
+                 upIsGood: false, font: font)
+        }
+    }
+
+    private func stat(_ title: LocalizedStringKey, _ cents: Int, change: Int, upIsGood: Bool, font: Font) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            Money(cents: cents).font(.headline)
-            Change(cents: change, upIsGood: upIsGood).font(.caption)
+            Money(cents: cents).font(font).lineLimit(1)
+            Change(cents: change, upIsGood: upIsGood).font(.caption).lineLimit(1)
         }
+        .fixedSize()
     }
 }
 
