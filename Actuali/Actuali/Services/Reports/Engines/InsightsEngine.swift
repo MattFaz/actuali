@@ -277,6 +277,43 @@ struct InsightsMonthValue: Equatable, Sendable, Identifiable {
     }
 }
 
+/// Accounts holding money, folded as the Accounts tab groups them.
+struct InsightsAccountGroup: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let accounts: [InsightsAccountBalance]
+
+    var total: Int {
+        accounts.reduce(0) { $0 + $1.balance }
+    }
+
+    /// The Accounts tab's groups when any account is in one, otherwise on and
+    /// off budget. Accounts at zero are left out; the largest groups lead.
+    static func grouping(
+        _ balances: [InsightsAccountBalance], accounts: [Account], groups: [AccountGroup],
+        names: (other: String, onBudget: String, offBudget: String)
+    ) -> [Self] {
+        let held = balances.filter { $0.balance != 0 }
+        let groupIds = Set(groups.filter { !$0.tombstone }.map(\.id))
+        let groupOf = Dictionary(accounts.compactMap { account in
+            account.groupId.flatMap { groupIds.contains($0) ? (account.id, $0) : nil }
+        }, uniquingKeysWith: { first, _ in first })
+        var out: [Self]
+        if held.contains(where: { groupOf[$0.id] != nil }) {
+            out = groups.filter { groupIds.contains($0.id) }.map { group in
+                Self(id: group.id, name: group.name, accounts: held.filter { groupOf[$0.id] == group.id })
+            }
+            out.append(Self(id: "other", name: names.other, accounts: held.filter { groupOf[$0.id] == nil }))
+        } else {
+            out = [
+                Self(id: "on", name: names.onBudget, accounts: held.filter { !$0.offBudget }),
+                Self(id: "off", name: names.offBudget, accounts: held.filter(\.offBudget)),
+            ]
+        }
+        return out.filter { !$0.accounts.isEmpty }.sorted { abs($0.total) > abs($1.total) }
+    }
+}
+
 struct InsightsForecast: Equatable, Sendable {
     let date: DayDate
     let start: Int
