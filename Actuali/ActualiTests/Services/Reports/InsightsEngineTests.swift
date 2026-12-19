@@ -136,11 +136,15 @@ struct InsightsEngineTests {
         ).overview(.thisMonth)
         #expect(o.pace.map(\.name) == ["Housing", "Dining", "Groceries"])
         #expect(o.pace.map(\.transactions) == [1, 3, 3])
-        #expect(o.insights.contains(.overspent(name: "Housing", over: 20000)))
+        #expect(o.insights.contains(.overspent(categoryId: "rent", name: "Housing", over: 20000)))
         // 18,800 in 15 days crosses 20,000 on day 16; 31 days project 38,853.
-        #expect(o.insights.contains(.onPaceToOverspend(name: "Dining", date: day(20_261_216), over: 18853)))
-        let groceriesFlagged = o.insights.contains { if case .onPaceToOverspend("Groceries", _, _) = $0 { true } else { false } }
+        #expect(o.insights.contains(.onPaceToOverspend(categoryId: "dine", name: "Dining", date: day(20_261_216), over: 18853)))
+        let groceriesFlagged = o.insights.contains { if case .onPaceToOverspend(_, "Groceries", _, _) = $0 { true } else { false } }
         #expect(!groceriesFlagged)
+        // Dining has 1,200 left but spends 20,053 more by month end at this pace.
+        let topUps = o.pace.map { $0.topUp(dayOfMonth: o.dayOfMonth, daysInMonth: o.daysInMonth) }
+        #expect(topUps == [0, 18853, 0])
+        #expect(o.pace.first?.available == -20000)
     }
 
     @Test func aBillPaidInFullEarlyIsNotOnPaceToGoOver() {
