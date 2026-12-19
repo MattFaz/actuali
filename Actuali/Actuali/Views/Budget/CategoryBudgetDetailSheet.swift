@@ -164,7 +164,7 @@ struct CategoryBudgetDetailSheet: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .modifier(CategoryHeroBackground())
+        .heroGlass()
         .animation(AppAnimation.amount, value: live.available)
     }
 
@@ -604,20 +604,6 @@ struct CategoryBudgetDetailSheet: View {
             isTracking
                 ? ReportStrings.text("Set Budget to Zero", locale: locale, bundle: bundle)
                 : ReportStrings.text("Set Assigned to Zero", locale: locale, bundle: bundle)
-        }
-    }
-}
-
-/// The hero's card: accent-tinted Liquid Glass on iOS 26, standing in for
-/// Actua's tinted container, and the same tint as a fill before that.
-private struct CategoryHeroBackground: ViewModifier {
-    private let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.tint(Color.accentColor.opacity(0.18)), in: shape)
-        } else {
-            content.background(Color.accentColor.opacity(0.12), in: shape)
         }
     }
 }

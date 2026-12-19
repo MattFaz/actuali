@@ -1,0 +1,907 @@
+import Charts
+import SwiftUI
+
+/// Insights: ready-made reports worked out on this device (`InsightsEngine`),
+/// shown on the Reports tab in place of the Actual dashboards when chosen.
+struct InsightsView: View {
+    enum Page: String, CaseIterable, Identifiable {
+        case overview, spending, trends, netWorth
+
+        var id: Self {
+            self
+        }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .overview: "Overview"
+            case .spending: "Spending"
+            case .trends: "Trends"
+            case .netWorth: "Net Worth"
+            }
+        }
+    }
+
+    private struct Request: Equatable {
+        let database: ObjectIdentifier?
+        let version: Int
+        let today: DayDate
+    }
+
+    private struct Query: Equatable {
+        let page: Page
+        let period: InsightsPeriod
+        let groupBy: InsightsGroupBy
+        let trendCategory: String?
+        let generation: Int
+    }
+
+    /// What the page on screen shows, worked out off the main actor.
+    struct Snapshot: Sendable {
+        var overview: InsightsOverview?
+        var spending: InsightsSpending?
+        var trendChoices: [InsightsSlice] = []
+        var trend: InsightsTrend?
+        var heatmap: [InsightsDay] = []
+        var payees: [InsightsSlice] = []
+        var netWorth: InsightsNetWorth?
+        var forecast: InsightsForecast?
+    }
+
+    @EnvironmentObject private var store: BudgetStore
+    let onShowDashboards: () -> Void
+
+    @State private var page = Page.overview
+    @State private var period = InsightsPeriod.thisMonth
+    @State private var groupBy = InsightsGroupBy.category
+    @State private var trendCategory: String?
+    @State private var engine: InsightsEngine?
+    @State private var generation = 0
+    @State private var snapshot: Snapshot?
+    @State private var loadError: String?
+
+    private var request: Request {
+        Request(database: store.databaseForLogger.map(ObjectIdentifier.init), version: store.dataVersion, today: .today())
+    }
+
+    private var query: Query {
+        Query(page: page, period: period, groupBy: groupBy, trendCategory: trendCategory, generation: generation)
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if let loadError {
+                    ContentUnavailableView("Could not load reports", systemImage: "exclamationmark.triangle",
+                                           description: Text(loadError))
+                } else if let snapshot, let engine {
+                    content(snapshot, today: engine.today)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 240)
+                }
+            }
+            .padding(.vertical)
+        }
+        .pinnedBar(edge: .top) { bar }
+        .task(id: request) { await load(request) }
+        .task(id: query) { await compute(query) }
+    }
+
+    // MARK: - Bar
+
+    private var bar: some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Page.allCases) { item in
+                        Button {
+                            page = item
+                        } label: {
+                            Text(item.title).filterChip(isSelected: page == item)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("insights.page.\(item.rawValue)")
+                        .accessibilityAddTraits(page == item ? .isSelected : [])
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            if page != .netWorth {
+                Menu {
+                    Picker("Period", selection: $period) {
+                        ForEach(InsightsPeriod.allCases) { Text(Self.title(of: $0)).tag($0) }
+                    }
+                } label: {
+                    Label("Period", systemImage: "calendar")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                        .glassOnIOS26(in: Circle()) { $0 }
+                }
+                .accessibilityIdentifier("insights.period")
+            }
+            Menu {
+                Button("Show Actual dashboards", systemImage: "square.grid.2x2", action: onShowDashboards)
+                    .accessibilityIdentifier("insights.showDashboards")
+            } label: {
+                Label("More", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 44, height: 44)
+                    .glassOnIOS26(in: Circle()) { $0 }
+            }
+            .accessibilityIdentifier("insights.more")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 16)
+        .padding(.vertical, 4)
+    }
+
+    static func title(of period: InsightsPeriod) -> LocalizedStringKey {
+        switch period {
+        case .thisMonth: "This month"
+        case .lastThreeMonths: "Last 3 months"
+        case .yearToDate: "Year to date"
+        }
+    }
+
+    // MARK: - Loading
+
+    private func load(_ request: Request) async {
+        guard let database = store.databaseForLogger else { return }
+        do {
+            let month = String(format: "%04d-%02d", request.today.year, request.today.month)
+            let budget = try await database.fetchBudgetMonth(month: month).categoryBudgets
+            let schedules = try await database.fetchForecastSchedules()
+            let transactions = try await database.fetchTransactionsForReports()
+            try Task.checkCancellation()
+            let transferAccounts = Dictionary(store.payees.compactMap { payee in payee.transferAccountId.map { (payee.id, $0) } },
+                                              uniquingKeysWith: { first, _ in first })
+            // Six weeks covers this week's bills and the rest of the month.
+            let horizon = request.today.adding(days: 42)
+            let data = InsightsData(
+                transactions: transactions,
+                accounts: store.accounts,
+                categories: store.categoryGroups.flatMap(\.categories),
+                groupNames: Dictionary(store.categoryGroups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }),
+                budget: budget,
+                schedules: schedules.compactMap { schedule in
+                    guard let amount = schedule.amount?.postAmount else { return nil }
+                    return InsightsSchedule(
+                        id: schedule.id, name: schedule.name, accountId: schedule.accountId,
+                        transferAccountId: schedule.payeeId.flatMap { transferAccounts[$0] }, amount: amount,
+                        dates: BalanceForecastEngine.occurrenceDates(for: schedule, endDate: horizon)
+                            .filter { $0 >= request.today }
+                    )
+                },
+                today: request.today
+            )
+            let built = try await ReportComputation.compute(transactions: []) { _ in InsightsEngine(data: data) }
+            guard request == self.request else { return }
+            engine = built
+            loadError = nil
+            generation += 1
+        } catch is CancellationError {
+        } catch {
+            guard request == self.request else { return }
+            loadError = error.localizedDescription
+        }
+    }
+
+    private func compute(_ query: Query) async {
+        guard let engine else { return }
+        do {
+            let result = try await ReportComputation.compute(transactions: []) { _ in
+                Self.snapshot(engine, query: query)
+            }
+            guard query == self.query else { return }
+            snapshot = result
+        } catch {}
+    }
+
+    private nonisolated static func snapshot(_ engine: InsightsEngine, query: Query) -> Snapshot {
+        var snapshot = Snapshot()
+        switch query.page {
+        case .overview:
+            snapshot.overview = engine.overview(query.period)
+        case .spending:
+            snapshot.spending = engine.spending(query.period, by: query.groupBy)
+        case .trends:
+            snapshot.trendChoices = engine.trendCategories()
+            snapshot.trend = engine.trend(categoryId: query.trendCategory)
+            snapshot.heatmap = engine.heatmap(month: engine.today)
+            snapshot.payees = engine.topPayees(query.period)
+        case .netWorth:
+            snapshot.netWorth = engine.netWorth()
+            snapshot.forecast = engine.forecast()
+        }
+        return snapshot
+    }
+
+    // MARK: - Pages
+
+    @ViewBuilder
+    private func content(_ snapshot: Snapshot, today: DayDate) -> some View {
+        switch page {
+        case .overview:
+            if let overview = snapshot.overview {
+                InsightsOverviewPage(overview: overview, period: period, today: today)
+            }
+        case .spending:
+            if let spending = snapshot.spending {
+                InsightsSpendingPage(spending: spending, groupBy: $groupBy)
+            }
+        case .trends:
+            if let trend = snapshot.trend {
+                InsightsTrendsPage(trend: trend, choices: snapshot.trendChoices, category: $trendCategory,
+                                   heatmap: snapshot.heatmap, payees: snapshot.payees, today: today)
+            }
+        case .netWorth:
+            if let netWorth = snapshot.netWorth, let forecast = snapshot.forecast {
+                InsightsNetWorthPage(netWorth: netWorth, forecast: forecast)
+            }
+        }
+    }
+}
+
+// MARK: - Shared pieces
+
+private extension View {
+    /// The dashboard cards' own fill, so Insights sits beside them.
+    func insightsCard() -> some View {
+        padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    func insightsHero() -> some View {
+        padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .heroGlass()
+    }
+}
+
+private struct Money: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.locale) private var locale
+    let cents: Int
+    var signed = false
+
+    var body: some View {
+        let text = store.displayBalance(cents, locale: locale)
+        Text(verbatim: signed && cents > 0 && !store.hideBalances ? "+" + text : text).monospacedDigit()
+    }
+}
+
+/// "▲ $12 vs. the period before", coloured by whether the change is good news.
+private struct Change: View {
+    let cents: Int
+    var upIsGood = true
+
+    var body: some View {
+        if cents != 0 {
+            let good = (cents > 0) == upIsGood
+            HStack(spacing: 2) {
+                Image(systemName: cents > 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                    .imageScale(.small)
+                    .accessibilityHidden(true)
+                Money(cents: abs(cents))
+            }
+            .foregroundStyle(good ? .green : .red)
+        }
+    }
+}
+
+private struct SectionTitle: View {
+    let title: LocalizedStringKey
+    var caption: LocalizedStringKey?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.headline)
+            if let caption {
+                Text(caption).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// The transactions behind a slice, a day or a payee.
+private struct InsightsTransactionsList: View {
+    @EnvironmentObject private var store: BudgetStore
+    let title: String
+    let ids: [String]
+    @State private var rows: [Transaction]?
+
+    var body: some View {
+        List {
+            if let rows {
+                ForEach(rows) { row in
+                    TransactionRow(transaction: row, onToggleCleared: nil)
+                        .accessibilityIdentifier("transactionRow.\(row.id)")
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle(Text(verbatim: title))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .task(id: ids) {
+            rows = try? await store.databaseForLogger?.fetchTransactions(ids: ids)
+                .sorted { ($0.date, $0.id) > ($1.date, $1.id) }
+        }
+    }
+}
+
+// MARK: - Overview
+
+private struct InsightsOverviewPage: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.locale) private var locale
+    let overview: InsightsOverview
+    let period: InsightsPeriod
+    let today: DayDate
+
+    var body: some View {
+        hero
+        if !overview.insights.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(overview.insights.enumerated()), id: \.offset) { _, insight in
+                    InsightRow(insight: insight)
+                }
+            }
+            .insightsCard()
+            .accessibilityIdentifier("insights.highlights")
+        }
+        if !overview.pace.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionTitle(title: "Budget pace", caption: "The line marks today.")
+                ForEach(overview.pace.prefix(8)) { line in
+                    PaceRow(line: line, monthShare: Double(overview.dayOfMonth) / Double(overview.daysInMonth))
+                }
+            }
+            .insightsCard()
+        }
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(title: "Cash Flow", caption: "The last 6 months")
+            Chart {
+                ForEach(overview.months) { month in
+                    BarMark(x: .value("Month", month.month.utcDate, unit: .month),
+                            y: .value("Amount", Double(month.flow.income) / 100))
+                        .foregroundStyle(by: .value("Kind", String(localized: "Income", locale: locale)))
+                        .position(by: .value("Kind", String(localized: "Income", locale: locale)))
+                    BarMark(x: .value("Month", month.month.utcDate, unit: .month),
+                            y: .value("Amount", Double(month.flow.spent) / 100))
+                        .foregroundStyle(by: .value("Kind", String(localized: "Spent", locale: locale)))
+                        .position(by: .value("Kind", String(localized: "Spent", locale: locale)))
+                }
+            }
+            .chartForegroundStyleScale([String(localized: "Income", locale: locale): Color.green,
+                                        String(localized: "Spent", locale: locale): Color.accentColor])
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .month)) {
+                    AxisValueLabel(format: .dateTime.month(.abbreviated), centered: true)
+                }
+            }
+            .chartYAxis(store.hideBalances ? .hidden : .automatic)
+            .frame(height: 180)
+            .accessibilityHidden(true)
+        }
+        .insightsCard()
+    }
+
+    private var hero: some View {
+        let flow = overview.cashFlow
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(InsightsView.title(of: period))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            Text(flow.net >= 0 ? "You kept" : "You spent more than came in")
+                .font(.title3.weight(.semibold))
+            Money(cents: abs(flow.net))
+                .font(.system(size: 40, weight: .bold))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+            if let rate = flow.savingsRate, rate > 0 {
+                Text("That’s \(rate.formatted(.percent.precision(.fractionLength(0)))) of what came in.")
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+            HStack(alignment: .top) {
+                stat("Income", flow.income, change: flow.income - overview.previousCashFlow.income, upIsGood: true)
+                Spacer()
+                stat("Spent", flow.spent, change: flow.spent - overview.previousCashFlow.spent, upIsGood: false)
+                Spacer()
+                stat("A day", overview.dailyAverage, change: overview.dailyAverage - overview.previousDailyAverage, upIsGood: false)
+            }
+            Text("Arrows compare with the same days of the period before.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .insightsHero()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("insights.hero")
+    }
+
+    private func stat(_ title: LocalizedStringKey, _ cents: Int, change: Int, upIsGood: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Money(cents: cents).font(.headline)
+            Change(cents: change, upIsGood: upIsGood).font(.caption)
+        }
+    }
+}
+
+private struct InsightRow: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.locale) private var locale
+    let insight: Insight
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(tint)
+                .frame(width: 36, height: 36)
+                .background(tint.opacity(0.15), in: Circle())
+                .accessibilityHidden(true)
+            Text(message)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func amount(_ cents: Int) -> String {
+        store.displayBalance(cents, locale: locale)
+    }
+
+    private var message: String {
+        switch insight {
+        case .onPaceToOverspend(let name, let date, let over):
+            let day = date.utcDate.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, timeZone: .gmt)
+                .month(.abbreviated).day())
+            return String(localized: "\(name) runs out around \(day) at this rate, \(amount(over)) over by month end.", locale: locale)
+        case .overspent(let name, let over):
+            return String(localized: "\(name) is \(amount(over)) over budget.", locale: locale)
+        case .schedulesDue(let count, let out):
+            return String(localized: "\(count) scheduled payments due in the next 7 days, \(amount(out)) in all.", locale: locale)
+        case .spendingUp(let name, let delta):
+            return String(localized: "\(name) is up \(amount(delta)) on the period before.", locale: locale)
+        }
+    }
+
+    private var symbol: String {
+        switch insight {
+        case .onPaceToOverspend: "gauge.with.dots.needle.67percent"
+        case .overspent: "exclamationmark.circle"
+        case .schedulesDue: "calendar"
+        case .spendingUp: "arrow.up.right"
+        }
+    }
+
+    private var tint: Color {
+        switch insight {
+        case .overspent: .red
+        case .onPaceToOverspend, .spendingUp: .orange
+        case .schedulesDue: .accentColor
+        }
+    }
+}
+
+private struct PaceRow: View {
+    @EnvironmentObject private var store: BudgetStore
+    @ObservedObject private var icons = AccountIconCustomizationStore.shared
+    let line: InsightsPaceLine
+    let monthShare: Double
+
+    private var color: Color {
+        if line.isOver {
+            return .red
+        }
+        if !line.isEveryday {
+            return .accentColor
+        }
+        return line.ratio > monthShare ? .orange : .green
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let icon = icons.categoryIcons(for: store.currentBudgetId)[line.categoryId] {
+                CustomIcon(name: icon, size: 17)
+                    .frame(width: 36, height: 36)
+                    .background(Color(.tertiarySystemFill), in: Circle())
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(verbatim: line.name).lineLimit(1)
+                    Spacer()
+                    Money(cents: line.spent).fontWeight(.semibold)
+                    Text("of \(store.displayBalance(line.budgeted))")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                .font(.subheadline)
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color(.tertiarySystemFill))
+                        Capsule().fill(color).frame(width: proxy.size.width * min(line.ratio, 1))
+                        Rectangle()
+                            .fill(.primary)
+                            .frame(width: 2, height: 14)
+                            .offset(x: proxy.size.width * monthShare - 1)
+                    }
+                }
+                .frame(height: 8)
+                .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Spending
+
+private struct InsightsSpendingPage: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.locale) private var locale
+    let spending: InsightsSpending
+    @Binding var groupBy: InsightsGroupBy
+
+    private static let palette: [Color] = [.accentColor, .orange, .teal, .pink, .indigo, .yellow, .mint, .brown]
+    private static let shown = 8
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(InsightsGroupBy.allCases) { item in
+                    Button {
+                        groupBy = item
+                    } label: {
+                        Text(Self.title(of: item)).filterChip(isSelected: groupBy == item)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("insights.groupBy.\(item.rawValue)")
+                    .accessibilityAddTraits(groupBy == item ? .isSelected : [])
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+
+        if spending.slices.isEmpty {
+            ContentUnavailableView("No spending in this period", systemImage: "chart.pie")
+        } else {
+            VStack(spacing: 16) {
+                Chart(Array(spending.slices.prefix(Self.shown).enumerated()), id: \.element.id) { index, slice in
+                    SectorMark(angle: .value("Amount", Double(slice.amount)), innerRadius: .ratio(0.62), angularInset: 1.5)
+                        .cornerRadius(4)
+                        .foregroundStyle(Self.palette[index % Self.palette.count])
+                }
+                .chartBackground { _ in
+                    VStack(spacing: 2) {
+                        Text("Spent").font(.caption).foregroundStyle(.secondary)
+                        Money(cents: spending.total).font(.title2.bold()).minimumScaleFactor(0.6).lineLimit(1)
+                    }
+                    .padding(40)
+                }
+                .frame(height: 220)
+                .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    ForEach(Array(spending.slices.prefix(Self.shown).enumerated()), id: \.element.id) { index, slice in
+                        NavigationLink {
+                            InsightsTransactionsList(title: name(slice.id, slice.name), ids: slice.transactionIds)
+                        } label: {
+                            sliceRow(slice, color: Self.palette[index % Self.palette.count])
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("insights.slice.\(slice.id)")
+                        if index < min(spending.slices.count, Self.shown) - 1 {
+                            Divider()
+                        }
+                    }
+                }
+                if spending.slices.count > Self.shown {
+                    Text("…and \(spending.slices.count - Self.shown) more")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .insightsCard()
+        }
+
+        if !spending.changes.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle(title: "Biggest changes", caption: "Against the period before")
+                ForEach(spending.changes.prefix(5)) { change in
+                    HStack {
+                        Text(verbatim: name(change.id, change.name)).lineLimit(1)
+                        Spacer()
+                        Change(cents: change.delta, upIsGood: false)
+                    }
+                    .font(.subheadline)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .insightsCard()
+        }
+    }
+
+    private func sliceRow(_ slice: InsightsSlice, color: Color) -> some View {
+        HStack(spacing: 12) {
+            Circle().fill(color).frame(width: 10, height: 10).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: name(slice.id, slice.name)).lineLimit(1)
+                Text(slice.share.formatted(.percent.precision(.fractionLength(0))))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Money(cents: slice.amount)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The engine leaves its own buckets unnamed for the view to localize.
+    private func name(_ id: String, _ name: String) -> String {
+        switch id {
+        case InsightsEngine.uncategorized: String(localized: "Uncategorized", locale: locale)
+        case InsightsEngine.noPayee: String(localized: "No payee", locale: locale)
+        case InsightsEngine.untagged: String(localized: "Untagged", locale: locale)
+        default: name
+        }
+    }
+
+    static func title(of groupBy: InsightsGroupBy) -> LocalizedStringKey {
+        switch groupBy {
+        case .category: "Category"
+        case .group: "Group"
+        case .payee: "Payee"
+        case .tag: "Tag"
+        case .account: "Account"
+        }
+    }
+}
+
+// MARK: - Trends
+
+private struct InsightsTrendsPage: View {
+    @EnvironmentObject private var store: BudgetStore
+    @Environment(\.locale) private var locale
+    @Environment(\.calendar) private var calendar
+    let trend: InsightsTrend
+    let choices: [InsightsSlice]
+    @Binding var category: String?
+    let heatmap: [InsightsDay]
+    let payees: [InsightsSlice]
+    let today: DayDate
+
+    private var categoryName: String {
+        guard let category else { return String(localized: "All spending", locale: locale) }
+        if category == InsightsEngine.uncategorized {
+            return String(localized: "Uncategorized", locale: locale)
+        }
+        return choices.first { $0.id == category }?.name ?? ""
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Menu {
+                Picker("Category", selection: $category) {
+                    Text("All spending").tag(String?.none)
+                    ForEach(choices) { choice in
+                        Text(verbatim: choice.id == InsightsEngine.uncategorized
+                            ? String(localized: "Uncategorized", locale: locale) : choice.name)
+                            .tag(Optional(choice.id))
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: categoryName).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .glassOnIOS26(in: Capsule()) { $0.background(Color(.tertiarySystemFill), in: Capsule()) }
+            }
+            .accessibilityIdentifier("insights.trendCategory")
+            HStack(alignment: .firstTextBaseline) {
+                Text("Usually").foregroundStyle(.secondary)
+                Money(cents: trend.average).font(.title2.bold())
+                Text("a month").foregroundStyle(.secondary)
+            }
+            Chart {
+                ForEach(Array(trend.months.enumerated()), id: \.offset) { index, month in
+                    BarMark(x: .value("Month", month.month.utcDate, unit: .month),
+                            y: .value("Amount", Double(month.amount) / 100))
+                        .foregroundStyle(index == trend.months.count - 1 ? Color.accentColor.opacity(0.45) : Color.accentColor)
+                        .cornerRadius(4)
+                }
+                RuleMark(y: .value("Amount", Double(trend.average) / 100))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                    .foregroundStyle(.secondary)
+            }
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .month, count: 2)) {
+                    AxisValueLabel(format: .dateTime.month(.narrow), centered: true)
+                }
+            }
+            .chartYAxis(store.hideBalances ? .hidden : .automatic)
+            .frame(height: 200)
+            .accessibilityHidden(true)
+            Text("The faded bar is this month so far. The dashed line is your 12-month average.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .insightsCard()
+
+        heatmapCard
+
+        if !payees.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                SectionTitle(title: "Top payees")
+                ForEach(payees) { payee in
+                    NavigationLink {
+                        InsightsTransactionsList(title: payee.name, ids: payee.transactionIds)
+                    } label: {
+                        HStack {
+                            Text(verbatim: payee.id == InsightsEngine.noPayee
+                                ? String(localized: "No payee", locale: locale) : payee.name)
+                                .lineLimit(1)
+                            Spacer()
+                            Text("\(payee.transactionIds.count) times")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Money(cents: payee.amount)
+                        }
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("insights.payee.\(payee.id)")
+                }
+            }
+            .insightsCard()
+        }
+    }
+
+    private var heatmapCard: some View {
+        let top = max(heatmap.map(\.amount).max() ?? 0, 1)
+        let lead = (today.monthStart.weekday - calendar.firstWeekday + 7) % 7
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let ordered = Array(symbols[(calendar.firstWeekday - 1)...] + symbols[..<(calendar.firstWeekday - 1)])
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(title: "Spending calendar", caption: "Darker days cost more. Tap a day for its transactions.")
+            LazyVGrid(columns: columns, spacing: 6) {
+                ForEach(Array(ordered.enumerated()), id: \.offset) { _, symbol in
+                    Text(verbatim: symbol).font(.caption2).foregroundStyle(.secondary)
+                }
+                ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 1) }
+                ForEach(heatmap) { day in
+                    cell(day, intensity: Double(day.amount) / Double(top))
+                }
+            }
+        }
+        .insightsCard()
+    }
+
+    @ViewBuilder
+    private func cell(_ day: InsightsDay, intensity: Double) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let label = Text(verbatim: "\(day.date.day)").font(.caption2.weight(.medium))
+        if day.date > today {
+            label.foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                .overlay(shape.strokeBorder(Color(.separator), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                .accessibilityHidden(true)
+        } else {
+            NavigationLink {
+                InsightsTransactionsList(title: day.date.displayText, ids: day.transactionIds)
+            } label: {
+                label
+                    .foregroundStyle(intensity > 0.5 ? Color.white : Color.primary)
+                    .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                    .background(day.amount > 0 ? Color.accentColor.opacity(0.15 + 0.85 * intensity) : Color(.tertiarySystemFill),
+                                in: shape)
+                    .overlay { if day.date == today { shape.strokeBorder(.primary, lineWidth: 2) } }
+            }
+            .buttonStyle(.plain)
+            .disabled(day.transactionIds.isEmpty)
+            .accessibilityLabel(Text(verbatim: "\(day.date.displayText), \(store.displayBalance(day.amount))"))
+        }
+    }
+}
+
+// MARK: - Net worth
+
+private struct InsightsNetWorthPage: View {
+    @EnvironmentObject private var store: BudgetStore
+    let netWorth: InsightsNetWorth
+    let forecast: InsightsForecast
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Net Worth")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            Money(cents: netWorth.total)
+                .font(.system(size: 40, weight: .bold))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+            HStack(spacing: 4) {
+                Change(cents: netWorth.quarterChange)
+                Text("in 3 months").foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+            Chart(netWorth.months) { month in
+                AreaMark(x: .value("Month", month.month.utcDate, unit: .month), y: .value("Net Worth", Double(month.amount) / 100))
+                    .foregroundStyle(Color.accentColor.opacity(0.18))
+                LineMark(x: .value("Month", month.month.utcDate, unit: .month), y: .value("Net Worth", Double(month.amount) / 100))
+                    .foregroundStyle(Color.accentColor)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            }
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .month, count: 3)) {
+                    AxisValueLabel(format: .dateTime.month(.abbreviated))
+                }
+            }
+            .chartYAxis(.hidden)
+            .frame(height: 150)
+            .accessibilityHidden(true)
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("Assets").font(.caption).foregroundStyle(.secondary)
+                    Money(cents: netWorth.assets).font(.headline)
+                }
+                Spacer()
+                VStack(alignment: .trailing) {
+                    Text("Debts").font(.caption).foregroundStyle(.secondary)
+                    Money(cents: netWorth.debts).font(.headline)
+                }
+            }
+        }
+        .insightsHero()
+        .accessibilityIdentifier("insights.netWorth")
+
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(title: "End of the month", caption: "Budget accounts after the scheduled payments still to come")
+            Money(cents: forecast.end).font(.title2.bold())
+            HStack(spacing: 4) {
+                Text("Lowest point")
+                Money(cents: forecast.low)
+            }
+            .font(.subheadline)
+            .foregroundStyle(forecast.low < 0 ? .red : .secondary)
+        }
+        .insightsCard()
+        .accessibilityElement(children: .combine)
+
+        VStack(alignment: .leading, spacing: 4) {
+            SectionTitle(title: "Accounts")
+            ForEach(netWorth.accounts) { account in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(verbatim: account.name).lineLimit(1)
+                        if account.offBudget {
+                            Text("Off budget").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Money(cents: account.balance).foregroundStyle(account.balance < 0 ? .red : .primary)
+                }
+                .padding(.vertical, 6)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .insightsCard()
+    }
+}
