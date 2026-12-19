@@ -20,8 +20,8 @@ struct ReconcileView: View {
 
     /// The field stores an unsigned magnitude; this state owns the bank balance's sign.
     private var targetCents: Int? {
-        guard let dollars = AmountParser.parse(balanceText) else { return nil }
-        guard let cents = Transaction.cents(fromDollars: dollars) else { return nil }
+        guard let dollars = AmountParser.parse(balanceText),
+              let cents = Transaction.cents(fromDollars: dollars) else { return nil }
         let magnitude = abs(cents)
         return isNegative ? -magnitude : magnitude
     }
