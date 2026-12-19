@@ -878,15 +878,6 @@ private struct InsightsTrendsPage: View {
                         .foregroundStyle(index == trend.months.count - 1 ? Color.accentColor.opacity(0.45) : Color.accentColor)
                         .cornerRadius(4)
                         .opacity(picked == nil || picked == index ? 1 : 0.35)
-                        .annotation(position: .top, spacing: 4) {
-                            if picked == index {
-                                // Formatted here: chart annotations don't get the
-                                // store, so `Money` can't be used inside them.
-                                Text(verbatim: store.displayBalance(month.amount, locale: locale))
-                                    .font(.caption.bold())
-                                    .monospacedDigit()
-                            }
-                        }
                 }
                 RuleMark(y: .value("Amount", Double(trend.average) / 100))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
