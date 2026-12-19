@@ -880,7 +880,11 @@ private struct InsightsTrendsPage: View {
                         .opacity(picked == nil || picked == index ? 1 : 0.35)
                         .annotation(position: .top, spacing: 4) {
                             if picked == index {
-                                Money(cents: month.amount).font(.caption.bold())
+                                // Formatted here: chart annotations don't get the
+                                // store, so `Money` can't be used inside them.
+                                Text(verbatim: store.displayBalance(month.amount, locale: locale))
+                                    .font(.caption.bold())
+                                    .monospacedDigit()
                             }
                         }
                 }
