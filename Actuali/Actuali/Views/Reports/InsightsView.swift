@@ -219,7 +219,7 @@ struct InsightsView: View {
         switch page {
         case .overview:
             if let overview = snapshot.overview {
-                InsightsOverviewPage(overview: overview, period: period, today: today)
+                InsightsOverviewPage(overview: overview, period: $period, today: today)
             }
         case .spending:
             if let spending = snapshot.spending {
@@ -319,6 +319,33 @@ private func monthIndex(_ date: Date?, in months: [DayDate]) -> Int? {
     return months.firstIndex { $0.year == parts.year && $0.month == parts.month }
 }
 
+/// Picks the month under a tap, or clears it on a second tap. A tap rather
+/// than the chart's own selection, which in a scroll view waits for a press.
+private struct MonthTap: ViewModifier {
+    @Binding var selected: Date?
+
+    func body(content: Content) -> some View {
+        content.chartOverlay { proxy in
+            GeometryReader { geometry in
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard let frame = proxy.plotFrame else { return }
+                        let x = location.x - geometry[frame].origin.x
+                        guard let date: Date = proxy.value(atX: x) else { return }
+                        var calendar = Calendar(identifier: .gregorian)
+                        calendar.timeZone = .gmt
+                        if let selected, calendar.isDate(selected, equalTo: date, toGranularity: .month) {
+                            self.selected = nil
+                        } else {
+                            selected = date
+                        }
+                    }
+            }
+        }
+    }
+}
+
 /// "November 2026", for the month a chart tap picked.
 private struct MonthTitle: View {
     @Environment(\.locale) private var locale
@@ -363,7 +390,7 @@ private struct InsightsOverviewPage: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.locale) private var locale
     let overview: InsightsOverview
-    let period: InsightsPeriod
+    @Binding var period: InsightsPeriod
     let today: DayDate
     @State private var selected: Date?
 
@@ -423,7 +450,7 @@ private struct InsightsOverviewPage: View {
                         .opacity(picked == nil || picked == index ? 1 : 0.35)
                 }
             }
-            .chartXSelection(value: $selected)
+            .modifier(MonthTap(selected: $selected))
             .chartForegroundStyleScale([String(localized: "Income", locale: locale): Color.green,
                                         String(localized: "Spent", locale: locale): Color.accentColor])
             .chartXAxis {
@@ -441,10 +468,19 @@ private struct InsightsOverviewPage: View {
     private var hero: some View {
         let flow = overview.cashFlow
         return VStack(alignment: .leading, spacing: 10) {
-            Text(InsightsView.title(of: period))
+            Menu {
+                Picker("Period", selection: $period) {
+                    ForEach(InsightsPeriod.allCases) { Text(InsightsView.title(of: $0)).tag($0) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(InsightsView.title(of: period)).textCase(.uppercase)
+                    Image(systemName: "chevron.down").imageScale(.small)
+                }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .textCase(.uppercase)
+            }
+            .accessibilityIdentifier("insights.heroPeriod")
             Text(flow.net >= 0 ? "You kept" : "You spent more than came in")
                 .font(.title3.weight(.semibold))
             Money(cents: abs(flow.net))
@@ -598,7 +634,6 @@ private struct InsightsSpendingPage: View {
     let spending: InsightsSpending
     @Binding var groupBy: InsightsGroupBy
     let open: (InsightsDrill) -> Void
-    @State private var angle: Double?
 
     private static let palette: [Color] = [.accentColor, .orange, .teal, .pink, .indigo, .yellow, .mint, .brown]
     private static let shown = 8
@@ -637,11 +672,17 @@ private struct InsightsSpendingPage: View {
                     }
                     .padding(40)
                 }
-                .chartAngleSelection(value: $angle)
-                .onChange(of: angle) { _, value in
-                    guard let value, let slice = slice(at: value) else { return }
-                    angle = nil
-                    open(InsightsDrill(title: name(slice.id, slice.name), ids: slice.transactionIds))
+                // A plain tap, worked out from where it lands on the ring:
+                // the chart's own selection waits for a press in a scroll view.
+                .chartOverlay { _ in
+                    GeometryReader { geometry in
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { location in
+                                guard let slice = slice(at: location, in: geometry.size) else { return }
+                                open(InsightsDrill(title: name(slice.id, slice.name), ids: slice.transactionIds))
+                            }
+                    }
                 }
                 .frame(height: 220)
                 .accessibilityHidden(true)
@@ -686,7 +727,23 @@ private struct InsightsSpendingPage: View {
         }
     }
 
-    /// The slice under a tap, from its running total round the donut.
+    /// The slice under a tap on the ring, which starts at the top and runs
+    /// clockwise.
+    private func slice(at location: CGPoint, in size: CGSize) -> InsightsSlice? {
+        let dx = location.x - size.width / 2
+        let dy = location.y - size.height / 2
+        let radius = min(size.width, size.height) / 2
+        let distance = (dx * dx + dy * dy).squareRoot()
+        guard distance <= radius, distance >= radius * 0.5 else { return nil }
+        var turn = atan2(dx, -dy) / (2 * .pi)
+        if turn < 0 {
+            turn += 1
+        }
+        let total = spending.slices.prefix(Self.shown).reduce(0) { $0 + $1.amount }
+        return slice(at: turn * Double(total))
+    }
+
+    /// The slice holding `value`, from its running total round the donut.
     private func slice(at value: Double) -> InsightsSlice? {
         var end = 0.0
         for slice in spending.slices.prefix(Self.shown) {
@@ -812,7 +869,7 @@ private struct InsightsTrendsPage: View {
                 }
             }
             .chartYAxis(store.hideBalances ? .hidden : .automatic)
-            .chartXSelection(value: $selected)
+            .modifier(MonthTap(selected: $selected))
             .frame(height: 200)
             .accessibilityHidden(true)
             Text("The faded bar is this month so far. The dashed line is your 12-month average.")
@@ -937,7 +994,7 @@ private struct InsightsNetWorthPage: View {
                         .symbolSize(80)
                 }
             }
-            .chartXSelection(value: $selected)
+            .modifier(MonthTap(selected: $selected))
             .chartXAxis {
                 AxisMarks(values: .stride(by: .month, count: 3)) {
                     AxisValueLabel(format: .dateTime.month(.abbreviated))
