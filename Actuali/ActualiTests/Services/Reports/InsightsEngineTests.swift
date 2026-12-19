@@ -204,6 +204,7 @@ struct InsightsEngineTests {
         let e = engine([
             tx(20_261_201, -1000, "food", payee: "Market"),
             tx(20_261_201, -2000, "food", payee: "Market"),
+            tx(20_261_201, 50000, "pay"),
             tx(20_261_205, -500, "dine", payee: "Cafe"),
             tx(20_260_105, -12000, "food", payee: "Market"),
             tx(20_251_205, -99000, "food"), // 13 months ago, outside the trend
@@ -219,7 +220,8 @@ struct InsightsEngineTests {
         let days = e.heatmap(month: today)
         #expect(days.count == 31)
         #expect(days[0].amount == 3000)
-        #expect(days[0].transactionIds.count == 2)
+        #expect(days[0].income == 50000)
+        #expect(days[0].transactionIds.count == 3)
         #expect(days[4].amount == 500)
         #expect(days[20].amount == 0)
 
