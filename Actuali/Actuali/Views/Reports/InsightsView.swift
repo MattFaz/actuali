@@ -405,15 +405,6 @@ private struct InsightsOverviewPage: View {
 
     var body: some View {
         hero
-        if !overview.insights.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(overview.insights.enumerated()), id: \.offset) { _, insight in
-                    InsightRow(insight: insight)
-                }
-            }
-            .insightsCard()
-            .accessibilityIdentifier("insights.highlights")
-        }
         if !overview.pace.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
                 SectionTitle(title: "Budget pace", caption: "The line marks today.")
@@ -472,6 +463,15 @@ private struct InsightsOverviewPage: View {
             .accessibilityHidden(true)
         }
         .insightsCard()
+        if !overview.insights.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(overview.insights.enumerated()), id: \.offset) { _, insight in
+                    InsightRow(insight: insight)
+                }
+            }
+            .insightsCard()
+            .accessibilityIdentifier("insights.highlights")
+        }
     }
 
     private var hero: some View {
@@ -896,10 +896,18 @@ private struct InsightsTrendsPage: View {
                             if picked == index {
                                 // Formatted here: chart annotations don't get the
                                 // store, so `Money` can't be used inside them.
-                                Text(verbatim: store.displayBalance(month.amount, locale: locale))
-                                    .font(.caption.bold())
-                                    .monospacedDigit()
-                                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                                VStack(spacing: 0) {
+                                    Text(verbatim: month.month.utcDate.formatted(
+                                        Date.FormatStyle(locale: locale, timeZone: .gmt).month(.abbreviated)
+                                    ))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    Text(verbatim: store.displayBalance(month.amount, locale: locale))
+                                        .font(.caption.bold())
+                                        .monospacedDigit()
+                                }
+                                .fixedSize()
+                                .transition(.scale(scale: 0.6).combined(with: .opacity))
                             }
                         }
                 }
@@ -908,7 +916,8 @@ private struct InsightsTrendsPage: View {
                     .foregroundStyle(.secondary)
             }
             .chartXAxis {
-                AxisMarks(values: .stride(by: .month, count: 2)) {
+                // Every month gets its letter; the picked one shows its name.
+                AxisMarks(values: .stride(by: .month)) {
                     AxisValueLabel(format: .dateTime.month(.narrow), centered: true)
                 }
             }
