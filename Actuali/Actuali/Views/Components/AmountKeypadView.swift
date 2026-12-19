@@ -31,6 +31,11 @@ private struct AmountKeypadKey {
             UIDevice.current.playInputClick()
             action()
         })
+        // Prominent glass draws in the button's tint, not baseBackgroundColor,
+        // and the keypad lives in the keyboard's window, outside SwiftUI's .tint.
+        if let chosen = CatppuccinAccent.persisted {
+            button.tintColor = chosen.uiColor
+        }
         button.accessibilityLabel = label
         if typesText {
             button.accessibilityTraits = .keyboardKey
@@ -38,7 +43,9 @@ private struct AmountKeypadKey {
     }
 
     private static func configuration(for style: Style, glass: Bool) -> UIButton.Configuration {
-        let accent = UIColor(named: "AccentColor") ?? .tintColor
+        let chosen = CatppuccinAccent.persisted
+        let accent = chosen?.uiColor ?? UIColor(named: "AccentColor") ?? .tintColor
+        let onAccent = chosen?.onAccentUIColor ?? .white
         if glass, #available(iOS 26.0, *) {
             var configuration: UIButton.Configuration = style == .digit ? .glass() : .prominentGlass()
             configuration.cornerStyle = .capsule
@@ -50,7 +57,7 @@ private struct AmountKeypadKey {
                 configuration.baseForegroundColor = .label
             case .done:
                 configuration.baseBackgroundColor = accent
-                configuration.baseForegroundColor = .white
+                configuration.baseForegroundColor = onAccent
             }
             return configuration
         }
@@ -71,7 +78,7 @@ private struct AmountKeypadKey {
             configuration.baseForegroundColor = .label
         case .done:
             configuration.baseBackgroundColor = accent
-            configuration.baseForegroundColor = .white
+            configuration.baseForegroundColor = onAccent
         }
         return configuration
     }
