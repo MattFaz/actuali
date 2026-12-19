@@ -10,7 +10,6 @@ struct ReconcileView: View {
 
     @ScaledMetric(relativeTo: .title2) private var signButtonSize: CGFloat = 44
     @ScaledMetric(relativeTo: .title2) private var signGlyphSize: CGFloat = 18.7
-    @ScaledMetric(relativeTo: .largeTitle) private var amountTextSize: CGFloat = 44
     @ScaledMetric(relativeTo: .largeTitle) private var amountMinWidth: CGFloat = 88
 
     @State private var balanceText = ""
@@ -18,12 +17,23 @@ struct ReconcileView: View {
     @State private var clearedBalance: Int?
     @State private var isLoading = true
 
-    /// The field stores an unsigned magnitude; this state owns the bank balance's sign.
     private var targetCents: Int? {
+        Self.resolvedTargetCents(from: balanceText, isNegative: isNegative)
+    }
+
+    /// Calculator expressions publish their signed result; the toggle signs a plain magnitude.
+    nonisolated static func resolvedTargetCents(from balanceText: String, isNegative: Bool) -> Int? {
         guard let dollars = AmountParser.parse(balanceText),
               let cents = Transaction.cents(fromDollars: dollars) else { return nil }
-        let magnitude = abs(cents)
-        return isNegative ? -magnitude : magnitude
+        return cents < 0 ? cents : (isNegative ? -cents : cents)
+    }
+
+    /// Chooses the localized explanation from the signed difference.
+    nonisolated static func messageKey(targetCents: Int?, clearedBalance: Int?) -> String {
+        guard let targetCents, let clearedBalance else { return "reconcile.balancePrompt" }
+        let difference = targetCents - clearedBalance
+        if difference == 0 { return "reconcile.allReconciled" }
+        return difference > 0 ? "reconcile.adjustmentAdds" : "reconcile.adjustmentSubtracts"
     }
 
     /// Keep the currency symbol/code in its locale-defined position around the amount.
@@ -32,18 +42,24 @@ struct ReconcileView: View {
     }
 
     private var reconciliationMessage: String {
-        guard let targetCents, let clearedBalance else {
+        let key = Self.messageKey(targetCents: targetCents, clearedBalance: clearedBalance)
+        switch key {
+        case "reconcile.balancePrompt":
+            return String(localized: "reconcile.balancePrompt")
+        case "reconcile.allReconciled":
+            return String(localized: "reconcile.allReconciled")
+        case "reconcile.adjustmentAdds", "reconcile.adjustmentSubtracts":
+            guard let targetCents, let clearedBalance else {
+                return String(localized: "reconcile.balancePrompt")
+            }
+            let amount = budgetStore.reconciliationAmount(abs(targetCents - clearedBalance))
+            let format = key == "reconcile.adjustmentAdds"
+                ? String(localized: "reconcile.adjustmentAdds")
+                : String(localized: "reconcile.adjustmentSubtracts")
+            return String(format: format, amount)
+        default:
             return String(localized: "reconcile.balancePrompt")
         }
-
-        let difference = targetCents - clearedBalance
-        guard difference != 0 else { return String(localized: "reconcile.allReconciled") }
-
-        let amount = budgetStore.reconciliationAmount(abs(difference))
-        if difference > 0 {
-            return String(format: String(localized: "reconcile.adjustmentAdds"), amount)
-        }
-        return String(format: String(localized: "reconcile.adjustmentSubtracts"), amount)
     }
 
     var body: some View {
@@ -76,7 +92,7 @@ struct ReconcileView: View {
 
                         if !currencyAffixes.prefix.isEmpty {
                             Text(currencyAffixes.prefix)
-                                .font(.system(size: amountTextSize, weight: .bold))
+                                .font(.system(.extraLargeTitle, weight: .bold))
                         }
 
                         if isLoading {
@@ -100,7 +116,7 @@ struct ReconcileView: View {
 
                         if !currencyAffixes.suffix.isEmpty {
                             Text(currencyAffixes.suffix)
-                                .font(.system(size: amountTextSize, weight: .bold))
+                                .font(.system(.extraLargeTitle, weight: .bold))
                         }
 
                         Color.clear
@@ -154,12 +170,12 @@ struct ReconcileView: View {
                     } label: {
                         Text("Reconcile")
                             .font(.headline.weight(.semibold))
-                            .foregroundStyle(Color.black)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 17)
-                            .background(Color.accentColor, in: Capsule())
+                            .padding(.vertical, 6)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.large)
                     .disabled(targetCents == nil || isLoading)
                     .accessibilityIdentifier("reconcile.submit")
                 }
