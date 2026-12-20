@@ -31,35 +31,34 @@ struct TransactionImpactPopup: View {
     }
 }
 
-private struct TransactionImpactCard: View {
+struct TransactionImpactCard: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let cue: TransactionImpactCue
 
-    private enum Stage {
+    enum Stage {
         case before, change, after
+
+        static let transitions: [(stage: Stage, hold: Double)] = [(.change, 0.9), (.after, 1.3)]
+        static let animationSeconds = 0.32
+
+        func value(for cue: TransactionImpactCue, format: (Int) -> String) -> (text: String, color: Color) {
+            switch self {
+            case .before: (format(cue.balanceBeforeCents), .primary)
+            case .change: ((cue.deltaCents > 0 ? "+" : "") + format(cue.deltaCents), cue.isExpense ? .red : .green)
+            case .after: (format(cue.balanceAfterCents), cue.balanceAfterCents < 0 ? .red : .primary)
+            }
+        }
     }
 
     @State private var stage = Stage.before
-
-    private var accent: Color {
-        cue.isExpense ? .red : .green
-    }
 
     /// The month is named only when it isn't the current one, so a change to
     /// an older transaction doesn't look like it hit this month's balance.
     private var monthTitle: String? {
         cue.month == TransactionImpact.month(forDate: Transaction.yyyymmdd(from: Date())) ? nil : MonthPicker.title(for: cue.month, locale: locale)
-    }
-
-    private var value: String {
-        switch stage {
-        case .before: budgetStore.displayBalance(cue.balanceBeforeCents)
-        case .change: (cue.deltaCents > 0 ? "+" : "") + budgetStore.displayBalance(cue.deltaCents)
-        case .after: budgetStore.displayBalance(cue.balanceAfterCents)
-        }
     }
 
     var body: some View {
@@ -74,10 +73,13 @@ private struct TransactionImpactCard: View {
                     .lineLimit(1)
             }
             // One slot; each new value slides up into it.
-            Text(value)
+            let value = stage.value(for: cue, format: budgetStore.displayBalance)
+            Text(value.text)
                 .font(.headline.monospacedDigit())
-                .foregroundStyle(stage == .before ? Color.primary : accent)
+                .foregroundStyle(value.color)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .layoutPriority(1)
                 .id(stage)
                 .transition(reduceMotion ? .identity : .asymmetric(
                     insertion: .move(edge: .bottom).combined(with: .opacity),
@@ -94,10 +96,10 @@ private struct TransactionImpactCard: View {
         // Staged holds; a newer change to the same category starts over.
         .task(id: cue) {
             stage = .before
-            for (next, hold) in [(Stage.change, 900), (.after, 1300)] {
-                try? await Task.sleep(for: .milliseconds(hold))
+            for (next, hold) in Stage.transitions {
+                try? await Task.sleep(for: .seconds(hold))
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 0.32)) { stage = next }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: Stage.animationSeconds)) { stage = next }
             }
         }
         .accessibilityElement(children: .ignore)
@@ -114,9 +116,13 @@ private struct TransactionImpactGlass: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if #available(iOS 26.0, *) {
-                content.glassEffect(.regular.tint(Color.accentColor.opacity(0.18)).interactive(), in: .capsule)
+                content
+                    .background(Color(.systemBackground).opacity(0.8), in: .capsule)
+                    .glassEffect(.regular.tint(Color.accentColor.opacity(0.18)).interactive(), in: .capsule)
             } else {
-                content.background(.regularMaterial, in: Capsule())
+                content
+                    .background(.regularMaterial, in: .capsule)
+                    .background(Color(.systemBackground).opacity(0.6), in: .capsule)
             }
         }
         .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
