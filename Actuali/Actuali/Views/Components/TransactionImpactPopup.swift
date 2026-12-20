@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Floating glass cards that show how the last transaction change moved each
-/// budget category's available balance: before, the change, after. Driven by
-/// `BudgetStore.transactionImpactCues`; tapping dismisses it early.
+/// Balance impact pills: one per budget category the last change
+/// moved, showing the old balance, then the amount, then the new balance.
+/// Driven by `BudgetStore.transactionImpactCues`; tapping dismisses them early.
 struct TransactionImpactPopup: View {
     @EnvironmentObject private var budgetStore: BudgetStore
 
@@ -31,15 +31,29 @@ struct TransactionImpactPopup: View {
     }
 }
 
-private struct TransactionImpactCard: View {
+struct TransactionImpactCard: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let cue: TransactionImpactCue
 
-    private var accent: Color {
-        cue.isExpense ? .red : .green
+    enum Stage {
+        case before, change, after
+
+        static let transitions: [(stage: Stage, hold: Double)] = [(.change, 0.9), (.after, 1.3)]
+        static let animationSeconds = 0.32
+
+        func value(for cue: TransactionImpactCue, format: (Int) -> String) -> (text: String, color: Color) {
+            switch self {
+            case .before: (format(cue.balanceBeforeCents), .primary)
+            case .change: ((cue.deltaCents > 0 ? "+" : "") + format(cue.deltaCents), cue.isExpense ? .red : .green)
+            case .after: (format(cue.balanceAfterCents), cue.balanceAfterCents < 0 ? .red : .primary)
+            }
+        }
     }
+
+    @State private var stage = Stage.before
 
     /// The month is named only when it isn't the current one, so a change to
     /// an older transaction doesn't look like it hit this month's balance.
@@ -49,52 +63,44 @@ private struct TransactionImpactCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: cue.isExpense ? "arrow.down.right" : "arrow.up.right")
-                .font(.headline.weight(.bold))
-                .foregroundStyle(accent)
-                .frame(width: 40, height: 40)
-                .background(accent.opacity(0.18), in: Circle())
-
-            VStack(spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(cue.categoryName)
-                        .font(.headline)
-                        .lineLimit(1)
-                    if let monthTitle {
-                        Text(monthTitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                HStack {
-                    Text(budgetStore.displayBalance(cue.balanceBeforeCents))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
-                    Text((cue.deltaCents > 0 ? "+" : "") + budgetStore.displayBalance(cue.deltaCents))
-                        .fontWeight(.semibold)
-                        .foregroundStyle(accent)
-                    Spacer(minLength: 4)
-                    Image(systemName: "arrow.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 4)
-                    Text(budgetStore.displayBalance(cue.balanceAfterCents))
-                        .fontWeight(.bold)
-                        .foregroundStyle(cue.balanceAfterCents < 0 ? Color.red : Color.primary)
-                }
-                .font(.body.monospacedDigit())
+            Text(cue.categoryName)
+                .font(.subheadline.weight(.bold))
+                .lineLimit(1)
+            if let monthTitle {
+                Text(monthTitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            // One slot; each new value slides up into it.
+            let value = stage.value(for: cue, format: budgetStore.displayBalance)
+            Text(value.text)
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(value.color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            }
-            .frame(maxWidth: .infinity)
+                .layoutPriority(1)
+                .id(stage)
+                .transition(reduceMotion ? .identity : .asymmetric(
+                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                    removal: .move(edge: .top).combined(with: .opacity)
+                ))
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
         .modifier(TransactionImpactGlass())
-        .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .contentShape(Capsule())
         .onTapGesture {
             budgetStore.dismissTransactionImpactCues()
+        }
+        // Staged holds; a newer change to the same category starts over.
+        .task(id: cue) {
+            stage = .before
+            for (next, hold) in Stage.transitions {
+                try? await Task.sleep(for: .seconds(hold))
+                guard !Task.isCancelled else { return }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: Stage.animationSeconds)) { stage = next }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(budgetStore.spokenImpactText(cue))
@@ -104,25 +110,21 @@ private struct TransactionImpactCard: View {
     }
 }
 
-/// Liquid Glass on iOS 26 and a material before that. Both sit on a mostly
-/// opaque backing, with a hairline edge and a deeper shadow, so the card
-/// stays readable over busy list rows instead of dissolving into them.
+/// A Liquid Glass capsule on iOS 26 and a material before that, with enough
+/// backing to stay readable over list rows.
 private struct TransactionImpactGlass: ViewModifier {
-    private let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-
     func body(content: Content) -> some View {
         Group {
             if #available(iOS 26.0, *) {
                 content
-                    .background(Color(.systemBackground).opacity(0.8), in: shape)
-                    .glassEffect(.regular, in: shape)
+                    .background(Color(.systemBackground).opacity(0.8), in: .capsule)
+                    .glassEffect(.regular.tint(Color.accentColor.opacity(0.18)).interactive(), in: .capsule)
             } else {
                 content
-                    .background(.regularMaterial, in: shape)
-                    .background(Color(.systemBackground).opacity(0.6), in: shape)
+                    .background(.regularMaterial, in: .capsule)
+                    .background(Color(.systemBackground).opacity(0.6), in: .capsule)
             }
         }
-        .overlay(shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
-        .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
     }
 }
