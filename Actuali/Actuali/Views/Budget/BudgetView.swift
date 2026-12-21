@@ -1524,12 +1524,7 @@ struct CleanCategoryBudgetRow: View {
                         // read as spending (GH #102).
                         Text("Spent: \(budgetStore.displaySpentCaption(category.spent))")
                             .font(.caption)
-                            .foregroundStyle(amountSignalColor(
-                                .green,
-                                when: category.spent > 0,
-                                otherwise: .secondary,
-                                isMasked: budgetStore.hideBalances
-                            ))
+                            .foregroundStyle(budgetStore.signedAmountColor(category.spent, when: category.spent > 0))
                         Image(systemName: "list.bullet")
                             .font(.caption2)
                             .foregroundStyle(.tint)
@@ -1675,6 +1670,18 @@ func balanceColor(
 }
 
 extension BudgetStore {
+    func signedAmountColor(_ amount: Int, when visible: Bool, otherwise neutral: Color = .secondary) -> Color {
+        visible && !hideBalances ? balanceColor(for: amount, accent: accent) : neutral
+    }
+
+    func compactBalanceColor(_ amount: Int) -> Color {
+        switch CompactBalanceTone(amount: amount, isMasked: hideBalances) {
+        case .negative, .positive: balanceColor(for: amount, accent: accent)
+        case .zero: .secondary
+        case .masked: .primary
+        }
+    }
+
     func categoryBalanceColor(for category: CategoryBudget) -> Color {
         balanceColor(
             category, goalsEnabled: goalTemplatesEnabled, isMasked: hideBalances,
@@ -2000,7 +2007,7 @@ struct BudgetGroupHeader: View {
             } else if let balanceTotal {
                 Text(budgetStore.displayBalance(balanceTotal))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(amountSignalColor(.red, when: balanceTotal < 0, otherwise: .secondary, isMasked: budgetStore.hideBalances))
+                    .foregroundStyle(budgetStore.signedAmountColor(balanceTotal, when: balanceTotal < 0))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -2075,7 +2082,7 @@ struct IncomeCategoryRow: View {
 
                 Button { onShowTransactions(income, income.month) } label: {
                     Text(budgetStore.displayBalance(income.received))
-                        .foregroundColor(amountSignalColor(.green, when: income.received > 0, otherwise: .secondary, isMasked: budgetStore.hideBalances))
+                        .foregroundColor(budgetStore.signedAmountColor(income.received, when: income.received > 0))
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(BudgetCategoryAccessibility.monthTransactions(

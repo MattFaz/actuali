@@ -7,7 +7,7 @@ import UIKit
 @Suite(.serialized) @MainActor
 struct BudgetStoreAccentTests {
     private func restoring(_ body: () -> Void) {
-        let keys = [CatppuccinAccent.defaultsKey, "categoryStatusDotColors"]
+        let keys = [CatppuccinAccent.defaultsKey, "categoryStatusDotColors", "hideBalances"]
         let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, saved) {
@@ -35,8 +35,10 @@ struct BudgetStoreAccentTests {
             let store = BudgetStore.previewInstance()
             store.accent = .teal
             #expect(CatppuccinAccent.persisted == .teal)
+            #expect(lightHex(CatppuccinAccent.onPersistedAccent) == 0x000000)
             store.accent = nil
             #expect(CatppuccinAccent.persisted == nil)
+            #expect(lightHex(CatppuccinAccent.onPersistedAccent) == 0xffffff)
         }
     }
 
@@ -75,6 +77,15 @@ struct BudgetStoreAccentTests {
             #expect(budgetResultColor(-100, isMasked: true, accent: store.accent) == .primary)
             #expect(budgetResultColor(-100, isMasked: false) == .red)
             #expect(lightHex(budgetResultColor(0, isMasked: false, accent: store.accent)) == 0x40a02b)
+            store.hideBalances = false
+            #expect(lightHex(store.signedAmountColor(-100, when: true)) == 0xd20f39)
+            #expect(lightHex(store.signedAmountColor(100, when: true)) == 0x40a02b)
+            #expect(store.signedAmountColor(100, when: false, otherwise: .primary) == .primary)
+            #expect(lightHex(store.compactBalanceColor(-100)) == 0xd20f39)
+            #expect(store.compactBalanceColor(0) == .secondary)
+            store.hideBalances = true
+            #expect(store.signedAmountColor(-100, when: true) == .secondary)
+            #expect(store.compactBalanceColor(100) == .primary)
             store.resetCategoryStatusDotColor(for: .overspent)
         }
     }
