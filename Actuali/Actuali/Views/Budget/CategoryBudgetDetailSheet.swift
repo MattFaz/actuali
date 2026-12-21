@@ -17,7 +17,8 @@ struct CategoryBudgetDetailSheet: View {
     @State private var path: [CategoryTransactionsDestination] = []
     @State private var note: EntityNote = .unsupported
     @State private var history: [CategoryBudget] = []
-    @State private var recent: [Transaction] = []
+    /// Nil until the first load, so the empty row doesn't flash before it.
+    @State private var recent: [Transaction]?
     @State private var rolloverEnabled: Bool
     @State private var isSavingRollover = false
     @State private var isApplyingSuggestion = false
@@ -30,7 +31,7 @@ struct CategoryBudgetDetailSheet: View {
     @State private var deletion: CategoryDeletionRequest?
     @State private var isRenaming = false
     @State private var renameText = ""
-    @State private var errorMessage: String?
+    @State private var failure: BudgetView.GoalTemplateResultAlert?
 
     /// How many of the month's transactions Recent Activity lists; All
     /// Transactions has the rest.
@@ -71,13 +72,6 @@ struct CategoryBudgetDetailSheet: View {
                     goalSection
                 }
                 recentSection
-
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage)
-                            .foregroundStyle(.red)
-                    }
-                }
             }
             .listSectionSpacing(.compact)
             .navigationTitle(live.categoryName)
@@ -96,8 +90,10 @@ struct CategoryBudgetDetailSheet: View {
             // The note, history and recent activity load after the sheet is
             // up; their rows ease in instead of knocking the rest down.
             .animation(AppAnimation.appearance, value: note.supported)
-            .animation(AppAnimation.appearance, value: recent.map(\.id))
-            .task { await reloadSupportingDetails() }
+            .animation(AppAnimation.appearance, value: recent?.map(\.id))
+            // Keyed on the data version, so an edit, a sync or a quick add shows
+            // here while the inspector stays open.
+            .task(id: budgetStore.dataVersion) { await reloadSupportingDetails() }
             .sheet(isPresented: $editingNote, onDismiss: {
                 Task { note = await budgetStore.fetchNote(id: category.categoryId) }
             }) {
@@ -112,9 +108,7 @@ struct CategoryBudgetDetailSheet: View {
             .sheet(item: $transferContext) { context in
                 BudgetTransferSheet(context: context)
             }
-            .sheet(item: $editingTransaction, onDismiss: {
-                Task { await reloadRecent() }
-            }) { transaction in
+            .sheet(item: $editingTransaction) { transaction in
                 AddTransactionView(editing: transaction)
             }
             .sheet(item: $deletion, onDismiss: dismissIfDeleted) { request in
@@ -125,6 +119,15 @@ struct CategoryBudgetDetailSheet: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Save") { Task { await rename() } }
                     .disabled(BudgetView.renameName(renameText) == nil)
+            }
+            // An alert, not a row: the menu and the goal section can be far from
+            // wherever a row would sit in the list.
+            .alert(item: $failure) { failure in
+                Alert(
+                    title: Text(failure.title),
+                    message: Text(failure.message),
+                    dismissButton: .default(Text("OK"))
+                )
             }
         }
     }
@@ -150,7 +153,7 @@ struct CategoryBudgetDetailSheet: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("categoryDetails.balance")
-            if live.showsProgressBar {
+            if budgetStore.showsProgressBar(for: live) {
                 CategoryProgressBar(category: live)
             }
             HStack(spacing: 0) {
@@ -198,7 +201,9 @@ struct CategoryBudgetDetailSheet: View {
             .accessibilityIdentifier("categoryEditor.currentAmount")
 
             // Zero balance: nothing to move, nothing to cover, as on the row.
-            if live.available != 0, let budget = budgetStore.currentBudgetMonth {
+            // The month check: the transfer writes to the budget's month, and the
+            // inspector can briefly outlive the month it was opened on.
+            if live.available != 0, let budget = budgetStore.currentBudgetMonth, budget.month == live.month {
                 Button {
                     transferContext = BudgetTransferContext(category: live, budget: budget)
                 } label: {
@@ -392,11 +397,11 @@ struct CategoryBudgetDetailSheet: View {
 
     private var recentSection: some View {
         Section {
-            if recent.isEmpty {
+            if recent?.isEmpty == true {
                 Text("No transactions")
                     .foregroundStyle(.secondary)
             }
-            ForEach(recent) { transaction in
+            ForEach(recent ?? []) { transaction in
                 // Split children open nothing: the edit form has no split
                 // support, as in the category's transaction list.
                 if transaction.parentId == nil {
@@ -478,19 +483,23 @@ struct CategoryBudgetDetailSheet: View {
     private func reloadSupportingDetails() async {
         async let fetchedNote = budgetStore.fetchNote(id: category.categoryId)
         async let fetchedHistory = budgetStore.budgetHistory(for: category)
-        note = await fetchedNote
-        history = await fetchedHistory
-        await reloadRecent()
+        async let fetchedMonth = budgetStore.fetchCategoryTransactions(categoryId: category.categoryId, month: category.month)
+        let loaded = await (note: fetchedNote, history: fetchedHistory, month: fetchedMonth)
+        guard !Task.isCancelled else { return }
+        note = loaded.note
+        history = loaded.history
+        recent = Array(loaded.month.prefix(Self.recentLimit))
     }
 
-    private func reloadRecent() async {
-        let month = await budgetStore.fetchCategoryTransactions(categoryId: category.categoryId, month: category.month)
-        recent = Array(month.prefix(Self.recentLimit))
+    private func report(_ error: any Error) {
+        failure = .init(
+            title: ReportStrings.text("Something Went Wrong", locale: locale, bundle: .main),
+            message: error.localizedDescription
+        )
     }
 
     private func apply(_ suggestion: QuickAssignSuggestion) async {
         isApplyingSuggestion = true
-        errorMessage = nil
         do {
             try await budgetStore.setBudgetAmount(
                 month: category.month,
@@ -498,33 +507,26 @@ struct CategoryBudgetDetailSheet: View {
                 amountCents: suggestion.amount
             )
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
         }
         isApplyingSuggestion = false
     }
 
     private func applyTemplate() async {
         isApplyingTemplate = true
-        errorMessage = nil
         let outcome = await budgetStore.runGoalTemplates(
             month: category.month, action: .apply, categoryId: category.categoryId
         )
-        switch outcome {
-        case .applied, .checkPassed:
-            break
-        case .upToDate:
-            errorMessage = ReportStrings.text("No templates to apply for this category.", locale: locale, bundle: .main)
-        case .errors(let errors):
-            errorMessage = errors.joined(separator: "\n")
-        case .failed(let message):
-            errorMessage = message
-        }
         isApplyingTemplate = false
+        // The hero shows an applied template.
+        if case .applied = outcome {
+            return
+        }
+        failure = BudgetView.templateAlert(outcome, singleCategory: true, locale: locale, bundle: .main)
     }
 
     /// Writes immediately, like the web's balance menu.
     private func saveRollover(_ enabled: Bool) async {
-        errorMessage = nil
         do {
             try await budgetStore.setBudgetCarryover(
                 month: category.month,
@@ -532,7 +534,7 @@ struct CategoryBudgetDetailSheet: View {
                 enabled: enabled
             )
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             rolloverEnabled = !enabled
         }
         isSavingRollover = false
@@ -540,20 +542,18 @@ struct CategoryBudgetDetailSheet: View {
 
     private func rename() async {
         guard let name = BudgetView.renameName(renameText), name != live.categoryName else { return }
-        errorMessage = nil
         do {
             try await budgetStore.renameCategory(id: category.categoryId, name: name, month: category.month)
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
         }
     }
 
     private func setHidden(_ hidden: Bool) async {
-        errorMessage = nil
         do {
             try await budgetStore.setCategoryHidden(id: category.categoryId, hidden: hidden, month: category.month)
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
         }
     }
 

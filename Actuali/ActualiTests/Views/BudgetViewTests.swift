@@ -80,6 +80,21 @@ struct BudgetViewTests {
         #expect(BudgetView.groupTemplateCategoryIds(groupId: "bills", in: month) == ["rent", "power", "old"])
     }
 
+    // MARK: - Category Details selection
+
+    /// The inspector stays open when the month changes, so its category moves
+    /// to the shown month rather than keeping the old month's amounts.
+    @Test func selectionFollowsTheShownMonth() {
+        var tapped = groupCategory("rent", group: "bills", available: 500)
+        tapped.categoryName = "September's Rent"
+        var month = BudgetMonth(month: "2026-10", categoryBudgets: [groupCategory("power", group: "bills", available: 1)])
+        #expect(BudgetView.selection(tapped, in: month) == nil)
+
+        month.hiddenCategoryBudgets = [groupCategory("rent", group: "bills", available: 0, hidden: true)]
+        #expect(BudgetView.selection(tapped, in: month) == month.hiddenCategoryBudgets[0])
+        #expect(BudgetView.selection(nil, in: month) == nil)
+    }
+
     // MARK: - Month note (GH #567)
 
     @Test func monthNoteOffersTheNoteReadForTheSelectedMonth() {

@@ -194,6 +194,11 @@ struct BudgetView: View {
                 budgetStore.lastViewedBudgetMonth = newMonth
                 Task {
                     await budgetStore.fetchBudgetMonth(newMonth)
+                    // The inspector stays open across months; its amounts and
+                    // actions must be the shown month's.
+                    if newMonth == selectedMonth, let budget = budgetStore.currentBudgetMonth, budget.month == newMonth {
+                        selectedCategory = Self.selection(selectedCategory, in: budget)
+                    }
                 }
             }
             // Hiding the strip takes its filter with it — otherwise the table
@@ -251,15 +256,9 @@ struct BudgetView: View {
                 }
             )) {
                 if let category = selectedCategory {
-                    // .id resets the editor's @State (name draft, history) when
-                    // the selection moves to another category — unlike a sheet,
-                    // the inspector stays mounted across selections, so without
-                    // it the previous category's draft would linger.
-                    // ponytail: `category` is the value captured at tap time, so
-                    // amounts shown in Quick Assign can go stale if a sync lands
-                    // while the column is open — same ceiling the sheet always
-                    // had, just longer-lived. Upgrade path: re-resolve by
-                    // categoryId+month from currentBudgetMonth at render.
+                    // .id resets the sheet's @State (history, note, rollover)
+                    // when the selection moves to another category or month:
+                    // unlike a sheet, the inspector stays mounted across them.
                     CategoryBudgetDetailSheet(category: category)
                         .id(category.id)
                         .inspectorColumnWidth(min: 320, ideal: 380, max: 480)
@@ -336,8 +335,7 @@ struct BudgetView: View {
                         },
                         showsSpent: budgetStore.showCompactSpentColumn,
                         showsBudgeted: budgetStore.showBudgetedAmounts,
-                        showsProgressBars: budgetStore.showBudgetProgressBars
-                            && category.showsProgressBar(hiding: budgetStore.hiddenBudgetProgressCategoryIDs),
+                        showsProgressBars: budgetStore.showsProgressBar(for: category),
                         showsStatusDots: budgetStore.showCategoryStatusDots,
                         onShowDetails: { selectedCategory = $0 },
                         onEditBudget: { editingBudgetAmount = EditBudgetAmountTarget(category: $0) },
@@ -1104,6 +1102,11 @@ struct BudgetView: View {
         return showHidden ? budget.allIncomeCategories : budget.incomeCategories
     }
 
+    /// The same category in `budget`'s month; nil when it has no row there.
+    nonisolated static func selection(_ selected: CategoryBudget?, in budget: BudgetMonth) -> CategoryBudget? {
+        budget.allCategoryBudgets.first { $0.categoryId == selected?.categoryId }
+    }
+
     private func beginRenaming(_ category: CategoryBudget) {
         renameText = category.categoryName
         renamingCategory = category
@@ -1494,8 +1497,7 @@ struct CleanCategoryBudgetRow: View {
                 ))
                 .rolloverIndicator(category.carryoverEnabled, color: balanceTint)
             }
-            if budgetStore.showBudgetProgressBars,
-               category.showsProgressBar(hiding: budgetStore.hiddenBudgetProgressCategoryIDs) {
+            if budgetStore.showsProgressBar(for: category) {
                 CategoryProgressBar(category: category)
             }
             HStack {
@@ -2140,9 +2142,6 @@ struct IncomeCategoryRow: View {
     }
 }
 
-/// A compact category editor. Amount cells in the budget table keep their
-/// existing actions; tapping the name is reserved for the category's own
-/// metadata and quick-assignment shortcuts.
 /// One place for the mode-neutral wording (the status color, `tint`, lives
 /// with the type in ActualiShared), shared by the bar, the dot, and the
 /// detail sheet — so VoiceOver says the same thing for the same category

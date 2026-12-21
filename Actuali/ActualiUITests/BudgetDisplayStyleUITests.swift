@@ -411,6 +411,29 @@ final class BudgetDisplayStyleUITests: XCTestCase {
         XCTAssertTrue(allTransactions.waitForExistence(timeout: 5))
     }
 
+    /// A template run with nothing to apply reports back in an alert, since a
+    /// row at the end of the list would be off screen.
+    @MainActor
+    func testCategoryDetailsReportsATemplateRunWithNothingToApply() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-demoGoalTemplatesEnabled", "-budgetDisplayStyle", "clean", "-initialTab", "1",
+        ]
+        app.launch()
+
+        let groceries = app.buttons["Details for Groceries"].firstMatch
+        XCTAssertTrue(groceries.waitForExistence(timeout: 10))
+        groceries.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["categoryDetails.balance"].waitForExistence(timeout: 10))
+
+        let apply = app.buttons["Apply Budget Template"]
+        if !apply.isHittable {
+            app.swipeUp()
+        }
+        apply.tap()
+        XCTAssertTrue(app.alerts.staticTexts["No templates to apply for this category."].waitForExistence(timeout: 5))
+    }
+
     @MainActor
     func testCategoryDetailsRenamesFromTheMoreMenu() {
         let app = XCUIApplication()
@@ -425,12 +448,13 @@ final class BudgetDisplayStyleUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Groceries"].waitForExistence(timeout: 10))
 
         app.navigationBars["Groceries"].buttons["More"].tap()
-        let rename = app.buttons["categoryDetails.rename"]
+        // By label: iOS 27's toolbar overflow menu drops its items' identifiers.
+        let rename = app.buttons["Rename Category"]
         XCTAssertTrue(rename.waitForExistence(timeout: 5))
         rename.tap()
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "Food Shopping")
+        replaceText("Food Shopping", in: field)
         app.alerts.buttons["Save"].tap()
 
         XCTAssertTrue(app.navigationBars["Food Shopping"].waitForExistence(timeout: 5),
