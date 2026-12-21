@@ -8201,6 +8201,7 @@ final class BudgetStore: ObservableObject {
             return
         }
         let name = categoryGroups.flatMap(\.categories).first { $0.id == categoryId }?.name
+        var originals: [Transaction] = []
         var updated: [Transaction] = []
         var locked = 0
         var unsupported = 0
@@ -8210,6 +8211,7 @@ final class BudgetStore: ObservableObject {
             } else if tx.isParent || tx.transferId != nil || tx.transferAcct != nil {
                 unsupported += 1
             } else {
+                originals.append(tx)
                 var copy = tx
                 copy.categoryId = categoryId
                 copy.categoryName = name
@@ -8218,12 +8220,14 @@ final class BudgetStore: ObservableObject {
         }
         reportSkipped(locked: locked, unsupported: unsupported)
         guard !updated.isEmpty else { return }
-        do {
-            try await syncClient.updateTransactions(updated, changedFields: ["category"])
-        } catch {
-            self.error = String(format: String(localized: "Failed to categorize transaction: %@"), error.localizedDescription)
+        await withImpactCue(for: originals + updated) {
+            do {
+                try await syncClient.updateTransactions(updated, changedFields: ["category"])
+            } catch {
+                self.error = String(format: String(localized: "Failed to categorize transaction: %@"), error.localizedDescription)
+            }
+            await refreshDataOnly()
         }
-        await refreshDataOnly()
     }
 
     /// Add a `#tag` to the note of several transactions as one sync write,
