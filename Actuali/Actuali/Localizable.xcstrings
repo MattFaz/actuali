@@ -126779,6 +126779,246 @@
         }
       }
     },
+    "reconcile.bankBalanceHeading" : {
+      "comment" : "Heading above the editable bank balance in the reconciliation sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontostand laut Bank"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance shown by your bank"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo que muestra tu banco"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde indiqué par votre banque"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo indicato dalla banca"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo volgens uw bank"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo informado pelo seu banco"
+          }
+        }
+      }
+    },
+    "reconcile.inActual" : {
+      "comment" : "Label for the current cleared balance in the reconciliation summary.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Actual"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Actual"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Actual"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans Actual"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Actual"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Actual"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Actual"
+          }
+        }
+      }
+    },
+    "reconcile.adjustmentAdds" : {
+      "comment" : "Explanation shown when the bank balance is higher than Actual's cleared balance. %@ is a currency amount.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Abgleichen wird eine Anpassung von %@ hinzugefügt, damit Actual mit Ihrer Bank übereinstimmt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconciling adds a %@ adjustment so Actual matches your bank."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al conciliar, se añade un ajuste de %@ para que Actual coincida con tu banco."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le rapprochement ajoute un ajustement de %@ afin qu’Actual corresponde à votre banque."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La riconciliazione aggiunge una rettifica di %@ affinché Actual corrisponda alla tua banca."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bij het afstemmen wordt een correctie van %@ toegevoegd, zodat Actual overeenkomt met uw bank."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A conciliação adiciona um ajuste de %@ para que o Actual corresponda ao seu banco."
+          }
+        }
+      }
+    },
+    "reconcile.adjustmentSubtracts" : {
+      "comment" : "Explanation shown when the bank balance is lower than Actual's cleared balance. %@ is a currency amount.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Abgleichen wird eine Anpassung von %@ abgezogen, damit Actual mit Ihrer Bank übereinstimmt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconciling subtracts a %@ adjustment so Actual matches your bank."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al conciliar, se resta un ajuste de %@ para que Actual coincida con tu banco."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le rapprochement soustrait un ajustement de %@ afin qu’Actual corresponde à votre banque."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La riconciliazione sottrae una rettifica di %@ affinché Actual corrisponda alla tua banca."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bij het afstemmen wordt een correctie van %@ afgetrokken, zodat Actual overeenkomt met uw bank."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A conciliação subtrai um ajuste de %@ para que o Actual corresponda ao seu banco."
+          }
+        }
+      }
+    },
+    "reconcile.amountSignHint" : {
+      "comment" : "Accessibility hint for the positive/negative bank balance toggle.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schaltet zwischen einem positiven und negativen Banksaldo um."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switches between a positive and negative bank balance."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia entre un saldo bancario positivo y negativo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bascule entre un solde bancaire positif et négatif."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alterna tra un saldo bancario positivo e negativo."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schakelt tussen een positief en negatief banksaldo."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alterna entre um saldo bancário positivo e negativo."
+          }
+        }
+      }
+    },
     "Not Set" : {
       "localizations" : {
         "de" : {

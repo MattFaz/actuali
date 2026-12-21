@@ -8,48 +8,194 @@ struct ReconcileView: View {
     let account: Account
     let onReconcile: (Int) -> Void
 
+    @ScaledMetric(relativeTo: .title2) private var signButtonSize: CGFloat = 44
+    @ScaledMetric(relativeTo: .title2) private var signGlyphSize: CGFloat = 18.7
+    @ScaledMetric(relativeTo: .largeTitle) private var amountMinWidth: CGFloat = 88
+
     @State private var balanceText = ""
+    @State private var isNegative = false
+    @State private var clearedBalance: Int?
     @State private var isLoading = true
 
     private var targetCents: Int? {
-        guard let dollars = AmountParser.parse(balanceText) else { return nil }
-        return Transaction.cents(fromDollars: dollars)
+        Self.resolvedTargetCents(from: balanceText, isNegative: isNegative)
+    }
+
+    /// Without `allowsNegative` the field publishes a magnitude (50 − 80 reads
+    /// 30.00), so the sign button alone decides the sign.
+    nonisolated static func resolvedTargetCents(from balanceText: String, isNegative: Bool) -> Int? {
+        guard let dollars = AmountParser.parse(balanceText),
+              let cents = Transaction.cents(fromDollars: dollars) else { return nil }
+        return isNegative ? -cents : cents
+    }
+
+    /// The explanation under the summary, chosen by the signed difference.
+    nonisolated static func message(
+        targetCents: Int?,
+        clearedBalance: Int?,
+        amount: (Int) -> String
+    ) -> String {
+        guard let targetCents, let clearedBalance else {
+            return String(localized: "reconcile.balancePrompt")
+        }
+        let difference = targetCents - clearedBalance
+        if difference == 0 {
+            return String(localized: "reconcile.allReconciled")
+        }
+        let key: String.LocalizationValue = difference > 0 ? "reconcile.adjustmentAdds" : "reconcile.adjustmentSubtracts"
+        return String(format: String(localized: key), amount(abs(difference)))
+    }
+
+    /// Uses the same Dynamic Type font as the amount field for its currency affixes.
+    private var currencyAffixFont: Font {
+        let descriptor = UIFontDescriptor
+            .preferredFontDescriptor(withTextStyle: .extraLargeTitle)
+            .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.bold]])
+        return Font(UIFont(descriptor: descriptor, size: 0))
+    }
+
+    /// Keep the currency symbol/code in its locale-defined position around the amount.
+    private var currencyAffixes: (prefix: String, suffix: String) {
+        CurrencyAmountFormat.symbolAffixes(in: budgetStore.formatCurrency(0))
+    }
+
+    private var reconciliationMessage: String {
+        Self.message(targetCents: targetCents, clearedBalance: clearedBalance) {
+            budgetStore.reconciliationAmount($0)
+        }
     }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Text(String(localized: "reconcile.balancePrompt"))
-                        .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(spacing: 16) {
+                    Text(String(localized: "reconcile.bankBalanceHeading"))
+                        .font(.subheadline)
+                        .accessibilityIdentifier("reconcile.bankBalanceHeading")
+                        .accessibilityAddTraits(.isHeader)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
 
-                    AmountInputField(
-                        text: $balanceText,
-                        conventionalAmountEntry: budgetStore.conventionalAmountEntry,
-                        alignment: .center,
-                        allowsNegative: true,
-                        autofocus: true
-                    )
+                    HStack(alignment: .center, spacing: 12) {
+                        Button {
+                            isNegative.toggle()
+                        } label: {
+                            Image(systemName: isNegative ? "minus" : "plus")
+                                .font(.system(size: signGlyphSize, weight: .semibold))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(width: signButtonSize, height: signButtonSize)
+                                .background(Color.accentColor.opacity(0.14), in: Circle())
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Amount sign")
+                        .accessibilityValue(isNegative ? "−" : "+")
+                        .accessibilityHint(String(localized: "reconcile.amountSignHint"))
+                        .accessibilityIdentifier("reconcile.sign")
+
+                        if !currencyAffixes.prefix.isEmpty {
+                            Text(currencyAffixes.prefix)
+                                .font(currencyAffixFont)
+                        }
+
+                        if isLoading {
+                            ProgressView()
+                                .frame(minWidth: amountMinWidth)
+                                .accessibilityIdentifier("reconcile.balance.loading")
+                        } else {
+                            AmountInputField(
+                                text: $balanceText,
+                                conventionalAmountEntry: budgetStore.conventionalAmountEntry,
+                                alignment: .center,
+                                textStyle: .extraLargeTitle,
+                                weight: .bold,
+                                autofocus: true,
+                                onToggleSign: { isNegative.toggle() }
+                            )
+                            .fixedSize(horizontal: true, vertical: false)
+                            .frame(minWidth: amountMinWidth)
+                            .accessibilityIdentifier("reconcile.balance")
+                        }
+
+                        if !currencyAffixes.suffix.isEmpty {
+                            Text(currencyAffixes.suffix)
+                                .font(currencyAffixFont)
+                        }
+
+                        Color.clear
+                            .frame(width: signButtonSize, height: 1)
+                            .accessibilityHidden(true)
+                    }
                     .frame(maxWidth: .infinity, alignment: .center)
-                    .accessibilityIdentifier("reconcile.balance")
+
+                    Capsule()
+                        .fill(Color.accentColor.opacity(0.9))
+                        .frame(width: 220, height: 2)
+
+                    VStack(spacing: 0) {
+                        summaryRow(
+                            title: String(localized: "reconcile.inActual"),
+                            value: clearedBalance.map { budgetStore.reconciliationAmount($0) } ?? "—",
+                            identifier: "reconcile.inActual"
+                        )
+
+                        Divider()
+                            .overlay(Color.primary.opacity(0.08))
+
+                        summaryRow(
+                            title: String(localized: "reconcile.difference"),
+                            value: targetCents.flatMap { target in
+                                clearedBalance.map {
+                                    budgetStore.reconciliationAmount(target - $0, signed: true)
+                                }
+                            } ?? "—",
+                            identifier: "reconcile.difference"
+                        )
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 16)
+                    .background(
+                        Color(uiColor: .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    )
+
+                    Text(reconciliationMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("reconcile.explanation")
 
                     Button {
                         guard let targetCents else { return }
                         onReconcile(targetCents)
                         dismiss()
                     } label: {
-                        HStack {
-                            Spacer()
-                            Text("Reconcile")
-                            Spacer()
-                        }
+                        Text("Reconcile")
+                            .font(.headline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.large)
                     .disabled(targetCents == nil || isLoading)
                     .accessibilityIdentifier("reconcile.submit")
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 20)
+                .padding(.bottom, 16)
             }
-            .navigationTitle("Reconcile")
+            .scrollIndicators(.hidden)
+            .background(Color(uiColor: .systemBackground))
+            .background(alignment: .topLeading) {
+                Color.clear
+                    .accessibilityElement()
+                    .accessibilityLabel("Reconcile")
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("reconcile.title")
+            }
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -57,12 +203,14 @@ struct ReconcileView: View {
                 }
             }
             .task {
-                let clearedBalance = await budgetStore.clearedBalance(accountId: account.id)
+                let balance = await budgetStore.clearedBalance(accountId: account.id)
                 guard !Task.isCancelled else { return }
 
-                if balanceText.isEmpty, let clearedBalance {
+                clearedBalance = balance
+                if balanceText.isEmpty, let balance {
+                    isNegative = balance < 0
                     balanceText = AmountInputField.text(
-                        for: Double(clearedBalance) / 100,
+                        for: abs(Double(balance)) / 100,
                         conventionalAmountEntry: budgetStore.conventionalAmountEntry
                     )
                 }
@@ -71,6 +219,21 @@ struct ReconcileView: View {
         }
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
+    }
+
+    private func summaryRow(title: String, value: String, identifier: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.body)
+                .accessibilityIdentifier(identifier + ".label")
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text(value)
+                .font(.body.weight(.semibold))
+                .monospacedDigit()
+                .accessibilityIdentifier(identifier + ".value")
+        }
+        .padding(.vertical, 8)
     }
 }
 
