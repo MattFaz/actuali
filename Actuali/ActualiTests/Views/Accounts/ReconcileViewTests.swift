@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Actuali
 
@@ -7,20 +8,20 @@ struct ReconcileViewTests {
         #expect(ReconcileView.resolvedTargetCents(from: "200.00", isNegative: true) == -20000)
     }
 
-    @Test func negativeCalculatorResultKeepsItsOwnSign() {
-        #expect(ReconcileView.resolvedTargetCents(from: "-200.00", isNegative: false) == -20000)
-        #expect(ReconcileView.resolvedTargetCents(from: "-200.00", isNegative: true) == -20000)
-    }
-
     @Test func invalidAmountHasNoTarget() {
         #expect(ReconcileView.resolvedTargetCents(from: "", isNegative: false) == nil)
         #expect(ReconcileView.resolvedTargetCents(from: "not an amount", isNegative: false) == nil)
     }
 
-    @Test func messageKeyFollowsTheSignedDifference() {
-        #expect(ReconcileView.messageKey(targetCents: nil, clearedBalance: 100) == "reconcile.balancePrompt")
-        #expect(ReconcileView.messageKey(targetCents: 100, clearedBalance: 100) == "reconcile.allReconciled")
-        #expect(ReconcileView.messageKey(targetCents: 150, clearedBalance: 100) == "reconcile.adjustmentAdds")
-        #expect(ReconcileView.messageKey(targetCents: 50, clearedBalance: 100) == "reconcile.adjustmentSubtracts")
+    @Test func messageFollowsTheSignedDifference() {
+        func message(_ target: Int?, _ cleared: Int?) -> String {
+            ReconcileView.message(targetCents: target, clearedBalance: cleared) { "\($0)" }
+        }
+        #expect(message(nil, 100) == String(localized: "reconcile.balancePrompt"))
+        #expect(message(100, nil) == String(localized: "reconcile.balancePrompt"))
+        #expect(message(100, 100) == String(localized: "reconcile.allReconciled"))
+        #expect(message(150, 100) == String(format: String(localized: "reconcile.adjustmentAdds"), "50"))
+        #expect(message(50, 100) == String(format: String(localized: "reconcile.adjustmentSubtracts"), "50"))
+        #expect(message(-300, -100) == String(format: String(localized: "reconcile.adjustmentSubtracts"), "200"))
     }
 }

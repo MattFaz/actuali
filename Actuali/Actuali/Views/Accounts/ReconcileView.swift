@@ -21,23 +21,29 @@ struct ReconcileView: View {
         Self.resolvedTargetCents(from: balanceText, isNegative: isNegative)
     }
 
-    /// Calculator expressions publish their signed result; the toggle signs a plain magnitude.
+    /// Without `allowsNegative` the field publishes a magnitude (50 − 80 reads
+    /// 30.00), so the sign button alone decides the sign.
     nonisolated static func resolvedTargetCents(from balanceText: String, isNegative: Bool) -> Int? {
         guard let dollars = AmountParser.parse(balanceText),
               let cents = Transaction.cents(fromDollars: dollars) else { return nil }
-        return cents < 0 ? cents : (isNegative ? -cents : cents)
+        return isNegative ? -cents : cents
     }
 
-    /// Chooses the localized explanation from the signed difference.
-    nonisolated static func messageKey(targetCents: Int?, clearedBalance: Int?) -> String {
+    /// The explanation under the summary, chosen by the signed difference.
+    nonisolated static func message(
+        targetCents: Int?,
+        clearedBalance: Int?,
+        amount: (Int) -> String
+    ) -> String {
         guard let targetCents, let clearedBalance else {
-            return "reconcile.balancePrompt"
+            return String(localized: "reconcile.balancePrompt")
         }
         let difference = targetCents - clearedBalance
         if difference == 0 {
-            return "reconcile.allReconciled"
+            return String(localized: "reconcile.allReconciled")
         }
-        return difference > 0 ? "reconcile.adjustmentAdds" : "reconcile.adjustmentSubtracts"
+        let key: String.LocalizationValue = difference > 0 ? "reconcile.adjustmentAdds" : "reconcile.adjustmentSubtracts"
+        return String(format: String(localized: key), amount(abs(difference)))
     }
 
     /// Uses the same Dynamic Type font as the amount field for its currency affixes.
@@ -54,19 +60,8 @@ struct ReconcileView: View {
     }
 
     private var reconciliationMessage: String {
-        guard let targetCents, let clearedBalance else {
-            return String(localized: "reconcile.balancePrompt")
-        }
-
-        switch Self.messageKey(targetCents: targetCents, clearedBalance: clearedBalance) {
-        case "reconcile.adjustmentAdds":
-            let amount = budgetStore.reconciliationAmount(abs(targetCents - clearedBalance))
-            return String(format: String(localized: "reconcile.adjustmentAdds"), amount)
-        case "reconcile.adjustmentSubtracts":
-            let amount = budgetStore.reconciliationAmount(abs(targetCents - clearedBalance))
-            return String(format: String(localized: "reconcile.adjustmentSubtracts"), amount)
-        default:
-            return String(localized: "reconcile.allReconciled")
+        Self.message(targetCents: targetCents, clearedBalance: clearedBalance) {
+            budgetStore.reconciliationAmount($0)
         }
     }
 
