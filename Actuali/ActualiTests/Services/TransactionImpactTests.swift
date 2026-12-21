@@ -354,9 +354,18 @@ struct TransactionImpactTests {
         let b = transaction("bulk-b", amount: -500)
         try database.insertTransaction(a)
         try database.insertTransaction(b)
-        await store.setCategory("cat-fun", for: [a, b])
-        let deltas = Dictionary(uniqueKeysWithValues: store.transactionImpactCues.map { ($0.categoryId, $0.deltaCents) })
-        #expect(deltas == ["cat-food": 1500, "cat-fun": -1500])
+        // July's new balance carries into August, but the August row is locked.
+        var locked = transaction("bulk-locked", amount: -200)
+        locked.date = 20_260_810
+        locked.reconciled = true
+        try database.insertTransaction(locked)
+
+        await store.setCategory("cat-fun", for: [a, b, locked])
+
+        let cues = store.transactionImpactCues
+        #expect(cues.map(\.month) == ["2026-07", "2026-07"])
+        #expect(cues.first { $0.categoryId == "cat-food" }?.deltaCents == 1500)
+        #expect(cues.first { $0.categoryId == "cat-fun" }?.deltaCents == -1500)
     }
 
     @Test
