@@ -906,6 +906,7 @@ struct AccountsListView: View {
                         } label: {
                             Image(systemName: "plus")
                         }
+                        .tint(.primary)
                         .accessibilityLabel(String(localized: "accounts.add.title"))
                     }
                 }
@@ -996,6 +997,7 @@ struct AccountsListView: View {
                     } label: {
                         Image(systemName: "ellipsis")
                     }
+                    .tint(.primary)
                     .accessibilityLabel(String(localized: "Accounts options"))
                     .accessibilityHint(String(localized: "Account list display options"))
                     .accessibilityIdentifier("accounts.optionsMenu")
@@ -1019,6 +1021,7 @@ struct AccountsListView: View {
                                         .offset(x: 6, y: -6)
                                 }
                         }
+                        .tint(.primary)
                         .accessibilityLabel(String(localized: "Review"))
                         .accessibilityValue([
                             pendingCount > 0 ? String(localized: "\(pendingCount) pending") : nil,

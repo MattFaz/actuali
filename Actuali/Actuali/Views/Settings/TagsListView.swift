@@ -111,6 +111,7 @@ struct TagsListView: View {
                 } label: {
                     Label(String(localized: "Add Tag"), systemImage: "plus")
                 }
+                .tint(.primary)
                 .accessibilityIdentifier("tagsList.addButton")
             }
 
@@ -126,6 +127,7 @@ struct TagsListView: View {
                 } label: {
                     Image(systemName: "ellipsis")
                 }
+                .tint(.primary)
                 .accessibilityIdentifier("tagsList.menuButton")
             }
         }

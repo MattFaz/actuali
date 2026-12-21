@@ -28,4 +28,25 @@ final class TransactionToolbarOptionsUITests: XCTestCase {
         XCTAssertTrue(groupByDate.isSelected)
         groupByDate.tap()
     }
+
+    /// Beside a long account name, iOS drops toolbar items that don't fit:
+    /// an earlier layout lost the menu, and Reconcile with it, on Chase Checking.
+    @MainActor
+    func testAccountMenuSurvivesALongAccountName() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-accentColor", "teal"]
+        app.launch()
+
+        app.tabBars.buttons["Accounts"].tap()
+        let account = app.staticTexts["Chase Checking"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 10))
+        account.tap()
+
+        let moreButton = app.navigationBars.buttons["More"]
+        XCTAssertTrue(moreButton.waitForExistence(timeout: 10), "account menu dropped from the bar")
+        XCTAssertFalse(app.navigationBars.buttons["Add Transaction"].exists)
+        XCTAssertTrue(app.buttons["quickAdd.button"].isHittable)
+        moreButton.tap()
+        XCTAssertTrue(app.buttons["Reconcile"].waitForExistence(timeout: 5))
+    }
 }

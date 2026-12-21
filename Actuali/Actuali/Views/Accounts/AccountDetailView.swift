@@ -32,12 +32,9 @@ struct AccountDetailView: View {
     @State private var searchText = ""
     @State private var isTransactionSearchActive = false
     @FocusState private var isTransactionSearchFocused: Bool
-    /// This page's two "+" buttons, toolbar and floating, both open the add
-    /// sheet here; it zooms out of whichever was tapped. The sheet is driven
-    /// by the source itself: an `isPresented` sheet built its content before
-    /// a source set alongside the flag had reached it.
+    /// Drive the sheet with Quick Add's zoom source. With a separate presentation
+    /// flag, the sheet could build before the source reached it.
     @Namespace private var addTransactionNamespace
-    @State private var toolbarAddSourceID = UUID()
     @State private var addTransactionSource: AddTransactionSource?
     @State private var showingReconcile = false
     @State private var reconciliationTarget: Int?
@@ -994,104 +991,83 @@ struct AccountDetailView: View {
     }
 
     @ToolbarContentBuilder
-    private var runningBalanceToolbarItem: some ToolbarContent {
-        ToolbarItem(placement: .secondaryAction) {
-            Toggle(isOn: $budgetStore.showAccountRunningBalance) {
-                Label(
-                    "Show Running Balance",
-                    systemImage: showRunningBalance ? "eye" : "eye.slash"
-                )
-            }
-        }
-    }
-
-    @ToolbarContentBuilder
     private var accountToolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            if isSelecting {
+        // No + up here: the floating button opens the same sheet, and three
+        // buttons beside a long account name made iOS drop the menu.
+        if isSelecting {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Done") {
                     withAnimation {
                         isSelecting = false
                         selectedTransactionIds.removeAll()
                     }
                 }
-            } else {
-                Button {
-                    addTransactionSource = AddTransactionSource(id: toolbarAddSourceID)
-                } label: {
-                    Image(systemName: "plus")
+            }
+        }
+        // An explicit menu rather than `.secondaryAction` items: iOS draws
+        // the icons of an automatic overflow menu in the accent color, unlike
+        // every other menu in the app.
+        MoreToolbarMenu {
+            Section {
+                if !isSelecting {
+                    Button {
+                        withAnimation { isSelecting = true }
+                    } label: {
+                        Label("Select Transactions", systemImage: "checkmark.circle")
+                    }
                 }
-                .accessibilityLabel("Add Transaction")
-                .matchedTransitionSource(id: toolbarAddSourceID, in: addTransactionNamespace)
-            }
-        }
-        if !isSelecting {
-            ToolbarItem(placement: .secondaryAction) {
-                Button {
-                    withAnimation { isSelecting = true }
-                } label: {
-                    Label("Select Transactions", systemImage: "checkmark.circle")
+                if WalletImportView.isSupported {
+                    Button {
+                        showingWalletImport = true
+                    } label: {
+                        Label("Import from Wallet", systemImage: "wallet.pass")
+                    }
+                }
+                if budgetStore.unreviewedCount(forAccountId: account.id) > 0 {
+                    Button {
+                        budgetStore.markAccountReviewed(account.id)
+                    } label: {
+                        Label(String(localized: "Mark All Reviewed"), systemImage: "checkmark.circle")
+                    }
+                    .accessibilityIdentifier("accountDetail.markAllReviewed")
+                }
+                if budgetStore.bankSyncAccount(forAccountId: account.id) != nil {
+                    Button {
+                        Task { await budgetStore.runBankSync(accountIds: [account.id]) }
+                    } label: {
+                        Label("Sync from Bank", systemImage: "building.columns")
+                    }
+                    .disabled(budgetStore.isBankSyncing)
                 }
             }
-        }
-        if WalletImportView.isSupported {
-            ToolbarItem(placement: .secondaryAction) {
-                Button {
-                    showingWalletImport = true
-                } label: {
-                    Label("Import from Wallet", systemImage: "wallet.pass")
+            Section {
+                Toggle(isOn: $budgetStore.showTransactionStatusFilters) {
+                    Label("Status Filters", systemImage: "line.3.horizontal.decrease.circle")
                 }
-            }
-        }
-        if budgetStore.unreviewedCount(forAccountId: account.id) > 0 {
-            ToolbarItem(placement: .secondaryAction) {
-                Button {
-                    budgetStore.markAccountReviewed(account.id)
-                } label: {
-                    Label(String(localized: "Mark All Reviewed"), systemImage: "checkmark.circle")
+                TransactionGroupingToggle()
+                UpcomingSchedulesVisibilityToggle()
+                if note.supported {
+                    Toggle(isOn: $hideNotes) {
+                        Label(
+                            "Hide Notes",
+                            systemImage: hideNotes ? "eye.slash" : "eye"
+                        )
+                    }
+                    .accessibilityIdentifier("accountDetails.notesVisibility")
                 }
-                .accessibilityIdentifier("accountDetail.markAllReviewed")
-            }
-        }
-        if budgetStore.bankSyncAccount(forAccountId: account.id) != nil {
-            ToolbarItem(placement: .secondaryAction) {
-                Button {
-                    Task { await budgetStore.runBankSync(accountIds: [account.id]) }
-                } label: {
-                    Label("Sync from Bank", systemImage: "building.columns")
-                }
-                .disabled(budgetStore.isBankSyncing)
-            }
-        }
-        ToolbarItem(placement: .secondaryAction) {
-            Toggle(isOn: $budgetStore.showTransactionStatusFilters) {
-                Label("Status Filters", systemImage: "line.3.horizontal.decrease.circle")
-            }
-        }
-        ToolbarItem(placement: .secondaryAction) {
-            TransactionGroupingToggle()
-        }
-        ToolbarItem(placement: .secondaryAction) {
-            UpcomingSchedulesVisibilityToggle()
-        }
-
-        if note.supported {
-            ToolbarItem(placement: .secondaryAction) {
-                Toggle(isOn: $hideNotes) {
+                Toggle(isOn: $budgetStore.showAccountRunningBalance) {
                     Label(
-                        "Hide Notes",
-                        systemImage: hideNotes ? "eye.slash" : "eye"
+                        "Show Running Balance",
+                        systemImage: showRunningBalance ? "eye" : "eye.slash"
                     )
                 }
-                .accessibilityIdentifier("accountDetails.notesVisibility")
             }
-        }
-
-        ToolbarItem(placement: .secondaryAction) {
-            Button {
-                showingReconcile = true
-            } label: {
-                Label("Reconcile", systemImage: "lock.fill")
+            Section {
+                Button {
+                    showingReconcile = true
+                } label: {
+                    Label("Reconcile", systemImage: "lock.fill")
+                }
             }
         }
     }
@@ -1181,7 +1157,6 @@ struct AccountDetailView: View {
                 .accessibilityElement(children: .combine)
             }
             accountToolbarContent
-            runningBalanceToolbarItem
         }
         .safeAreaInset(edge: .bottom) {
             if isSelecting, let pager {
@@ -1310,7 +1285,6 @@ struct AccountDetailView: View {
     }
 }
 
-/// Which "+" opened the account's add sheet.
 private struct AddTransactionSource: Identifiable {
     let id: UUID
 }
