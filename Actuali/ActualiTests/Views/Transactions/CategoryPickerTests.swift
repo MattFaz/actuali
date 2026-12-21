@@ -25,6 +25,18 @@ struct CategoryPickerTests {
         #expect(CategoryPickerView.suggestions(nil, recentIds: [], in: groups).isEmpty)
     }
 
+    @Test func recentIncomeIsNotSuggestedButThePayeesOwnIncomeIs() {
+        let groups = [
+            CategoryGroup(id: "food", name: "Food", isIncome: false, hidden: false, sortOrder: 1,
+                          categories: [cat("a")]),
+            CategoryGroup(id: "income", name: "Income", isIncome: true, hidden: false, sortOrder: 2,
+                          categories: [cat("salary", group: "income")]),
+        ]
+        #expect(CategoryPickerView.suggestions(nil, recentIds: ["salary", "a"], in: groups).map(\.id) == ["a"])
+        #expect(CategoryPickerView.suggestions(cat("salary", group: "income"), recentIds: ["salary", "a"], in: groups)
+            .map(\.id) == ["salary", "a"])
+    }
+
     @Test func movesIncomeGroupsToTheEndWithoutReorderingTheRest() {
         let groups = [
             CategoryGroup(

@@ -409,7 +409,6 @@ struct AddTransactionView: View {
                         Text(account.name)
                         Text(budgetStore.displayBalance(account.balance))
                     }
-                    .accessibilityIdentifier("addTransaction.accountMenu.\(account.id)")
                 }
             }
         }
@@ -2510,14 +2509,17 @@ struct CategoryPickerView: View {
     nonisolated static let suggestionLimit = 3
 
     /// `suggestion` first, then the recent ones, each once, leaving out
-    /// categories that are hidden, in a hidden group, or gone.
+    /// categories that are hidden, in a hidden group, or gone. Recents skip
+    /// income, as `incomeLast` does, so a paycheck can't lead an expense; the
+    /// passed suggestion is the payee's own history, so it stays.
     nonisolated static func suggestions(
         _ suggestion: Category?,
         recentIds: [String],
         in groups: [CategoryGroup]
     ) -> [Category] {
         let visible = groups.filter { !$0.hidden }.flatMap(\.categories).filter { !$0.hidden }
-        let ids = (suggestion.map { [$0.id] } ?? []) + recentIds
+        let income = Set(groups.filter(\.isIncome).flatMap(\.categories).map(\.id))
+        let ids = (suggestion.map { [$0.id] } ?? []) + recentIds.filter { !income.contains($0) }
         var seen = Set<String>()
         return ids.compactMap { id in
             guard seen.insert(id).inserted else { return nil }
