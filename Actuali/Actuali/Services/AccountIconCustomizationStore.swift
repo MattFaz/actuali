@@ -102,7 +102,7 @@ final class AccountIconCustomizationStore: ObservableObject {
     /// Reads and downsizes a photo away from the UI thread, or fetches and caches a synced logo URL
     /// on first display. Repeated redraws use cache.
     func loadImage(for budgetID: String?, accountID: String) async -> UIImage? {
-        guard let budgetID,
+        guard let budgetID, iconsEnabled(for: budgetID),
               let customization = customization(for: budgetID, accountID: accountID)
         else { return nil }
         let key = customizationKey(budgetID, accountID)

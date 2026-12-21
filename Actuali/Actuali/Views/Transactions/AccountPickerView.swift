@@ -87,7 +87,8 @@ struct AccountPickerView: View {
             selectedAccountId = account.id
             dismiss()
         } label: {
-            HStack {
+            HStack(spacing: 10) {
+                AccountAvatar(account: account, size: 28)
                 Text(account.name)
                     .foregroundStyle(.primary)
                 Spacer()

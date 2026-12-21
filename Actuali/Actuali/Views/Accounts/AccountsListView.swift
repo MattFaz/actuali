@@ -1583,6 +1583,44 @@ private struct AccountGroupTotal: View {
     }
 }
 
+/// An account's avatar with its synced photo or logo, loaded on first display.
+/// Draws nothing when the budget has account icons switched off.
+struct AccountAvatar: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
+    @ObservedObject private var iconStore = AccountIconCustomizationStore.shared
+    let account: Account
+    var size: CGFloat = 36
+    @State private var photo: UIImage?
+
+    var body: some View {
+        let budgetID = budgetStore.currentBudgetId
+        if iconStore.iconsEnabled(for: budgetID) {
+            let customization = iconStore.customization(for: budgetID, accountID: account.id)
+            let target = customization?.photoFilename ?? customization?.logoURL
+            AccountTypeAvatar(
+                account: account,
+                hasLoan: budgetStore.activeLoanConfig(for: account.id) != nil,
+                hasDeposit: budgetStore.activeDepositConfig(for: account.id) != nil,
+                hasCreditCard: budgetStore.activeCreditCardCycle(for: account.id) != nil,
+                customSymbol: customization?.symbolName,
+                customTintHex: customization?.tintHex,
+                customImage: photo,
+                size: size
+            )
+            .accessibilityHidden(true)
+            .task(id: target.map { "\(budgetID ?? "")|\(account.id)|\($0)|\(iconStore.photoRevision)" }) {
+                photo = nil
+                guard target != nil else { return }
+                let image = await iconStore.loadImage(for: budgetID, accountID: account.id)
+                // A run the id change cancelled still finishes; it mustn't
+                // overwrite what the newer run set.
+                guard !Task.isCancelled else { return }
+                photo = image
+            }
+        }
+    }
+}
+
 /// Circular badge with an SF Symbol for the account type, or for the loan,
 /// deposit or credit card it tracks. Symbols follow `AccountBalanceWidget.iconName`.
 struct AccountTypeAvatar: View {
@@ -1760,21 +1798,10 @@ struct AccountRow: View {
     @State private var renameName = ""
     @State private var isClosing = false
     @State private var iconPickerMode: AccountIconPickerSheet.Mode?
-    @State private var loadedAccountIconImage: UIImage?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var showAccountTypeIcons: Bool {
         iconStore.iconsEnabled(for: budgetStore.currentBudgetId)
-    }
-
-    private var iconCustomization: AccountIconCustomization? {
-        iconStore.customization(for: budgetStore.currentBudgetId, accountID: account.id)
-    }
-
-    private var photoLoadID: String? {
-        guard let budgetID = budgetStore.currentBudgetId,
-              let target = iconCustomization?.photoFilename ?? iconCustomization?.logoURL else { return nil }
-        return "\(budgetID)|\(account.id)|\(target)|\(iconStore.photoRevision)"
     }
 
     /// Share of payoff or term completed (0...1), or nil when the account has no tracking.
@@ -1828,16 +1855,6 @@ struct AccountRow: View {
 
     var body: some View {
         row
-            .task(id: photoLoadID) {
-                loadedAccountIconImage = nil
-                guard let budgetID = budgetStore.currentBudgetId,
-                      iconCustomization?.photoFilename != nil || iconCustomization?.logoURL != nil else {
-                    return
-                }
-                let image = await iconStore.loadImage(for: budgetID, accountID: account.id)
-                guard !Task.isCancelled else { return }
-                loadedAccountIconImage = image
-            }
             .contextMenu {
                 Button {
                     renameName = account.name
@@ -1942,18 +1959,15 @@ struct AccountRow: View {
 
     private var row: some View {
         let balance = budgetStore.displayBalance(account.balance)
-        let loanConfig = budgetStore.activeLoanConfig(for: account.id)
-        let depositConfig = budgetStore.activeDepositConfig(for: account.id)
-        let hasLoan = loanConfig != nil
-        let hasDeposit = depositConfig != nil
-        let creditCardCycle = budgetStore.activeCreditCardCycle(for: account.id)
-        let hasCreditCard = creditCardCycle != nil
+        // progress already excludes closed accounts, and these rows come from the current account list.
+        let loanConfig = budgetStore.loanConfigs[account.id]
+        let depositConfig = budgetStore.depositConfigs[account.id]
         let progress = budgetStore.showAccountProgressBars ? Self.progress(
             for: account,
             loanConfig: loanConfig,
             depositConfig: depositConfig,
             creditCardDues: budgetStore.creditCardStatementDues[account.id],
-            creditCardCycle: creditCardCycle
+            creditCardCycle: budgetStore.creditCardCycle(for: account.id)
         ) : nil
         let unreviewedCount = budgetStore.unreviewedCount(forAccountId: account.id)
         let linked = budgetStore.bankSyncAccount(forAccountId: account.id)
@@ -1961,29 +1975,20 @@ struct AccountRow: View {
 
         return HStack(alignment: .center, spacing: 12) {
             if showAccountTypeIcons {
-                AccountTypeAvatar(
-                    account: account,
-                    hasLoan: hasLoan,
-                    hasDeposit: hasDeposit,
-                    hasCreditCard: hasCreditCard,
-                    customSymbol: iconCustomization?.symbolName,
-                    customTintHex: iconCustomization?.tintHex,
-                    customImage: loadedAccountIconImage
-                )
-                .accessibilityHidden(true)
-                // On the icon's corners, the way an app icon carries its
-                // count: beside the name they took its width, so the name
-                // re-wrapped whenever one came or went.
-                .overlay(alignment: .topTrailing) {
-                    if unreviewedCount > 0 {
-                        unreviewedBadge(unreviewedCount).offset(x: 6, y: -6)
+                AccountAvatar(account: account)
+                    // On the icon's corners, the way an app icon carries its
+                    // count: beside the name they took its width, so the name
+                    // re-wrapped whenever one came or went.
+                    .overlay(alignment: .topTrailing) {
+                        if unreviewedCount > 0 {
+                            unreviewedBadge(unreviewedCount).offset(x: 6, y: -6)
+                        }
                     }
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    if let linked, linked.needsAttention {
-                        attentionBadge(linked).offset(x: 4, y: 4)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let linked, linked.needsAttention {
+                            attentionBadge(linked).offset(x: 4, y: 4)
+                        }
                     }
-                }
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -2025,7 +2030,7 @@ struct AccountRow: View {
                 if let p = progress {
                     ProgressView(value: p)
                         .progressViewStyle(.linear)
-                        .tint(Self.progressBarColor(p: p, hasLoan: hasLoan, hasDeposit: hasDeposit))
+                        .tint(Self.progressBarColor(p: p, hasLoan: loanConfig != nil, hasDeposit: depositConfig != nil))
                         .accessibilityIdentifier("accountRow.progress.\(account.id)")
                 }
             }

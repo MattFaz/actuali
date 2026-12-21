@@ -941,30 +941,14 @@ extension PendingImportsView {
 /// are left, and a way to clear just that account.
 private struct ImportedAccountHeader: View {
     @EnvironmentObject private var budgetStore: BudgetStore
-    @ObservedObject private var iconStore = AccountIconCustomizationStore.shared
     let accountId: String
     let count: Int
-    @State private var photo: UIImage?
-
-    private var customization: AccountIconCustomization? {
-        iconStore.customization(for: budgetStore.currentBudgetId, accountID: accountId)
-    }
 
     var body: some View {
         let account = budgetStore.accounts.first { $0.id == accountId }
         HStack(spacing: 8) {
-            if let account, iconStore.iconsEnabled(for: budgetStore.currentBudgetId) {
-                AccountTypeAvatar(
-                    account: account,
-                    hasLoan: budgetStore.activeLoanConfig(for: accountId) != nil,
-                    hasDeposit: budgetStore.activeDepositConfig(for: accountId) != nil,
-                    hasCreditCard: budgetStore.activeCreditCardCycle(for: accountId) != nil,
-                    customSymbol: customization?.symbolName,
-                    customTintHex: customization?.tintHex,
-                    customImage: photo,
-                    size: 22
-                )
-                .accessibilityHidden(true)
+            if let account {
+                AccountAvatar(account: account, size: 22)
             }
             // Only the name gives way: the count and the button keep their
             // width, so a long name can't push either out of the header.
@@ -987,15 +971,5 @@ private struct ImportedAccountHeader: View {
             .accessibilityIdentifier("review.markAccountReviewed.\(accountId)")
         }
         .textCase(nil)
-        .task(id: (customization?.photoFilename ?? customization?.logoURL).map { "\($0)|\(iconStore.photoRevision)" }) {
-            photo = nil
-            guard let budgetID = budgetStore.currentBudgetId,
-                  customization?.photoFilename != nil || customization?.logoURL != nil else { return }
-            let image = await iconStore.loadImage(for: budgetID, accountID: accountId)
-            // A run the id change cancelled still finishes; it mustn't
-            // overwrite what the newer run set.
-            guard !Task.isCancelled else { return }
-            photo = image
-        }
     }
 }

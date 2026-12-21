@@ -6,15 +6,15 @@ import UIKit
 struct AccountIconLogoURLTests {
     @Test func parsesBareDomainAndStripsWWW() {
         let bare = AccountIconPickerSheet.faviconURL(for: "  Chase.COM ")
-        #expect(bare?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://chase.com&size=128")
+        #expect(bare?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://chase.com&size=128")
 
         let withWWW = AccountIconPickerSheet.faviconURL(for: "www.bankofamerica.com/login")
-        #expect(withWWW?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://bankofamerica.com&size=128")
+        #expect(withWWW?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://bankofamerica.com&size=128")
     }
 
     @Test func parsesFullURL() {
         let url = AccountIconPickerSheet.faviconURL(for: "https://online.citi.com/US/login.do", size: 64)
-        #expect(url?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://online.citi.com&size=64")
+        #expect(url?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://online.citi.com&size=64")
     }
 
     @Test func discardsPrivateURLComponents() {
@@ -142,6 +142,21 @@ struct AccountIconLogoURLTests {
         reopened.applySynced(categories: [:], accounts: ["acc-2": .init(color: "123456")], budgetID: "budget-1")
         #expect(!FileManager.default.fileExists(atPath: file.path))
         #expect(await reopened.loadImage(for: "budget-1", accountID: "acc-2") == nil)
+    }
+
+    @Test @MainActor func disabledIconsSkipSyncedLogoDownload() async throws {
+        let suite = "AccountIconLogoURLTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AccountIconCustomizationStore(defaults: defaults, urlSession: StubTransport.session { _ in
+            Issue.record("Disabled icons should not contact the logo service")
+            return .init(status: 500)
+        })
+        let url = try #require(AccountIconPickerSheet.faviconURL(for: "bank.example"))
+        store.applySynced(categories: [:], accounts: ["a": .init(icon: "logo:\(url.absoluteString)")], budgetID: suite)
+        store.setIconsEnabled(false, for: suite)
+        #expect(store.customization(for: suite, accountID: "a")?.logoURL == url.absoluteString)
+        #expect(await store.loadImage(for: suite, accountID: "a") == nil)
     }
 
     @Test @MainActor func delayedLogoCannotReplaceAnUploadedPhoto() async throws {

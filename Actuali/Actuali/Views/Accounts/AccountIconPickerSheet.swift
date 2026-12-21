@@ -212,7 +212,7 @@ struct AccountIconPickerSheet: View {
             URLQueryItem(name: "client", value: "SOCIAL"),
             URLQueryItem(name: "type", value: "FAVICON"),
             URLQueryItem(name: "fallback_opts", value: "TYPE,SIZE,URL"),
-            URLQueryItem(name: "url", value: "http://\(host)"),
+            URLQueryItem(name: "url", value: "https://\(host)"),
             URLQueryItem(name: "size", value: "\(size)"),
         ]
         return components.url
