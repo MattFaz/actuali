@@ -47,6 +47,13 @@ struct BudgetStoreAccentTests {
         }
     }
 
+    @Test func impactUsesDirectionEvenWhenTheAccentIsRed() {
+        let cue = TransactionImpactCue(categoryId: "food", categoryName: "Food", month: "2026-07", balanceBeforeCents: -100, balanceAfterCents: -70)
+        typealias Stage = TransactionImpactCard.Stage
+        #expect(lightHex(Stage.change.value(for: cue, accent: .red, format: String.init).color) == 0x40a02b)
+        #expect(lightHex(Stage.after.value(for: cue, accent: .red, format: String.init).color) == 0xd20f39)
+    }
+
     /// With an accent on, balances and the on-track and overspent statuses
     /// take Catppuccin's Green and Red; a status the user colored keeps theirs.
     @Test func anAccentTurnsBalancesCatppuccinGreenAndRed() {
@@ -56,14 +63,18 @@ struct BudgetStoreAccentTests {
             store.setCategoryStatusDotColor(Color(red: 0, green: 0, blue: 1), for: .overspent)
             store.accent = nil
             #expect(lightHex(store.categoryStatusDotColor(for: .funded)) == 0x16a34a)
-            #expect(lightHex(balanceColor(for: 100)) != 0x40a02b)
+            #expect(lightHex(balanceColor(for: 100, accent: store.accent)) != 0x40a02b)
 
             store.accent = .teal
             #expect(lightHex(store.categoryStatusDotColor(for: .funded)) == 0x40a02b)
             #expect(lightHex(store.categoryStatusDotColor(for: .overspent)) == 0x0000ff)
-            #expect(lightHex(balanceColor(for: 100)) == 0x40a02b)
-            #expect(lightHex(balanceColor(for: -100)) == 0xd20f39)
-            #expect(lightHex(budgetResultColor(-100, isMasked: false)) == 0xd20f39)
+            #expect(lightHex(balanceColor(for: 100, accent: store.accent)) == 0x40a02b)
+            #expect(lightHex(balanceColor(for: -100, accent: store.accent)) == 0xd20f39)
+            #expect(lightHex(budgetResultColor(-100, isMasked: false, accent: store.accent)) == 0xd20f39)
+            #expect(balanceColor(for: 0, accent: store.accent) == .primary)
+            #expect(budgetResultColor(-100, isMasked: true, accent: store.accent) == .primary)
+            #expect(budgetResultColor(-100, isMasked: false) == .red)
+            #expect(lightHex(budgetResultColor(0, isMasked: false, accent: store.accent)) == 0x40a02b)
             store.resetCategoryStatusDotColor(for: .overspent)
         }
     }

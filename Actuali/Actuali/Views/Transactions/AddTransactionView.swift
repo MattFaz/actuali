@@ -2643,7 +2643,7 @@ struct CategoryPickerView: View {
                 if let balance = balances[category.id] {
                     Text(budgetStore.displayBalance(balance))
                         .font(.subheadline)
-                        .foregroundStyle(balanceColor(for: balance))
+                        .foregroundStyle(balanceColor(for: balance, accent: budgetStore.accent))
                         .accessibilityIdentifier("categoryPicker.balance.\(category.id)")
                 } else if Self.awaitsBalances(month: balanceMonth, loaded: balances) {
                     // Holds the column until the balances

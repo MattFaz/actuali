@@ -29,8 +29,8 @@ struct CatppuccinAccentTests {
         #expect(dark.count == 14)
     }
 
-    /// Filled accents keep their label readable: white on Latte, Mocha's base on its pastels.
     @Test func textOnAnAccentIsReadableInBothModes() {
+        #expect(hex(CatppuccinAccent.yellow.onAccentUIColor, dark: false) == 0)
         #expect(hex(CatppuccinAccent.blue.onAccentUIColor, dark: false) == 0xffffff)
         #expect(hex(CatppuccinAccent.blue.onAccentUIColor, dark: true) == 0x1e1e2e)
     }

@@ -305,7 +305,7 @@ struct ScheduleRow: View {
                     Text(budgetStore.displayBalance(runningBalance))
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(balanceColor(for: runningBalance))
+                        .foregroundStyle(balanceColor(for: runningBalance, accent: budgetStore.accent))
                 }
                 if showsNextDate {
                     Text(nextDateText)

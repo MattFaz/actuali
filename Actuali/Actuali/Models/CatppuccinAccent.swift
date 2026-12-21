@@ -54,10 +54,17 @@ enum CatppuccinAccent: String, CaseIterable, Identifiable {
         Color(uiColor: uiColor)
     }
 
-    /// Text on a filled accent: white on the saturated Latte tones, Mocha's
-    /// base on its pastel ones.
+    /// Only these three Latte fills reach 4.5:1 contrast with white.
     var onAccentUIColor: UIColor {
-        UIColor { $0.userInterfaceStyle == .dark ? Self.ui(0x1e1e2e) : .white }
+        UIColor { traits in
+            if traits.userInterfaceStyle == .dark {
+                return Self.ui(0x1e1e2e)
+            }
+            switch self {
+            case .mauve, .red, .blue: return .white
+            default: return .black
+            }
+        }
     }
 
     /// Catppuccin's Green or Red for a balance's sign, as Actua's Catppuccin

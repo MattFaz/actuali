@@ -1701,11 +1701,11 @@ func balanceTone(_ category: CategoryBudget, goalsEnabled: Bool) -> CategoryBala
 /// To Budget and the tracking budget's Saved / Projected: red below zero,
 /// green otherwise. Neutral with Hide Balances on, so the color can't give
 /// away the sign the mask hides (GH #913).
-func budgetResultColor(_ amount: Int, isMasked: Bool) -> Color {
+func budgetResultColor(_ amount: Int, isMasked: Bool, accent: CatppuccinAccent? = nil) -> Color {
     if isMasked {
         return .primary
     }
-    if CatppuccinAccent.persisted != nil {
+    if accent != nil {
         return CatppuccinAccent.balanceTint(negative: amount < 0)
     }
     return amount < 0 ? .red : .green
@@ -1805,7 +1805,7 @@ struct CleanBudgetSummary: View {
                         label: "To Budget",
                         value: budgetStore.displayBalance(toBudget),
                         budget: budget,
-                        valueColor: budgetResultColor(toBudget, isMasked: budgetStore.hideBalances),
+                        valueColor: budgetResultColor(toBudget, isMasked: budgetStore.hideBalances, accent: budgetStore.accent),
                         alignment: .trailing
                     )
                 } else {
@@ -1816,7 +1816,7 @@ struct CleanBudgetSummary: View {
                     SummaryStat(
                         label: trackingSavingsLabel(budget),
                         value: budgetStore.displayBalance(value),
-                        valueColor: budgetResultColor(value, isMasked: budgetStore.hideBalances),
+                        valueColor: budgetResultColor(value, isMasked: budgetStore.hideBalances, accent: budgetStore.accent),
                         alignment: .trailing
                     )
                 }
@@ -1854,7 +1854,7 @@ struct ReadyToBudgetRow: View {
                 Spacer(minLength: 8)
                 Text(value)
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(budgetResultColor(amount, isMasked: budgetStore.hideBalances))
+                    .foregroundStyle(budgetResultColor(amount, isMasked: budgetStore.hideBalances, accent: budgetStore.accent))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .animatedAmount(value)

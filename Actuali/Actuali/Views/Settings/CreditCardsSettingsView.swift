@@ -503,7 +503,7 @@ struct CreditCardCycleRow: View {
                 Spacer()
                 Text(budgetStore.displayBalance(account.balance))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(balanceColor(for: account.balance))
+                    .foregroundStyle(balanceColor(for: account.balance, accent: budgetStore.accent))
             }
 
             // Row 2: cycle spend + days left + due pill

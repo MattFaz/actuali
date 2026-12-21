@@ -44,11 +44,11 @@ struct TransactionImpactCard: View {
         static let transitions: [(stage: Stage, hold: Double)] = [(.change, 0.9), (.after, 1.3)]
         static let animationSeconds = 0.32
 
-        func value(for cue: TransactionImpactCue, format: (Int) -> String) -> (text: String, color: Color) {
+        func value(for cue: TransactionImpactCue, accent: CatppuccinAccent? = nil, format: (Int) -> String) -> (text: String, color: Color) {
             switch self {
             case .before: (format(cue.balanceBeforeCents), .primary)
-            case .change: ((cue.deltaCents > 0 ? "+" : "") + format(cue.deltaCents), balanceColor(for: cue.deltaCents))
-            case .after: (format(cue.balanceAfterCents), cue.balanceAfterCents < 0 ? balanceColor(for: cue.balanceAfterCents) : .primary)
+            case .change: ((cue.deltaCents > 0 ? "+" : "") + format(cue.deltaCents), balanceColor(for: cue.deltaCents, accent: accent))
+            case .after: (format(cue.balanceAfterCents), accent != nil || cue.balanceAfterCents < 0 ? balanceColor(for: cue.balanceAfterCents, accent: accent) : .primary)
             }
         }
     }
@@ -73,7 +73,7 @@ struct TransactionImpactCard: View {
                     .lineLimit(1)
             }
             // One slot; each new value slides up into it.
-            let value = stage.value(for: cue, format: budgetStore.displayBalance)
+            let value = stage.value(for: cue, accent: budgetStore.accent, format: budgetStore.displayBalance)
             Text(value.text)
                 .font(.headline.monospacedDigit())
                 .foregroundStyle(value.color)

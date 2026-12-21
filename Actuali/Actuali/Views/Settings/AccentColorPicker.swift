@@ -49,7 +49,9 @@ struct AccentColorPicker: View {
                 .padding(3)
                 .overlay {
                     if selected {
-                        Circle().strokeBorder(accent.color, lineWidth: 2)
+                        Image(systemName: "checkmark")
+                            .font(.caption.bold())
+                            .foregroundStyle(Color(uiColor: accent.onAccentUIColor))
                     }
                 }
         }
