@@ -3,7 +3,6 @@ import UIKit
 
 struct AccountDetailView: View {
     @EnvironmentObject var budgetStore: BudgetStore
-    @ObservedObject private var accountIconStore = AccountIconCustomizationStore.shared
     let account: Account
 
     @State private var pager: TransactionPager?
@@ -12,7 +11,6 @@ struct AccountDetailView: View {
     /// under state that was scoped to the previous one.
     @State private var pagerAccountId: String?
     @State private var breakdown: AccountBalanceBreakdown?
-    @State private var loadedAccountIconImage: UIImage?
     @State private var showingBreakdown = false
     @State private var showingBillingCycle = false
     @State private var showingLoanDetails = false
@@ -85,14 +83,6 @@ struct AccountDetailView: View {
             showRunningBalance: showRunningBalance,
             cycle: budgetStore.activeCreditCardCycle(for: account.id)
         )
-    }
-
-    private var accountIconPhotoLoadID: String? {
-        guard let budgetID = budgetStore.currentBudgetId,
-              let customization = accountIconStore.customization(for: budgetID, accountID: account.id),
-              let target = customization.photoFilename ?? customization.logoURL
-        else { return nil }
-        return "\(budgetID)|\(account.id)|\(target)|\(accountIconStore.photoRevision)"
     }
 
     private var statementDue: CreditCardCycle.StatementDue? {
@@ -1114,17 +1104,6 @@ struct AccountDetailView: View {
         .onChange(of: account.id) {
             reconciliationTarget = nil
         }
-        .task(id: accountIconPhotoLoadID) {
-            loadedAccountIconImage = nil
-            guard let budgetID = budgetStore.currentBudgetId,
-                  let customization = accountIconStore.customization(for: budgetID, accountID: account.id),
-                  customization.photoFilename != nil || customization.logoURL != nil else {
-                return
-            }
-            let image = await accountIconStore.loadImage(for: budgetID, accountID: account.id)
-            guard !Task.isCancelled else { return }
-            loadedAccountIconImage = image
-        }
         .onDemandSearch(
             text: $searchText,
             isPresented: $isTransactionSearchActive,
@@ -1135,21 +1114,7 @@ struct AccountDetailView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
-                    if accountIconStore.iconsEnabled(for: budgetStore.currentBudgetId) {
-                        let customization = accountIconStore.customization(
-                            for: budgetStore.currentBudgetId, accountID: account.id
-                        )
-                        AccountTypeAvatar(
-                            account: account,
-                            hasLoan: budgetStore.activeLoanConfig(for: account.id) != nil,
-                            hasDeposit: budgetStore.activeDepositConfig(for: account.id) != nil,
-                            hasCreditCard: budgetStore.activeCreditCardCycle(for: account.id) != nil,
-                            customSymbol: customization?.symbolName,
-                            customTintHex: customization?.tintHex,
-                            customImage: loadedAccountIconImage
-                        )
-                        .accessibilityHidden(true)
-                    }
+                    AccountAvatar(account: account)
                     Text(account.name)
                         .font(.headline)
                         .lineLimit(1)

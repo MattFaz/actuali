@@ -83,13 +83,25 @@ struct AccountPickerView: View {
     }
 
     private func accountRow(_ account: Account) -> some View {
-        AccountPickerRow(
-            account: account,
-            isSelected: selectedAccountId == account.id
-        ) {
+        Button {
             selectedAccountId = account.id
             dismiss()
+        } label: {
+            HStack(spacing: 10) {
+                AccountAvatar(account: account, size: 28)
+                Text(account.name)
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text(budgetStore.displayBalance(account.balance))
+                    .foregroundStyle(.secondary)
+                    .font(.callout)
+                if selectedAccountId == account.id {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.tint)
+                }
+            }
         }
+        .accessibilityIdentifier("accountPicker.account.\(account.id)")
     }
 
     private var filteredAccounts: [Account] {
@@ -108,57 +120,5 @@ struct AccountPickerView: View {
             for: filteredAccounts.filter(\.offBudget),
             groups: budgetStore.accountGroups
         )
-    }
-}
-
-private struct AccountPickerRow: View {
-    @EnvironmentObject private var budgetStore: BudgetStore
-    @ObservedObject private var iconStore = AccountIconCustomizationStore.shared
-    let account: Account
-    let isSelected: Bool
-    let onSelect: () -> Void
-    @State private var photo: UIImage?
-
-    private var customization: AccountIconCustomization? {
-        iconStore.customization(for: budgetStore.currentBudgetId, accountID: account.id)
-    }
-
-    var body: some View {
-        Button(action: onSelect) {
-            HStack(spacing: 10) {
-                if iconStore.iconsEnabled(for: budgetStore.currentBudgetId) {
-                    AccountTypeAvatar(
-                        account: account,
-                        hasLoan: budgetStore.activeLoanConfig(for: account.id) != nil,
-                        hasDeposit: budgetStore.activeDepositConfig(for: account.id) != nil,
-                        hasCreditCard: budgetStore.activeCreditCardCycle(for: account.id) != nil,
-                        customSymbol: customization?.symbolName,
-                        customTintHex: customization?.tintHex,
-                        customImage: photo,
-                        size: 28
-                    )
-                    .accessibilityHidden(true)
-                }
-                Text(account.name)
-                    .foregroundStyle(.primary)
-                Spacer()
-                Text(budgetStore.displayBalance(account.balance))
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.tint)
-                }
-            }
-        }
-        .accessibilityIdentifier("accountPicker.account.\(account.id)")
-        .task(id: (customization?.photoFilename ?? customization?.logoURL).map { "\($0)|\(iconStore.photoRevision)" }) {
-            photo = nil
-            guard let budgetID = budgetStore.currentBudgetId,
-                  customization?.photoFilename != nil || customization?.logoURL != nil else { return }
-            let image = await iconStore.loadImage(for: budgetID, accountID: account.id)
-            guard !Task.isCancelled else { return }
-            photo = image
-        }
     }
 }
