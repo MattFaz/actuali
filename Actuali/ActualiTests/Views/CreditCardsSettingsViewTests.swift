@@ -127,6 +127,12 @@ struct CreditCardsSettingsViewTests {
             annualFee: 0,
             annualFeeRenewalDate: 20_260_315
         )
+        let noAnnualFeeWithoutRenewal = CreditCardConfig(
+            statementDay: 15,
+            limit: 500_000,
+            annualFee: 0,
+            annualFeeRenewalDate: nil
+        )
         let missingLimit = CreditCardConfig(
             statementDay: 15,
             limit: nil,
@@ -150,6 +156,7 @@ struct CreditCardsSettingsViewTests {
         let cards = [
             (account: account("Complete"), cycle: cycle),
             (account: account("LTF"), cycle: cycle),
+            (account: account("LTFNoRenewal"), cycle: cycle),
             (account: account("NoLimit"), cycle: cycle),
             (account: account("NoFeeSet"), cycle: cycle),
             (account: account("NoRenewal"), cycle: cycle),
@@ -157,13 +164,14 @@ struct CreditCardsSettingsViewTests {
         let configs: [String: CreditCardConfig] = [
             "Complete": complete,
             "LTF": noAnnualFeeComplete,
+            "LTFNoRenewal": noAnnualFeeWithoutRenewal,
             "NoLimit": missingLimit,
             "NoFeeSet": missingFee,
             "NoRenewal": missingRenewal,
         ]
 
         #expect(CreditCardsSettingsView.filteredCards(cards, configs: configs, filter: .all).map(\.account.name)
-            == ["Complete", "LTF", "NoLimit", "NoFeeSet", "NoRenewal"])
+            == ["Complete", "LTF", "LTFNoRenewal", "NoLimit", "NoFeeSet", "NoRenewal"])
         #expect(CreditCardsSettingsView.filteredCards(cards, configs: configs, filter: .anyMissing).map(\.account.name)
             == ["NoLimit", "NoFeeSet", "NoRenewal"])
         #expect(CreditCardsSettingsView.filteredCards(cards, configs: configs, filter: .missingLimit).map(\.account.name)

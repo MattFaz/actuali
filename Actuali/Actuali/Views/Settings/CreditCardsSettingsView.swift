@@ -27,7 +27,7 @@ struct CreditCardsSettingsView: View {
         }
     }
 
-    enum CardFilter: CaseIterable, Hashable, Sendable {
+    enum CardFilter: String, CaseIterable, Hashable, Sendable {
         case all
         case anyMissing
         case missingLimit
@@ -44,20 +44,12 @@ struct CreditCardsSettingsView: View {
             }
         }
 
-        var accessibilityKey: String {
-            switch self {
-            case .all: "all"
-            case .anyMissing: "anyMissing"
-            case .missingLimit: "missingLimit"
-            case .missingAnnualFee: "missingAnnualFee"
-            case .missingRenewalDate: "missingRenewalDate"
-            }
-        }
-
         nonisolated func matches(_ config: CreditCardConfig?) -> Bool {
             let missingLimit = (config?.limit ?? 0) <= 0
             let missingFee = config?.annualFee == nil
-            let missingRenewal = config?.annualFeeRenewalDate == nil
+            // "No Annual Fee" (fee 0) means there is no fee renewal to date,
+            // so an empty anniversary is complete, not missing.
+            let missingRenewal = config?.annualFee != 0 && config?.annualFeeRenewalDate == nil
             return switch self {
             case .all: true
             case .anyMissing: missingLimit || missingFee || missingRenewal
@@ -252,11 +244,11 @@ struct CreditCardsSettingsView: View {
                             Button {
                                 cardFilter = option.filter
                             } label: {
-                                Text("\(option.filter.title) (\(option.count))")
+                                Text(verbatim: "\(option.filter.title) (\(option.count))")
                                     .filterChip(isSelected: isSelected)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityIdentifier("creditCards.filter.\(option.filter.accessibilityKey)")
+                            .accessibilityIdentifier("creditCards.filter.\(option.filter.rawValue)")
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
