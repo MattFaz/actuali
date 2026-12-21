@@ -1062,7 +1062,7 @@ struct AddTransactionView: View {
                         .accessibilityIdentifier("addTransaction.cancelMatching")
                     }
                     .padding()
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .floatingGlass(in: RoundedRectangle(cornerRadius: 16))
                 }
             }
             .task(id: matchingEntry) {
