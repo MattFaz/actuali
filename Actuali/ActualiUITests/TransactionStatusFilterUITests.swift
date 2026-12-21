@@ -9,7 +9,7 @@ final class TransactionStatusFilterUITests: XCTestCase {
     @MainActor
     func testFilterStripSurvivesOnBudgetAccountNavigation() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData", "-resetStatusFilterState"]
+        app.launchArguments = ["-loadDemoData", "-resetStatusFilterState", "-accentColor", "red", "-appearanceMode", "light"]
         app.launch()
 
         app.tabBars.buttons["Accounts"].tap()
@@ -60,6 +60,8 @@ final class TransactionStatusFilterUITests: XCTestCase {
 
         context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         let channels = pixel.prefix(3).map(Int.init)
+        // The asset accent is purple. A saturated fill alone can't prove the chip used the chosen red.
+        XCTAssertGreaterThan(channels[0], channels[2], "Expected a red chip, got RGB \(channels)", file: file, line: line)
         XCTAssertGreaterThan(
             channels.max()! - channels.min()!,
             30,
