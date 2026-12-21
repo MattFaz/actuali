@@ -27,6 +27,44 @@ struct CreditCardsSettingsView: View {
         }
     }
 
+    enum CardFilter: String, CaseIterable, Hashable, Sendable {
+        case all
+        case anyMissing
+        case missingLimit
+        case missingAnnualFee
+        case missingRenewalDate
+
+        var title: String {
+            switch self {
+            case .all: String(localized: "All Cards")
+            case .anyMissing: String(localized: "Missing Info")
+            case .missingLimit: String(localized: "No Credit Limit")
+            case .missingAnnualFee: String(localized: "Annual Fee Not Set")
+            case .missingRenewalDate: String(localized: "No Renewal Date")
+            }
+        }
+
+        nonisolated func resolved(in options: [(filter: CardFilter, count: Int)]) -> CardFilter {
+            options.contains { $0.filter == self } ? self : .all
+        }
+
+        nonisolated func matches(_ config: CreditCardConfig?) -> Bool {
+            let missingLimit = (config?.limit ?? 0) <= 0
+            let missingFee = config?.annualFee == nil
+            // "No Annual Fee" (fee 0) means there is no fee renewal to date,
+            // so an empty anniversary is complete, not missing.
+            let missingRenewal = config?.annualFee != 0 && config?.annualFeeRenewalDate == nil
+            return switch self {
+            case .all: true
+            case .anyMissing: missingLimit || missingFee || missingRenewal
+            case .missingLimit: missingLimit
+            case .missingAnnualFee: missingFee
+            case .missingRenewalDate: missingRenewal
+            }
+        }
+    }
+
+    @State private var cardFilter: CardFilter = .all
     @State private var showingAddSheet = false
     @State private var editingAccountId: String?
     @State private var selectedAccountId = ""
@@ -69,6 +107,29 @@ struct CreditCardsSettingsView: View {
         }
     }
 
+    nonisolated static func availableFilterOptions(
+        for cards: [(account: Account, cycle: CreditCardCycle)],
+        configs: [String: CreditCardConfig]
+    ) -> [(filter: CardFilter, count: Int)] {
+        let pending = CardFilter.allCases
+            .filter { $0 != .all }
+            .compactMap { filter -> (filter: CardFilter, count: Int)? in
+                let count = cards.count { filter.matches(configs[$0.account.id]) }
+                return count > 0 ? (filter, count) : nil
+            }
+        guard !pending.isEmpty else { return [] }
+        return [(.all, cards.count)] + pending
+    }
+
+    nonisolated static func filteredCards(
+        _ cards: [(account: Account, cycle: CreditCardCycle)],
+        configs: [String: CreditCardConfig],
+        filter: CardFilter
+    ) -> [(account: Account, cycle: CreditCardCycle)] {
+        guard filter != .all else { return cards }
+        return cards.filter { filter.matches(configs[$0.account.id]) }
+    }
+
     /// Formats a day-of-month picker option. Day 31 clarifies that shorter
     /// months clamp to their final day (e.g. Apple Card statements, GH #716).
     nonisolated static func dayOptionLabel(_ day: Int, locale: Locale = .current, bundle: Bundle = .main) -> String {
@@ -85,9 +146,16 @@ struct CreditCardsSettingsView: View {
     }
 
     var body: some View {
+        let allCards = configuredCards
+        let filterOptions = Self.availableFilterOptions(
+            for: allCards,
+            configs: budgetStore.creditCardConfigs
+        )
+        let activeFilter = cardFilter.resolved(in: filterOptions)
+
         List {
             Section(String(localized: "Configured Credit Cards")) {
-                if configuredCards.isEmpty {
+                if allCards.isEmpty {
                     Text(String(localized: "Mark accounts as credit cards and track their monthly billing cycles, cycle spend, and upcoming payment due dates."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -96,7 +164,11 @@ struct CreditCardsSettingsView: View {
                     // the rows were built from. The sort key is a day count, so
                     // recomputing it inside the closure could reorder the list
                     // out from under a swipe that started before midnight.
-                    let cards = configuredCards
+                    let cards = Self.filteredCards(
+                        allCards,
+                        configs: budgetStore.creditCardConfigs,
+                        filter: activeFilter
+                    )
                     let detached = budgetStore.syncDetachedByRestore
                     ForEach(cards, id: \.account.id) { item in
                         Button {
@@ -167,6 +239,34 @@ struct CreditCardsSettingsView: View {
         }
         .navigationTitle(String(localized: "Credit Cards"))
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: activeFilter) {
+            // Don't revive a cleared filter when another card later matches it.
+            cardFilter = activeFilter
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !filterOptions.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(filterOptions, id: \.filter) { option in
+                            let isSelected = activeFilter == option.filter
+                            Button {
+                                cardFilter = option.filter
+                            } label: {
+                                Text(verbatim: "\(option.filter.title) (\(option.count))")
+                                    .filterChip(isSelected: isSelected)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("creditCards.filter.\(option.filter.rawValue)")
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+                .scrollIndicators(.hidden)
+                .background(Color(.systemGroupedBackground))
+            }
+        }
         .sheet(isPresented: $showingAddSheet) {
             cardSheet(isEditing: false)
         }
