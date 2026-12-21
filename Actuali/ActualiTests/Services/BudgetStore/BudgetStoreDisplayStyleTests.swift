@@ -127,6 +127,28 @@ struct BudgetStoreDisplayStyleTests {
         }
     }
 
+    /// The rows and Category Details draw a bar only with the setting on and
+    /// the category's own bar not hidden.
+    @Test func progressBarFollowsTheSettingAndTheCategorysSwitch() {
+        withSavedDefaults(for: ["showBudgetProgressBars", "hiddenBudgetProgressCategoryIDs"]) {
+            let store = BudgetStore.previewInstance()
+            let food = CategoryBudget(
+                month: "2026-10", categoryId: "food", categoryName: "Food",
+                groupId: "g", groupName: "G", groupSortOrder: 0, categorySortOrder: 0,
+                budgeted: 100, spent: 0, available: 100, carryover: 0
+            )
+            store.showBudgetProgressBars = true
+            #expect(store.showsProgressBar(for: food))
+
+            store.setBudgetProgressBarHidden(true, for: "food")
+            #expect(!store.showsProgressBar(for: food))
+
+            store.setBudgetProgressBarHidden(false, for: "food")
+            store.showBudgetProgressBars = false
+            #expect(!store.showsProgressBar(for: food))
+        }
+    }
+
     /// A throwaway app group container, and a month whose one category has
     /// spent a quarter of its money, for the widget snapshot.
     private func makeWidgetSnapshots(for store: BudgetStore) throws -> WidgetSnapshotStore {

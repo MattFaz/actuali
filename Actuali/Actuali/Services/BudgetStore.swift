@@ -1051,6 +1051,11 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    /// Whether the app draws `category`'s progress bar, in its row or its details.
+    func showsProgressBar(for category: CategoryBudget) -> Bool {
+        showBudgetProgressBars && category.showsProgressBar(hiding: hiddenBudgetProgressCategoryIDs)
+    }
+
     private static func loadHiddenBudgetProgressCategoryIDs(from defaults: UserDefaults) -> Set<String> {
         Set(defaults.stringArray(forKey: "hiddenBudgetProgressCategoryIDs") ?? [])
     }
@@ -5741,6 +5746,10 @@ final class BudgetStore: ObservableObject {
     func fetchCategoryTransactions(categoryId: String, month: String? = nil) async -> [Transaction] {
         do {
             return try await database?.fetchCategoryTransactions(categoryId: categoryId, month: month) ?? []
+        } catch is CancellationError {
+            // The caller's task was cancelled (a superseded reload, a push).
+            // Nothing failed — never alarm the user.
+            return []
         } catch {
             self.error = error.localizedDescription
             return []
