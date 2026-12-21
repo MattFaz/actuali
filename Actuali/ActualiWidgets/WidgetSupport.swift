@@ -2,10 +2,10 @@ import SwiftUI
 import WidgetKit
 
 extension WidgetFamily {
-    /// The home screen families, plus `extra`, then Extra Large Portrait
-    /// when both the SDK declares it and the runtime supports it.
-    static func systemFamilies(adding extra: [WidgetFamily] = []) -> [WidgetFamily] {
-        let base: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge] + extra
+    /// The home screen families, then Extra Large Portrait when both the
+    /// SDK declares it and the runtime supports it.
+    static func systemFamilies() -> [WidgetFamily] {
+        let base: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
         // `canImport(..., _version:)` reads `-user-module-version`, not the Clang
         // `-underlying-version`. WidgetKit reports 749 in the iOS 27 SDK (Xcode 27.2):
         // System/Library/Frameworks/WidgetKit.framework/Modules/WidgetKit.swiftmodule/*.swiftinterface

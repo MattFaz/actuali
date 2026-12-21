@@ -8,6 +8,28 @@ enum SignatureTab: String, CaseIterable, Codable, Sendable {
     case overview, budget, bills
 }
 
+/// What the one Home Screen widget shows, chosen in its settings. Raw values
+/// are persisted in every placement's saved settings, so they never change.
+enum ActualiWidgetType: String, CaseIterable, Sendable {
+    case signature, accountBalances, categoryBalances, netWorth, toBeBudgeted, upcomingBills, monthlySpending
+    case recentTransactions, topSpending, dailyBurnRate, spendingVsLastMonth, largestTransactions, overspentAlerts
+
+    /// The widget's kind, and the tab store's key for it. Permanent: it is
+    /// Signature Dark's, so the placements saved under it carry over.
+    static let kind = "SignatureDarkWidget"
+}
+
+/// The Signature design's colourways, the widget's Theme setting. Raw values
+/// are persisted in saved settings, so they never change.
+enum SignatureVariant: String, CaseIterable, Sendable {
+    /// Dark in both appearances.
+    case dark
+    /// Light, or Dark's values in Dark Mode.
+    case dynamic
+    /// Its own light form, or an emerald after-dark one.
+    case oldMoney
+}
+
 /// The selected tab, in the App Group defaults beside the snapshot. The tab
 /// intent writes it; the timeline provider reads it. A selection lasts until
 /// the next scheduled entry (midnight), so a scheduled refresh returns the
