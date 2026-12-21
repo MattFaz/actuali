@@ -6,15 +6,15 @@ import UIKit
 struct AccountIconLogoURLTests {
     @Test func parsesBareDomainAndStripsWWW() {
         let bare = AccountIconPickerSheet.faviconURL(for: "  Chase.COM ")
-        #expect(bare?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://chase.com&size=128")
+        #expect(bare?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://chase.com&size=128")
 
         let withWWW = AccountIconPickerSheet.faviconURL(for: "www.bankofamerica.com/login")
-        #expect(withWWW?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://bankofamerica.com&size=128")
+        #expect(withWWW?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://bankofamerica.com&size=128")
     }
 
     @Test func parsesFullURL() {
         let url = AccountIconPickerSheet.faviconURL(for: "https://online.citi.com/US/login.do", size: 64)
-        #expect(url?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://online.citi.com&size=64")
+        #expect(url?.absoluteString == "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://online.citi.com&size=64")
     }
 
     @Test func discardsPrivateURLComponents() {
