@@ -211,20 +211,12 @@ final class AddTransactionTransferUITests: XCTestCase {
         XCTAssertTrue(partner.waitForExistence(timeout: 5))
         partner.tap()
         app.buttons["addTransaction.account"].tap()
-        // The Accounts page stays in the hierarchy behind the sheet and names
-        // Ally Savings too; only the picker's row is hittable.
-        let rows = app.buttons["Ally Savings"].exists
-            ? app.buttons.matching(identifier: "Ally Savings")
-            : app.staticTexts.matching(identifier: "Ally Savings")
-        var savings: XCUIElement?
-        for _ in 0..<10 where savings == nil {
-            savings = rows.allElementsBoundByIndex.first { $0.isHittable }
-            if savings == nil {
-                Thread.sleep(forTimeInterval: 0.5)
-            }
-        }
-        XCTAssertNotNil(savings, "Ally Savings row not found in the account picker")
-        savings?.tap()
+        // The demo budget's accounts fit the row's menu, so the pick comes from there.
+        let savings = app.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH 'Ally Savings'"
+        )).firstMatch
+        XCTAssertTrue(savings.waitForExistence(timeout: 5), "Ally Savings not in the account menu")
+        savings.tap()
 
         let payee = app.buttons["addTransaction.payee"]
         XCTAssertTrue(payee.waitForExistence(timeout: 5))

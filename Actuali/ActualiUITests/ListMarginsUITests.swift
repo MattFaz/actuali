@@ -19,7 +19,8 @@ final class ListMarginsUITests: XCTestCase {
 
         // A sheet presents outside the tab hierarchy, so check it inherits too.
         app.buttons["addTransaction.category"].tap()
-        let sheetCell = app.cells.firstMatch
+        // The form stays behind the picker's sheet, so measure a picker row.
+        let sheetCell = app.cells.containing(NSPredicate(format: "identifier BEGINSWITH 'categoryPicker.balance.'")).firstMatch
         XCTAssertTrue(sheetCell.waitForExistence(timeout: 10), "the category picker should open")
         let window = app.windows.firstMatch.frame
 

@@ -344,6 +344,76 @@ struct AddTransactionView: View {
             }
     }
 
+    /// A budget's handful of accounts fits a menu that opens from the row:
+    /// one tap, no page and no keyboard. Past this many, the menu is a long
+    /// scroll, so the searchable sheet takes over.
+    nonisolated static let accountMenuLimit = 12
+
+    /// The menu when the accounts fit one, else the row that opens the
+    /// searchable sheet.
+    @ViewBuilder
+    private var accountRow: some View {
+        if orderedOpenAccounts.count <= Self.accountMenuLimit {
+            Menu {
+                accountMenuSection(String(localized: "On Budget"), orderedOpenAccounts.filter { !$0.offBudget })
+                accountMenuSection(String(localized: "Off Budget"), orderedOpenAccounts.filter(\.offBudget))
+            } label: {
+                accountRowLabel(chevron: "chevron.up.chevron.down")
+            }
+            .menuOrder(.fixed)
+            .buttonStyle(.plain)
+        } else {
+            Button {
+                dismissKeyboard()
+                showAccountPicker = true
+            } label: {
+                accountRowLabel(chevron: nil)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// `chevron` marks the menu; the sheet row has none, like the payee row.
+    private func accountRowLabel(chevron: String?) -> some View {
+        HStack {
+            Label(String(localized: AddTransactionLocalization.account, locale: locale), systemImage: "building.columns")
+            Spacer()
+            Text(budgetStore.accounts.first { $0.id == selectedAccountId }?.name ?? "")
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            if let chevron {
+                Image(systemName: chevron)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func accountMenuSection(_ title: String, _ accounts: [Account]) -> some View {
+        if !accounts.isEmpty {
+            Section(title) {
+                ForEach(accounts) { account in
+                    // A toggle draws a menu's checkmark; an inline picker
+                    // would drop the balance subtitle and the section title.
+                    Toggle(isOn: Binding(
+                        get: { selectedAccountId == account.id },
+                        set: {
+                            if $0 {
+                                selectedAccountId = account.id
+                            }
+                        }
+                    )) {
+                        Text(account.name)
+                        Text(budgetStore.displayBalance(account.balance))
+                    }
+                }
+            }
+        }
+    }
+
     private var showsStandardCategoryFields: Bool {
         budgetStore.accounts.first { $0.id == selectedAccountId }?.offBudget != true
     }
@@ -484,8 +554,8 @@ struct AddTransactionView: View {
         return String(localized: AddTransactionLocalization.none, locale: locale)
     }
 
-    /// A button rather than a NavigationLink: the keyboard has to go down
-    /// before the push starts, and a List row's link gives no hook for that.
+    /// The amount's keypad goes down first, so UIKit doesn't restore it
+    /// when the sheet closes (GH #558).
     private var categoryRow: some View {
         Button {
             dismissKeyboard()
@@ -496,13 +566,11 @@ struct AddTransactionView: View {
                 Spacer()
                 // One line: the name is suggested while the payee or amount
                 // is being typed, and a wrapping one grew the row mid-entry.
+                // No chevron: it promises a push, and this opens a sheet,
+                // as the payee row does.
                 Text(selectedCategoryName)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
@@ -680,31 +748,14 @@ struct AddTransactionView: View {
                 .listRowSeparator(.hidden, edges: .all)
 
                 Section {
-                    Button {
-                        dismissKeyboard()
-                        showAccountPicker = true
-                    } label: {
-                        HStack {
-                            Label(String(localized: AddTransactionLocalization.account, locale: locale), systemImage: "building.columns")
-                            Spacer()
-                            Text(budgetStore.accounts.first { $0.id == selectedAccountId }?.name ?? "")
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                                .accessibilityHidden(true)
+                    accountRow
+                        .accessibilityIdentifier("addTransaction.account")
+                        .onChange(of: selectedAccountId) { oldValue, newValue in
+                            if transferToAccountId == newValue {
+                                // Keep the pair when the partner becomes the form's account.
+                                transferToAccountId = oldValue
+                            }
                         }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("addTransaction.account")
-                    .onChange(of: selectedAccountId) { oldValue, newValue in
-                        if transferToAccountId == newValue {
-                            // Keep the pair when the partner becomes the form's account.
-                            transferToAccountId = oldValue
-                        }
-                    }
 
                     Button {
                         loadNearbyPayees()
@@ -955,20 +1006,30 @@ struct AddTransactionView: View {
             // The form's default ~35pt top inset is dead space without a
             // header; 8pt keeps the first section off the status bar.
             .contentMargins(.top, 8, for: .scrollContent)
-            .navigationDestination(isPresented: $showCategoryPicker) {
-                CategoryPickerView(
-                    selectedCategoryId: $selectedCategoryId,
-                    autofocusSearch: true,
-                    balanceMonth: balanceMonth
-                ) {
-                    userPickedCategory = true
+            // A sheet like the payee picker's: it rises with its keyboard,
+            // one motion, where a push slid in sideways under a keyboard
+            // coming up from below.
+            .sheet(isPresented: $showCategoryPicker) {
+                NavigationStack {
+                    CategoryPickerView(
+                        selectedCategoryId: $selectedCategoryId,
+                        suggestsRecent: true,
+                        autofocusSearch: true,
+                        showsClose: true,
+                        balanceMonth: balanceMonth
+                    ) {
+                        userPickedCategory = true
+                    }
                 }
             }
-            .navigationDestination(isPresented: $showAccountPicker) {
-                AccountPickerView(
-                    selectedAccountId: $selectedAccountId,
-                    accounts: orderedOpenAccounts
-                )
+            .sheet(isPresented: $showAccountPicker) {
+                NavigationStack {
+                    AccountPickerView(
+                        selectedAccountId: $selectedAccountId,
+                        accounts: orderedOpenAccounts,
+                        inSheet: true
+                    )
+                }
             }
             // Add and edit both open on the amount alone, with the close
             // button above it: any title, even a hidden one, keeps a bar
@@ -1734,7 +1795,9 @@ private struct SplitLineRow: View {
             NavigationStack {
                 CategoryPickerView(
                     selectedCategoryId: $line.categoryId,
+                    suggestsRecent: true,
                     autofocusSearch: true,
+                    showsClose: true,
                     balanceMonth: balanceMonth
                 )
             }
@@ -2426,7 +2489,12 @@ struct CategoryPickerView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var selectedCategoryId: String?
     var suggestion: Category?
+    /// Leads the list with the categories used most recently, so a repeat
+    /// pick is one tap without searching.
+    var suggestsRecent = false
     var autofocusSearch = false
+    /// An X to close, as the payee sheet has, for the transaction form.
+    var showsClose = false
     /// The "yyyy-MM" month whose available balances show beside each
     /// category. Upstream's picker uses the transaction date's month, not the
     /// month the Budget tab browses. nil (the quick-categorize flows) shows none.
@@ -2435,6 +2503,31 @@ struct CategoryPickerView: View {
     @State private var searchText = ""
     @State private var searchFocused = false
     @State private var balances: [String: Int] = [:]
+    @State private var recentCategoryIds: [String] = []
+
+    /// How many categories the Suggestions section offers.
+    nonisolated static let suggestionLimit = 3
+
+    /// `suggestion` first, then the recent ones, each once, leaving out
+    /// categories that are hidden, in a hidden group, or gone. Recents skip
+    /// income, as `incomeLast` does, so a paycheck can't lead an expense; the
+    /// passed suggestion is the payee's own history, so it stays.
+    nonisolated static func suggestions(
+        _ suggestion: Category?,
+        recentIds: [String],
+        in groups: [CategoryGroup]
+    ) -> [Category] {
+        let visible = groups.filter { !$0.hidden }.flatMap(\.categories).filter { !$0.hidden }
+        let income = Set(groups.filter(\.isIncome).flatMap(\.categories).map(\.id))
+        let ids = (suggestion.map { [$0.id] } ?? []) + recentIds.filter { !income.contains($0) }
+        var seen = Set<String>()
+        return ids.compactMap { id in
+            guard seen.insert(id).inserted else { return nil }
+            return visible.first { $0.id == id }
+        }
+        .prefix(suggestionLimit)
+        .map(\.self)
+    }
 
     /// Balances were asked for and haven't arrived yet.
     nonisolated static func awaitsBalances(month: String?, loaded: [String: Int]) -> Bool {
@@ -2471,48 +2564,22 @@ struct CategoryPickerView: View {
                 }
             }
 
-            if searchText.isEmpty, let suggestion {
+            let suggested = searchText.isEmpty
+                ? Self.suggestions(suggestion, recentIds: recentCategoryIds, in: budgetStore.categoryGroups)
+                : []
+            if !suggested.isEmpty {
                 Section("Suggestions") {
-                    Button(suggestion.name) {
-                        selectedCategoryId = suggestion.id
-                        onPick?()
-                        dismiss()
+                    ForEach(suggested) { category in
+                        categoryRow(category)
+                            .accessibilityIdentifier("categoryPicker.suggestion.\(category.id)")
                     }
-                    .accessibilityIdentifier("categoryPicker.suggestion.\(suggestion.id)")
                 }
             }
 
             ForEach(filteredGroups, id: \.id) { group in
                 Section(group.name) {
                     ForEach(group.categories) { category in
-                        Button {
-                            selectedCategoryId = category.id
-                            onPick?()
-                            dismiss()
-                        } label: {
-                            HStack {
-                                Text(category.name)
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                if let balance = balances[category.id] {
-                                    Text(budgetStore.displayBalance(balance))
-                                        .font(.subheadline)
-                                        .foregroundStyle(balanceColor(for: balance))
-                                        .accessibilityIdentifier("categoryPicker.balance.\(category.id)")
-                                } else if Self.awaitsBalances(month: balanceMonth, loaded: balances) {
-                                    // Holds the column until the balances
-                                    // load, so they don't push names onto a
-                                    // second line as they arrive.
-                                    Text(budgetStore.displayBalance(0))
-                                        .font(.subheadline)
-                                        .hidden()
-                                }
-                                if selectedCategoryId == category.id {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(.tint)
-                                }
-                            }
-                        }
+                        categoryRow(category)
                     }
                 }
             }
@@ -2529,17 +2596,64 @@ struct CategoryPickerView: View {
                 CategorySearchField(text: $searchText, isFocused: $searchFocused)
             }
         }
-        // The navigation transition must settle before UIKit can claim the
-        // first responder for this destination.
+        .toolbar {
+            if showsClose {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Close")
+                    .accessibilityIdentifier("categoryPicker.close")
+                }
+            }
+        }
         .task(id: balanceMonth) {
             guard let balanceMonth else { return }
             balances = await Self.availableBalances(in: budgetStore.budgetMonth(balanceMonth))
         }
         .task {
-            guard autofocusSearch else { return }
-            try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled else { return }
-            searchFocused = true
+            guard suggestsRecent else { return }
+            recentCategoryIds = await budgetStore.recentCategoryIds(limit: Self.suggestionLimit * 2)
+        }
+        // Every autofocusing caller presents this in a sheet. Focus taken
+        // as it appears raises the keyboard together with the sheet.
+        .onAppear {
+            if autofocusSearch {
+                searchFocused = true
+            }
+        }
+    }
+
+    private func categoryRow(_ category: Category) -> some View {
+        Button {
+            selectedCategoryId = category.id
+            onPick?()
+            dismiss()
+        } label: {
+            HStack {
+                Text(category.name)
+                    .foregroundStyle(.primary)
+                Spacer()
+                if let balance = balances[category.id] {
+                    Text(budgetStore.displayBalance(balance))
+                        .font(.subheadline)
+                        .foregroundStyle(balanceColor(for: balance))
+                        .accessibilityIdentifier("categoryPicker.balance.\(category.id)")
+                } else if Self.awaitsBalances(month: balanceMonth, loaded: balances) {
+                    // Holds the column until the balances
+                    // load, so they don't push names onto a
+                    // second line as they arrive.
+                    Text(budgetStore.displayBalance(0))
+                        .font(.subheadline)
+                        .hidden()
+                }
+                if selectedCategoryId == category.id {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.tint)
+                }
+            }
         }
     }
 

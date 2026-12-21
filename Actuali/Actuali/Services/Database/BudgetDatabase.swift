@@ -2489,6 +2489,20 @@ final class BudgetDatabase: Sendable {
         }
     }
 
+    /// The categories of the latest transactions, newest first, each once.
+    func recentCategoryIds(limit: Int) async throws -> [String] {
+        try await dbQueue.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT category FROM transactions
+                WHERE (tombstone = 0 OR tombstone IS NULL)
+                  AND category IS NOT NULL
+                GROUP BY category
+                ORDER BY MAX(date) DESC, MAX(sort_order) DESC
+                LIMIT ?
+            """, arguments: [limit])
+        }
+    }
+
     #if DEBUG
     /// Test-only escape hatch so unit tests can seed the database directly.
     /// Do NOT call from production code.
