@@ -275,7 +275,7 @@ struct BudgetSummarySheet: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(budgetResultColor(summary.toBudget, isMasked: budgetStore.hideBalances))
+                    .foregroundStyle(budgetResultColor(summary.toBudget, isMasked: budgetStore.hideBalances, accent: budgetStore.accent))
                     .accessibilityIdentifier("budgetSummaryResultAction")
                 }
             } else {

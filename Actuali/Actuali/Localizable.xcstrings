@@ -1,6 +1,52 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Catppuccin Accent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catppuccin-Akzent"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catppuccin Accent"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acento Catppuccin"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accent Catppuccin"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accento Catppuccin"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catppuccin-accent"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Destaque Catppuccin"
+          }
+        }
+      }
+    },
     "Couldn't Create Schedule" : {
       "localizations" : {
         "de" : {
@@ -61017,6 +61063,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "reduzido"
+          }
+        }
+      }
+    },
+    "Catppuccin accents: Latte in light mode, Mocha in dark mode." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catppuccin-Akzente: Latte im hellen, Mocha im dunklen Modus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catppuccin accents: Latte in light mode, Mocha in dark mode."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acentos Catppuccin: Latte en modo claro, Mocha en modo oscuro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accents Catppuccin : Latte en mode clair, Mocha en mode sombre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accenti Catppuccin: Latte in modalità chiara, Mocha in modalità scura."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catppuccin-accenten: Latte in lichte modus, Mocha in donkere modus."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acentos Catppuccin: Latte no modo claro, Mocha no modo escuro."
           }
         }
       }

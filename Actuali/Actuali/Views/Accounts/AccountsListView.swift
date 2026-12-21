@@ -1222,14 +1222,14 @@ private struct AccountTransactionsScreen: View {
 
 /// Green over positive, red over negative, primary at exactly zero — shared
 /// by every balance-displaying view so the copies don't drift.
-func balanceColor(for balance: Int) -> Color {
-    if balance > 0 {
-        return .green
+func balanceColor(for balance: Int, accent: CatppuccinAccent?) -> Color {
+    if balance == 0 {
+        return .primary
     }
-    if balance < 0 {
-        return .red
+    if accent != nil {
+        return CatppuccinAccent.balanceTint(negative: balance < 0)
     }
-    return .primary
+    return balance < 0 ? .red : .green
 }
 
 private extension [Account] {
@@ -1268,7 +1268,7 @@ struct AccountsSummaryCard: View {
                 Spacer()
                 Text(balance)
                     .font(.headline)
-                    .foregroundStyle(balanceColor(for: totalBalance))
+                    .foregroundStyle(balanceColor(for: totalBalance, accent: budgetStore.accent))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .animatedAmount(balance)
@@ -1299,7 +1299,7 @@ struct AccountsSummaryCard: View {
                     value: amount(summary?.netCents),
                     // Same three-way treatment as the balances, and neutral
                     // while there's only a placeholder to color.
-                    valueColor: summary.map { balanceColor(for: $0.netCents) } ?? .primary,
+                    valueColor: summary.map { balanceColor(for: $0.netCents, accent: budgetStore.accent) } ?? .primary,
                     alignment: .trailing
                 )
             }
@@ -1360,7 +1360,7 @@ struct AccountSectionHeader: View {
                         HStack(spacing: 8) {
                             Text(totalText)
                                 .font(.headline.weight(.regular))
-                                .foregroundStyle(balanceColor(for: total))
+                                .foregroundStyle(balanceColor(for: total, accent: budgetStore.accent))
                                 .animatedAmount(totalText)
                                 // Grouped-list headers uppercase their content,
                                 // which would mangle currency symbols ("kr"→"KR").
@@ -1401,7 +1401,7 @@ struct AccountSectionHeader: View {
                         Spacer(minLength: 8)
                         Text(totalText)
                             .font(.headline.weight(.regular))
-                            .foregroundStyle(balanceColor(for: total))
+                            .foregroundStyle(balanceColor(for: total, accent: budgetStore.accent))
                             .animatedAmount(totalText)
                             .padding(.trailing, totalTrailingPadding)
                             .textCase(nil)
@@ -1562,13 +1562,15 @@ private struct AccountGroupRowBackground: View {
 }
 
 private struct AccountGroupTotal: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
+
     let totalText: String
     let total: Int
 
     var body: some View {
         Text(totalText)
             .font(.body)
-            .foregroundStyle(balanceColor(for: total))
+            .foregroundStyle(balanceColor(for: total, accent: budgetStore.accent))
             .textCase(nil)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
@@ -2003,7 +2005,7 @@ struct AccountRow: View {
                     // width from the name, so a long name re-wrapped and the
                     // row jumped taller for as long as the sync ran.
                     Text(balance)
-                        .foregroundStyle(balanceColor(for: account.balance))
+                        .foregroundStyle(balanceColor(for: account.balance, accent: budgetStore.accent))
                         .animatedAmount(balance)
                         .phaseAnimator(
                             Self.syncingOpacities(isSyncing: isSyncing, reduceMotion: reduceMotion)

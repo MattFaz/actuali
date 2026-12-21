@@ -44,11 +44,11 @@ struct TransactionImpactCard: View {
         static let transitions: [(stage: Stage, hold: Double)] = [(.change, 0.9), (.after, 1.3)]
         static let animationSeconds = 0.32
 
-        func value(for cue: TransactionImpactCue, format: (Int) -> String) -> (text: String, color: Color) {
+        func value(for cue: TransactionImpactCue, accent: CatppuccinAccent? = nil, format: (Int) -> String) -> (text: String, color: Color) {
             switch self {
             case .before: (format(cue.balanceBeforeCents), .primary)
-            case .change: ((cue.deltaCents > 0 ? "+" : "") + format(cue.deltaCents), cue.isExpense ? .red : .green)
-            case .after: (format(cue.balanceAfterCents), cue.balanceAfterCents < 0 ? .red : .primary)
+            case .change: ((cue.deltaCents > 0 ? "+" : "") + format(cue.deltaCents), balanceColor(for: cue.deltaCents, accent: accent))
+            case .after: (format(cue.balanceAfterCents), accent != nil || cue.balanceAfterCents < 0 ? balanceColor(for: cue.balanceAfterCents, accent: accent) : .primary)
             }
         }
     }
@@ -73,7 +73,7 @@ struct TransactionImpactCard: View {
                     .lineLimit(1)
             }
             // One slot; each new value slides up into it.
-            let value = stage.value(for: cue, format: budgetStore.displayBalance)
+            let value = stage.value(for: cue, accent: budgetStore.accent, format: budgetStore.displayBalance)
             Text(value.text)
                 .font(.headline.monospacedDigit())
                 .foregroundStyle(value.color)
@@ -88,7 +88,7 @@ struct TransactionImpactCard: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .modifier(TransactionImpactGlass())
+        .modifier(TransactionImpactGlass(tint: budgetStore.accent?.color))
         .contentShape(Capsule())
         .onTapGesture {
             budgetStore.dismissTransactionImpactCues()
@@ -113,15 +113,20 @@ struct TransactionImpactCard: View {
 /// A Liquid Glass capsule on iOS 26 and a material before that, with enough
 /// backing to stay readable over list rows.
 private struct TransactionImpactGlass: ViewModifier {
+    /// Passed in, not read from `Color.accentColor`: glass resolves that to
+    /// the asset's purple rather than the Catppuccin accent set with `.tint`.
+    let tint: Color?
+
     func body(content: Content) -> some View {
         Group {
             if #available(iOS 26.0, *) {
                 content
                     .background(Color(.systemBackground).opacity(0.8), in: .capsule)
-                    .glassEffect(.regular.tint(Color.accentColor.opacity(0.18)).interactive(), in: .capsule)
+                    .glassEffect(.regular.tint((tint ?? .accentColor).opacity(0.18)).interactive(), in: .capsule)
             } else {
                 content
                     .background(.regularMaterial, in: .capsule)
+                    .background((tint ?? .clear).opacity(0.18), in: .capsule)
                     .background(Color(.systemBackground).opacity(0.6), in: .capsule)
             }
         }

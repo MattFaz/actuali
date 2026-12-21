@@ -1982,6 +1982,10 @@ struct AmountInputField: UIViewRepresentable {
         toolbar.frame.size.height += 4
         toolbar.autoresizingMask = [.flexibleWidth]
         toolbar.accessibilityIdentifier = "amountKeypad.accessory"
+        // The accessory sits in the keyboard's window, outside SwiftUI's .tint.
+        if let chosen = CatppuccinAccent.persisted {
+            toolbar.tintColor = chosen.uiColor
+        }
         field.inputAccessoryView = toolbar
     }
 
@@ -2639,7 +2643,7 @@ struct CategoryPickerView: View {
                 if let balance = balances[category.id] {
                     Text(budgetStore.displayBalance(balance))
                         .font(.subheadline)
-                        .foregroundStyle(balanceColor(for: balance))
+                        .foregroundStyle(balanceColor(for: balance, accent: budgetStore.accent))
                         .accessibilityIdentifier("categoryPicker.balance.\(category.id)")
                 } else if Self.awaitsBalances(month: balanceMonth, loaded: balances) {
                     // Holds the column until the balances

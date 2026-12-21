@@ -699,7 +699,7 @@ struct TransactionRow: View {
                     }
                     if let runningBalance = transaction.runningBalance {
                         Text(budgetStore.displayBalance(runningBalance))
-                            .foregroundStyle(balanceColor(for: runningBalance))
+                            .foregroundStyle(balanceColor(for: runningBalance, accent: budgetStore.accent))
                             .font(.caption)
                     }
                     if showDate {

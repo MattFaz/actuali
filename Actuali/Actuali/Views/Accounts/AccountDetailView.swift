@@ -605,7 +605,7 @@ struct AccountDetailView: View {
                         }
                         Text(budgetStore.displayBalance(currentBalance))
                             .font(.headline)
-                            .foregroundStyle(balanceColor(for: currentBalance))
+                            .foregroundStyle(balanceColor(for: currentBalance, accent: budgetStore.accent))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                             .animatedAmount(budgetStore.displayBalance(currentBalance))
