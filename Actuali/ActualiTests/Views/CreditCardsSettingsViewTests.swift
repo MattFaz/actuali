@@ -182,6 +182,25 @@ struct CreditCardsSettingsViewTests {
             == ["NoRenewal"])
     }
 
+    @Test func clearedFilterStaysOnAllWhenAnotherCardMatches() {
+        let cycle = CreditCardCycle(statementDay: 15)
+        let cards = [(account: account("A"), cycle: cycle), (account: account("B"), cycle: cycle)]
+        var configs = ["A": CreditCardConfig(statementDay: 15), "B": CreditCardConfig(statementDay: 15, limit: 1)]
+        var selection = CreditCardsSettingsView.CardFilter.missingLimit
+        func updateSelection() {
+            selection = selection.resolved(in: CreditCardsSettingsView.availableFilterOptions(for: cards, configs: configs))
+        }
+
+        updateSelection()
+        #expect(selection == .missingLimit)
+        configs["A"]?.limit = 1
+        updateSelection()
+        #expect(selection == .all)
+        configs["B"]?.limit = nil
+        updateSelection()
+        #expect(selection == .all)
+    }
+
     @Test func availableFilterOptionsOmitsZeroCountFiltersAndHidesWhenAllComplete() {
         let complete = CreditCardConfig(
             statementDay: 15,

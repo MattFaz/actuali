@@ -44,6 +44,10 @@ struct CreditCardsSettingsView: View {
             }
         }
 
+        nonisolated func resolved(in options: [(filter: CardFilter, count: Int)]) -> CardFilter {
+            options.contains { $0.filter == self } ? self : .all
+        }
+
         nonisolated func matches(_ config: CreditCardConfig?) -> Bool {
             let missingLimit = (config?.limit ?? 0) <= 0
             let missingFee = config?.annualFee == nil
@@ -110,7 +114,7 @@ struct CreditCardsSettingsView: View {
         let pending = CardFilter.allCases
             .filter { $0 != .all }
             .compactMap { filter -> (filter: CardFilter, count: Int)? in
-                let count = filteredCards(cards, configs: configs, filter: filter).count
+                let count = cards.count { filter.matches(configs[$0.account.id]) }
                 return count > 0 ? (filter, count) : nil
             }
         guard !pending.isEmpty else { return [] }
@@ -147,7 +151,7 @@ struct CreditCardsSettingsView: View {
             for: allCards,
             configs: budgetStore.creditCardConfigs
         )
-        let activeFilter = filterOptions.contains(where: { $0.filter == cardFilter }) ? cardFilter : .all
+        let activeFilter = cardFilter.resolved(in: filterOptions)
 
         List {
             Section(String(localized: "Configured Credit Cards")) {
@@ -235,6 +239,10 @@ struct CreditCardsSettingsView: View {
         }
         .navigationTitle(String(localized: "Credit Cards"))
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: activeFilter) {
+            // Don't revive a cleared filter when another card later matches it.
+            cardFilter = activeFilter
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             if !filterOptions.isEmpty {
                 ScrollView(.horizontal) {
