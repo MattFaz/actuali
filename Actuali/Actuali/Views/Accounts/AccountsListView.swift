@@ -1590,44 +1590,31 @@ struct AccountAvatar: View {
     var size: CGFloat = 36
     @State private var photo: UIImage?
 
-    private var customization: AccountIconCustomization? {
-        iconStore.customization(for: budgetStore.currentBudgetId, accountID: account.id)
-    }
-
-    private var photoLoadID: String? {
-        guard iconStore.iconsEnabled(for: budgetStore.currentBudgetId),
-              let budgetID = budgetStore.currentBudgetId,
-              let target = customization?.photoFilename ?? customization?.logoURL
-        else { return nil }
-        return "\(budgetID)|\(account.id)|\(target)|\(iconStore.photoRevision)"
-    }
-
     var body: some View {
-        Group {
-            if iconStore.iconsEnabled(for: budgetStore.currentBudgetId) {
-                AccountTypeAvatar(
-                    account: account,
-                    hasLoan: budgetStore.activeLoanConfig(for: account.id) != nil,
-                    hasDeposit: budgetStore.activeDepositConfig(for: account.id) != nil,
-                    hasCreditCard: budgetStore.activeCreditCardCycle(for: account.id) != nil,
-                    customSymbol: customization?.symbolName,
-                    customTintHex: customization?.tintHex,
-                    customImage: photo,
-                    size: size
-                )
-                .accessibilityHidden(true)
+        let budgetID = budgetStore.currentBudgetId
+        if iconStore.iconsEnabled(for: budgetID) {
+            let customization = iconStore.customization(for: budgetID, accountID: account.id)
+            let target = customization?.photoFilename ?? customization?.logoURL
+            AccountTypeAvatar(
+                account: account,
+                hasLoan: budgetStore.activeLoanConfig(for: account.id) != nil,
+                hasDeposit: budgetStore.activeDepositConfig(for: account.id) != nil,
+                hasCreditCard: budgetStore.activeCreditCardCycle(for: account.id) != nil,
+                customSymbol: customization?.symbolName,
+                customTintHex: customization?.tintHex,
+                customImage: photo,
+                size: size
+            )
+            .accessibilityHidden(true)
+            .task(id: target.map { "\(budgetID ?? "")|\(account.id)|\($0)|\(iconStore.photoRevision)" }) {
+                photo = nil
+                guard target != nil else { return }
+                let image = await iconStore.loadImage(for: budgetID, accountID: account.id)
+                // A run the id change cancelled still finishes; it mustn't
+                // overwrite what the newer run set.
+                guard !Task.isCancelled else { return }
+                photo = image
             }
-        }
-        .task(id: photoLoadID) {
-            photo = nil
-            guard iconStore.iconsEnabled(for: budgetStore.currentBudgetId),
-                  let budgetID = budgetStore.currentBudgetId,
-                  customization?.photoFilename != nil || customization?.logoURL != nil else { return }
-            let image = await iconStore.loadImage(for: budgetID, accountID: account.id)
-            // A run the id change cancelled still finishes; it mustn't
-            // overwrite what the newer run set.
-            guard !Task.isCancelled else { return }
-            photo = image
         }
     }
 }
@@ -1815,10 +1802,6 @@ struct AccountRow: View {
         iconStore.iconsEnabled(for: budgetStore.currentBudgetId)
     }
 
-    private var iconCustomization: AccountIconCustomization? {
-        iconStore.customization(for: budgetStore.currentBudgetId, accountID: account.id)
-    }
-
     /// Share of payoff or term completed (0...1), or nil when the account has no tracking.
     /// Pure so tests can exercise all combinations of loan, deposit, and credit card configs.
     nonisolated static func progress(
@@ -1974,18 +1957,15 @@ struct AccountRow: View {
 
     private var row: some View {
         let balance = budgetStore.displayBalance(account.balance)
-        let loanConfig = budgetStore.activeLoanConfig(for: account.id)
-        let depositConfig = budgetStore.activeDepositConfig(for: account.id)
-        let hasLoan = loanConfig != nil
-        let hasDeposit = depositConfig != nil
-        let creditCardCycle = budgetStore.activeCreditCardCycle(for: account.id)
-        let hasCreditCard = creditCardCycle != nil
+        // progress already excludes closed accounts, and these rows come from the current account list.
+        let loanConfig = budgetStore.loanConfigs[account.id]
+        let depositConfig = budgetStore.depositConfigs[account.id]
         let progress = budgetStore.showAccountProgressBars ? Self.progress(
             for: account,
             loanConfig: loanConfig,
             depositConfig: depositConfig,
             creditCardDues: budgetStore.creditCardStatementDues[account.id],
-            creditCardCycle: creditCardCycle
+            creditCardCycle: budgetStore.creditCardCycle(for: account.id)
         ) : nil
         let unreviewedCount = budgetStore.unreviewedCount(forAccountId: account.id)
         let linked = budgetStore.bankSyncAccount(forAccountId: account.id)
@@ -2048,7 +2028,7 @@ struct AccountRow: View {
                 if let p = progress {
                     ProgressView(value: p)
                         .progressViewStyle(.linear)
-                        .tint(Self.progressBarColor(p: p, hasLoan: hasLoan, hasDeposit: hasDeposit))
+                        .tint(Self.progressBarColor(p: p, hasLoan: loanConfig != nil, hasDeposit: depositConfig != nil))
                         .accessibilityIdentifier("accountRow.progress.\(account.id)")
                 }
             }

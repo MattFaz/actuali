@@ -144,6 +144,21 @@ struct AccountIconLogoURLTests {
         #expect(await reopened.loadImage(for: "budget-1", accountID: "acc-2") == nil)
     }
 
+    @Test @MainActor func disabledIconsSkipSyncedLogoDownload() async throws {
+        let suite = "AccountIconLogoURLTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AccountIconCustomizationStore(defaults: defaults, urlSession: StubTransport.session { _ in
+            Issue.record("Disabled icons should not contact the logo service")
+            return .init(status: 500)
+        })
+        let url = try #require(AccountIconPickerSheet.faviconURL(for: "bank.example"))
+        store.applySynced(categories: [:], accounts: ["a": .init(icon: "logo:\(url.absoluteString)")], budgetID: suite)
+        store.setIconsEnabled(false, for: suite)
+        #expect(store.customization(for: suite, accountID: "a")?.logoURL == url.absoluteString)
+        #expect(await store.loadImage(for: suite, accountID: "a") == nil)
+    }
+
     @Test @MainActor func delayedLogoCannotReplaceAnUploadedPhoto() async throws {
         let suite = "AccountIconLogoURLTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
