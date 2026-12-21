@@ -86,12 +86,7 @@ struct BudgetBufferCompactSummaryStat: View {
     }
 
     private var resultColor: Color {
-        switch CompactBalanceTone(amount: stat.amount, isMasked: budgetStore.hideBalances) {
-        case .negative: .red
-        case .zero: .secondary
-        case .positive: .green
-        case .masked: .primary
-        }
+        budgetStore.compactBalanceColor(stat.amount)
     }
 }
 
@@ -245,7 +240,7 @@ struct BudgetSummarySheet: View {
                     summaryRow(
                         previousMonthTitle,
                         summary.lastMonthOverspent,
-                        tint: amountSignalColor(.red, when: summary.lastMonthOverspent < 0, otherwise: .primary, isMasked: budgetStore.hideBalances)
+                        tint: budgetStore.signedAmountColor(summary.lastMonthOverspent, when: summary.lastMonthOverspent < 0, otherwise: .primary)
                     )
                     summaryRow(
                         String(localized: "Budgeted"),

@@ -58,7 +58,7 @@ struct OnDemandSearchModifier: ViewModifier {
                 }
         } else {
             content
-                .safeAreaInset(edge: .top, spacing: 0) {
+                .pinnedBar(edge: .top) {
                     if isPresented {
                         CapsuleSearchField(
                             text: $text,

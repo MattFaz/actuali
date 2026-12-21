@@ -9,7 +9,7 @@ extension View {
             .font(.footnote.weight(.semibold))
             // Mocha's pastel accents don't carry white text in dark mode.
             .foregroundStyle(isSelected
-                ? Color(uiColor: CatppuccinAccent.persisted?.onAccentUIColor ?? .white)
+                ? CatppuccinAccent.onPersistedAccent
                 : Color.primary)
             .padding(.horizontal, 12)
             .frame(minHeight: 32)

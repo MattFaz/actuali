@@ -262,12 +262,7 @@ private struct CompactOverviewAmount: View {
 
     private var resultColor: Color {
         guard isResult else { return .primary }
-        switch CompactBalanceTone(amount: stat.amount, isMasked: budgetStore.hideBalances) {
-        case .negative: return .red
-        case .zero: return .secondary
-        case .positive: return .green
-        case .masked: return .primary
-        }
+        return budgetStore.compactBalanceColor(stat.amount)
     }
 }
 
@@ -1057,11 +1052,6 @@ struct CompactAmountText: View {
         if let balanceColor {
             return balanceColor
         }
-        switch CompactBalanceTone(amount: amount, isMasked: budgetStore.hideBalances) {
-        case .negative: return .red
-        case .zero: return .secondary
-        case .positive: return .green
-        case .masked: return .primary
-        }
+        return budgetStore.compactBalanceColor(amount)
     }
 }

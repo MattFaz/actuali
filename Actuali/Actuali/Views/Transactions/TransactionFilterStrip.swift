@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Status preset chips above the transaction lists (GH #439), modeled on the
 /// Budget tab's check-in strip: one tap narrows the list, the selected chip
-/// fills in. Pinned as a top safe-area inset so the list scrolls beneath it.
+/// fills in. Pinned as a top bar so the list scrolls beneath it.
 /// `filters` lets a screen drop chips that can never match there — an
 /// off-budget account has no on-budget rows for the uncategorized chip.
 struct TransactionFilterStrip: View {
@@ -28,8 +28,5 @@ struct TransactionFilterStrip: View {
             .padding(.vertical, 8)
         }
         .scrollIndicators(.hidden)
-        // The list scrolls under this inset, so give it the page's own
-        // background instead of letting rows show through.
-        .background(Color(.systemGroupedBackground))
     }
 }

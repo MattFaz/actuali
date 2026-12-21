@@ -67,6 +67,12 @@ enum CatppuccinAccent: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Text on a filled accent, for whichever accent is in use: white for the
+    /// app's own.
+    static var onPersistedAccent: Color {
+        Color(uiColor: persisted?.onAccentUIColor ?? .white)
+    }
+
     /// Catppuccin's Green or Red for a balance's sign, as Actua's Catppuccin
     /// themes do on Android: they match the theme and still read as money in
     /// and money out, whichever accent is chosen.
