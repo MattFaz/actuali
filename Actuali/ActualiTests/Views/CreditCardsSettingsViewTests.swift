@@ -111,4 +111,100 @@ struct CreditCardsSettingsViewTests {
         #expect(CreditCardCycleRow.urgencyColor(days: 8) == .yellow)
         #expect(CreditCardCycleRow.urgencyColor(days: 60) == .yellow)
     }
+
+    // MARK: - Filters
+
+    @Test func filterMatchesMissingFieldsCorrectly() {
+        let complete = CreditCardConfig(
+            statementDay: 15,
+            limit: 500_000,
+            annualFee: 9500,
+            annualFeeRenewalDate: 20_260_315
+        )
+        let noAnnualFeeComplete = CreditCardConfig(
+            statementDay: 15,
+            limit: 500_000,
+            annualFee: 0,
+            annualFeeRenewalDate: 20_260_315
+        )
+        let missingLimit = CreditCardConfig(
+            statementDay: 15,
+            limit: nil,
+            annualFee: 0,
+            annualFeeRenewalDate: 20_260_315
+        )
+        let missingFee = CreditCardConfig(
+            statementDay: 15,
+            limit: 500_000,
+            annualFee: nil,
+            annualFeeRenewalDate: 20_260_315
+        )
+        let missingRenewal = CreditCardConfig(
+            statementDay: 15,
+            limit: 500_000,
+            annualFee: 9500,
+            annualFeeRenewalDate: nil
+        )
+
+        let cycle = CreditCardCycle(statementDay: 15)
+        let cards = [
+            (account: account("Complete"), cycle: cycle),
+            (account: account("LTF"), cycle: cycle),
+            (account: account("NoLimit"), cycle: cycle),
+            (account: account("NoFeeSet"), cycle: cycle),
+            (account: account("NoRenewal"), cycle: cycle),
+        ]
+        let configs: [String: CreditCardConfig] = [
+            "Complete": complete,
+            "LTF": noAnnualFeeComplete,
+            "NoLimit": missingLimit,
+            "NoFeeSet": missingFee,
+            "NoRenewal": missingRenewal,
+        ]
+
+        #expect(CreditCardsSettingsView.filteredCards(cards, configs: configs, filter: .all).map(\.account.name)
+            == ["Complete", "LTF", "NoLimit", "NoFeeSet", "NoRenewal"])
+        #expect(CreditCardsSettingsView.filteredCards(cards, configs: configs, filter: .anyMissing).map(\.account.name)
+            == ["NoLimit", "NoFeeSet", "NoRenewal"])
+        #expect(CreditCardsSettingsView.filteredCards(cards, configs: configs, filter: .missingLimit).map(\.account.name)
+            == ["NoLimit"])
+        #expect(CreditCardsSettingsView.filteredCards(cards, configs: configs, filter: .missingAnnualFee).map(\.account.name)
+            == ["NoFeeSet"])
+        #expect(CreditCardsSettingsView.filteredCards(cards, configs: configs, filter: .missingRenewalDate).map(\.account.name)
+            == ["NoRenewal"])
+    }
+
+    @Test func availableFilterOptionsOmitsZeroCountFiltersAndHidesWhenAllComplete() {
+        let complete = CreditCardConfig(
+            statementDay: 15,
+            limit: 500_000,
+            annualFee: 0,
+            annualFeeRenewalDate: 20_260_315
+        )
+        let missingLimit = CreditCardConfig(
+            statementDay: 15,
+            limit: nil,
+            annualFee: 9500,
+            annualFeeRenewalDate: 20_260_315
+        )
+        let cycle = CreditCardCycle(statementDay: 15)
+
+        let allCompleteCards = [(account: account("Complete"), cycle: cycle)]
+        let allCompleteOptions = CreditCardsSettingsView.availableFilterOptions(
+            for: allCompleteCards,
+            configs: ["Complete": complete]
+        )
+        #expect(allCompleteOptions.isEmpty)
+
+        let mixedCards = [
+            (account: account("Complete"), cycle: cycle),
+            (account: account("NoLimit"), cycle: cycle),
+        ]
+        let mixedOptions = CreditCardsSettingsView.availableFilterOptions(
+            for: mixedCards,
+            configs: ["Complete": complete, "NoLimit": missingLimit]
+        )
+        #expect(mixedOptions.map(\.filter) == [.all, .anyMissing, .missingLimit])
+        #expect(mixedOptions.map(\.count) == [2, 1, 1])
+    }
 }
