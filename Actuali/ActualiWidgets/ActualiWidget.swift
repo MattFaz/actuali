@@ -54,8 +54,8 @@ struct SignatureDarkConfigurationIntent: WidgetConfigurationIntent {
     @Parameter(title: "Type", default: .signature)
     var type: ActualiWidgetType
 
-    /// `SignatureVariant.standard`, spelled out: App Intents takes only a
-    /// literal default.
+    /// Purple Automatic, so a carried-over Signature Dark placement follows
+    /// the system appearance.
     @Parameter(title: "Theme", default: .dynamic)
     var theme: SignatureVariant
 
@@ -82,7 +82,7 @@ struct SignatureDarkConfigurationIntent: WidgetConfigurationIntent {
     @Parameter(title: "Budget Progress Bars", default: true)
     var showsProgressBars: Bool
 
-    /// Only the chosen type's settings (`ActualiWidgetType.settings`).
+    /// Only the chosen type's settings, so selections never carry across types.
     static var parameterSummary: some ParameterSummary {
         Switch(\.$type) {
             Case(.signature) {
@@ -161,7 +161,7 @@ struct ActualiEntry: TimelineEntry {
 
 struct ActualiProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> ActualiEntry {
-        ActualiEntry(.signature(.sample(tab: .overview), theme: .standard))
+        ActualiEntry(.signature(.sample(tab: .overview), theme: .dynamic))
     }
 
     func snapshot(for configuration: SignatureDarkConfigurationIntent, in context: Context) async -> ActualiEntry {

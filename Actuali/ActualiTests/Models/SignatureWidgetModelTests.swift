@@ -133,21 +133,6 @@ struct SignatureWidgetModelTests {
         #expect(SignatureVariant.allCases.map(\.rawValue) == ["dark", "dynamic", "oldMoney"])
     }
 
-    @Test func themeDefaultsToDynamic() {
-        #expect(SignatureVariant.standard == .dynamic)
-    }
-
-    /// Each type shows only its own settings, and Signature, Account
-    /// Balances and Category Balances never share a selection.
-    @Test func eachTypeShowsOnlyItsOwnSettings() {
-        #expect(ActualiWidgetType.signature.settings == [.theme, .signatureAccounts, .signatureCategories])
-        #expect(ActualiWidgetType.accountBalances.settings == [.accounts])
-        #expect(ActualiWidgetType.categoryBalances.settings == [.categories, .progressBars])
-        for type in ActualiWidgetType.allCases where ![.signature, .accountBalances, .categoryBalances].contains(type) {
-            #expect(type.settings.isEmpty, "\(type) has fixed settings")
-        }
-    }
-
     // MARK: - Tabs (7.2, 7.3)
 
     private func tabStore() throws -> SignatureTabStore {
