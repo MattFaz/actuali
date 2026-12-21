@@ -249,7 +249,6 @@ struct TransactionsListView: View {
         )
         .task { await budgetStore.loadSchedules() }
         .toolbar {
-            // Beside the menu, so the order stays Select ⋯ search.
             ToolbarItem(placement: .topBarTrailing) {
                 Button(isSelecting ? "Done" : "Select") {
                     selectionModeBinding.wrappedValue.toggle()

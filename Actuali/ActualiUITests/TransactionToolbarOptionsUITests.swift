@@ -34,7 +34,7 @@ final class TransactionToolbarOptionsUITests: XCTestCase {
     @MainActor
     func testAccountMenuSurvivesALongAccountName() {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData"]
+        app.launchArguments = ["-loadDemoData", "-accentColor", "teal"]
         app.launch()
 
         app.tabBars.buttons["Accounts"].tap()
@@ -44,6 +44,8 @@ final class TransactionToolbarOptionsUITests: XCTestCase {
 
         let moreButton = app.navigationBars.buttons["More"]
         XCTAssertTrue(moreButton.waitForExistence(timeout: 10), "account menu dropped from the bar")
+        XCTAssertFalse(app.navigationBars.buttons["Add Transaction"].exists)
+        XCTAssertTrue(app.buttons["quickAdd.button"].isHittable)
         moreButton.tap()
         XCTAssertTrue(app.buttons["Reconcile"].waitForExistence(timeout: 5))
     }

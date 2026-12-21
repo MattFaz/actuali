@@ -32,10 +32,8 @@ struct AccountDetailView: View {
     @State private var searchText = ""
     @State private var isTransactionSearchActive = false
     @FocusState private var isTransactionSearchFocused: Bool
-    /// This page's two "+" buttons, toolbar and floating, both open the add
-    /// sheet here; it zooms out of whichever was tapped. The sheet is driven
-    /// by the source itself: an `isPresented` sheet built its content before
-    /// a source set alongside the flag had reached it.
+    /// Drive the sheet with Quick Add's zoom source. With a separate presentation
+    /// flag, the sheet could build before the source reached it.
     @Namespace private var addTransactionNamespace
     @State private var addTransactionSource: AddTransactionSource?
     @State private var showingReconcile = false
@@ -1287,7 +1285,6 @@ struct AccountDetailView: View {
     }
 }
 
-/// Which "+" opened the account's add sheet.
 private struct AddTransactionSource: Identifiable {
     let id: UUID
 }

@@ -79,6 +79,7 @@ struct OnDemandSearchModifier: ViewModifier {
                         } label: {
                             Image(systemName: isPresented ? "xmark" : "magnifyingglass")
                         }
+                        .tint(.primary)
                         .accessibilityLabel(isPresented ? Text("Cancel Search") : Text(prompt))
                         .accessibilityIdentifier("\(accessibilityPrefix).search")
                     }
