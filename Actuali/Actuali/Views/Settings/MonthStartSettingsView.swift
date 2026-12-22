@@ -15,7 +15,7 @@ struct MonthStartSettingsView: View {
                 }
                 .accessibilityIdentifier("monthStart.day")
             } footer: {
-                Text("These dates apply to monthly report ranges on this device.")
+                Text("These dates apply to monthly report ranges. The start day, working day adjustment and weekend days sync with this budget.")
             }
 
             // Its own section with the choices as rows: the label and a

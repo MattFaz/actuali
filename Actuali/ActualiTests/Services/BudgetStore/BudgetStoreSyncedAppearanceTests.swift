@@ -20,6 +20,7 @@ struct BudgetStoreSyncedAppearanceTests {
             icons.clear(budgetID: budgetId)
             UserDefaults.standard.set(previousBudgetId, forKey: "currentBudgetId")
             UserDefaults.standard.removeObject(forKey: "syncedSettingsBase.\(budgetId)")
+            UserDefaults.standard.removeObject(forKey: "reportMonthStartRule.\(budgetId)")
             for setting in BudgetStore.syncedSettings {
                 UserDefaults.standard.removeObject(forKey: "\(setting.key).\(budgetId)")
             }
@@ -80,6 +81,39 @@ struct BudgetStoreSyncedAppearanceTests {
             #expect(store.hideIncomeGroup == value)
             let base = UserDefaults.standard.dictionary(forKey: "syncedSettingsBase.\(budgetId)") as? [String: String]
             #expect(base?["hideIncomeGroup"] == String(value))
+        }
+    }
+
+    @Test func aChangedMonthStartIsWrittenWithoutItsHolidays() async throws {
+        try await withStore { store, _, queue in
+            store.monthStartRule.holidays = [Date(timeIntervalSince1970: 0)]
+            await store.reconcileSyncedAppearance()
+            let untouched = try await rows(queue, SyncedSettings.prefix)
+            #expect(untouched.isEmpty)
+
+            store.monthStartRule.day = 25
+            await store.reconcileSyncedAppearance()
+            let written = try await rows(queue, SyncedSettings.prefix)
+            #expect(written == [
+                "monthStart": #"{"day":25,"adjustment":"none","weekend":["sat","sun"]}"#,
+            ])
+        }
+    }
+
+    @Test func aSyncedMonthStartIsAppliedAndKeepsLocalHolidays() async throws {
+        try await withStore { store, budgetId, queue in
+            let holidays: Set<Date> = [Date(timeIntervalSince1970: 0)]
+            store.monthStartRule.holidays = holidays
+            try await queue.write { db in
+                try db.execute(
+                    sql: "INSERT INTO preferences (id, value) VALUES (?, ?)",
+                    arguments: ["actuali:setting:monthStart", #"{"day":25,"adjustment":"nextWorkingDay","weekend":["fri","sat"]}"#]
+                )
+            }
+            await store.reconcileSyncedAppearance()
+            let expected = MonthStartRule(day: 25, adjustment: .nextWorkingDay, weekendDays: [6, 7], holidays: holidays)
+            #expect(store.monthStartRule == expected)
+            #expect(MonthStartRule.load(for: budgetId) == expected)
         }
     }
 

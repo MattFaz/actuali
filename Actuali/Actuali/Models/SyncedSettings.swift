@@ -1,10 +1,11 @@
 import Foundation
 
-/// Display settings shared with Actua through the budget's synced `preferences` table:
+/// Settings shared with Actua through the budget's synced `preferences` table:
 /// one row `actuali:setting:<key>` per setting, value `"true"` or `"false"`. The settings that take
-/// part are `BudgetStore.syncedSettings`.
+/// part are `BudgetStore.syncedSettings`, plus `monthStart`, which holds a `MonthStartRule.syncedValue`.
 enum SyncedSettings {
     static let prefix = "actuali:setting:"
+    static let monthStart = "monthStart"
 
     /// What to do with each setting, given this device's value (`local`), the value it last synced
     /// (`base`) and the synced rows (`remote`). `apply` is for the device, `write` for the budget,
@@ -18,10 +19,11 @@ enum SyncedSettings {
 
     static func plan(local: [String: String], base: [String: String], remote: [String: String]) -> Plan {
         var plan = Plan()
-        for (key, l) in local where isValue(l) {
-            let r = remote[key]
+        for (key, value) in local {
+            guard let l = normalized(value, for: key) else { continue }
+            let r = remote[key].flatMap { normalized($0, for: key) }
             let b = base[key]
-            if let r, !isValue(r) {
+            if remote[key] != nil, r == nil {
                 plan.base[key] = b ?? l
             } else if r == nil {
                 if let b, b != l {
@@ -44,7 +46,11 @@ enum SyncedSettings {
         return plan
     }
 
-    private static func isValue(_ value: String) -> Bool {
-        value == "true" || value == "false"
+    /// `value` in the one form values are compared and written in, or nil when it isn't valid for `key`.
+    private static func normalized(_ value: String, for key: String) -> String? {
+        if key == monthStart {
+            return MonthStartRule(syncedValue: value)?.syncedValue
+        }
+        return value == "true" || value == "false" ? value : nil
     }
 }

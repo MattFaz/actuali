@@ -11537,13 +11537,18 @@ extension BudgetStore {
         let remote = rows.compactMapValues { $0 }
         let baseKey = Self.syncedSettingsBaseKey(for: budgetId)
         let base = UserDefaults.standard.dictionary(forKey: baseKey) as? [String: String] ?? [:]
-        let local = Dictionary(uniqueKeysWithValues: Self.syncedSettings.map { ($0.key, String(self[keyPath: $0.value])) })
+        var local = Dictionary(uniqueKeysWithValues: Self.syncedSettings.map { ($0.key, String(self[keyPath: $0.value])) })
+        local[SyncedSettings.monthStart] = monthStartRule.syncedValue
         let plan = SyncedSettings.plan(local: local, base: base, remote: remote)
         // Applied before the writes suspend, while this budget is still the open one.
         for setting in Self.syncedSettings {
             if let on = plan.apply[setting.key].flatMap(Bool.init) {
                 self[keyPath: setting.value] = on
             }
+        }
+        if var rule = plan.apply[SyncedSettings.monthStart].flatMap(MonthStartRule.init(syncedValue:)) {
+            rule.holidays = monthStartRule.holidays
+            monthStartRule = rule
         }
         for (key, value) in plan.write {
             try await syncClient.setPreference(key: SyncedSettings.prefix + key, value: value)
