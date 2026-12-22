@@ -249,7 +249,6 @@ struct InsightsView: View {
             let budget = thisMonth.categoryBudgets
             let schedules = try await database.fetchForecastSchedules()
             let transactions = try await database.fetchTransactionsForReports()
-            let reports = try await store.fetchInsightsReports()
             try Task.checkCancellation()
             let transferAccounts = Dictionary(store.payees.compactMap { payee in payee.transferAccountId.map { (payee.id, $0) } },
                                               uniquingKeysWith: { first, _ in first })
@@ -274,6 +273,8 @@ struct InsightsView: View {
                 monthStartRule: request.monthStartRule
             )
             let built = try await ReportComputation.compute(transactions: []) { _ in InsightsEngine(data: data) }
+            // Read last, so a report saved while the engine was built isn't undone.
+            let reports = try await store.fetchInsightsReports()
             guard request == self.request else { return }
             engine = built
             budgetMonth = thisMonth
@@ -575,7 +576,6 @@ private struct InsightsTransactionsList: View {
 // MARK: - Overview
 
 private struct InsightsOverviewPage: View {
-    @EnvironmentObject private var store: BudgetStore
     let overview: InsightsOverview
     @Binding var period: InsightsPeriod
     let fixes: InsightsPaceFixes

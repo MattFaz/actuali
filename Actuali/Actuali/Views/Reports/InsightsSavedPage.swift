@@ -102,7 +102,11 @@ struct InsightsSavedPage: View {
         case .forecast(let forecast):
             InsightsForecastCard(forecast: forecast, caption: "After the scheduled payments still to come")
         case .pace(let overview):
-            InsightsPaceCard(overview: overview, fixes: fixes)
+            if overview.pace.isEmpty {
+                ContentUnavailableView("No budget set", systemImage: "chart.bar.xaxis")
+            } else {
+                InsightsPaceCard(overview: overview, fixes: fixes)
+            }
         }
     }
 }
@@ -185,7 +189,8 @@ struct SavedReportEditor: View {
     @EnvironmentObject private var store: BudgetStore
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
-    let isNew: Bool
+    /// Kept from when it opened: the report joins the saved ones just before it closes.
+    @State private var isNew: Bool
     let save: (SavedReport) async throws -> Void
     private let original: SavedReport
     @State private var type: SavedReportType
@@ -195,7 +200,7 @@ struct SavedReportEditor: View {
 
     init(report: SavedReport, isNew: Bool, save: @escaping (SavedReport) async throws -> Void) {
         original = report
-        self.isNew = isNew
+        _isNew = State(initialValue: isNew)
         self.save = save
         _type = State(initialValue: report.type ?? .spending)
         _draft = State(initialValue: report)

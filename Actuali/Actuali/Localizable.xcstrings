@@ -85608,7 +85608,6 @@
       }
     },
     "No budget set" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

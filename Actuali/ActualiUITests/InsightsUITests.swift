@@ -56,9 +56,10 @@ final class InsightsUITests: XCTestCase {
         app.tabBars.buttons["Reports"].tap()
         let savedPage = app.buttons["insights.page.saved"]
         XCTAssertTrue(savedPage.waitForExistence(timeout: 15), "Insights did not open")
-        while !savedPage.isHittable {
+        for _ in 0..<6 where !savedPage.isHittable {
             app.buttons["insights.page.trends"].swipeLeft()
         }
+        XCTAssertTrue(savedPage.isHittable, "the Saved chip never came into view")
         savedPage.tap()
         XCTAssertTrue(app.staticTexts["No Saved Reports"].waitForExistence(timeout: 5))
 
@@ -66,14 +67,17 @@ final class InsightsUITests: XCTestCase {
         addReport(app, name: "Everything")
         let first = app.buttons["Options for Dining out"]
         let second = app.buttons["Options for Everything"]
-        for _ in 0..<4 where !(first.exists && first.isHittable) {
+        // Clear of the pinned bar, which floats over the page and takes the tap.
+        for _ in 0..<4 where !(first.exists && first.frame.minY > savedPage.frame.maxY) {
             app.swipeDown()
         }
         first.tap()
+        XCTAssertTrue(app.buttons["Move Down"].waitForExistence(timeout: 5), "the menu did not open")
         XCTAssertFalse(app.buttons["Move Up"].exists, "the first report can move up")
         app.buttons["Move Down"].tap()
         XCTAssertTrue(second.waitForExistence(timeout: 5))
         second.tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "the menu did not open")
         XCTAssertFalse(app.buttons["Move Up"].exists, "the report did not move")
 
         app.buttons["Edit"].tap()
@@ -87,7 +91,13 @@ final class InsightsUITests: XCTestCase {
 
         renamed.tap()
         app.buttons["Delete"].tap()
-        app.alerts.buttons["Delete"].tap()
+        let confirm = app.alerts.buttons["Delete"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the delete was not confirmed first")
+        // A tap while the alert is still animating in is dropped.
+        for _ in 0..<3 where confirm.exists {
+            confirm.tap()
+            _ = confirm.waitForNonExistence(timeout: 2)
+        }
         XCTAssertTrue(renamed.waitForNonExistence(timeout: 5), "the report was not deleted")
         XCTAssertTrue(first.waitForExistence(timeout: 5))
     }
