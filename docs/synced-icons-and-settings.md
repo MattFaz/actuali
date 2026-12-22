@@ -26,6 +26,6 @@ One row per setting, `actuali:setting:<key>`, value `"true"` or `"false"`: `show
 - Values are compared after parsing. One that doesn't parse is ignored and never overwritten.
 - Holidays stay on the device; the apps store them differently.
 
-These settings belong to the budget on the device too (`<key>.<budgetId>` in `UserDefaults`), so one budget never changes another. A budget with no value of its own starts from the older app-wide one.
+These settings belong to the budget on the device too (`<key>.<budgetId>` in `UserDefaults`), so one budget never changes another. A budget with no value of its own starts from the older app-wide one. The month start is kept in `reportMonthStartRule.<budgetId>`, and a budget without one uses calendar months.
 
 Each device remembers the value it last synced. Only-here changes are written, only-elsewhere changes applied, a row that does not exist yet is written only once the setting changes here (opening a budget writes nothing), no history takes the row, and if both changed this device wins (`SyncedSettings.plan`).
