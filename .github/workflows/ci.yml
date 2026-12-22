@@ -73,20 +73,24 @@ jobs:
   # bump the version here, `brew upgrade swiftformat && swiftformat Actuali`
   # locally (brew pin swiftformat holds local to the same release), and land
   # the mechanical reformat in the same PR.
+  # On Linux because this short check often waited out GitHub's
+  # queue for a macOS runner, which cancelled it and failed the gate.
   swiftformat:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     name: SwiftFormat
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       SWIFTFORMAT_VERSION: 0.64.0
     steps:
       - uses: actions/checkout@v7
       - run: |
-          curl -sL -o swiftformat.zip "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat.zip"
+          curl -fsSL -o swiftformat.zip "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat_linux.zip"
           unzip -o swiftformat.zip
-      - run: ./swiftformat --lint --strict Actuali
+      # One core: the Linux build's threads fight over locks, so 4 cores take
+      # longer than 1.
+      - run: taskset -c 0 ./swiftformat_linux --lint --strict Actuali
 
   # Keep the required check name stable even when GitHub skips the job.
   # Xcode 27.2 can't download an iOS 18 runtime, so test that floor locally.
