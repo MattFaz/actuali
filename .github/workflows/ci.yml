@@ -86,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: |
-          curl -sL -o swiftformat.zip "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat_linux.zip"
+          curl -fsSL -o swiftformat.zip "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat_linux.zip"
           unzip -o swiftformat.zip
       # One core: the Linux build's threads fight over locks, so 4 cores take
       # longer than 1.
