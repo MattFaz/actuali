@@ -142,10 +142,13 @@ final class BudgetSummaryPinUITests: XCTestCase {
                       "the clean budget summary should be visible")
         let budgetNavBar = app.navigationBars.firstMatch
         XCTAssertTrue(budgetNavBar.exists)
-        // A Liquid Glass card reports the frame of what's inside it, not its own
-        // padding (16 pt a side, 8 pt plus the summary's own 4 pt above and
-        // below), so put the padding back to compare card edges.
-        let budgetFrame = budgetBox.frame.insetBy(dx: -16, dy: -12)
+        var budgetFrame = budgetBox.frame
+        if #available(iOS 27.0, *) {} else if #available(iOS 26.0, *) {
+            // On iOS 26 a Liquid Glass card reports the frame of what's inside
+            // it, not its own padding (16 pt a side, 8 pt plus the summary's own
+            // 4 pt above and below), so put it back to compare card edges.
+            budgetFrame = budgetFrame.insetBy(dx: -16, dy: -12)
+        }
         let budgetWindow = app.windows.firstMatch.frame
         let monthHeader = app.descendants(matching: .any)["budget.monthStepper"]
         XCTAssertTrue(monthHeader.exists)

@@ -1299,7 +1299,7 @@ struct AccountsMonthStats: View {
     /// nil until the month's totals land; the stats read "—" until then
     /// rather than flashing zeroes that a moment later turn into real money.
     /// The month rides along with them so the caption always names the month
-    /// the figures are for.
+    /// the figures were fetched for.
     let monthTotals: AccountsMonthTotals?
 
     private var summary: BudgetDatabase.AccountsMonthSummary? {
@@ -1461,10 +1461,9 @@ struct AccountSectionHeader: View {
             }
         }
         .listRowSeparator(.hidden)
-        // Pinned: take the container's insets away; the bar supplies its own
-        // margins, opaque before iOS 26 and floating glass after.
+        // Pinned: take the container's insets away, as the bar has its own.
         .listRowInsets(EdgeInsets())
-        .glassSectionBar(fill: Color(.systemGroupedBackground), legacyHorizontal: 16)
+        .glassSectionBar(fill: Color(.systemGroupedBackground))
         .listRowBackground(Color.clear)
     }
 

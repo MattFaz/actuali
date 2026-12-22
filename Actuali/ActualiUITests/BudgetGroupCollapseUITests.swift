@@ -38,6 +38,58 @@ final class BudgetGroupCollapseUITests: XCTestCase {
     }
 
     @MainActor
+    func testCleanIncomingHeaderTogglesWhilePushingTheCurrentOne() {
+        assertIncomingHeaderToggles(displayStyle: "clean")
+    }
+
+    @MainActor
+    func testCompactIncomingHeaderTogglesWhilePushingTheCurrentOne() {
+        assertIncomingHeaderToggles(displayStyle: "compact")
+    }
+
+    /// Scrolls until the second group's header is part way into the top bar,
+    /// where the bar draws it, and taps the part still below the bar.
+    @MainActor
+    private func assertIncomingHeaderToggles(displayStyle: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-initialTab", "1", "-budgetDisplayStyle", displayStyle]
+        app.launch()
+        app.tabBars.buttons["Budget"].tap()
+
+        let current = groupHeader("Essentials, ", in: app)
+        XCTAssertTrue(current.waitForExistence(timeout: 10))
+        // Another test may have left the groups collapsed, too short to scroll.
+        openBudgetMoreMenu(in: app, submenu: "View")
+        app.buttons["Expand All Groups"].tap()
+        XCTAssertTrue(groupHeader("Essentials, expanded", in: app).waitForExistence(timeout: 5))
+        let barBottom = current.frame.maxY
+        let incoming = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Transport, "))
+        let window = app.windows.firstMatch
+        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        var top = incoming.firstMatch.frame.minY
+        for _ in 0..<5 where abs(top - (barBottom - 20)) > 8 {
+            // The first 10 pt of a drag go to recognizing it.
+            let distance = top - (barBottom - 20)
+            start.press(
+                forDuration: 0.02,
+                thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance + (distance > 0 ? -10 : 10))),
+                withVelocity: 150,
+                thenHoldForDuration: 0.5
+            )
+            top = incoming.firstMatch.frame.minY
+        }
+        XCTAssertEqual(top, barBottom - 20, accuracy: 8, "the header should be part way into the bar")
+
+        window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: window.frame.width * 0.4, dy: barBottom + 12))
+            .tap()
+        XCTAssertTrue(
+            groupHeader("Transport, collapsed", in: app).waitForExistence(timeout: 5),
+            "tapping the incoming header should toggle its group"
+        )
+    }
+
+    @MainActor
     func testCleanMoreMenuCollapsesAndExpandsAllGroups() {
         assertMoreMenuCollapsesAndExpandsAllGroups(displayStyle: "clean")
     }

@@ -96,16 +96,11 @@ private struct HeroGlass: ViewModifier {
 }
 
 extension View {
-    /// A pinned section header: the opaque bar before iOS 26, and on iOS 26
-    /// just the title, with nothing behind it, so the page's glass shows through.
+    /// A pinned section header: an opaque bar before iOS 26. On iOS 26 just the
+    /// title, as the pinned bar's scroll edge effect softens the rows under it.
     @ViewBuilder
-    func glassSectionBar(
-        fill: Color,
-        legacyHorizontal: CGFloat,
-        legacyVertical: CGFloat = 0
-    ) -> some View {
-        let padded = padding(.horizontal, legacyHorizontal)
-            .padding(.vertical, legacyVertical)
+    func glassSectionBar(fill: Color) -> some View {
+        let padded = padding(.horizontal, 16)
             .frame(maxWidth: .infinity)
         if #available(iOS 26.0, *) {
             padded

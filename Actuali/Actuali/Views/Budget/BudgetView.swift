@@ -88,6 +88,7 @@ struct BudgetView: View {
     /// Which group headers have scrolled up under the top bar. Kept out of
     /// `@State`: a change there would rebuild the whole table on a scroll frame.
     @State private var sticky = StickyGroupTracker()
+    @State private var stickyHeaderHeight: CGFloat = 44
     @State private var categoryFilter: BudgetCategoryFilter = .all
     @State private var templateResult: GoalTemplateResultAlert?
     @State private var isRunningBudgetAction = false
@@ -354,18 +355,17 @@ struct BudgetView: View {
             }
         }, pinnedHeader: {
             DockObserver(dock) { docked in
-                compactGroupHeader(group, docked: docked, tracksDock: true, drawsSurface: true)
+                compactGroupHeader(group, docked: docked, tracksDock: true)
             }
         }, rowHeader: {
-            compactGroupHeader(group, docked: nil, tracksDock: false, drawsSurface: true)
+            compactGroupHeader(group, docked: nil, tracksDock: false)
         })
     }
 
     private func compactGroupHeader(
         _ group: CategoryGroupSection,
         docked: String?,
-        tracksDock: Bool,
-        drawsSurface: Bool
+        tracksDock: Bool
     ) -> some View {
         CompactBudgetGroupHeader(
             name: group.name,
@@ -384,8 +384,7 @@ struct BudgetView: View {
             onToggleCollapse: { toggleCollapsed(group.id) },
             isConnectedToSummary: docked == group.id && budgetStore.showCompactBudgetOverview,
             dockID: group.id,
-            dockTracker: tracksDock ? dock : nil,
-            drawsSurface: drawsSurface
+            dockTracker: tracksDock ? dock : nil
         )
     }
 
@@ -446,18 +445,17 @@ struct BudgetView: View {
             }
         }, pinnedHeader: {
             DockObserver(dock) { docked in
-                compactIncomeHeader(budget, docked: docked, tracksDock: true, drawsSurface: true)
+                compactIncomeHeader(budget, docked: docked, tracksDock: true)
             }
         }, rowHeader: {
-            compactIncomeHeader(budget, docked: nil, tracksDock: false, drawsSurface: true)
+            compactIncomeHeader(budget, docked: nil, tracksDock: false)
         })
     }
 
     private func compactIncomeHeader(
         _ budget: BudgetMonth,
         docked: String?,
-        tracksDock: Bool,
-        drawsSurface: Bool
+        tracksDock: Bool
     ) -> some View {
         let header = incomeHeader(displayedIncomeCategories(in: budget))
         return CompactIncomeGroupHeader(
@@ -476,8 +474,7 @@ struct BudgetView: View {
             },
             isConnectedToSummary: docked == Self.incomeGroupCollapseID && budgetStore.showCompactBudgetOverview,
             dockID: Self.incomeGroupCollapseID,
-            dockTracker: tracksDock ? dock : nil,
-            drawsSurface: drawsSurface
+            dockTracker: tracksDock ? dock : nil
         )
     }
 
@@ -766,6 +763,10 @@ struct BudgetView: View {
         // The Compact backdrop is white in light mode, so surfaces that sit
         // directly on it take the card fill to stay visible.
         let headerFill = Color(isCompact ? CompactBudgetCard.fill : .secondarySystemGroupedBackground)
+        let sectionIDs = tableSectionIDs(budget)
+        // Clean's header is bare text on iOS 26, so it needs the bar's scroll
+        // edge effect behind it: the bar leaves it room and it is drawn there.
+        let headerSitsInBar = !isCompact && LiquidGlass.isAvailable
         let top = VStack(spacing: 0) {
             if budgetStore.showBudgetCheckInStrip {
                 BudgetCheckInStrip(
@@ -819,7 +820,14 @@ struct BudgetView: View {
             // Keep the summary above the List so it stays pinned while the
             // table scrolls (GH #155).
             if isCompact, LiquidGlass.isAvailable {
-                compactGlassPanel(budget)
+                if budgetStore.showCompactBudgetOverview {
+                    CompactBudgetSummary(
+                        budget: budget,
+                        showsSpent: budgetStore.showCompactSpentColumn,
+                        showsBudgeted: budgetStore.showBudgetedAmounts,
+                        isHeaderDocked: !isReordering && !sectionIDs.isEmpty
+                    )
+                }
             } else if isCompact
                 ? budgetStore.showCompactBudgetOverview
                 : budgetStore.showCleanBudgetOverview {
@@ -872,12 +880,11 @@ struct BudgetView: View {
                     .padding(.vertical, TopBoxLayout.verticalContentMargin)
             }
 
-            // Clean style's current group sits in the bar, as part of the glass.
-            if !isCompact, !isReordering {
-                stickyGroupHeader(budget)
+            if headerSitsInBar, !isReordering, !sectionIDs.isEmpty {
+                Color.clear.frame(height: stickyHeaderHeight)
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { sticky.barBottom = $0 }
+        .onChange(of: sectionIDs, initial: true) { _, ids in sticky.order = ids }
         let table = budgetTable(budget)
             .gesture(
                 DragGesture(minimumDistance: 30)
@@ -901,7 +908,24 @@ struct BudgetView: View {
                     table
                 }
             } else {
-                table.pinnedBar(edge: .top, fallback: AnyShapeStyle(backdrop)) { top }
+                table
+                    // Beside the bar rather than in it: iOS 26 covers whatever a
+                    // safeAreaBar draws with its scroll edge effect, which takes
+                    // the touches of a header still sliding in from below.
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if !isReordering {
+                            Group {
+                                if isCompact {
+                                    stickyCompactHeader(budget)
+                                } else {
+                                    stickyGroupHeader(budget)
+                                }
+                            }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stickyHeaderHeight = $0 }
+                            .frame(height: headerSitsInBar ? 0 : nil, alignment: .bottom)
+                        }
+                    }
+                    .pinnedBar(edge: .top, fallback: AnyShapeStyle(backdrop)) { top }
             }
         }
         // The uncategorized bar comes and goes with a sync or the last
@@ -914,8 +938,8 @@ struct BudgetView: View {
         .background(backdrop.ignoresSafeArea())
     }
 
-    /// The scrolling budget table: a pinned-header ScrollView in Clean style
-    /// and the plain List in Compact.
+    /// The scrolling budget table: a ScrollView in Clean style and the plain
+    /// List in Compact.
     @ViewBuilder
     private func budgetTable(_ budget: BudgetMonth) -> some View {
         if isReordering {
@@ -990,7 +1014,7 @@ struct BudgetView: View {
     /// rows scroll under it like they do under the summary. A ScrollView
     /// rather than a List: a context menu can't attach to a List section header.
     private func cleanTable(_ budget: BudgetMonth) -> some View {
-        let sectionIDs = cleanSectionIDs(budget)
+        let sectionIDs = tableSectionIDs(budget)
         return ScrollView {
             LazyVStack(spacing: 0) {
                 if categoryFilter != .all, groupedCategories.isEmpty {
@@ -1038,42 +1062,23 @@ struct BudgetView: View {
         }
     }
 
-    /// Compact on iOS 26: the overview as a glass card in the top bar with the
-    /// current group's header, its own glass panel, joined under it; the next
-    /// header's panel pushes the current one up under the overview.
-    private func compactGlassPanel(_ budget: BudgetMonth) -> some View {
-        VStack(spacing: 0) {
-            if budgetStore.showCompactBudgetOverview {
-                CompactBudgetSummary(
-                    budget: budget,
-                    showsSpent: budgetStore.showCompactSpentColumn,
-                    showsBudgeted: budgetStore.showBudgetedAmounts,
-                    isHeaderDocked: !isReordering
-                )
-            }
-            if !isReordering {
-                stickyCompactHeader(budget)
-            }
-        }
-    }
-
     /// Always present while there are groups, so the panel's height never
     /// changes as the user scrolls and the table doesn't jump.
     @ViewBuilder
     private func stickyCompactHeader(_ budget: BudgetMonth) -> some View {
-        let ids = cleanSectionIDs(budget)
-        let _ = { sticky.order = ids }()
-        StickyGroupObserver(sticky, first: ids.first) { id, isIncoming in
+        // Captured once: the header is rebuilt on every step of a push.
+        let groups = groupedCategories
+        StickyGroupObserver(sticky, first: tableSectionIDs(budget).first) { id, isIncoming in
             if id == Self.incomeGroupCollapseID {
-                compactIncomeHeader(budget, docked: isIncoming ? nil : id, tracksDock: false, drawsSurface: true)
-            } else if let group = groupedCategories.first(where: { $0.id == id }) {
-                compactGroupHeader(group, docked: isIncoming ? nil : id, tracksDock: false, drawsSurface: true)
+                compactIncomeHeader(budget, docked: isIncoming ? nil : id, tracksDock: false)
+            } else if let group = groups.first(where: { $0.id == id }) {
+                compactGroupHeader(group, docked: isIncoming ? nil : id, tracksDock: false)
             }
         }
     }
 
-    /// Every Clean section in table order, which is what the top bar steps through.
-    private func cleanSectionIDs(_ budget: BudgetMonth) -> [String] {
+    /// Every section in table order, which is what the top bar steps through.
+    private func tableSectionIDs(_ budget: BudgetMonth) -> [String] {
         groupedCategories.map(\.id)
             + (categoryFilter == .all && !displayedIncomeCategories(in: budget).isEmpty
                 ? [Self.incomeGroupCollapseID] : [])
@@ -1117,12 +1122,12 @@ struct BudgetView: View {
     /// it the table's inset — never changes as the user scrolls.
     @ViewBuilder
     private func stickyGroupHeader(_ budget: BudgetMonth) -> some View {
-        let ids = cleanSectionIDs(budget)
-        let _ = { sticky.order = ids }()
-        StickyGroupObserver(sticky, first: ids.first) { id, _ in
+        // Captured once: the header is rebuilt on every step of a push.
+        let groups = groupedCategories
+        StickyGroupObserver(sticky, first: tableSectionIDs(budget).first) { id, _ in
             if id == Self.incomeGroupCollapseID {
                 cleanIncomeHeader(budget)
-            } else if let group = groupedCategories.first(where: { $0.id == id }) {
+            } else if let group = groups.first(where: { $0.id == id }) {
                 cleanGroupHeader(group)
             }
         }
@@ -2135,24 +2140,24 @@ struct BudgetGroupHeader: View {
     var body: some View {
         // Tap collapses; long-press opens the actions, like a category row.
         // (A List section header can't present a context menu, which is why
-        // the Clean table is a ScrollView with pinned headers.)
+        // the Clean table is a ScrollView.)
         Button(action: onToggleCollapse) {
+            // Dims the label alone: a see-through bar shows the rows under it
+            // and stops taking touches over the table.
             headerContent
+                .opacity(isHidden ? 0.5 : 1)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint(ReportStrings.text("Toggles the group's categories", locale: locale, bundle: .main))
-        // A pinned, opaque bar: rows scroll cleanly beneath it, and it is tall
-        // enough to read as a divider. The bar (not just the label) is the
-        // menu's view, so the long-press highlight spans the full row.
-        .frame(maxWidth: .infinity)
-        .glassSectionBar(fill: Color(.systemGroupedBackground), legacyHorizontal: 16)
+        // The bar (not just the label) is the menu's view, so the long-press
+        // highlight spans the full row.
+        .glassSectionBar(fill: Color(.systemGroupedBackground))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
         .contentShape(Rectangle())
         .contextMenu {
             actions
         }
-        .opacity(isHidden ? 0.5 : 1)
     }
 
     /// Typography and layout of the Accounts tab's On Budget header: title
@@ -2162,7 +2167,7 @@ struct BudgetGroupHeader: View {
             Text(name)
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .padding(.leading, 8)
             Spacer(minLength: 8)
@@ -2695,9 +2700,8 @@ struct MonthPicker: View {
 }
 
 /// Where the group headers are relative to the top bar, so the bar's header can
-/// be the one at the top and be pushed out by the next as it arrives. Only
-/// `StickyGroupObserver` watches it, so scrolling redraws the bar's header and
-/// nothing else.
+/// be the one at the top and be pushed out by the next as it arrives. Watched
+/// by the headers alone, so scrolling doesn't rebuild the table.
 @MainActor
 final class StickyGroupTracker: ObservableObject {
     struct State: Equatable {
@@ -2710,10 +2714,24 @@ final class StickyGroupTracker: ObservableObject {
     }
 
     @Published private(set) var state = State()
-    /// Not published: read when a header's geometry changes, never drawn.
-    var barBottom: CGFloat = 0
-    var order: [String] = []
-    var headerHeight: CGFloat = 44
+    /// Not published: only `state`, worked out from them, is drawn.
+    var barBottom: CGFloat = 0 {
+        didSet { recompute() }
+    }
+
+    var headerHeight: CGFloat = 44 {
+        didSet { recompute() }
+    }
+
+    /// The groups in table order. A filter or a hidden group can take away the
+    /// current one without any header moving, so this has to recompute too.
+    var order: [String] = [] {
+        didSet {
+            tops = tops.filter { order.contains($0.key) }
+            recompute()
+        }
+    }
+
     /// Last reported top of each header. A header scrolled out of the lazy
     /// list keeps its last value, which still says it is above the bar.
     private var tops: [String: CGFloat] = [:]
@@ -2777,9 +2795,10 @@ struct StickyGroupObserver<Header: View>: View {
             // The hidden copy sizes the bar, so its height never changes.
             header(current, false)
                 .hidden()
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
-                    height = $0
-                    tracker.headerHeight = $0
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                    height = $0.height
+                    tracker.headerHeight = $0.height
+                    tracker.barBottom = $0.maxY
                 }
                 .overlay(alignment: .top) {
                     ZStack(alignment: .top) {
@@ -2788,7 +2807,6 @@ struct StickyGroupObserver<Header: View>: View {
                         if let next = state.next {
                             header(next, true)
                                 .offset(y: height - state.push)
-                                .allowsHitTesting(false)
                         }
                     }
                 }

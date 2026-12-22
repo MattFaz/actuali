@@ -45,4 +45,29 @@ struct StickyGroupTrackerTests {
         tracker.reset()
         #expect(tracker.state == .init(current: "a"))
     }
+
+    @Test func losingTheCurrentGroupFallsBackWithoutAScroll() {
+        let tracker = tracker()
+        tracker.setTop(100, for: "b")
+        tracker.order = ["a", "c"]
+        #expect(tracker.state == .init(current: "a"))
+        // Back again, it has to be measured afresh.
+        tracker.order = ["a", "b", "c"]
+        #expect(tracker.state == .init(current: "a"))
+    }
+
+    @Test func noGroupsLeavesNothingInTheBar() {
+        let tracker = tracker()
+        tracker.setTop(100, for: "b")
+        tracker.order = []
+        #expect(tracker.state == .init())
+    }
+
+    @Test func barGrowingOverAHeaderPushesWithoutAScroll() {
+        let tracker = tracker()
+        tracker.setTop(210, for: "b")
+        #expect(tracker.state == .init(current: "a"))
+        tracker.barBottom = 220
+        #expect(tracker.state == .init(current: "a", next: "b", push: 10))
+    }
 }
