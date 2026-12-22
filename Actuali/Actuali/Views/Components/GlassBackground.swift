@@ -94,3 +94,43 @@ private struct HeroGlass: ViewModifier {
         }
     }
 }
+
+extension View {
+    /// A pinned section header: an opaque bar before iOS 26. On iOS 26 just the
+    /// title, as the pinned bar's scroll edge effect softens the rows under it.
+    @ViewBuilder
+    func glassSectionBar(fill: Color) -> some View {
+        let padded = padding(.horizontal, 16)
+            .frame(maxWidth: .infinity)
+        if #available(iOS 26.0, *) {
+            padded
+        } else {
+            padded.background(fill)
+        }
+    }
+}
+
+extension View {
+    /// A non-interactive glass card on iOS 26 for a summary that sits over
+    /// scrolling content, and the flat `fill` it replaces before that.
+    @ViewBuilder
+    func glassSurface(in shape: some Shape, fill: Color) -> some View {
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(fill, in: shape)
+        }
+    }
+}
+
+enum LiquidGlass {
+    /// iOS 26 and later, where the top panels are glass and the system softens
+    /// whatever scrolls beneath them.
+    nonisolated static var isAvailable: Bool {
+        if #available(iOS 26.0, *) {
+            true
+        } else {
+            false
+        }
+    }
+}

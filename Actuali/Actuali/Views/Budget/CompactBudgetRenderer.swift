@@ -164,9 +164,9 @@ struct CompactBudgetSummary: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(
-            Color(CompactBudgetCard.fill),
-            in: CompactBudgetCard.shape(bottomSquare: isHeaderDocked)
+        .glassSurface(
+            in: CompactBudgetCard.shape(bottomSquare: isHeaderDocked),
+            fill: Color(CompactBudgetCard.fill)
         )
         .overlay(alignment: .bottom) {
             if isHeaderDocked {
@@ -321,9 +321,9 @@ struct CompactBudgetGroupHeader: View {
         let actions = menuActions
         headerContent
             .foregroundStyle(.primary)
-            .background(
-                Color(CompactBudgetCard.fill),
-                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary)
+            .glassSurface(
+                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary),
+                fill: Color(CompactBudgetCard.fill)
             )
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
@@ -722,9 +722,9 @@ struct CompactIncomeGroupHeader: View {
         let actions = menuActions
         headerContent
             .foregroundStyle(.primary)
-            .background(
-                Color(CompactBudgetCard.fill),
-                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary)
+            .glassSurface(
+                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary),
+                fill: Color(CompactBudgetCard.fill)
             )
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {

@@ -76,12 +76,18 @@ final class ListMarginsUITests: XCTestCase {
     private func cardInsets(_ app: XCUIApplication) -> [(String, (leading: CGFloat, trailing: CGFloat))] {
         let window = app.windows.firstMatch
         var result: [(String, (leading: CGFloat, trailing: CGFloat))] = []
-        func measure(_ element: XCUIElement, _ name: String) {
+        // `glassPadding` is what a Liquid Glass card's frame leaves out on iOS
+        // 26: it reports the content inside the glass, not the card's padding.
+        func measure(_ element: XCUIElement, _ name: String, glassPadding: CGFloat = 0) {
+            var padding: CGFloat = 0
+            if #available(iOS 27.0, *) {} else if #available(iOS 26.0, *) {
+                padding = glassPadding
+            }
             guard element.waitForExistence(timeout: 10) else {
                 return XCTFail("\(name) should be visible")
             }
-            result.append((name, (element.frame.minX - window.frame.minX,
-                                  window.frame.maxX - element.frame.maxX)))
+            result.append((name, (element.frame.minX - padding - window.frame.minX,
+                                  window.frame.maxX - (element.frame.maxX + padding))))
         }
         func topBox(_ id: String) -> XCUIElement {
             app.descendants(matching: .any).matching(identifier: id).firstMatch
@@ -91,7 +97,7 @@ final class ListMarginsUITests: XCTestCase {
         app.tabBars.buttons["Accounts"].tap()
         measure(topBox("accounts.topBox"), "Accounts summary")
         app.tabBars.buttons["Budget"].tap()
-        measure(topBox("budget.topBox"), "Clean budget summary")
+        measure(topBox("budget.topBox"), "Clean budget summary", glassPadding: 16)
         openAddTransactionSheet(in: app)
         // The amount row, found by the close button beside the amount: the
         // pages under the sheet stay in the hierarchy.

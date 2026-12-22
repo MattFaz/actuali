@@ -559,6 +559,7 @@ struct AccountsListView: View {
                     emptyState
                 } else {
                     List {
+                        monthStatsRow
                         if !filteredOnBudgetAccounts.isEmpty {
                             Section {
                                 if isOnBudgetExpanded || isSearchingAccounts || isReordering {
@@ -624,7 +625,7 @@ struct AccountsListView: View {
                     }
                     .environment(\.editMode, .constant(isReordering ? .active : .inactive))
                     .pinnedSectionHeaders()
-                    .safeAreaInset(edge: .top, spacing: 0) {
+                    .pinnedBar(edge: .top, fallback: AnyShapeStyle(Color(.systemGroupedBackground))) {
                         pinnedSummary {
                             NavigationLink(value: AccountsRoute.allAccounts) { allAccountsCard }
                         }
@@ -666,6 +667,7 @@ struct AccountsListView: View {
                     emptyState
                 } else {
                     List(selection: $selection) {
+                        monthStatsRow
                         if !filteredOnBudgetAccounts.isEmpty {
                             Section {
                                 if isOnBudgetExpanded || isSearchingAccounts || isReordering {
@@ -731,7 +733,7 @@ struct AccountsListView: View {
                     }
                     .environment(\.editMode, .constant(isReordering ? .active : .inactive))
                     .pinnedSectionHeaders()
-                    .safeAreaInset(edge: .top, spacing: 0) {
+                    .pinnedBar(edge: .top, fallback: AnyShapeStyle(Color(.systemGroupedBackground))) {
                         pinnedSummary {
                             Button { selection = .allAccounts } label: { allAccountsCard }
                         }
@@ -799,13 +801,33 @@ struct AccountsListView: View {
 
     /// The card as Budget draws its summary, so the two tabs' summaries line up.
     private var allAccountsCard: some View {
-        AccountsSummaryCard(totalBalance: totalBalance, monthTotals: monthSummary)
+        AccountsSummaryCard(totalBalance: totalBalance)
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 24)
-                    .fill(Color(.secondarySystemGroupedBackground))
+            .padding(.vertical, 12)
+            .glassSurface(
+                in: RoundedRectangle(cornerRadius: 24),
+                fill: Color(.secondarySystemGroupedBackground)
             )
+    }
+
+    /// This month's income, spending and net scroll away with the list; only
+    /// the balance above them stays pinned. Hidden while searching, as the
+    /// pinned card is.
+    @ViewBuilder
+    private var monthStatsRow: some View {
+        if !isSearchingAccounts {
+            AccountsMonthStats(monthTotals: monthSummary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 24)
+                        .fill(Color(.secondarySystemGroupedBackground))
+                )
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .accessibilityIdentifier("accounts.monthStats")
+        }
     }
 
     /// Kept outside the List so it stays put while the accounts scroll, like
@@ -822,7 +844,6 @@ struct AccountsListView: View {
                 // Twice the top gutter: the room the later section bars get
                 // from the gap between sections, so On Budget isn't squat.
                 .padding(.bottom, TopBoxLayout.verticalContentMargin * 2)
-                .background(Color(.systemGroupedBackground).ignoresSafeArea())
         }
     }
 
@@ -1254,6 +1275,27 @@ private extension [Account] {
 struct AccountsSummaryCard: View {
     @EnvironmentObject var budgetStore: BudgetStore
     let totalBalance: Int
+
+    var body: some View {
+        let balance = budgetStore.displayBalance(totalBalance)
+        HStack {
+            Text(String(localized: "All Accounts"))
+                .font(.headline)
+            Spacer()
+            Text(balance)
+                .font(.headline)
+                .foregroundStyle(balanceColor(for: totalBalance, accent: budgetStore.accent))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .animatedAmount(balance)
+        }
+    }
+}
+
+/// The month's income, spending and net under the all-accounts balance. A
+/// list row rather than part of the pinned card, so only the balance stays put.
+struct AccountsMonthStats: View {
+    @EnvironmentObject var budgetStore: BudgetStore
     /// nil until the month's totals land; the stats read "—" until then
     /// rather than flashing zeroes that a moment later turn into real money.
     /// The month rides along with them so the caption always names the month
@@ -1265,20 +1307,7 @@ struct AccountsSummaryCard: View {
     }
 
     var body: some View {
-        let balance = budgetStore.displayBalance(totalBalance)
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(String(localized: "All Accounts"))
-                    .font(.headline)
-                Spacer()
-                Text(balance)
-                    .font(.headline)
-                    .foregroundStyle(balanceColor(for: totalBalance, accent: budgetStore.accent))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .animatedAmount(balance)
-            }
-            Divider()
             // Falls back to today's month only while the figures are still
             // dashes — there's nothing yet for the caption to disagree with.
             Group {
@@ -1432,11 +1461,10 @@ struct AccountSectionHeader: View {
             }
         }
         .listRowSeparator(.hidden)
-        // Pinned, so rows scrolling beneath must not show through: take the
-        // container's insets away and put the horizontal one back inside.
-        .padding(.horizontal, 16)
+        // Pinned: take the container's insets away, as the bar has its own.
         .listRowInsets(EdgeInsets())
-        .background(Color(.systemGroupedBackground))
+        .glassSectionBar(fill: Color(.systemGroupedBackground))
+        .listRowBackground(Color.clear)
     }
 
     private var collapseHint: String {
