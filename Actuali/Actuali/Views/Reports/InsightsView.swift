@@ -26,6 +26,7 @@ struct InsightsView: View {
         let version: Int
         let today: DayDate
         let monthStartRule: MonthStartRule
+        let budgetEdits: Int
     }
 
     /// What the pages show. The page itself isn't part of it: every page is
@@ -50,6 +51,7 @@ struct InsightsView: View {
     }
 
     @EnvironmentObject private var store: BudgetStore
+    @Environment(\.sideMargin) private var sideMargin
     let onShowDashboards: () -> Void
 
     @State private var page = Page.overview
@@ -60,13 +62,20 @@ struct InsightsView: View {
     /// This month's budget, for covering or topping up from the pace rows.
     @State private var budgetMonth: BudgetMonth?
     @State private var drill: InsightsDrill?
+    // Presented from here, not from a card: a lazy stack drops cards that
+    // scroll far away, and their sheets with them.
+    @State private var details: CategoryBudget?
+    @State private var transfer: BudgetTransferContext?
+    /// Bumped as either sheet closes: a budget edit doesn't move the store's
+    /// `dataVersion`, and a stale row would offer the same cover again.
+    @State private var budgetEdits = 0
     @State private var generation = 0
     @State private var snapshot: Snapshot?
     @State private var loadError: String?
 
     private var request: Request {
         Request(database: store.databaseForLogger.map(ObjectIdentifier.init), version: store.dataVersion, today: .today(),
-                monthStartRule: store.monthStartRule)
+                monthStartRule: store.monthStartRule, budgetEdits: budgetEdits)
     }
 
     private var query: Query {
@@ -94,8 +103,10 @@ struct InsightsView: View {
         .refreshable { await store.sync() }
         // Pinned like the transactions list's filter strip: the page scrolls
         // under the system's scroll edge effect and the controls float on glass.
-        .pinnedBar(edge: .top, fallback: AnyShapeStyle(Color(.systemGroupedBackground))) { bar }
+        .pinnedBar(edge: .top) { bar }
         .navigationDestination(item: $drill) { InsightsTransactionsList(title: $0.title, ids: $0.ids) }
+        .sheet(item: $details, onDismiss: budgetSheetClosed) { CategoryBudgetDetailSheet(category: $0) }
+        .sheet(item: $transfer, onDismiss: budgetSheetClosed) { BudgetTransferSheet(context: $0) }
         .task(id: request) { await load(request) }
         .task(id: query) { await compute(query) }
     }
@@ -135,7 +146,7 @@ struct InsightsView: View {
                 .padding(.horizontal, 4)
                 .glassOnIOS26(in: Capsule()) { $0 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, sideMargin)
             .padding(.top, 4)
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
@@ -152,7 +163,6 @@ struct InsightsView: View {
                 }
                 .padding(.vertical, 8)
             }
-            .contentMargins(.horizontal, 16, for: .scrollContent)
             .scrollIndicators(.hidden)
         }
     }
@@ -166,6 +176,24 @@ struct InsightsView: View {
     }
 
     // MARK: - Loading
+
+    /// Category Details works on the month the store has loaded, which is the
+    /// one the Budget tab was left on.
+    private func openDetails(_ category: CategoryBudget) {
+        details = category
+        if store.currentBudgetMonth?.month != category.month {
+            Task { await store.fetchBudgetMonth(category.month) }
+        }
+    }
+
+    /// The sheets leave this month loaded in the store. Gives the Budget tab
+    /// its own month back, or it would show this month's amounts under another
+    /// month's title.
+    private func budgetSheetClosed() {
+        budgetEdits += 1
+        guard let month = store.lastViewedBudgetMonth, month != store.currentBudgetMonth?.month else { return }
+        Task { await store.fetchBudgetMonth(month) }
+    }
 
     private func load(_ request: Request) async {
         guard let database = store.databaseForLogger else { return }
@@ -189,7 +217,7 @@ struct InsightsView: View {
                 schedules: schedules.compactMap { schedule in
                     guard let amount = schedule.amount?.postAmount else { return nil }
                     return InsightsSchedule(
-                        id: schedule.id, name: schedule.name, accountId: schedule.accountId,
+                        id: schedule.id, accountId: schedule.accountId,
                         transferAccountId: schedule.payeeId.flatMap { transferAccounts[$0] }, amount: amount,
                         dates: BalanceForecastEngine.occurrenceDates(for: schedule, endDate: horizon)
                             .filter { $0 >= request.today }
@@ -242,7 +270,8 @@ struct InsightsView: View {
         switch page {
         case .overview:
             if let overview = snapshot.overview {
-                InsightsOverviewPage(overview: overview, period: $period, today: today, budgetMonth: budgetMonth)
+                InsightsOverviewPage(overview: overview, period: $period, budgetMonth: budgetMonth,
+                                     openDetails: openDetails) { transfer = $0 }
             }
         case .spending:
             if let spending = snapshot.spending {
@@ -325,11 +354,21 @@ private struct SectionTitle: View {
 
 /// The month a chart selection falls in, as an index into `months`.
 private func monthIndex(_ date: Date?, in months: [DayDate]) -> Int? {
-    guard let date else { return nil }
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = .gmt
-    let parts = calendar.dateComponents([.year, .month], from: date)
-    return months.firstIndex { $0.year == parts.year && $0.month == parts.month }
+    guard let day = date.map(DayDate.init(utc:)) else { return nil }
+    return months.firstIndex { $0.year == day.year && $0.month == day.month }
+}
+
+/// Colors for a chart's parts, in order.
+private let insightsPalette: [Color] = [.accentColor, .orange, .teal, .pink, .indigo, .yellow, .mint, .brown]
+
+/// A bucket's name: the engine leaves its own unnamed for the view to localize.
+private func bucketName(_ id: String, _ name: String, locale: Locale) -> String {
+    switch id {
+    case InsightsEngine.uncategorized: String(localized: "Uncategorized", locale: locale)
+    case InsightsEngine.noPayee: String(localized: "No payee", locale: locale)
+    case InsightsEngine.untagged: String(localized: "Untagged", locale: locale)
+    default: name
+    }
 }
 
 /// Transactions a chart opens.
@@ -348,12 +387,6 @@ private struct InsightsDrill: Hashable, Identifiable {
 /// up or down is left to the scroll view.
 private struct MonthTap: ViewModifier {
     @Binding var selected: Date?
-
-    private static let calendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar
-    }()
 
     func body(content: Content) -> some View {
         content
@@ -386,7 +419,7 @@ private struct MonthTap: ViewModifier {
         guard let frame = proxy.plotFrame else { return nil }
         let x = min(max(location.x - geometry[frame].origin.x, 0), geometry[frame].width - 1)
         guard let date: Date = proxy.value(atX: x) else { return nil }
-        return Self.calendar.dateInterval(of: .month, for: date)?.start
+        return MonthStartRule.calendar.dateInterval(of: .month, for: date)?.start
     }
 }
 
@@ -422,8 +455,7 @@ private struct InsightsTransactionsList: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .task(id: ids) {
-            rows = try? await store.databaseForLogger?.fetchTransactions(ids: ids)
-                .sorted { ($0.date, $0.id) > ($1.date, $1.id) }
+            rows = await (try? store.databaseForLogger?.fetchReportTransactions(ids: ids)) ?? []
         }
     }
 }
@@ -435,22 +467,19 @@ private struct InsightsOverviewPage: View {
     @Environment(\.locale) private var locale
     let overview: InsightsOverview
     @Binding var period: InsightsPeriod
-    let today: DayDate
     let budgetMonth: BudgetMonth?
+    let openDetails: (CategoryBudget) -> Void
+    let openTransfer: (BudgetTransferContext) -> Void
     @State private var selected: Date?
-    @State private var details: CategoryBudget?
-    @State private var transfer: BudgetTransferContext?
 
     var body: some View {
         hero
-            .sheet(item: $details) { CategoryBudgetDetailSheet(category: $0) }
-            .sheet(item: $transfer) { BudgetTransferSheet(context: $0) }
         if !overview.pace.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
                 SectionTitle(title: "Budget pace", caption: "The line marks today.")
                 ForEach(overview.pace.prefix(8)) { line in
                     PaceRow(line: line, monthShare: Double(overview.dayOfMonth) / Double(overview.daysInMonth),
-                            fix: fix(for: line.categoryId)) { details = category(line.categoryId) }
+                            fix: fix(for: line.categoryId)) { category(line.categoryId).map(openDetails) }
                 }
             }
             .insightsCard()
@@ -570,13 +599,13 @@ private struct InsightsOverviewPage: View {
               let line = overview.pace.first(where: { $0.categoryId == categoryId }) else { return nil }
         if category.available < 0 {
             return PaceFix(isCover: true, amount: -category.available) {
-                transfer = BudgetTransferContext(category: category, budget: budgetMonth)
+                openTransfer(BudgetTransferContext(category: category, budget: budgetMonth))
             }
         }
         let topUp = line.topUp(dayOfMonth: overview.dayOfMonth, daysInMonth: overview.daysInMonth)
         guard topUp > 0 else { return nil }
         return PaceFix(isCover: false, amount: topUp) {
-            transfer = BudgetTransferContext(category: category, budget: budgetMonth, topUp: topUp)
+            openTransfer(BudgetTransferContext(category: category, budget: budgetMonth, topUp: topUp))
         }
     }
 
@@ -786,8 +815,16 @@ private struct InsightsSpendingPage: View {
     @State private var selectedSlice: String?
     @State private var showsList = false
 
-    private static let palette: [Color] = [.accentColor, .orange, .teal, .pink, .indigo, .yellow, .mint, .brown]
+    /// The donut's own slices; the rest share one gray slice.
     private static let shown = 8
+
+    private var charted: ArraySlice<InsightsSlice> {
+        spending.slices.prefix(Self.shown)
+    }
+
+    private func color(_ index: Int) -> Color {
+        index < Self.shown ? insightsPalette[index] : Color(.systemGray3)
+    }
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -804,6 +841,8 @@ private struct InsightsSpendingPage: View {
                 }
             }
         }
+        // The page already has the side margin.
+        .contentMargins(.horizontal, 0, for: .scrollContent)
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
 
@@ -811,17 +850,29 @@ private struct InsightsSpendingPage: View {
             ContentUnavailableView("No spending in this period", systemImage: "chart.pie")
         } else {
             VStack(spacing: 16) {
-                let picked = spending.slices.prefix(Self.shown).first { $0.id == selectedSlice }
-                Chart(Array(spending.slices.prefix(Self.shown).enumerated()), id: \.element.id) { index, slice in
-                    // The picked slice stands out to the full radius; the rest
-                    // step back and fade.
-                    SectorMark(angle: .value("Amount", Double(slice.amount)), innerRadius: .ratio(0.62),
-                               outerRadius: .ratio(picked == nil || picked?.id == slice.id ? 1 : 0.92), angularInset: 1.5)
-                        .cornerRadius(4)
-                        .foregroundStyle(Self.palette[index % Self.palette.count])
-                        .opacity(picked == nil || picked?.id == slice.id ? 1 : 0.35)
-                        .accessibilityLabel(Text(verbatim: name(slice.id, slice.name)))
-                        .accessibilityValue(Text(verbatim: "\(store.displayBalance(slice.amount, locale: locale)), \(slice.share.formatted(.percent.precision(.fractionLength(0))))"))
+                let picked = charted.first { $0.id == selectedSlice }
+                let rest = spending.total - charted.reduce(0) { $0 + $1.amount }
+                Chart {
+                    ForEach(Array(charted.enumerated()), id: \.element.id) { index, slice in
+                        // The picked slice stands out to the full radius; the rest
+                        // step back and fade.
+                        SectorMark(angle: .value("Amount", Double(slice.amount)), innerRadius: .ratio(0.62),
+                                   outerRadius: .ratio(picked == nil || picked?.id == slice.id ? 1 : 0.92), angularInset: 1.5)
+                            .cornerRadius(4)
+                            .foregroundStyle(color(index))
+                            .opacity(picked == nil || picked?.id == slice.id ? 1 : 0.35)
+                            .accessibilityLabel(Text(verbatim: name(slice.id, slice.name)))
+                            .accessibilityValue(Text(verbatim: "\(store.displayBalance(slice.amount, locale: locale)), \(slice.share.formatted(.percent.precision(.fractionLength(0))))"))
+                    }
+                    if rest > 0 {
+                        SectorMark(angle: .value("Amount", Double(rest)), innerRadius: .ratio(0.62),
+                                   outerRadius: .ratio(picked == nil ? 1 : 0.92), angularInset: 1.5)
+                            .cornerRadius(4)
+                            .foregroundStyle(color(Self.shown))
+                            .opacity(picked == nil ? 1 : 0.35)
+                            .accessibilityLabel(Text("Other"))
+                            .accessibilityValue(Text(verbatim: store.displayBalance(rest, locale: locale)))
+                    }
                 }
                 .chartBackground { _ in
                     GeometryReader { geometry in
@@ -882,16 +933,16 @@ private struct InsightsSpendingPage: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("insights.sliceList")
                 if showsList {
-                    VStack(spacing: 0) {
-                        ForEach(Array(spending.slices.prefix(Self.shown).enumerated()), id: \.element.id) { index, slice in
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(spending.slices.enumerated()), id: \.element.id) { index, slice in
                             Button {
                                 open(InsightsDrill(title: name(slice.id, slice.name), ids: slice.transactionIds))
                             } label: {
-                                sliceRow(slice, color: Self.palette[index % Self.palette.count])
+                                sliceRow(slice, color: color(index))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("insights.slice.\(slice.id)")
-                            if index < min(spending.slices.count, Self.shown) - 1 {
+                            if index < spending.slices.count - 1 {
                                 Divider()
                             }
                         }
@@ -944,14 +995,13 @@ private struct InsightsSpendingPage: View {
         if turn < 0 {
             turn += 1
         }
-        let total = spending.slices.prefix(Self.shown).reduce(0) { $0 + $1.amount }
-        return slice(at: turn * Double(total))
+        return slice(at: turn * Double(spending.total))
     }
 
     /// The slice holding `value`, from its running total round the donut.
     private func slice(at value: Double) -> InsightsSlice? {
         var end = 0.0
-        for slice in spending.slices.prefix(Self.shown) {
+        for slice in charted {
             end += Double(slice.amount)
             if value <= end {
                 return slice
@@ -981,14 +1031,8 @@ private struct InsightsSpendingPage: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The engine leaves its own buckets unnamed for the view to localize.
     private func name(_ id: String, _ name: String) -> String {
-        switch id {
-        case InsightsEngine.uncategorized: String(localized: "Uncategorized", locale: locale)
-        case InsightsEngine.noPayee: String(localized: "No payee", locale: locale)
-        case InsightsEngine.untagged: String(localized: "Untagged", locale: locale)
-        default: name
-        }
+        bucketName(id, name, locale: locale)
     }
 
     static func title(of groupBy: InsightsGroupBy) -> LocalizedStringKey {
@@ -1019,10 +1063,7 @@ private struct InsightsTrendsPage: View {
 
     private var categoryName: String {
         guard let category else { return String(localized: "All spending", locale: locale) }
-        if category == InsightsEngine.uncategorized {
-            return String(localized: "Uncategorized", locale: locale)
-        }
-        return choices.first { $0.id == category }?.name ?? ""
+        return bucketName(category, choices.first { $0.id == category }?.name ?? "", locale: locale)
     }
 
     var body: some View {
@@ -1031,8 +1072,7 @@ private struct InsightsTrendsPage: View {
                 Picker("Category", selection: $category) {
                     Text("All spending").tag(String?.none)
                     ForEach(choices) { choice in
-                        Text(verbatim: choice.id == InsightsEngine.uncategorized
-                            ? String(localized: "Uncategorized", locale: locale) : choice.name)
+                        Text(verbatim: bucketName(choice.id, choice.name, locale: locale))
                             .tag(Optional(choice.id))
                     }
                 }
@@ -1105,11 +1145,10 @@ private struct InsightsTrendsPage: View {
                 SectionTitle(title: "Top payees")
                 ForEach(payees) { payee in
                     NavigationLink {
-                        InsightsTransactionsList(title: payee.name, ids: payee.transactionIds)
+                        InsightsTransactionsList(title: bucketName(payee.id, payee.name, locale: locale), ids: payee.transactionIds)
                     } label: {
                         HStack {
-                            Text(verbatim: payee.id == InsightsEngine.noPayee
-                                ? String(localized: "No payee", locale: locale) : payee.name)
+                            Text(verbatim: bucketName(payee.id, payee.name, locale: locale))
                                 .lineLimit(1)
                             Spacer()
                             Text("\(payee.transactionIds.count) times")
@@ -1184,10 +1223,13 @@ private struct InsightsTrendsPage: View {
     @ViewBuilder
     private func cell(_ day: InsightsDay, intensity: Double) -> some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        let label = Text(verbatim: "\(day.date.day)").font(.caption2.weight(.medium))
+        // The square leads and the number sits on it: sized the other way
+        // round, the cell shrinks to its text and cuts the number off.
+        let label = Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay { Text(verbatim: "\(day.date.day)").font(.caption2.weight(.medium)) }
         if day.date > today {
             label.foregroundStyle(.tertiary)
-                .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
                 .overlay(shape.strokeBorder(Color(.separator), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                 .accessibilityHidden(true)
         } else {
@@ -1195,8 +1237,7 @@ private struct InsightsTrendsPage: View {
                 selectedDay = selectedDay == day.date ? nil : day.date
             } label: {
                 label
-                    .foregroundStyle(intensity > 0.5 ? Color.white : Color.primary)
-                    .frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                    .foregroundStyle(intensity > 0.5 ? CatppuccinAccent.onPersistedAccent : Color.primary)
                     .background(day.amount > 0 ? Color.accentColor.opacity(0.15 + 0.85 * intensity) : Color(.tertiarySystemFill),
                                 in: shape)
                     .overlay {
@@ -1236,11 +1277,13 @@ private struct InsightsNetWorthPage: View {
                 .font(.system(size: 40, weight: .bold))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
-            HStack(spacing: 4) {
-                Change(cents: netWorth.quarterChange)
-                Text("in 3 months").foregroundStyle(.secondary)
+            if netWorth.quarterChange != 0 {
+                HStack(spacing: 4) {
+                    Change(cents: netWorth.quarterChange)
+                    Text("in 3 months").foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
             }
-            .font(.subheadline)
             Chart(netWorth.months) { month in
                 AreaMark(x: .value("Month", month.month.utcDate, unit: .month), y: .value("Net Worth", Double(month.amount) / 100))
                     .foregroundStyle(Color.accentColor.opacity(0.18))
@@ -1320,7 +1363,7 @@ private struct InsightsNetWorthPage: View {
                 HStack(spacing: 2) {
                     ForEach(Array(buckets.enumerated()), id: \.element.id) { index, bucket in
                         if bucket.total > 0 {
-                            Self.palette[index % Self.palette.count]
+                            insightsPalette[index % insightsPalette.count]
                                 .frame(width: max(proxy.size.width * Double(bucket.total) / Double(assets) - 2, 2))
                         }
                     }
@@ -1336,7 +1379,7 @@ private struct InsightsNetWorthPage: View {
                     } label: {
                         HStack(spacing: 10) {
                             Circle()
-                                .fill(bucket.total > 0 ? Self.palette[index % Self.palette.count] : Color.red)
+                                .fill(bucket.total > 0 ? insightsPalette[index % insightsPalette.count] : Color.red)
                                 .frame(width: 10, height: 10)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
@@ -1387,6 +1430,4 @@ private struct InsightsNetWorthPage: View {
         .animation(.snappy, value: expanded)
         .insightsCard()
     }
-
-    private static let palette: [Color] = [.accentColor, .teal, .orange, .indigo, .mint, .pink, .yellow, .brown]
 }

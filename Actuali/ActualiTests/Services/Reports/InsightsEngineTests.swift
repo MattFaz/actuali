@@ -21,36 +21,35 @@ struct InsightsEngineTests {
 
     private func tx(
         _ date: Int, _ amount: Int, _ category: String? = nil, account: String = "chq", payee: String? = nil,
-        transferTo: String? = nil, notes: String? = nil, startingBalance: Bool = false
+        transferTo: String? = nil, notes: String? = nil, schedule: String? = nil, startingBalance: Bool = false
     ) -> Transaction {
         Transaction(id: UUID().uuidString, accountId: account, date: date, amount: amount,
                     payeeId: payee, payeeName: payee, categoryId: category,
                     categoryName: categories.first { $0.id == category }?.name,
                     notes: notes, cleared: true, reconciled: false, transferId: nil,
-                    isParent: false, parentId: nil, tombstone: false, sortOrder: nil, importedPayee: nil,
+                    isParent: false, parentId: nil, tombstone: false, sortOrder: nil, importedPayee: nil, schedule: schedule,
                     startingBalanceFlag: startingBalance, transferAcct: transferTo)
     }
 
-    private func budget(_ id: String, _ name: String, budgeted: Int, spent: Int) -> CategoryBudget {
+    private func budget(_ id: String, _ name: String, budgeted: Int, spent: Int, carryover: Int = 0) -> CategoryBudget {
         CategoryBudget(month: "2026-12", categoryId: id, categoryName: name, groupId: "g", groupName: "G",
                        groupSortOrder: 0, categorySortOrder: 0, budgeted: budgeted, spent: spent,
-                       available: budgeted + spent, carryover: 0)
+                       available: budgeted + spent + carryover, carryover: carryover)
     }
 
-    private func schedule(_ id: String, _ account: String?, transferTo: String? = nil, _ amount: Int, _ days: [Int]) -> InsightsSchedule {
-        InsightsSchedule(id: id, name: id, accountId: account, transferAccountId: transferTo, amount: amount,
+    private func schedule(_ id: String, _ account: String, transferTo: String? = nil, _ amount: Int, _ days: [Int]) -> InsightsSchedule {
+        InsightsSchedule(id: id, accountId: account, transferAccountId: transferTo, amount: amount,
                          dates: days.map { today.adding(days: $0) })
     }
 
     private func engine(
-        _ transactions: [Transaction], budget: [CategoryBudget] = [], schedules: [InsightsSchedule] = [],
-        accountIds: Set<String>? = nil
+        _ transactions: [Transaction], budget: [CategoryBudget] = [], schedules: [InsightsSchedule] = []
     ) -> InsightsEngine {
         InsightsEngine(data: InsightsData(
             transactions: transactions, accounts: accounts, categories: categories,
             groupNames: ["g1": "Everyday", "g2": "Bills", "inc": "Income"],
             budget: budget, schedules: schedules, today: today
-        ), accountIds: accountIds)
+        ))
     }
 
     private func day(_ ymd: Int) -> DayDate {
@@ -139,7 +138,13 @@ struct InsightsEngineTests {
         #expect(o.insights.contains(.overspent(categoryId: "rent", name: "Housing", over: 20000)))
         // 18,800 in 15 days crosses 20,000 on day 16; 31 days project 38,853.
         #expect(o.insights.contains(.onPaceToOverspend(categoryId: "dine", name: "Dining", date: day(20_261_216), over: 18853)))
-        let groceriesFlagged = o.insights.contains { if case .onPaceToOverspend(_, "Groceries", _, _) = $0 { true } else { false } }
+        let groceriesFlagged = o.insights.contains {
+            if case .onPaceToOverspend(_, "Groceries", _, _) = $0 {
+                true
+            } else {
+                false
+            }
+        }
         #expect(!groceriesFlagged)
         // Dining has 1,200 left but spends 20,053 more by month end at this pace.
         let topUps = o.pace.map { $0.topUp(dayOfMonth: o.dayOfMonth, daysInMonth: o.daysInMonth) }
@@ -197,11 +202,6 @@ struct InsightsEngineTests {
         #expect(e.spending(.thisMonth, by: .tag).slices.map(\.name) == ["", "#home", "#home + #work"])
         #expect(e.spending(.thisMonth, by: .account).slices.map(\.name) == ["Chequing", "Credit card"])
         #expect(e.spending(.thisMonth, by: .account).slices.map(\.amount) == [36000, 4000])
-    }
-
-    @Test func accountFilterNarrowsTheScope() {
-        let e = engine([tx(20_261_203, -6000, "food"), tx(20_261_204, -4000, "dine", account: "card")], accountIds: ["card"])
-        #expect(e.cashFlow(InsightsPeriod.thisMonth.range(today: today)).spent == 4000)
     }
 
     @Test func trendHeatmapAndTopPayees() {
@@ -281,6 +281,30 @@ struct InsightsEngineTests {
         #expect(f.start == 283_000)
         #expect(f.end == 373_000)
         #expect(f.low == 173_000)
-        #expect(f.occurrences == 4)
+    }
+
+    @Test func anOccurrenceEnteredAheadOfItsDayIsNotCountedAgain() {
+        // Rent due tomorrow is already in the register, and so in the balance.
+        let e = engine([tx(20_261_216, -100_000, "rent", schedule: "Rent")], schedules: [
+            schedule("Rent", "chq", -100_000, [1]),
+            schedule("Phone", "chq", -4000, [2]),
+        ])
+        #expect(e.forecast().end == 279_000)
+        #expect(e.overview(.thisMonth).insights.contains(.schedulesDue(count: 1, out: 4000)))
+    }
+
+    /// Money carried in counts, so Insights calls a category over only when
+    /// the Budget tab does, and offers a top-up whenever it warns.
+    @Test func paceCountsMoneyCarriedIntoTheMonth() {
+        let dining = [tx(20_261_202, -4000, "dine"), tx(20_261_206, -4000, "dine"), tx(20_261_210, -4000, "dine")]
+        let ahead = engine(dining, budget: [budget("dine", "Dining", budgeted: 10000, spent: -12000, carryover: 50000)])
+            .overview(.thisMonth)
+        #expect(ahead.pace.map(\.isOver) == [false])
+        #expect(ahead.pace.map { $0.topUp(dayOfMonth: 15, daysInMonth: 31) } == [0])
+        #expect(ahead.insights.allSatisfy { $0.categoryId == nil })
+
+        let behind = engine(dining, budget: [budget("dine", "Dining", budgeted: 20000, spent: -12000, carryover: -9000)])
+            .overview(.thisMonth)
+        #expect(behind.insights.contains(.overspent(categoryId: "dine", name: "Dining", over: 1000)))
     }
 }

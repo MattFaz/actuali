@@ -171,7 +171,7 @@ struct BudgetTransferSheet: View {
     /// offset part of the rolled-over overspending, and the breakdown must
     /// never show more than the "Amount to cover" total above it.
     private var rolledOverAmount: Int {
-        guard let category = context.category else { return 0 }
+        guard let category = context.category, context.topUp == nil else { return 0 }
         return min(abs(category.rolledOverOverspending), abs(category.available))
     }
 
@@ -256,7 +256,7 @@ struct BudgetTransferSheet: View {
                     }
                 }
             }
-            .navigationTitle(isCovering ? String(localized: "Cover Overspending") : String(localized: "Move Money"))
+            .navigationTitle(isCovering && context.topUp == nil ? String(localized: "Cover Overspending") : String(localized: "Move Money"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -3509,11 +3509,14 @@ final class BudgetDatabase: Sendable {
         try await dbQueue.read { db in
             let rows = try Row.fetchAll(db, sql: """
             SELECT
-                t.id, t.isParent, t.isChild, t.acct, t.category, t.amount,
+                t.id, t.isParent, t.isChild, t.acct, t.amount,
                 t.notes, t.date, t.imported_description,
                 t.schedule,
                 t.transferred_id, t.cleared, t.reconciled, t.sort_order,
-                t.tombstone, t.parent_id,
+                t.tombstone, t.parent_id, t.starting_balance_flag,
+                -- A deleted category's transactions keep its old id on the
+                -- row; category_mapping points it at the surviving one.
+                COALESCE(cm.transferId, t.category) AS category,
                 -- Merged payees keep their old id on the row; Actual's
                 -- transaction view resolves it through payee_mapping, so
                 -- reports group and filter by the surviving payee.
@@ -3561,10 +3564,18 @@ final class BudgetDatabase: Sendable {
                     sortOrder: row["sort_order"],
                     importedPayee: row["imported_description"],
                     schedule: row["schedule"],
+                    startingBalanceFlag: (row["starting_balance_flag"] ?? 0) == 1,
                     transferAcct: row["transfer_acct"]
                 )
             }
         }
+    }
+
+    /// The rows behind a report figure, with display names. Reports count a
+    /// split's lines rather than its parent, so unlike `fetchTransactions(ids:)`
+    /// this returns the lines.
+    func fetchReportTransactions(ids: [String]) async throws -> [Transaction] {
+        try await fetchTransactions(ids: ids, query: Self.splitAwareTransactionSelect + " AND t.id")
     }
 
     /// Returns raw (id, type, metaJSON) triples for every non-tombstoned

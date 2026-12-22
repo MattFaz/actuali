@@ -89,11 +89,10 @@ enum InsightsGroupBy: String, CaseIterable, Identifiable, Sendable {
 /// A schedule's occurrences still to come, already resolved to dates.
 struct InsightsSchedule: Sendable, Equatable {
     let id: String
-    let name: String?
-    let accountId: String?
+    let accountId: String
     let transferAccountId: String?
     let amount: Int
-    let dates: [DayDate]
+    var dates: [DayDate]
 }
 
 struct InsightsData: Sendable {
@@ -141,9 +140,9 @@ struct InsightsPaceLine: Equatable, Sendable, Identifiable {
     let name: String
     let spent: Int
     let budgeted: Int
-    var transactions = 0
+    let transactions: Int
     /// What's left to spend, carryover included: negative when overspent.
-    var available = 0
+    let available: Int
 
     var id: String {
         categoryId
@@ -161,8 +160,14 @@ struct InsightsPaceLine: Equatable, Sendable, Identifiable {
         budgeted > 0 ? Double(spent) / Double(budgeted) : 0
     }
 
+    /// What there was to spend, carryover included, so being over agrees with
+    /// the balance on the Budget tab.
+    var funds: Int {
+        spent + available
+    }
+
     var isOver: Bool {
-        spent > budgeted
+        available < 0
     }
 
     var isEveryday: Bool {
@@ -171,8 +176,8 @@ struct InsightsPaceLine: Equatable, Sendable, Identifiable {
 }
 
 enum Insight: Equatable, Sendable {
-    /// At this month's rate the category passes its budget on `date`, `over`
-    /// cents over by month end.
+    /// At this month's rate the category's money runs out on `date`, `over`
+    /// cents short by month end.
     case onPaceToOverspend(categoryId: String, name: String, date: DayDate, over: Int)
     case overspent(categoryId: String, name: String, over: Int)
     /// Schedules due in the next 7 days and the money they move out (positive).
@@ -227,15 +232,10 @@ struct InsightsSpending: Equatable, Sendable {
 }
 
 struct InsightsTrend: Equatable, Sendable {
-    let categoryId: String?
-    let months: [(month: DayDate, amount: Int)]
+    let months: [InsightsMonthValue]
 
     var average: Int {
         months.isEmpty ? 0 : months.reduce(0) { $0 + $1.amount } / months.count
-    }
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.categoryId == rhs.categoryId && lhs.months.elementsEqual(rhs.months) { $0 == $1 }
     }
 }
 
@@ -319,7 +319,6 @@ struct InsightsForecast: Equatable, Sendable {
     let start: Int
     let end: Int
     let low: Int
-    let occurrences: Int
 }
 
 struct InsightsEngine: Sendable {
@@ -335,19 +334,33 @@ struct InsightsEngine: Sendable {
     let months: InsightsMonths
     private let categories: [String: Category]
     private let accountNames: [String: String]
-    /// Accounts in scope: the chosen ones, or every on-budget account.
-    let scope: Set<String>
+    /// Accounts in scope: every on-budget account.
+    private let scope: Set<String>
+    private let schedules: [InsightsSchedule]
     private let classified: [(transaction: Transaction, kind: Kind)]
 
-    init(data: InsightsData, accountIds: Set<String>? = nil) {
+    init(data: InsightsData) {
         self.data = data
         today = data.today
         months = InsightsMonths(rule: data.monthStartRule)
         categories = Dictionary(data.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         accountNames = Dictionary(data.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        let scope = accountIds.flatMap { $0.isEmpty ? nil : $0 }
-            ?? Set(data.accounts.filter { !$0.offBudget }.map(\.id))
+        let scope = Set(data.accounts.filter { !$0.offBudget }.map(\.id))
         self.scope = scope
+        // An occurrence entered ahead of its day is already in the balances,
+        // so it isn't still to come (as in `BalanceForecastEngine`).
+        var posted: [String: Set<Int>] = [:]
+        for transaction in data.transactions {
+            if let id = transaction.schedule {
+                posted[id, default: []].insert(transaction.date)
+            }
+        }
+        schedules = data.schedules.map { schedule in
+            guard let entered = posted[schedule.id] else { return schedule }
+            var schedule = schedule
+            schedule.dates.removeAll { entered.contains($0.yyyymmdd) }
+            return schedule
+        }
         let categories = categories
         classified = data.transactions.compactMap { transaction in
             Self.kind(of: transaction, scope: scope, categories: categories).map { (transaction, $0) }
@@ -423,25 +436,22 @@ struct InsightsEngine: Sendable {
         let days = today.monthEnd.day
         for line in pace {
             if line.isOver {
-                out.append(.overspent(categoryId: line.categoryId, name: line.name, over: line.spent - line.budgeted))
+                out.append(.overspent(categoryId: line.categoryId, name: line.name, over: -line.available))
             } else if line.isEveryday, line.spent > 0 {
                 let projected = line.spent * days / today.day
-                if projected > line.budgeted {
-                    // The day the month's daily rate crosses the budget.
-                    let crossDay = (line.budgeted * today.day + line.spent - 1) / line.spent
+                if projected > line.funds {
+                    // The day the month's daily rate uses up the money.
+                    let crossDay = (line.funds * today.day + line.spent - 1) / line.spent
                     let date = DayDate(year: today.year, month: today.month, day: min(max(crossDay, today.day), days))
                     out.append(.onPaceToOverspend(categoryId: line.categoryId, name: line.name, date: date,
-                                                  over: projected - line.budgeted))
+                                                  over: projected - line.funds))
                 }
             }
         }
         let week = today...today.adding(days: 6)
         var dueCount = 0
         var dueOut = 0
-        for schedule in data.schedules where schedule.amount < 0 {
-            if let account = schedule.accountId, !scope.contains(account) {
-                continue
-            }
+        for schedule in schedules where schedule.amount < 0 && scope.contains(schedule.accountId) {
             if let other = schedule.transferAccountId, scope.contains(other) {
                 continue
             }
@@ -539,9 +549,9 @@ struct InsightsEngine: Sendable {
                       categoryId == nil || (row.transaction.categoryId ?? Self.uncategorized) == categoryId else { return sum }
                 return sum - row.transaction.amount
             }
-            return (self.months.name(-back, from: today), amount)
+            return InsightsMonthValue(month: self.months.name(-back, from: today), amount: amount)
         }
-        return InsightsTrend(categoryId: categoryId, months: months)
+        return InsightsTrend(months: months)
     }
 
     /// Spending and income per day of the month holding `day`, up to today.
@@ -594,31 +604,18 @@ struct InsightsEngine: Sendable {
     }
 
     /// The balance of the accounts in scope at the end of this month (as the
-    /// month start setting draws it): today's
-    /// balance plus every scheduled occurrence from today on. A transfer
-    /// between two accounts in scope moves nothing.
+    /// month start setting draws it): today's balance plus every scheduled
+    /// occurrence from today on. A transfer between two accounts in scope
+    /// moves nothing.
     func forecast() -> InsightsForecast {
         let end = months.period(0, from: today).upperBound
         let start = data.accounts.filter { scope.contains($0.id) }.reduce(0) { $0 + $1.balance }
         var deltas: [DayDate: Int] = [:]
-        var occurrences = 0
-        for schedule in data.schedules {
-            let fromIn = schedule.accountId.map(scope.contains) ?? false
-            let toIn = schedule.transferAccountId.map(scope.contains) ?? false
-            let amount: Int
-            if fromIn, toIn {
-                amount = 0
-            } else if fromIn {
-                amount = schedule.amount
-            } else if toIn {
-                amount = -schedule.amount
-            } else if schedule.accountId == nil {
-                amount = schedule.amount
-            } else {
-                continue
-            }
+        for schedule in schedules {
+            let out = scope.contains(schedule.accountId) ? schedule.amount : 0
+            let into = schedule.transferAccountId.map(scope.contains) == true ? -schedule.amount : 0
+            let amount = out + into
             for date in schedule.dates where date >= today && date <= end {
-                occurrences += 1
                 deltas[date, default: 0] += amount
             }
         }
@@ -628,7 +625,7 @@ struct InsightsEngine: Sendable {
             running += deltas[date] ?? 0
             low = min(low, running)
         }
-        return InsightsForecast(date: end, start: start, end: running, low: low, occurrences: occurrences)
+        return InsightsForecast(date: end, start: start, end: running, low: low)
     }
 }
 
