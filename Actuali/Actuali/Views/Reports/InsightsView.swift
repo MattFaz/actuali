@@ -61,6 +61,7 @@ struct InsightsView: View {
     let onShowDashboards: () -> Void
 
     @State private var page = Page.overview
+    @State private var chips = ScrollPosition(idType: Page.self)
     @State private var period = InsightsPeriod.thisMonth
     @State private var groupBy = InsightsGroupBy.category
     @State private var trendCategory: String?
@@ -177,28 +178,27 @@ struct InsightsView: View {
             }
             .padding(.horizontal, sideMargin)
             .padding(.top, 4)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(Page.allCases) { item in
-                            Button {
-                                page = item
-                            } label: {
-                                Text(item.title).filterChip(isSelected: page == item)
-                            }
-                            .buttonStyle(.plain)
-                            .id(item)
-                            .accessibilityIdentifier("insights.page.\(item.rawValue)")
-                            .accessibilityAddTraits(page == item ? .isSelected : [])
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Page.allCases) { item in
+                        Button {
+                            page = item
+                        } label: {
+                            Text(item.title).filterChip(isSelected: page == item)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("insights.page.\(item.rawValue)")
+                        .accessibilityAddTraits(page == item ? .isSelected : [])
                     }
-                    .padding(.vertical, 8)
                 }
-                .scrollIndicators(.hidden)
-                // A chip picked at the edge comes fully into view.
-                .onChange(of: page) { _, page in
-                    withAnimation { proxy.scrollTo(page) }
-                }
+                .scrollTargetLayout()
+                .padding(.vertical, 8)
+            }
+            .scrollIndicators(.hidden)
+            .scrollPosition($chips)
+            // A chip picked at the edge comes fully into view.
+            .onChange(of: page) { _, page in
+                withAnimation { chips.scrollTo(id: page, anchor: .center) }
             }
         }
     }
@@ -481,19 +481,13 @@ private struct MonthTap: ViewModifier {
                 GeometryReader { geometry in
                     Color.clear
                         .contentShape(Rectangle())
-                        .simultaneousGesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { drag in
-                                    let move = drag.translation
-                                    guard abs(move.width) > 6, abs(move.width) > abs(move.height) else { return }
-                                    selected = month(at: drag.location, proxy: proxy, geometry: geometry) ?? selected
-                                }
-                                .onEnded { drag in
-                                    guard abs(drag.translation.width) < 6, abs(drag.translation.height) < 6,
-                                          let month = month(at: drag.location, proxy: proxy, geometry: geometry) else { return }
-                                    selected = month == selected ? nil : month
-                                }
-                        )
+                        .onTapGesture { location in
+                            guard let month = month(at: location, proxy: proxy, geometry: geometry) else { return }
+                            selected = month == selected ? nil : month
+                        }
+                        .gesture(SidewaysPan { location in
+                            selected = month(at: location, proxy: proxy, geometry: geometry) ?? selected
+                        })
                 }
             }
     }
@@ -505,6 +499,39 @@ private struct MonthTap: ViewModifier {
         let x = min(max(location.x - geometry[frame].origin.x, 0), geometry[frame].width - 1)
         guard let date: Date = proxy.value(atX: x) else { return nil }
         return MonthStartRule.calendar.dateInterval(of: .month, for: date)?.start
+    }
+}
+
+/// A drag that begins only when it's mostly sideways. A SwiftUI drag either
+/// holds the page still under an up or down swipe or loses to its scrolling.
+private struct SidewaysPan: UIGestureRecognizerRepresentable {
+    let onMove: (CGPoint) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let velocity = (recognizer as? UIPanGestureRecognizer)?.velocity(in: recognizer.view) else { return false }
+            return abs(velocity.x) > abs(velocity.y)
+        }
+
+        func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool {
+            true
+        }
+    }
+
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        if recognizer.state == .began || recognizer.state == .changed {
+            onMove(context.converter.localLocation)
+        }
     }
 }
 
