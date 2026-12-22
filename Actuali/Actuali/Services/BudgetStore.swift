@@ -11551,3 +11551,51 @@ extension BudgetStore {
         UserDefaults.standard.set(plan.base, forKey: baseKey)
     }
 }
+
+// MARK: - Saved Insights reports
+
+/// Rows are written only when the user changes a report (`SavedReports`).
+extension BudgetStore {
+    func fetchInsightsReports() async throws -> SavedReportList {
+        guard let database else { return SavedReportList() }
+        return try await SavedReports.list(
+            rows: database.fetchPreferenceRows(prefix: SavedReports.prefix),
+            layout: database.fetchPreference(id: SavedReports.layoutKey)
+        )
+    }
+
+    /// Adds or updates a report. A new one goes last.
+    func saveInsightsReport(_ report: SavedReport) async throws {
+        guard let database, let syncClient else { throw SyncError.notConfigured }
+        let rows = try await database.fetchPreferenceRows(prefix: SavedReports.prefix)
+        let existing = rows[report.id] ?? nil
+        let value = try SavedReports.encode(existing: existing, report: report)
+        guard value != existing else { return }
+        var writes: [(key: String, value: String?)] = [(SavedReports.prefix + report.id, value)]
+        if existing == nil {
+            let layout = try await database.fetchPreference(id: SavedReports.layoutKey)
+            let order = SavedReports.order(rows: rows, layout: layout).filter { $0 != report.id } + [report.id]
+            if let newLayout = try SavedReports.encodeLayout(existing: layout, ids: order) {
+                writes.append((SavedReports.layoutKey, newLayout))
+            }
+        }
+        try await syncClient.setPreferences(writes)
+    }
+
+    /// Clears the report's row, so the delete syncs.
+    func deleteInsightsReport(id: String) async throws {
+        guard let syncClient else { throw SyncError.notConfigured }
+        try await syncClient.setPreference(key: SavedReports.prefix + id, value: nil)
+    }
+
+    /// Moves a report one place up or down the list.
+    func moveInsightsReport(id: String, up: Bool) async throws {
+        guard let database, let syncClient else { throw SyncError.notConfigured }
+        let rows = try await database.fetchPreferenceRows(prefix: SavedReports.prefix)
+        let layout = try await database.fetchPreference(id: SavedReports.layoutKey)
+        let visible = SavedReports.list(rows: rows, layout: layout).reports.map(\.id)
+        guard let order = SavedReports.moved(SavedReports.order(rows: rows, layout: layout), visible: visible, id: id, up: up),
+              let value = try SavedReports.encodeLayout(existing: layout, ids: order) else { return }
+        try await syncClient.setPreference(key: SavedReports.layoutKey, value: value)
+    }
+}

@@ -1,8 +1,8 @@
-# Shared report setups (proposal, v1)
+# Shared report setups (v1)
 
-Status: proposal for discussion. Nothing reads or writes these rows yet.
+The format Actuali and Actua share for saved Insights reports. Both apps read and write these rows. Actua's copy of this contract is `docs/SHARED_REPORTS_FORMAT.md`; change both together.
 
-Actua (the Android client) is adding Insights: ready-made reports worked out on the device from transactions, budgets, accounts and schedules ([azimul-kabir/actua#2203](https://github.com/azimul-kabir/actua/issues/2203)). Their numbers need no sync, because everything they're computed from already syncs. Only their setup does: which reports exist, their filters and their order. This page proposes one format for that setup, so a report set up in one app shows up in the other. Actua tracks its side in [azimul-kabir/actua#2204](https://github.com/azimul-kabir/actua/issues/2204).
+Both apps have Insights: ready-made reports worked out on the device from transactions, budgets, accounts and schedules ([azimul-kabir/actua#2203](https://github.com/azimul-kabir/actua/issues/2203)). Their numbers need no sync, because everything they're computed from already syncs. Only their setup does: which reports exist, their filters and their order. This page sets one format for that setup, so a report set up in one app shows up in the other.
 
 ## Where it lives
 
@@ -67,11 +67,16 @@ The two apps can draw them their own way, but the numbers should agree. Both app
 - Keep a value under about 2 KB.
 - Whether a device shows these reports or Actual's dashboards is a device setting, never synced.
 
-## Open questions
+## Settled in v1
 
-1. Is `actuali:report:` free, or does Actuali plan something else under it?
-2. Is the type list right? An Actuali-only type can be added; the other app keeps the row and skips it.
-3. Should `range` follow each app's month start day setting, or always use calendar months? Actua's Insights follows it, except in `budget-pace`.
-4. Which types use `range`? In Actua today only cash flow, `spending` and `top-payees` do; the rest always show this month or the last 12.
-5. What is the previous period of a fixed range: the same number of days, or of months?
-6. Are `updated` and the 2 KB limit needed? Sync already orders the writes, so nothing here reads `updated`, and about 45 category ids fill 2 KB.
+Both apps do the same here:
+
+- `range` follows the month start setting, like the rest of Insights. `budget-pace` stays on calendar months.
+- Only `cash-flow`, `spending` and `top-payees` use `range`. Without one they show this month.
+- `categories` narrows `spending`, `spending-calendar` and `top-payees`, and picks the category for `category-trend`. Other types ignore it.
+- `accounts` applies to every type except `budget-pace`.
+- `last-month` compares with the whole month before it. A fixed range compares with the same number of days just before it.
+- A report whose `type`, `range`, `groupBy` or `compare` an app doesn't know shows a "can't show this report" card that can be moved or deleted but not edited.
+- `updated` is written but never read. The 2 KB limit isn't enforced.
+- Adding a report writes its row and the layout together. An id leaves the layout only once its report is deleted.
+- A fixed range set by another app is shown and kept, but the editors only offer the relative ones.

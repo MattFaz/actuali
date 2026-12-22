@@ -111,6 +111,50 @@ struct InsightsEngineTests {
         #expect(InsightsCashFlow(income: 0, spent: 100).savingsRate == nil)
     }
 
+    @Test func aSavedReportNarrowsToItsAccountsAndCategories() {
+        let e = engine([
+            tx(20_261_202, -5000, "food", payee: "Market"),
+            tx(20_261_203, -2000, "dine", payee: "Cafe"),
+            tx(20_261_204, -300, "dine", account: "card", payee: "Bar"),
+            tx(20_261_205, -700, "dine", account: "inv", payee: "Club"),
+            tx(20_261_206, -900),
+            tx(20_261_103, -1500, "dine", payee: "Cafe"),
+        ])
+        func spent(_ report: SavedReport) -> InsightsSpending? {
+            guard case .spending(let spending) = e.result(for: report) else { return nil }
+            return spending
+        }
+        let dining = spent(SavedReport(id: "r", type: .spending, categoryIds: ["dine"]))
+        #expect(dining?.total == 2300)
+        #expect(dining?.changes.isEmpty == true)
+        #expect(spent(SavedReport(id: "r", type: .spending, accountIds: ["card", "inv"], comparePrevious: true))?.total == 1000)
+        #expect(spent(SavedReport(id: "r", type: .spending, categoryIds: ["dine"], comparePrevious: true))?.changes.first?.delta == 800)
+        guard case .payees(let payees) = e.result(for: SavedReport(id: "r", type: .topPayees, categoryIds: ["dine"])) else {
+            Issue.record("no payees")
+            return
+        }
+        #expect(payees.map(\.name) == ["Cafe", "Bar"])
+        #expect(e.result(for: SavedReport(id: "r", type: nil)) == nil)
+    }
+
+    @Test func savedNetWorthTrendAndForecastFollowTheirSetup() {
+        let e = engine([tx(20_261_202, -5000, "food"), tx(20_261_203, -2000, "dine")],
+                       schedules: [schedule("s", "card", -1000, [2]), schedule("t", "chq", -4000, [3])])
+        guard case .netWorth(let all) = e.result(for: SavedReport(id: "r", type: .netWorth)),
+              case .netWorth(let card) = e.result(for: SavedReport(id: "r", type: .netWorth, accountIds: ["card"])),
+              case .trend(let trend) = e.result(for: SavedReport(id: "r", type: .categoryTrend, categoryIds: ["dine", "food"])),
+              case .forecast(let forecast) = e.result(for: SavedReport(id: "r", type: .balanceForecast, accountIds: ["card"])) else {
+            Issue.record("wrong result")
+            return
+        }
+        #expect(all.total == 412_000 - 129_000 + 2_240_000)
+        #expect(card.total == -129_000)
+        #expect(card.accounts.map(\.id) == ["card"])
+        // Only the first category is the trend's.
+        #expect(trend.months.last?.amount == 2000)
+        #expect(forecast.end == -130_000)
+    }
+
     @Test func overviewComparesDailySpendingAndListsSixMonths() {
         let o = engine([tx(20_261_210, -15000, "food"), tx(20_261_110, -30000, "food")]).overview(.thisMonth)
         #expect(o.dailyAverage == 1000)

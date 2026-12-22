@@ -1688,12 +1688,19 @@ actor SyncClient {
     /// Emits CRDT messages, applies locally, updates the Merkle tree, and pushes to server in background.
     /// Passing `value: nil` sets the preference value to null / clears it.
     func setPreference(key: String, value: String?) async throws {
+        try await setPreferences([(key, value)])
+    }
+
+    /// Writes several `preferences` rows in one transaction, so none lands without the others.
+    func setPreferences(_ rows: [(key: String, value: String?)]) async throws {
         guard let database else { throw SyncError.notConfigured }
 
-        logger.debug("setPreference() - key: \(key, privacy: .public)")
-
-        let fields: [(column: String, value: (any Sendable)?)] = [("value", value)]
-        let messages = try await messageGenerator.messages(dataset: "preferences", row: key, fields: fields)
+        var messages: [CRDTMessage] = []
+        for (key, value) in rows {
+            logger.debug("setPreferences() - key: \(key, privacy: .public)")
+            let fields: [(column: String, value: (any Sendable)?)] = [("value", value)]
+            messages += try await messageGenerator.messages(dataset: "preferences", row: key, fields: fields)
+        }
 
         for msg in try database.applyMessagesAndInsertMessages(messages) {
             merkle = merkle.inserting(msg.timestamp)

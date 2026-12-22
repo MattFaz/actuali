@@ -334,18 +334,23 @@ struct InsightsEngine: Sendable {
     let months: InsightsMonths
     private let categories: [String: Category]
     private let accountNames: [String: String]
-    /// Accounts in scope: every on-budget account.
+    /// The accounts a report is narrowed to, or nil for the usual ones.
+    private let chosen: Set<String>?
+    /// Accounts in scope: the chosen ones, or every on-budget account.
     private let scope: Set<String>
     private let schedules: [InsightsSchedule]
     private let classified: [(transaction: Transaction, kind: Kind)]
 
-    init(data: InsightsData) {
+    /// `accountIds` and `categoryIds` narrow the reports; empty means no
+    /// narrowing. Balances and budget pace ignore the categories.
+    init(data: InsightsData, accountIds: [String] = [], categoryIds: [String] = []) {
         self.data = data
         today = data.today
         months = InsightsMonths(rule: data.monthStartRule)
         categories = Dictionary(data.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         accountNames = Dictionary(data.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        let scope = Set(data.accounts.filter { !$0.offBudget }.map(\.id))
+        chosen = accountIds.isEmpty ? nil : Set(accountIds)
+        let scope = chosen ?? Set(data.accounts.filter { !$0.offBudget }.map(\.id))
         self.scope = scope
         // An occurrence entered ahead of its day is already in the balances,
         // so it isn't still to come (as in `BalanceForecastEngine`).
@@ -362,9 +367,19 @@ struct InsightsEngine: Sendable {
             return schedule
         }
         let categories = categories
+        let onlyCategories = categoryIds.isEmpty ? nil : Set(categoryIds)
         classified = data.transactions.compactMap { transaction in
-            Self.kind(of: transaction, scope: scope, categories: categories).map { (transaction, $0) }
+            if let onlyCategories, !onlyCategories.contains(transaction.categoryId ?? "") {
+                return nil
+            }
+            return Self.kind(of: transaction, scope: scope, categories: categories).map { (transaction, $0) }
         }
+    }
+
+    /// The same budget through a saved report's accounts and categories.
+    func narrowed(accountIds: [String], categoryIds: [String]) -> InsightsEngine {
+        accountIds.isEmpty && categoryIds.isEmpty ? self
+            : InsightsEngine(data: data, accountIds: accountIds, categoryIds: categoryIds)
     }
 
     private static func kind(of t: Transaction, scope: Set<String>, categories: [String: Category]) -> Kind? {
@@ -572,14 +587,18 @@ struct InsightsEngine: Sendable {
     }
 
     func topPayees(_ period: InsightsPeriod, count: Int = 5) -> [InsightsSlice] {
-        Array(spending(period.range(today: today, rule: data.monthStartRule), previous: nil, by: .payee).slices.prefix(count))
+        topPayees(period.range(today: today, rule: data.monthStartRule), count: count)
     }
 
-    /// Net worth across every open account (and closed ones still holding a
-    /// balance). Past month ends are walked back from today's balances by the
+    func topPayees(_ range: ClosedRange<DayDate>, count: Int = 5) -> [InsightsSlice] {
+        Array(spending(range, previous: nil, by: .payee).slices.prefix(count))
+    }
+
+    /// Net worth across the chosen accounts, or every open one (and closed
+    /// ones still holding a balance). Past month ends are walked back from today's balances by the
     /// transactions dated after them, so they agree with the balances shown.
     func netWorth(count: Int = 12) -> InsightsNetWorth {
-        let accounts = data.accounts.filter { !$0.closed || $0.balance != 0 }
+        let accounts = data.accounts.filter { chosen?.contains($0.id) ?? (!$0.closed || $0.balance != 0) }
         let ids = Set(accounts.map(\.id))
         let total = accounts.reduce(0) { $0 + $1.balance }
         let history = data.transactions.filter { ids.contains($0.accountId) && !$0.tombstone && !$0.isParent }
