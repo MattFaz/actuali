@@ -92,6 +92,42 @@ final class InsightsUITests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 5))
     }
 
+    /// A chart picks a month on a tap or a sideways slide, and leaves an up or
+    /// down swipe to the page.
+    @MainActor
+    func testAChartPicksMonthsWithoutHoldingThePage() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-loadDemoData", "-reports.showInsights", "YES"]
+        app.launch()
+        app.tabBars.buttons["Reports"].tap()
+        let savedPage = app.buttons["insights.page.saved"]
+        XCTAssertTrue(savedPage.waitForExistence(timeout: 15), "Insights did not open")
+        savedPage.tap()
+        let empty = app.staticTexts["No Saved Reports"]
+        if !empty.waitForExistence(timeout: 5) {
+            savedPage.tap()
+        }
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(savedPage.frame.maxX, app.frame.maxX, "the picked chip is cut off")
+
+        app.buttons["insights.page.netWorth"].tap()
+        let title = app.staticTexts["Assets"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        // The chart is hidden from accessibility; it ends just above this row.
+        let chart = title.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 60, dy: -80))
+        let months = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[A-Z][a-z]+ 20[0-9]{2}"))
+        XCTAssertEqual(months.count, 0)
+        chart.tap()
+        XCTAssertTrue(months.firstMatch.waitForExistence(timeout: 3), "a tap did not pick a month")
+        let tapped = months.firstMatch.label
+        chart.press(forDuration: 0.05, thenDragTo: chart.withOffset(CGVector(dx: 180, dy: 0)))
+        XCTAssertNotEqual(months.firstMatch.label, tapped, "a slide did not move the pick")
+
+        let before = title.frame.minY
+        chart.press(forDuration: 0.05, thenDragTo: chart.withOffset(CGVector(dx: 0, dy: -150)))
+        XCTAssertLessThan(title.frame.minY, before - 50, "a swipe on the chart did not scroll the page")
+    }
+
     @MainActor
     private func addReport(_ app: XCUIApplication, name: String) {
         let add = app.buttons["insights.saved.add"]
