@@ -83,6 +83,72 @@ struct BudgetDatabaseReportsFetchTests {
         #expect(txns.first { $0.id == "t-none" }?.payeeId == nil)
     }
 
+    /// Insights leaves opening balances out of income, so the flag has to
+    /// reach it.
+    @Test func carriesTheStartingBalanceFlag() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+
+        try await db.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+                INSERT INTO transactions (id, acct, amount, date, starting_balance_flag) VALUES
+                    ('opening', 'acct-1', 100000, 20260601, 1),
+                    ('zero',    'acct-1',    500, 20260602, 0),
+                    ('null',    'acct-1',    500, 20260602, NULL);
+            """)
+        }
+
+        let txns = try await db.fetchTransactionsForReports()
+        #expect(txns.filter(\.startingBalanceFlag).map(\.id) == ["opening"])
+    }
+
+    /// Deleting a category moves its transactions through category_mapping and
+    /// leaves the old id on the row, as merging does for payees.
+    @Test func resolvesDeletedCategoryThroughMapping() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+
+        try await db.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+                INSERT INTO categories (id, name) VALUES ('cat-kept', 'Food');
+                INSERT INTO category_mapping (id, transferId) VALUES
+                    ('cat-kept', 'cat-kept'),
+                    ('cat-gone', 'cat-kept');
+                INSERT INTO transactions (id, acct, category, amount, date) VALUES
+                    ('t-old',      'acct-1', 'cat-gone',     -550, 20260601),
+                    ('t-new',      'acct-1', 'cat-kept',     -450, 20260602),
+                    ('t-unmapped', 'acct-1', 'cat-unmapped', -100, 20260603),
+                    ('t-none',     'acct-1', NULL,           -100, 20260603);
+            """)
+        }
+
+        let txns = try await db.fetchTransactionsForReports()
+        let categories = Dictionary(uniqueKeysWithValues: txns.map { ($0.id, $0.categoryId) })
+        #expect(categories == ["t-old": "cat-kept", "t-new": "cat-kept", "t-unmapped": "cat-unmapped", "t-none": nil])
+    }
+
+    /// A report figure's transactions open as the lines it counted: a split's
+    /// children, under the parent's payee.
+    @Test func reportTransactionsIncludeSplitLines() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+
+        try await db.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+                INSERT INTO payees (id, name) VALUES ('payee-shop', 'Shop');
+                INSERT INTO payee_mapping (id, targetId) VALUES ('payee-shop', 'payee-shop');
+                INSERT INTO transactions (id, acct, description, amount, date, isParent, isChild, parent_id) VALUES
+                    ('parent', 'acct-1', 'payee-shop', -10000, 20260602, 1, 0, NULL),
+                    ('c1',     'acct-1', NULL,          -6000, 20260602, 0, 1, 'parent'),
+                    ('c2',     'acct-1', NULL,          -4000, 20260602, 0, 1, 'parent');
+            """)
+        }
+
+        let rows = try await db.fetchReportTransactions(ids: ["c1"])
+        #expect(rows.map(\.id) == ["c1"])
+        #expect(rows.first?.payeeName == "Shop")
+    }
+
     @Test func excludesSplitParentsAndOrphanedChildren() async throws {
         let (db, url) = try await makeDatabase()
         defer { cleanup(url) }

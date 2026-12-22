@@ -6,10 +6,15 @@ import SwiftUI
 struct BudgetTransferContext: Identifiable {
     let category: CategoryBudget?
     let budget: BudgetMonth
+    /// Money to bring in to a category that isn't overspent yet, such as
+    /// Insights' top-up for one on pace to run out: the sheet then covers
+    /// this rather than moving the category's balance out.
+    var topUp: Int?
 
-    init(category: CategoryBudget, budget: BudgetMonth) {
+    init(category: CategoryBudget, budget: BudgetMonth, topUp: Int? = nil) {
         self.category = category
         self.budget = budget
+        self.topUp = topUp
     }
 
     init(toBudgetIn budget: BudgetMonth) {
@@ -22,7 +27,7 @@ struct BudgetTransferContext: Identifiable {
     }
 
     var amount: Int {
-        category?.available ?? budget.toBudget ?? 0
+        topUp.map { -$0 } ?? category?.available ?? budget.toBudget ?? 0
     }
 
     /// Covering ranks sources that can fully solve the problem first, then
@@ -72,7 +77,7 @@ struct BudgetTransferContext: Identifiable {
 
     var canUseToBudget: Bool {
         guard let category, let toBudget = budget.toBudget else { return false }
-        return category.available < 0 ? toBudget > 0 : true
+        return amount < 0 ? toBudget > 0 : true
     }
 }
 
@@ -166,7 +171,7 @@ struct BudgetTransferSheet: View {
     /// offset part of the rolled-over overspending, and the breakdown must
     /// never show more than the "Amount to cover" total above it.
     private var rolledOverAmount: Int {
-        guard let category = context.category else { return 0 }
+        guard let category = context.category, context.topUp == nil else { return 0 }
         return min(abs(category.rolledOverOverspending), abs(category.available))
     }
 
@@ -186,10 +191,10 @@ struct BudgetTransferSheet: View {
                 if isCovering, let category = context.category {
                     Section {
                         LabeledContent(String(localized: "Amount to cover")) {
-                            Text(budgetStore.displayBalance(abs(category.available)))
-                                .foregroundStyle(.red)
+                            Text(budgetStore.displayBalance(abs(context.amount)))
+                                .foregroundStyle(context.topUp == nil ? .red : .primary)
                         }
-                        if currentMonthShortfall > 0 {
+                        if context.topUp == nil, currentMonthShortfall > 0 {
                             LabeledContent(String(localized: "This month")) {
                                 Text(budgetStore.displayBalance(currentMonthShortfall))
                             }
@@ -231,7 +236,7 @@ struct BudgetTransferSheet: View {
                     Text(isCovering ? String(localized: "Cover from") : String(localized: "Move to"))
                 } footer: {
                     if let category = context.category {
-                        Text(isCovering
+                        Text(isCovering && category.available < 0
                             ? "\(category.categoryName) is overspent by \(budgetStore.displayBalance(abs(category.available))) in \(MonthPicker.title(for: category.month))."
                             : "\(category.categoryName) has \(budgetStore.displayBalance(category.available)) available in \(MonthPicker.title(for: category.month)).")
                     }
@@ -251,7 +256,7 @@ struct BudgetTransferSheet: View {
                     }
                 }
             }
-            .navigationTitle(isCovering ? String(localized: "Cover Overspending") : String(localized: "Move Money"))
+            .navigationTitle(isCovering && context.topUp == nil ? String(localized: "Cover Overspending") : String(localized: "Move Money"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
