@@ -104,10 +104,11 @@ struct BudgetDatabaseRulesTests {
           ('acct-on', 'Checking', 0), ('acct-off', 'Mortgage', 1);
         INSERT INTO categories (id, name, cat_group) VALUES ('cat-food', 'Food', 'grp-daily');
         INSERT INTO payees (id, name) VALUES ('payee-1', 'Woolworths');
+        INSERT INTO rules (id, conditions_op, conditions, actions) VALUES ('r-1', 'and', '[]', '[]');
         """)
         defer { cleanup(path) }
 
-        let context = try database.ruleContext()
+        let context = try database.prepareRulesSnapshot().context
 
         #expect(context.offBudgetAccountIds == ["acct-off"])
         #expect(context.categoryGroupIds["cat-food"] == "grp-daily")

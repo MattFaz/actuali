@@ -109,15 +109,6 @@ enum CompactBalanceTone: Equatable {
             self = .positive
         }
     }
-
-    var accessibilityStatus: String {
-        switch self {
-        case .negative: "negative"
-        case .zero: "zero"
-        case .positive: "positive"
-        case .masked: "hidden"
-        }
-    }
 }
 
 struct CompactBudgetTableLayout: Equatable {

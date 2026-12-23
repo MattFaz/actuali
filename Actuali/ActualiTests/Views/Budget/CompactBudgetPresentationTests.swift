@@ -274,7 +274,6 @@ struct CompactBudgetPresentationTests {
         #expect(CompactBalanceTone(amount: -1, isMasked: true) == .masked)
         #expect(CompactBalanceTone(amount: 0, isMasked: true) == .masked)
         #expect(CompactBalanceTone(amount: 1, isMasked: true) == .masked)
-        #expect(CompactBalanceTone(amount: 1, isMasked: true).accessibilityStatus == "hidden")
     }
 
     @Test func compactDisplayLabelsLocalizeWithoutChangingStableIdentities() {

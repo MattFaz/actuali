@@ -185,14 +185,6 @@ enum ScheduleDescription {
         return weekdays[code].map { weekdayName($0, locale: locale) } ?? code
     }
 
-    static func shortMonthName(_ month: Int, locale: Locale = .current) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = locale
-        let names = calendar.shortMonthSymbols
-        let index = month - 1
-        return names.indices.contains(index) ? names[index] : ""
-    }
-
     /// Locale-formatted medium date, matching how transaction rows read.
     static func mediumDate(_ day: DayDate, locale: Locale = .current) -> String {
         var style = Date.FormatStyle(date: .abbreviated, time: .omitted)

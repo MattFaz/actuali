@@ -101,6 +101,48 @@ struct SyncClientOfflineWriteTests {
         accountId: "acct-1", externalAccountId: "external-acct-1", source: "simpleFin"
     )
 
+    /// One downloaded transaction through the path a bank sync takes.
+    /// Returns whether its row was inserted.
+    private func importFromBank(
+        _ transaction: Transaction,
+        maxOccurrences: Int = 1,
+        with syncClient: SyncClient,
+        link: ExpectedBankSyncLink = expectedBankSyncLink
+    ) async throws -> Bool {
+        let rules = try await syncClient.prepareRules()
+        let prepared = try #require(await syncClient.prepareBankSyncTransaction(transaction, prepared: rules))
+        let result = try await syncClient.materializeBankSync(
+            updates: [],
+            inserts: [PreparedBankSyncInsert(
+                transaction: prepared.transaction,
+                messages: prepared.messages,
+                pendingPayees: prepared.pendingPayees,
+                maxLiveFinancialIdOccurrences: maxOccurrences
+            )],
+            openingInsert: nil,
+            openingUpdate: nil,
+            expectedLink: link,
+            preparedRulesFingerprint: rules.fingerprint
+        )
+        return result.inserted.map(\.id) == [transaction.id]
+    }
+
+    /// Matched transactions through the same path. Returns how many changed.
+    private func applyBankUpdates(
+        _ updates: [BankSyncUpdate],
+        with syncClient: SyncClient,
+        link: ExpectedBankSyncLink = expectedBankSyncLink
+    ) async throws -> Int {
+        try await syncClient.materializeBankSync(
+            updates: updates,
+            inserts: [],
+            openingInsert: nil,
+            openingUpdate: nil,
+            expectedLink: link,
+            preparedRulesFingerprint: syncClient.prepareRules().fingerprint
+        ).updatedIds.count
+    }
+
     /// transactions and messages_crdt normally come from the downloaded budget
     /// file, so create them with the upstream schema.
     private func makeDatabase() async throws -> (BudgetDatabase, URL) {
@@ -403,7 +445,6 @@ struct SyncClientOfflineWriteTests {
         let (database, path) = try await makeDatabase()
         defer { cleanup(path) }
         let syncClient = try await makeSyncClient(database: database)
-        let prepared = try await syncClient.prepareRules()
 
         let first: Transaction = {
             var value = transaction(id: "tx-bank-occurrence-1")
@@ -421,18 +462,9 @@ struct SyncClientOfflineWriteTests {
             return value
         }()
 
-        #expect(try await syncClient.createBankSyncTransaction(
-            first, maxLiveFinancialIdOccurrences: 2, prepared: prepared,
-            expectedLink: Self.expectedBankSyncLink
-        ) == .inserted(first.id))
-        #expect(try await syncClient.createBankSyncTransaction(
-            second, maxLiveFinancialIdOccurrences: 2, prepared: prepared,
-            expectedLink: Self.expectedBankSyncLink
-        ) == .inserted(second.id))
-        #expect(try await syncClient.createBankSyncTransaction(
-            third, maxLiveFinancialIdOccurrences: 2, prepared: prepared,
-            expectedLink: Self.expectedBankSyncLink
-        ) == .duplicate)
+        #expect(try await importFromBank(first, maxOccurrences: 2, with: syncClient))
+        #expect(try await importFromBank(second, maxOccurrences: 2, with: syncClient))
+        #expect(try await !importFromBank(third, maxOccurrences: 2, with: syncClient))
 
         #expect(try await database.dbQueueForTesting.read { db in
             try Int.fetchOne(db, sql: """
@@ -451,10 +483,8 @@ struct SyncClientOfflineWriteTests {
         try await database.dbQueueForTesting.write { db in
             try db.execute(sql: "DELETE FROM messages_crdt WHERE row = ?", arguments: [first.id])
         }
-        #expect(try await syncClient.createBankSyncTransaction(
-            first, maxLiveFinancialIdOccurrences: 1, prepared: prepared,
-            expectedLink: Self.expectedBankSyncLink
-        ) == .inserted(first.id))
+        // The row is already there, so only its messages are written again.
+        #expect(try await !importFromBank(first, with: syncClient))
         #expect(try await database.dbQueueForTesting.read { db in
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM messages_crdt WHERE row = ?", arguments: [first.id]) ?? 0
         } == first.syncableFields.count)
@@ -538,9 +568,7 @@ struct SyncClientOfflineWriteTests {
             Issue.record("Unknown state: \(state)")
         }
 
-        let applied = try await syncClient.applyBankSyncUpdates(
-            [update], expectedLink: Self.expectedBankSyncLink
-        )
+        let applied = try await applyBankUpdates([update], with: syncClient)
 
         #expect(applied == 0)
         #expect(try await database.dbQueueForTesting.read { db in
@@ -618,9 +646,7 @@ struct SyncClientOfflineWriteTests {
             importedIds: [candidate.importedId]
         )
         let plan = BankSyncReconciler.plan(candidates: [candidate], existing: window)
-        let applied = try await syncClient.applyBankSyncUpdates(
-            plan.updates, expectedLink: Self.expectedBankSyncLink
-        )
+        let applied = try await applyBankUpdates(plan.updates, with: syncClient)
 
         #expect(applied == 1)
         #expect(try await database.dbQueueForTesting.read { db in
@@ -661,9 +687,7 @@ struct SyncClientOfflineWriteTests {
         try await database.dbQueueForTesting.write { db in
             try db.execute(sql: "UPDATE transactions SET \(change) WHERE id = ?", arguments: [id])
         }
-        let applied = try await syncClient.applyBankSyncUpdates(
-            [update], expectedLink: Self.expectedBankSyncLink
-        )
+        let applied = try await applyBankUpdates([update], with: syncClient)
 
         #expect(applied == 0)
         #expect(try await database.dbQueueForTesting.read { db in
@@ -671,23 +695,19 @@ struct SyncClientOfflineWriteTests {
         } == -1234)
     }
 
-    @Test func standaloneBankAPIsRejectAStaleLinkWithoutWriting() async throws {
+    @Test func bankSyncWithAStaleLinkWritesNothing() async throws {
         let (database, path) = try await makeDatabase()
         defer { cleanup(path) }
         let syncClient = try await makeSyncClient(database: database)
         let staleLink = ExpectedBankSyncLink(
             accountId: "acct-1", externalAccountId: "stale-external-id", source: "simpleFin"
         )
-        let prepared = try await syncClient.prepareRules()
         var imported = transaction(id: "tx-stale-bank-api")
         imported.financialId = "financial-stale-bank-api"
         let importedId = imported.id
 
         await #expect(throws: BankSyncDatabaseError.bankSyncMaterializationStale) {
-            _ = try await syncClient.createBankSyncTransaction(
-                imported, maxLiveFinancialIdOccurrences: 1, prepared: prepared,
-                expectedLink: staleLink
-            )
+            _ = try await importFromBank(imported, with: syncClient, link: staleLink)
         }
 
         let existing = transaction(id: "tx-stale-bank-update")
@@ -713,7 +733,7 @@ struct SyncClientOfflineWriteTests {
             cleared: true
         )
         await #expect(throws: BankSyncDatabaseError.bankSyncMaterializationStale) {
-            _ = try await syncClient.applyBankSyncUpdates([update], expectedLink: staleLink)
+            _ = try await applyBankUpdates([update], with: syncClient, link: staleLink)
         }
 
         let counts = try await database.dbQueueForTesting.read { db in
@@ -931,24 +951,17 @@ struct SyncClientOfflineWriteTests {
         let (database, path) = try await makeDatabase()
         defer { cleanup(path) }
         let syncClient = try await makeSyncClient(database: database)
-        let prepared = try await syncClient.prepareRules()
 
         var accepted = transaction(id: "tx-bank-payee-accepted")
         accepted.financialId = "financial-payee-limit"
         accepted.payeeId = "payee-existing"
-        #expect(try await syncClient.createBankSyncTransaction(
-            accepted, maxLiveFinancialIdOccurrences: 1, prepared: prepared,
-            expectedLink: Self.expectedBankSyncLink
-        ) == .inserted(accepted.id))
+        #expect(try await importFromBank(accepted, with: syncClient))
 
         var rejected = transaction(id: "tx-bank-payee-rejected")
         rejected.financialId = accepted.financialId
         rejected.payeeId = nil
         rejected.payeeName = "Never Seen Payee"
-        #expect(try await syncClient.createBankSyncTransaction(
-            rejected, maxLiveFinancialIdOccurrences: 1, prepared: prepared,
-            expectedLink: Self.expectedBankSyncLink
-        ) == .duplicate)
+        #expect(try await !importFromBank(rejected, with: syncClient))
 
         let rejectedPayeeName = rejected.payeeName
         let acceptedId = accepted.id
