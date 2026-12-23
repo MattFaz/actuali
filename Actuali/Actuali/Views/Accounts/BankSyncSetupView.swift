@@ -337,7 +337,7 @@ struct AppleWalletSyncView: View {
             Task { await refreshWallet() }
         }
         .sheet(item: $linkTarget) { remote in
-            BankAccountLinkView(remote: remote)
+            BankAccountLinkView(remote: remote, staleWalletLinkIds: staleWalletLinkIds)
                 .environmentObject(budgetStore)
         }
         .confirmationDialog(
@@ -827,6 +827,7 @@ struct BankRemoteAccountRow: View {
 /// find theirs. A section for any list inside a navigation stack.
 struct BankAccountLinkChoices: View {
     let remote: BankSyncRemoteAccount
+    var staleWalletLinkIds: Set<String> = []
     var footer: String?
     /// Called with the budget account's id once a link succeeded and the
     /// screen that made it has closed.
@@ -835,13 +836,13 @@ struct BankAccountLinkChoices: View {
     var body: some View {
         Section {
             NavigationLink {
-                BankAccountLinkStep(step: .existing, remote: remote, onLinked: onLinked)
+                BankAccountLinkStep(step: .existing, remote: remote, staleWalletLinkIds: staleWalletLinkIds, onLinked: onLinked)
             } label: {
                 Label("An account already in my budget", systemImage: "link")
             }
             .accessibilityIdentifier("bankLink.existing")
             NavigationLink {
-                BankAccountLinkStep(step: .new, remote: remote, onLinked: onLinked)
+                BankAccountLinkStep(step: .new, remote: remote, staleWalletLinkIds: staleWalletLinkIds, onLinked: onLinked)
             } label: {
                 Label("A new account", systemImage: "plus.circle")
             }
@@ -868,6 +869,7 @@ private struct BankAccountLinkStep: View {
 
     let step: Step
     let remote: BankSyncRemoteAccount
+    let staleWalletLinkIds: Set<String>
     let onLinked: (String) -> Void
 
     @State private var newAccountOffBudget = false
@@ -956,14 +958,19 @@ private struct BankAccountLinkStep: View {
     }
 
     private var replaceableIds: Set<String> {
-        BankAccountLinkView.replaceableLinkedIds(budgetStore.bankSyncAccounts, for: remote.source)
+        BankAccountLinkView.replaceableLinkedIds(
+            budgetStore.bankSyncAccounts,
+            for: remote.source,
+            staleWalletLinkIds: staleWalletLinkIds
+        )
     }
 
     private var linkableAccounts: [Account] {
         BankAccountLinkView.linkableAccounts(
             accounts: budgetStore.accounts,
             linked: budgetStore.bankSyncAccounts,
-            remoteSource: remote.source
+            remoteSource: remote.source,
+            staleWalletLinkIds: staleWalletLinkIds
         )
     }
 
@@ -1001,6 +1008,8 @@ struct BankAccountLinkView: View {
     @Environment(\.dismiss) private var dismiss
 
     let remote: BankSyncRemoteAccount
+    /// The budget accounts whose Wallet account this device no longer has.
+    var staleWalletLinkIds: Set<String> = []
     /// Called with the budget account's id once a link succeeded, just before
     /// the sheet closes. Unlinking doesn't call it.
     var onLinked: ((String) -> Void)?
@@ -1011,7 +1020,7 @@ struct BankAccountLinkView: View {
     var body: some View {
         NavigationStack {
             List {
-                BankAccountLinkChoices(remote: remote) { accountId in
+                BankAccountLinkChoices(remote: remote, staleWalletLinkIds: staleWalletLinkIds) { accountId in
                     onLinked?(accountId)
                     dismiss()
                 }
@@ -1044,21 +1053,20 @@ struct BankAccountLinkView: View {
         }
     }
 
-    /// The budget accounts fed through Enable Banking.
-    nonisolated static func enableBankingLinkedIds(_ linked: [BankSyncAccount]) -> Set<String> {
-        replaceableLinkedIds(linked, for: .enableBanking)
-    }
-
     /// The budget accounts whose existing link can be replaced when linking a
     /// remote account of `remoteSource`. Enable Banking re-issues ids on
-    /// re-authorization, and FinanceKit issues different ids across devices.
+    /// re-authorization, so any of its links may be. Wallet ids only change
+    /// with the device, so only the links this device can't serve may be.
     nonisolated static func replaceableLinkedIds(
         _ linked: [BankSyncAccount],
-        for remoteSource: BankSyncSource
+        for remoteSource: BankSyncSource,
+        staleWalletLinkIds: Set<String> = []
     ) -> Set<String> {
         switch remoteSource {
-        case .enableBanking, .financeKit:
-            Set(linked.filter { $0.source == remoteSource }.map(\.id))
+        case .enableBanking:
+            Set(linked.filter { $0.source == .enableBanking }.map(\.id))
+        case .financeKit:
+            staleWalletLinkIds
         case .simpleFin:
             []
         }
@@ -1066,21 +1074,20 @@ struct BankAccountLinkView: View {
 
     /// Open accounts with no bank feed of their own. An account already linked
     /// to a different bridge account isn't offered — one feed per account.
-    /// Enable Banking and FinanceKit are the exceptions: re-authorizing or
-    /// migrating to a new device issues new account ids, so accounts linked
-    /// through the same source must stay replaceable. Any whose link has gone
-    /// stale come first; healthy ones come last, so one tap on a free account
-    /// never lands on a working link.
+    /// `replaceableLinkedIds` are the exception. The ones whose link has gone
+    /// stale come first; the healthy ones come last, so one tap on a free
+    /// account never lands on a working link. A missing Wallet account is
+    /// never stamped into the synced status, so its staleness is passed in.
     nonisolated static func linkableAccounts(
         accounts: [Account],
         linked: [BankSyncAccount],
-        remoteSource: BankSyncSource
+        remoteSource: BankSyncSource,
+        staleWalletLinkIds: Set<String> = []
     ) -> [Account] {
         let linkedIds = Set(linked.map(\.id))
         let open = accounts.filter { !$0.closed && !linkedIds.contains($0.id) }
-        let replaceableIds = replaceableLinkedIds(linked, for: remoteSource)
-        guard !replaceableIds.isEmpty else { return open }
-        let attentionIds = Set(linked.filter { replaceableIds.contains($0.id) && $0.needsAttention }.map(\.id))
+        let replaceableIds = replaceableLinkedIds(linked, for: remoteSource, staleWalletLinkIds: staleWalletLinkIds)
+        let attentionIds = staleWalletLinkIds.union(linked.filter(\.needsAttention).map(\.id))
         let replaceableOpen = accounts.filter { !$0.closed && replaceableIds.contains($0.id) }
         return replaceableOpen.filter { attentionIds.contains($0.id) }
             + open

@@ -134,43 +134,39 @@ struct BankSyncSetupViewTests {
     }
 
     @Test func onlyEnableBankingLinksAreMarkedAsReplaced() {
-        let ids = BankAccountLinkView.enableBankingLinkedIds([
+        let ids = BankAccountLinkView.replaceableLinkedIds([
             link("ok", source: "enableBanking"),
             link("stale", source: "enableBanking", status: "reauth-required"),
             link("sf", source: "simpleFin"),
-        ])
+        ], for: .enableBanking)
         #expect(ids == ["ok", "stale"])
     }
 
-    @Test func financeKitRemoteAllowsReplacingExistingFinanceKitLinks() {
-        let result = BankAccountLinkView.linkableAccounts(
-            accounts: [
-                account("free"),
-                account("wallet-ok"),
-                account("wallet-stale"),
-                account("sf"),
-                account("eb"),
-                account("closed", closed: true),
-            ],
-            linked: [
-                link("wallet-ok", source: "financeKit"),
-                link("wallet-stale", source: "financeKit", status: "account-missing"),
-                link("sf", source: "simpleFin"),
-                link("eb", source: "enableBanking"),
-            ],
-            remoteSource: .financeKit
-        )
-        #expect(result.map(\.id) == ["wallet-stale", "free", "wallet-ok"])
-        #expect(
-            BankAccountLinkView.replaceableLinkedIds(
-                [
-                    link("wallet-ok", source: "financeKit"),
-                    link("sf", source: "simpleFin"),
-                    link("eb", source: "enableBanking"),
-                ],
-                for: .financeKit
-            ) == ["wallet-ok"]
-        )
+    /// A stale Wallet link keeps the "ok" of its last good sync, because a
+    /// missing Wallet account is never stamped into the synced status.
+    @Test func financeKitRemoteOffersOnlyStaleWalletLinksAndListsThemFirst() {
+        let accounts = [
+            account("free"),
+            account("wallet-ok"),
+            account("wallet-stale"),
+            account("sf"),
+            account("eb"),
+            account("wallet-closed", closed: true),
+        ]
+        let linked = [
+            link("wallet-ok", source: "financeKit"),
+            link("wallet-stale", source: "financeKit"),
+            link("sf", source: "simpleFin"),
+            link("eb", source: "enableBanking"),
+            link("wallet-closed", source: "financeKit"),
+        ]
+        func offered(stale: Set<String>) -> [String] {
+            BankAccountLinkView.linkableAccounts(
+                accounts: accounts, linked: linked, remoteSource: .financeKit, staleWalletLinkIds: stale
+            ).map(\.id)
+        }
+        #expect(offered(stale: ["wallet-stale", "wallet-closed"]) == ["wallet-stale", "free"])
+        #expect(offered(stale: []) == ["free"])
     }
 
     @Test func staleWalletLinksReturnsOnlyMissingFinanceKitAccounts() {

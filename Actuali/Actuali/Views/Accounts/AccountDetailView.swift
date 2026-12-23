@@ -1031,18 +1031,23 @@ struct AccountDetailView: View {
                     }
                     .disabled(budgetStore.isBankSyncing)
 
-                    Button(role: .destructive) {
-                        showingUnlinkConfirmation = true
-                    } label: {
-                        Label(
-                            linked.source == .financeKit
-                                ? String(localized: "Reset Wallet Link")
-                                : String(localized: "Unlink"),
-                            systemImage: "link.badge.plus"
-                        )
+                    // Not for providers Actuali doesn't support: unlinking
+                    // GoCardless must also revoke the bank's access on the
+                    // server, which only the web app does.
+                    if linked.source != nil {
+                        Button(role: .destructive) {
+                            showingUnlinkConfirmation = true
+                        } label: {
+                            Label(
+                                linked.source == .financeKit
+                                    ? String(localized: "Reset Wallet Link")
+                                    : String(localized: "Unlink"),
+                                systemImage: "link.badge.plus"
+                            )
+                        }
+                        .disabled(budgetStore.isBankSyncing)
+                        .accessibilityIdentifier("accountDetail.unlinkBankSync")
                     }
-                    .disabled(budgetStore.isBankSyncing)
-                    .accessibilityIdentifier("accountDetail.unlinkBankSync")
                 }
             }
             Section {
@@ -1225,7 +1230,11 @@ struct AccountDetailView: View {
             "Bank Sync",
             isPresented: Binding(
                 get: { unlinkErrorMessage != nil },
-                set: { if !$0 { unlinkErrorMessage = nil } }
+                set: {
+                    if !$0 {
+                        unlinkErrorMessage = nil
+                    }
+                }
             )
         ) {
             Button("OK", role: .cancel) { unlinkErrorMessage = nil }

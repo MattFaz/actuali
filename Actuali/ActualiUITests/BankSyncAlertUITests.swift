@@ -20,6 +20,8 @@ final class BankSyncAlertUITests: XCTestCase {
         moreButton.tap()
         let syncButton = app.buttons["Sync from Bank"]
         XCTAssertTrue(syncButton.waitForExistence(timeout: 5), "Sync from Bank not offered")
+        // Unlinking GoCardless also revokes access on the server, so only the web app may.
+        XCTAssertFalse(app.buttons["accountDetail.unlinkBankSync"].exists, "Unlink offered for an unsupported provider")
         syncButton.tap()
 
         let alert = app.alerts["Bank Sync"]
