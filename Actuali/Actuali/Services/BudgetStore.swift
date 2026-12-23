@@ -4678,11 +4678,6 @@ final class BudgetStore: ObservableObject {
         }
     }
 
-    func refreshData() async {
-        guard let budgetId = currentBudgetId else { return }
-        await loadLocalBudget(budgetId)
-    }
-
     /// Populate a local "demo" budget with curated data, for screenshots and for
     /// letting users (and App Review) explore the app without configuring a server.
     /// Logs out any active server session so sync cannot fire against a real server.
@@ -7337,12 +7332,19 @@ final class BudgetStore: ObservableObject {
         let reimportDeleted = try await (database.fetchPreference(
             id: "sync-reimport-deleted-\(target.id)"
         ) ?? reimportDefault) == "true"
-        let window = try await database.bankSyncWindow(
+        var window = try await database.bankSyncWindow(
             accountId: target.id,
             from: DayDate(yyyymmdd: earliest)?.adding(days: -radius).yyyymmdd ?? earliest,
             to: DayDate(yyyymmdd: latest)?.adding(days: radius).yyyymmdd ?? latest,
             importedIds: Set(candidates.map(\.importedId))
         )
+        if staging == .approving {
+            // An approval replays only the queue, so a charge imported earlier
+            // has no download here to claim its row. Left in, an identical
+            // later charge would take that row instead of being inserted.
+            let approvedIds = Set(candidates.map(\.importedId))
+            window.removeAll { row in row.importedId.map { !approvedIds.contains($0) } ?? false }
+        }
 
         var plan = BankSyncReconciler.plan(
             candidates: candidates,

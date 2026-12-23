@@ -153,6 +153,56 @@ struct BudgetStoreGoalTemplateTests {
         #expect(budgeted["cat_c"] == 0)
     }
 
+    /// Month-end cleanup reads its roles from notes: it creates the pool they
+    /// name, stores the roles, and moves the source's leftover to the sink.
+    @Test func cleanupMovesALeftoverThroughAPoolNamedInNotes() async throws {
+        let (store, manager, root) = makeFileBackedStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let budgetId = "budget-\(UUID().uuidString)"
+        try seedBudget(id: budgetId, in: manager, sql: TestSchema.upstream + """
+
+        INSERT INTO category_groups (id, name) VALUES ('grp_1', 'Bills');
+        INSERT INTO categories (id, name, cat_group) VALUES
+            ('cat_a', 'Rent', 'grp_1'), ('cat_b', 'Savings', 'grp_1'), ('cat_c', 'Power', 'grp_1');
+        INSERT INTO category_mapping (id, transferId) VALUES
+            ('cat_a', 'cat_a'), ('cat_b', 'cat_b'), ('cat_c', 'cat_c');
+        INSERT INTO zero_budgets (id, month, category, amount) VALUES
+            ('202609-cat_a', 202609, 'cat_a', 5000),
+            ('202609-cat_b', 202609, 'cat_b', 1000),
+            ('202609-cat_c', 202609, 'cat_c', 700);
+        CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, note TEXT);
+        INSERT INTO notes (id, note) VALUES
+            ('cat_a', '#cleanup Spare source'), ('cat_b', '#cleanup Spare sink');
+        """)
+        await store.loadLocalBudget(budgetId)
+        store.currentBudgetId = budgetId
+
+        guard case .completed = await store.runCleanup(month: "2026-09") else {
+            Issue.record("cleanup failed")
+            return
+        }
+
+        let month = try #require(store.currentBudgetMonth)
+        let budgeted = Dictionary(
+            uniqueKeysWithValues: month.allCategoryBudgets.map { ($0.categoryId, $0.budgeted) }
+        )
+        #expect(budgeted == ["cat_a": 0, "cat_b": 6000, "cat_c": 700])
+
+        let database = try DatabaseQueue(path: manager.databasePath(for: budgetId).path)
+        let pools = try await database.read { try String.fetchAll($0, sql: "SELECT id FROM cleanup_groups WHERE tombstone = 0 AND name = 'Spare'") }
+        let pool = try #require(pools.first)
+        #expect(pools.count == 1)
+        let roles = try await database.read {
+            try String.fetchOne($0, sql: "SELECT cleanup_def FROM categories WHERE id = 'cat_a'")
+        }
+        #expect(roles.flatMap(CleanupTemplate.decodeArray(fromJSON:)) == [.source(groupId: pool)])
+        // Without messages the other devices would never see any of it.
+        let synced = try await database.read {
+            try Set(String.fetchAll($0, sql: "SELECT DISTINCT dataset FROM messages_crdt"))
+        }
+        #expect(synced.isSuperset(of: ["cleanup_groups", "categories", "zero_budgets"]))
+    }
+
     // MARK: - The synced feature flags
 
     /// A store whose sync client was never configured, so every preference

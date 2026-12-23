@@ -101,46 +101,6 @@ struct AccountMoveResult: Sendable {
     let movedSiblings: [SortOrder.Position]
 }
 
-struct TransactionRecord: Codable, FetchableRecord, TableRecord {
-    static let databaseTableName = "transactions"
-
-    let id: String
-    let isParent: Int?
-    let isChild: Int?
-    let acct: String?
-    let category: String?
-    let amount: Int?
-    let description: String?
-    let notes: String?
-    let date: Int?
-    let importedDescription: String?
-    let transferredId: String?
-    let cleared: Int?
-    let reconciled: Int?
-    let sortOrder: Double?
-    let tombstone: Int?
-    let parentId: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case isParent
-        case isChild
-        case acct
-        case category
-        case amount
-        case description
-        case notes
-        case date
-        case importedDescription = "imported_description"
-        case transferredId = "transferred_id"
-        case cleared
-        case reconciled
-        case sortOrder = "sort_order"
-        case tombstone
-        case parentId = "parent_id"
-    }
-}
-
 struct CategoryRecord: Codable, FetchableRecord, TableRecord {
     static let databaseTableName = "categories"
 
@@ -196,18 +156,6 @@ struct PayeeRecord: Codable, FetchableRecord, TableRecord {
         case name
         case transferAcct = "transfer_acct"
         case tombstone
-    }
-}
-
-struct PayeeMappingRecord: Codable, FetchableRecord, TableRecord {
-    static let databaseTableName = "payee_mapping"
-
-    let id: String
-    let targetId: String?
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case targetId
     }
 }
 
@@ -3578,26 +3526,6 @@ final class BudgetDatabase: Sendable {
         try await fetchTransactions(ids: ids, query: Self.splitAwareTransactionSelect + " AND t.id")
     }
 
-    /// Returns raw (id, type, metaJSON) triples for every non-tombstoned
-    /// dashboard widget. Useful for sharing exact widget configuration when
-    /// triaging report rendering bugs.
-    func dumpDashboardRows() async throws -> [(id: String, type: String, metaJSON: String)] {
-        try await dbQueue.read { db in
-            let rows = try Row.fetchAll(db, sql: """
-            SELECT id, type, meta
-            FROM dashboard
-            WHERE (tombstone = 0 OR tombstone IS NULL)
-            ORDER BY y ASC, x ASC
-            """)
-            return rows.compactMap { row in
-                guard let id = row["id"] as String?,
-                      let type = row["type"] as String? else { return nil }
-                let meta = (row["meta"] as String?) ?? "null"
-                return (id: id, type: type, metaJSON: meta)
-            }
-        }
-    }
-
     /// Includes an initial event, then only dashboard definition writes (including sync).
     func dashboardChanges() -> some AsyncSequence<Void, any Error> {
         ValueObservation.tracking(region: Table("dashboard"), Table("dashboard_pages"), fetch: { _ in () })
@@ -4022,43 +3950,6 @@ final class BudgetDatabase: Sendable {
         messages: [CRDTMessage],
         pendingPayees: [Payee] = []
     ) throws -> [CRDTMessage] {
-        try insertTransactionWithMessages(
-            transaction,
-            messages: messages,
-            pendingPayees: pendingPayees,
-            financialIdPolicy: .unique
-        )
-    }
-
-    func insertBankSyncTransactionWithMessages(
-        _ transaction: Transaction,
-        messages: [CRDTMessage],
-        maxLiveFinancialIdOccurrences: Int,
-        expectedLink: ExpectedBankSyncLink,
-        pendingPayees: [Payee] = []
-    ) throws -> [CRDTMessage] {
-        precondition(maxLiveFinancialIdOccurrences > 0)
-        return try insertTransactionWithMessages(
-            transaction,
-            messages: messages,
-            pendingPayees: pendingPayees,
-            financialIdPolicy: .occurrences(maxLiveFinancialIdOccurrences),
-            expectedLink: expectedLink
-        )
-    }
-
-    private enum FinancialIdPolicy {
-        case unique
-        case occurrences(Int)
-    }
-
-    private func insertTransactionWithMessages(
-        _ transaction: Transaction,
-        messages: [CRDTMessage],
-        pendingPayees: [Payee],
-        financialIdPolicy: FinancialIdPolicy,
-        expectedLink: ExpectedBankSyncLink? = nil
-    ) throws -> [CRDTMessage] {
         try dbQueue.write { db in
             var insertedPendingPayees: [String: Payee] = [:]
             return try Self.insertBankSyncTransactionWithMessages(
@@ -4066,11 +3957,15 @@ final class BudgetDatabase: Sendable {
                 transaction: transaction,
                 messages: messages,
                 pendingPayees: pendingPayees,
-                financialIdPolicy: financialIdPolicy,
-                insertedPendingPayees: &insertedPendingPayees,
-                expectedLink: expectedLink
+                financialIdPolicy: .unique,
+                insertedPendingPayees: &insertedPendingPayees
             ).messages
         }
+    }
+
+    private enum FinancialIdPolicy {
+        case unique
+        case occurrences(Int)
     }
 
     private static func insertBankSyncTransactionWithMessages(
@@ -4700,67 +4595,6 @@ final class BudgetDatabase: Sendable {
         }
     }
 
-    /// Apply the reconciler's updates to transactions the download matched,
-    /// with their CRDT messages, in one SQLite transaction.
-    /// Returns the subset of messages that was actually new (see `insertMessages`).
-    func applyBankSyncUpdates(
-        _ updates: [BankSyncUpdate],
-        expectedLink: ExpectedBankSyncLink,
-        messages: [CRDTMessage]
-    ) throws -> (updatedCount: Int, messages: [CRDTMessage]) {
-        try dbQueue.write { db in
-            try Self.requireBankSyncLink(db, expectedLink)
-            var appliedIds = Set<String>()
-            for update in updates {
-                try db.execute(sql: """
-                UPDATE transactions
-                SET financial_id = ?, description = ?, imported_description = ?,
-                    notes = ?, cleared = ?, amount = COALESCE(?, amount)
-                WHERE id = ? AND (? IS NULL OR acct IS ?)
-                                        AND (tombstone = 0 OR tombstone IS NULL)
-                                        AND (reconciled = 0 OR reconciled IS NULL)
-                                        AND (starting_balance_flag = 0 OR starting_balance_flag IS NULL)
-                                        AND (isChild = 0 OR isChild IS NULL)
-                                        AND COALESCE(date, 0) = ?
-                                        AND COALESCE(amount, 0) = ?
-                                        AND description IS ?
-                                        AND financial_id IS ?
-                                        AND imported_description IS ?
-                                        AND notes IS ?
-                                        AND COALESCE(cleared, 0) = ?
-                                        AND (? IS NULL OR ((isParent = 0 OR isParent IS NULL)
-                                                           AND transferred_id IS NULL))
-                """, arguments: [
-                    update.importedId,
-                    update.payeeId,
-                    update.importedPayee,
-                    update.notes,
-                    update.cleared ? 1 : 0,
-                    update.amount,
-                    update.existingId,
-                    expectedLink.accountId,
-                    expectedLink.accountId,
-                    update.expected.date,
-                    update.expected.amount,
-                    update.expected.payeeId,
-                    update.expected.importedId,
-                    update.expected.importedPayee,
-                    update.expected.notes,
-                    update.expected.cleared ? 1 : 0,
-                    update.amount,
-                ])
-                if db.changesCount > 0 {
-                    appliedIds.insert(update.existingId)
-                }
-            }
-            let appliedMessages = messages.filter { appliedIds.contains($0.row) }
-            return try (
-                appliedIds.count,
-                Self.insertMessageRows(db, appliedMessages)
-            )
-        }
-    }
-
     func materializeBankSync(
         updates: [BankSyncUpdate],
         updateMessages: [CRDTMessage],
@@ -5315,42 +5149,6 @@ final class BudgetDatabase: Sendable {
 
     func rulesTableExists() throws -> Bool {
         try dbQueue.read { db in try db.tableExists("rules") }
-    }
-
-    /// Budget-level context the rules engine needs for conditions it can't
-    /// answer from the transaction row (upstream `prepareTransactionForRules`).
-    func ruleContext() throws -> RuleContext {
-        try dbQueue.read { db in
-            let offBudget = try Set(String.fetchAll(
-                db, sql: "SELECT id FROM accounts WHERE offbudget = 1"
-            ))
-
-            var groups: [String: String] = [:]
-            for row in try Row.fetchAll(db, sql: """
-            SELECT id, cat_group FROM categories
-            WHERE tombstone = 0 OR tombstone IS NULL
-            """) {
-                if let id: String = row["id"], let group: String = row["cat_group"] {
-                    groups[id] = group
-                }
-            }
-
-            var payeeNames: [String: String] = [:]
-            for row in try Row.fetchAll(db, sql: """
-            SELECT id, name FROM payees
-            WHERE tombstone = 0 OR tombstone IS NULL
-            """) {
-                if let id: String = row["id"], let name: String = row["name"] {
-                    payeeNames[id] = name
-                }
-            }
-
-            return RuleContext(
-                offBudgetAccountIds: offBudget,
-                categoryGroupIds: groups,
-                payeeNames: payeeNames
-            )
-        }
     }
 
     /// The live payee with this name, case-insensitively — how a `payee_name`

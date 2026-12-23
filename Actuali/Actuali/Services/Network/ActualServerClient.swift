@@ -808,10 +808,6 @@ actor ActualServerClient {
         serverURL != nil
     }
 
-    var isAuthenticated: Bool {
-        token != nil
-    }
-
     // MARK: - Authentication
 
     func login(password: String) async throws -> String {

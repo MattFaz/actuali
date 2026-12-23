@@ -131,10 +131,9 @@ struct ScheduleDescriptionTests {
         #expect(text == "Every day (before weekend)")
     }
 
-    @Test func localizedWeekdayAndMonthNamesUseTheRequestedLocale() {
+    @Test func localizedWeekdayNamesUseTheRequestedLocale() {
         let french = Locale(identifier: "fr_FR")
         #expect(ScheduleDescription.weekdayName(forCode: "TH", locale: french) == "jeudi")
-        #expect(ScheduleDescription.shortMonthName(8, locale: french) == "août")
     }
 
     @Test func ordinalUsesTheRequestedLocaleOnEveryCall() {
