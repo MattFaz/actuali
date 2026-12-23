@@ -37,6 +37,8 @@ struct AccountDetailView: View {
     @State private var showingReconcile = false
     @State private var reconciliationTarget: Int?
     @State private var showingWalletImport = false
+    @State private var showingUnlinkConfirmation = false
+    @State private var unlinkErrorMessage: String?
     @State private var editingTransaction: Transaction?
     /// The account's note (GH #198). Starts `.unsupported` so the menu item
     /// stays hidden until the read confirms this file can store notes.
@@ -1021,13 +1023,31 @@ struct AccountDetailView: View {
                     }
                     .accessibilityIdentifier("accountDetail.markAllReviewed")
                 }
-                if budgetStore.bankSyncAccount(forAccountId: account.id) != nil {
+                if let linked = budgetStore.bankSyncAccount(forAccountId: account.id) {
                     Button {
                         Task { await budgetStore.runBankSync(accountIds: [account.id]) }
                     } label: {
                         Label("Sync from Bank", systemImage: "building.columns")
                     }
                     .disabled(budgetStore.isBankSyncing)
+
+                    // Not for providers Actuali doesn't support: unlinking
+                    // GoCardless must also revoke the bank's access on the
+                    // server, which only the web app does.
+                    if linked.source != nil {
+                        Button(role: .destructive) {
+                            showingUnlinkConfirmation = true
+                        } label: {
+                            Label(
+                                linked.source == .financeKit
+                                    ? String(localized: "Reset Wallet Link")
+                                    : String(localized: "Unlink"),
+                                systemImage: "link.badge.plus"
+                            )
+                        }
+                        .disabled(budgetStore.isBankSyncing)
+                        .accessibilityIdentifier("accountDetail.unlinkBankSync")
+                    }
                 }
             }
             Section {
@@ -1186,6 +1206,40 @@ struct AccountDetailView: View {
         .sheet(isPresented: $showingWalletImport) {
             WalletImportView(preselectedAccountId: account.id)
                 .environmentObject(budgetStore)
+        }
+        .confirmationDialog(
+            "Unlink \(account.name)?",
+            isPresented: $showingUnlinkConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Unlink", role: .destructive) {
+                Task {
+                    do {
+                        try await budgetStore.unlinkBankAccount(accountId: account.id)
+                    } catch {
+                        unlinkErrorMessage = error.localizedDescription
+                    }
+                }
+            }
+            .accessibilityIdentifier("accountDetail.unlinkBankSync.confirm")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Transactions already imported stay in the account.")
+        }
+        .alert(
+            "Bank Sync",
+            isPresented: Binding(
+                get: { unlinkErrorMessage != nil },
+                set: {
+                    if !$0 {
+                        unlinkErrorMessage = nil
+                    }
+                }
+            )
+        ) {
+            Button("OK", role: .cancel) { unlinkErrorMessage = nil }
+        } message: {
+            Text(unlinkErrorMessage ?? "")
         }
         .sheet(item: $addTransactionSource) { source in
             AddTransactionView(
