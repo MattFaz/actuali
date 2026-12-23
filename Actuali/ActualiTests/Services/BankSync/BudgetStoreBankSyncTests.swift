@@ -2315,6 +2315,30 @@ struct BudgetStoreBankSyncTests {
         #expect(imported.first?["id"] == "tx-by-hand")
     }
 
+    @Test func approvingASecondIdenticalChargeKeepsTheFirst() async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        let first = """
+        {"id": "sf-cafe-1", "posted": \(Self.daysAgo(3)), "amount": "-5.00", "payee": "Cafe"}
+        """
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: first)
+        defer { cleanUp() }
+        _ = try await store.syncBankAccounts(stageNew: true)
+        try await store.approveStagedBankTransactions(store.stagedBankTransactions)
+        #expect(try importedRows(url).count == 1)
+
+        store.setSimpleFINClientForTesting(SimpleFINClient(session: bridgeSession(body: accountSet(transactions: first + """
+        , {"id": "sf-cafe-2", "posted": \(Self.daysAgo(2)), "amount": "-5.00", "payee": "Cafe"}
+        """))))
+        _ = try await store.syncBankAccounts(stageNew: true)
+        #expect(store.stagedBankTransactions.map(\.importedId) == ["sf-cafe-2"])
+
+        try await store.approveStagedBankTransactions(store.stagedBankTransactions)
+
+        let ids = try importedRows(url).map { $0["financial_id"] as String? ?? "" }
+        #expect(ids.sorted() == ["sf-cafe-1", "sf-cafe-2"])
+    }
+
     @Test func aFailedApprovalLeavesTheTransactionWaiting() async throws {
         let (database, url) = try await makeDatabase(seedTransactions: true)
         defer { cleanup(url) }
