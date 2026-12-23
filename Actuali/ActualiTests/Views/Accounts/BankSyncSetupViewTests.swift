@@ -141,4 +141,62 @@ struct BankSyncSetupViewTests {
         ])
         #expect(ids == ["ok", "stale"])
     }
+
+    @Test func financeKitRemoteAllowsReplacingExistingFinanceKitLinks() {
+        let result = BankAccountLinkView.linkableAccounts(
+            accounts: [
+                account("free"),
+                account("wallet-ok"),
+                account("wallet-stale"),
+                account("sf"),
+                account("eb"),
+                account("closed", closed: true),
+            ],
+            linked: [
+                link("wallet-ok", source: "financeKit"),
+                link("wallet-stale", source: "financeKit", status: "account-missing"),
+                link("sf", source: "simpleFin"),
+                link("eb", source: "enableBanking"),
+            ],
+            remoteSource: .financeKit
+        )
+        #expect(result.map(\.id) == ["wallet-stale", "free", "wallet-ok"])
+        #expect(
+            BankAccountLinkView.replaceableLinkedIds(
+                [
+                    link("wallet-ok", source: "financeKit"),
+                    link("sf", source: "simpleFin"),
+                    link("eb", source: "enableBanking"),
+                ],
+                for: .financeKit
+            ) == ["wallet-ok"]
+        )
+    }
+
+    @Test func staleWalletLinksReturnsOnlyMissingFinanceKitAccounts() {
+        let linked = [
+            BankSyncAccount(
+                id: "cash", name: "Apple Cash", externalAccountId: "old-uuid",
+                syncSource: "financeKit", offBudget: false, closed: false
+            ),
+            BankSyncAccount(
+                id: "card", name: "Apple Card", externalAccountId: "current-uuid",
+                syncSource: "financeKit", offBudget: false, closed: false
+            ),
+            BankSyncAccount(
+                id: "checking", name: "Checking", externalAccountId: "sf-uuid",
+                syncSource: "simpleFin", offBudget: false, closed: false
+            ),
+        ]
+        let available = [
+            AppleWalletAccount(
+                id: "current-uuid", name: "Apple Card", institutionName: "Apple", balanceCents: -1000
+            ),
+            AppleWalletAccount(
+                id: "new-cash-uuid", name: "Apple Cash", institutionName: "Apple", balanceCents: 5000
+            ),
+        ]
+        let stale = AppleWalletSyncView.staleWalletLinks(linked: linked, walletAccounts: available)
+        #expect(stale.map(\.id) == ["cash"])
+    }
 }

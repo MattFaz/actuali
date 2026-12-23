@@ -122506,6 +122506,144 @@
           }
         }
       }
+    },
+    "If you migrated to a new device or lost Wallet access, choose the account that was linked before to replace its old link." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du auf ein neues Gerät umgezogen bist oder den Wallet-Zugriff verloren hast, wähle das zuvor verknüpfte Konto aus, um die alte Verknüpfung zu ersetzen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you migrated to a new device or lost Wallet access, choose the account that was linked before to replace its old link."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si migraste a un dispositivo nuevo o perdiste el acceso a Wallet, elige la cuenta que estaba vinculada antes para reemplazar su vínculo anterior."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si vous avez migré vers un nouvel appareil ou perdu l’accès à Cartes, choisissez le compte précédemment lié pour remplacer son ancien lien."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se sei passato a un nuovo dispositivo o hai perso l’accesso a Wallet, scegli il conto collegato in precedenza per sostituire il vecchio collegamento."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als je bent overgestapt naar een nieuw apparaat of de toegang tot Wallet bent verloren, kies dan de eerder gekoppelde rekening om de oude koppeling te vervangen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se você migrou para um novo dispositivo ou perdeu o acesso à Carteira, escolha a conta que estava vinculada antes para substituir o vínculo antigo."
+          }
+        }
+      }
+    },
+    "Not found on this device. Unlink to reset or re-link it to a Wallet account above." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Gerät nicht gefunden. Zum Zurücksetzen trennen oder oben erneut mit einem Wallet-Konto verknüpfen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not found on this device. Unlink to reset or re-link it to a Wallet account above."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró en este dispositivo. Desvincula para restablecer o vuelve a vincularla con una cuenta de Wallet arriba."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introuvable sur cet appareil. Dissociez pour réinitialiser ou liez-le à nouveau à un compte Cartes ci-dessus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non trovato su questo dispositivo. Scollega per reimpostare oppure ricollegalo a un conto Wallet qui sopra."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niet gevonden op dit apparaat. Ontkoppel om te resetten of koppel opnieuw aan een Wallet-rekening hierboven."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não encontrado neste dispositivo. Desvincule para redefinir ou vincule novamente a uma conta da Carteira acima."
+          }
+        }
+      }
+    },
+    "Reset Wallet Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wallet-Verknüpfung zurücksetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Wallet Link"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer vínculo de Wallet"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser le lien Cartes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reimposta collegamento Wallet"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wallet-koppeling resetten"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redefinir vínculo da Carteira"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
