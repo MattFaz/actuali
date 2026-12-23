@@ -25078,48 +25078,48 @@
         }
       }
     },
-    "These dates apply to monthly report ranges on this device." : {
+    "These dates apply to monthly report ranges. The start day, working day adjustment and weekend days sync with this budget." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Daten gelten für monatliche Berichtszeiträume auf diesem Gerät."
+            "value" : "Diese Daten gelten für monatliche Berichtszeiträume. Starttag, Arbeitstag-Anpassung und Wochenendtage werden mit diesem Budget synchronisiert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These dates apply to monthly report ranges on this device."
+            "value" : "These dates apply to monthly report ranges. The start day, working day adjustment and weekend days sync with this budget."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Estas fechas se aplican a los periodos de los informes mensuales en este dispositivo."
+            "value" : "Estas fechas se aplican a los periodos de los informes mensuales. El día de inicio, el ajuste a día laborable y los días de fin de semana se sincronizan con este presupuesto."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ces dates s’appliquent aux périodes des rapports mensuels sur cet appareil."
+            "value" : "Ces dates s’appliquent aux périodes des rapports mensuels. Le jour de début, l’ajustement au jour ouvré et les jours de week-end sont synchronisés avec ce budget."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Queste date si applicano ai periodi dei report mensili su questo dispositivo."
+            "value" : "Queste date si applicano ai periodi dei report mensili. Il giorno di inizio, l’adattamento al giorno lavorativo e i giorni del fine settimana si sincronizzano con questo budget."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deze datums gelden voor maandelijkse rapportperioden op dit apparaat."
+            "value" : "Deze datums gelden voor maandelijkse rapportperioden. De startdag, de werkdagaanpassing en de weekenddagen worden met dit budget gesynchroniseerd."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Essas datas se aplicam aos períodos dos relatórios mensais neste dispositivo."
+            "value" : "Essas datas se aplicam aos períodos dos relatórios mensais. O dia de início, o ajuste de dia útil e os dias de fim de semana são sincronizados com este orçamento."
           }
         }
       }

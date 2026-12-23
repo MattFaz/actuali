@@ -51,6 +51,16 @@ struct SyncedSettingsTests {
         #expect(both.write == [key: "false"])
     }
 
+    @Test func theMonthStartIsComparedByMeaning() {
+        let payday = #"{"day":25,"adjustment":"previousWorkingDay","weekend":["fri","sat"]}"#
+        let reordered = #"{ "weekend": ["sat", "fri"], "adjustment": "previousWorkingDay", "day": 25 }"#
+        let key = SyncedSettings.monthStart
+        let same = SyncedSettings.plan(local: [key: payday], base: [key: payday], remote: [key: reordered])
+        #expect(same.write.isEmpty && same.apply.isEmpty)
+        let junk = SyncedSettings.plan(local: [key: payday], base: [:], remote: [key: "true"])
+        #expect(junk.write.isEmpty && junk.apply.isEmpty)
+    }
+
     @Test func agreementAndJunkRowsChangeNothing() {
         let same = plan(local: "true", base: "false", remote: "true")
         #expect(same.write.isEmpty && same.apply.isEmpty)

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Device-local reporting periods, using the same UTC day boundaries as transaction dates.
+/// Reporting periods, synced per budget apart from the holidays (`syncedValue`), using the same UTC day boundaries as transaction dates.
 struct MonthStartRule: Codable, Equatable, Sendable {
     enum Adjustment: String, Codable, CaseIterable, Sendable {
         case none
@@ -90,5 +90,36 @@ struct MonthStartRule: Codable, Equatable, Sendable {
 
     private static func defaultsKey(_ budgetID: String) -> String {
         "reportMonthStartRule.\(budgetID)"
+    }
+}
+
+// MARK: - Synced value
+
+extension MonthStartRule {
+    private struct Synced: Decodable {
+        let day: Int
+        let adjustment: Adjustment
+        let weekend: [String]
+    }
+
+    /// Monday first, the order the row is written in. Names, because Actua numbers weekdays differently.
+    private static let syncedWeekdays: [(name: String, weekday: Int)] = [
+        ("mon", 2), ("tue", 3), ("wed", 4), ("thu", 5), ("fri", 6), ("sat", 7), ("sun", 1),
+    ]
+
+    /// The rule as shared with Actua, always the same text for the same rule. Holidays stay on the device.
+    var syncedValue: String {
+        let weekend = Self.syncedWeekdays.filter { weekendDays.contains($0.weekday) }
+            .map { "\"\($0.name)\"" }.joined(separator: ",")
+        return #"{"day":\#(min(max(day, 1), 31)),"adjustment":"\#(adjustment.rawValue)","weekend":[\#(weekend)]}"#
+    }
+
+    /// Nil when any part of the value is missing or unknown.
+    init?(syncedValue: String) {
+        guard let synced = try? JSONDecoder().decode(Synced.self, from: Data(syncedValue.utf8)),
+              (1...31).contains(synced.day) else { return nil }
+        let weekend = synced.weekend.compactMap { name in Self.syncedWeekdays.first { $0.name == name }?.weekday }
+        guard weekend.count == synced.weekend.count else { return nil }
+        self.init(day: synced.day, adjustment: synced.adjustment, weekendDays: Set(weekend))
     }
 }

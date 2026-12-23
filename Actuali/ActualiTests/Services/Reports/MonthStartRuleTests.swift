@@ -7,6 +7,28 @@ struct MonthStartRuleTests {
         CanonicalDateParser.parseMonthOrDay(value)!
     }
 
+    @Test func syncedValueIsTheFormatSharedWithActua() {
+        let rule = MonthStartRule(day: 25, adjustment: .previousWorkingDay, weekendDays: [7, 6], holidays: [date("2026-12-25")])
+        #expect(rule.syncedValue == #"{"day":25,"adjustment":"previousWorkingDay","weekend":["fri","sat"]}"#)
+        #expect(MonthStartRule.calendarMonth.syncedValue == #"{"day":1,"adjustment":"none","weekend":["sat","sun"]}"#)
+        var withoutHolidays = rule
+        withoutHolidays.holidays = []
+        #expect(MonthStartRule(syncedValue: rule.syncedValue) == withoutHolidays)
+    }
+
+    @Test(arguments: [
+        "", "true", "{}",
+        #"{"day":0,"adjustment":"none","weekend":[]}"#,
+        #"{"day":32,"adjustment":"none","weekend":[]}"#,
+        #"{"day":"5","adjustment":"none","weekend":[]}"#,
+        #"{"day":5,"adjustment":"nearest","weekend":[]}"#,
+        #"{"day":5,"adjustment":"none","weekend":["funday"]}"#,
+        #"{"day":5,"adjustment":"none"}"#,
+    ])
+    func rejectsASyncedValueWithAnythingMissingOrUnknown(value: String) {
+        #expect(MonthStartRule(syncedValue: value) == nil)
+    }
+
     @Test func clampsToTheLastDayOfShortMonths() {
         let rule = MonthStartRule(day: 31)
         #expect(rule.start(for: date("2024-02")) == date("2024-02-29"))
