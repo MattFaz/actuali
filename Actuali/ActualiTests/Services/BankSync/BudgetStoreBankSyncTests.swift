@@ -224,6 +224,18 @@ struct BudgetStoreBankSyncTests {
         }
     }
 
+    /// Upstream's synced per-account "Import transaction notes" preference.
+    private func disableTransactionNotes(at url: URL) throws {
+        let queue = try DatabaseQueue(path: url.path)
+        let accountId = Self.accountId
+        try queue.write { db in
+            try db.execute(
+                sql: "INSERT INTO preferences (id, value) VALUES (?, 'false')",
+                arguments: ["sync-import-notes-\(accountId)"]
+            )
+        }
+    }
+
     /// One defaults suite per budget file, so Wallet links never leak between
     /// tests and `cleanup` removes them along with the file.
     private static func defaultsSuite(for url: URL) -> String {
@@ -446,6 +458,27 @@ struct BudgetStoreBankSyncTests {
         #expect(opening.count == 1)
         #expect(opening[0]["amount"] == 14545)
         #expect(opening[0]["date"] == Self.expectedDay(5))
+    }
+
+    @Test func disabledTransactionNotesPreferenceOmitsNotesButKeepsPayeeFallback() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: accountSet(transactions: """
+        {"id": "sf-notes-off", "posted": \(Self.daysAgo(5)), "amount": "-12.00",
+         "description": "CORNER STORE"}
+        """))
+        try disableTransactionNotes(at: url)
+
+        let result = try await store.syncBankAccounts()
+
+        #expect(result.problems.isEmpty)
+        let imported = try #require(try row(
+            path: url,
+            sql: "SELECT imported_description, notes FROM transactions WHERE financial_id = 'sf-notes-off'"
+        ))
+        #expect(imported["notes"] as String? == nil)
+        // The bank description can still supply the payee when no payee is provided.
+        #expect(imported["imported_description"] as String? == "CORNER STORE")
     }
 
     /// #893: upstream rules lowercase a transaction's payee before comparing it
@@ -1721,6 +1754,39 @@ struct BudgetStoreBankSyncTests {
         #expect(await store.bankSyncIntervalMinutes() == 90)
         let stored = try row(path: url, sql: "SELECT value FROM preferences WHERE id = 'bank-sync-interval'")
         #expect(stored?["value"] as String? == "90")
+    }
+
+    @Test func bankSyncImportNotesPreferenceReadsActualAndWritesBackToTheBudget() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, responseBody: oneDownload())
+        let accountId = Self.accountId
+
+        // An unset preference matches Actual's default; a change from Actual
+        // arrives in this same synced row.
+        #expect(try await store.bankSyncImportNotesEnabled(for: accountId))
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO preferences (id, value) VALUES (?, 'false')",
+                arguments: ["sync-import-notes-\(accountId)"]
+            )
+        }
+        #expect(try await store.bankSyncImportNotesEnabled(for: accountId) == false)
+
+        // Changing it in Actuali writes that same key through the CRDT sync path.
+        try await store.setBankSyncImportNotesEnabled(true, for: accountId)
+        #expect(try await store.bankSyncImportNotesEnabled(for: accountId))
+        #expect(try row(
+            path: url,
+            sql: "SELECT value FROM preferences WHERE id = 'sync-import-notes-\(accountId)'"
+        )?["value"] as String? == "true")
+        #expect(try row(
+            path: url,
+            sql: """
+            SELECT COUNT(*) AS count FROM messages_crdt
+            WHERE dataset = 'preferences' AND row = 'sync-import-notes-\(accountId)'
+            """
+        )?["count"] as Int? == 1)
     }
 
     /// Every write is a change synced to all devices. Steps held on the

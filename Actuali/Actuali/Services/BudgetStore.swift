@@ -6688,6 +6688,29 @@ final class BudgetStore: ObservableObject {
         } catch is CancellationError {}
     }
 
+    private static func importNotesPreference(_ accountId: String) -> String {
+        "sync-import-notes-\(accountId)"
+    }
+
+    /// Actual's per-account preference, read from the synced budget so a value
+    /// changed in Actual or on another device is reflected here.
+    func bankSyncImportNotesEnabled(for accountId: String) async throws -> Bool {
+        guard let database else { throw BudgetStoreError.syncNotConfigured }
+        let value = try await database.fetchPreference(
+            id: Self.importNotesPreference(accountId)
+        )
+        return (value ?? "true") == "true"
+    }
+
+    /// Write the same preference Actual uses, rather than a device-local setting.
+    func setBankSyncImportNotesEnabled(_ enabled: Bool, for accountId: String) async throws {
+        guard let syncClient else { throw BudgetStoreError.syncNotConfigured }
+        try await syncClient.setPreference(
+            id: Self.importNotesPreference(accountId),
+            value: enabled ? "true" : "false"
+        )
+    }
+
     /// Port of upstream's `isAutomaticSyncDue` (desktop-client
     /// `hooks/useAutomaticBankSync.ts`). The oldest `last_sync` is the
     /// reference, so one fresh account can't hold the rest back, and because
@@ -7257,6 +7280,13 @@ final class BudgetStore: ObservableObject {
         // start day — one request covers every account, so it reaches back as
         // far as the hungriest of them.
         var candidates = download.candidates
+        // Match Actual's synced per-account setting; an absent preference defaults to true.
+        let importNotesEnabled = try await bankSyncImportNotesEnabled(for: target.id)
+        if !importNotesEnabled {
+            for index in candidates.indices {
+                candidates[index].notes = nil
+            }
+        }
         // The web UI's "Investment Account" checkbox writes this synced
         // preference: the balance syncs, the bank's transactions don't.
         // Upstream reads it in `processBankSyncDownload` and passes

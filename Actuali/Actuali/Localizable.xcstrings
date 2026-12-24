@@ -122644,6 +122644,102 @@
           }
         }
       }
+    },
+    "Import transaction notes" : {
+      "comment" : "Per-account bank-sync setting that controls whether bank-provided descriptions are saved as transaction notes.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transaktionsnotizen importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import transaction notes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar notas de transacciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer les notes des transactions"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa le note delle transazioni"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transactienotities importeren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar notas de transações"
+          }
+        }
+      }
+    },
+    "This setting is shared with Actual. When off, notes supplied by the bank are not imported. Existing transaction notes are left unchanged." : {
+      "comment" : "Explains that the per-account bank-sync notes setting is synced with Actual and does not alter existing notes.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Einstellung wird mit Actual geteilt. Wenn sie deaktiviert ist, werden von der Bank bereitgestellte Notizen nicht importiert. Vorhandene Transaktionsnotizen bleiben unverändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This setting is shared with Actual. When off, notes supplied by the bank are not imported. Existing transaction notes are left unchanged."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta configuración se comparte con Actual. Cuando está desactivada, no se importan las notas proporcionadas por el banco. Las notas de transacciones existentes no se modifican."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce réglage est partagé avec Actual. Lorsqu’il est désactivé, les notes fournies par la banque ne sont pas importées. Les notes de transaction existantes restent inchangées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa impostazione è condivisa con Actual. Quando è disattivata, le note fornite dalla banca non vengono importate. Le note delle transazioni esistenti non vengono modificate."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze instelling wordt gedeeld met Actual. Als deze is uitgeschakeld, worden notities van de bank niet geïmporteerd. Bestaande transactienotities blijven ongewijzigd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta configuração é compartilhada com o Actual. Quando desativada, as notas fornecidas pelo banco não são importadas. As notas das transações existentes permanecem inalteradas."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
