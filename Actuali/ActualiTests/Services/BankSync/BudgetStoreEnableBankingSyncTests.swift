@@ -188,6 +188,37 @@ struct BudgetStoreEnableBankingSyncTests {
         #expect((account["last_sync"] as String?) != nil)
     }
 
+    @Test func disabledTransactionNotesPreferenceIsHonoredForEnableBanking() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let accountId = Self.ebAccountId
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(
+                sql: "INSERT INTO preferences (id, value) VALUES (?, 'false')",
+                arguments: ["sync-import-notes-\(accountId)"]
+            )
+        }
+        let body = """
+        {"status":"ok","data":{"transactions":{"all":[
+          {"transactionId":"eb-notes","date":"\(Self.isoDaysAgo(5))","payeeName":"Blue Bottle",
+           "notes":"BLUE BOTTLE COFFEE","booked":true,"transactionAmount":{"amount":"-33.45"}}
+        ]},"balances":[],"startingBalance":10000}}
+        """
+        let store = try await makeServerStore(database: database, bodies: [
+            "/enablebanking/transactions": body,
+        ])
+
+        let result = try await store.syncBankAccounts()
+
+        #expect(result.problems.isEmpty)
+        let imported = try #require(try row(
+            path: url,
+            sql: "SELECT imported_description, notes FROM transactions WHERE financial_id = 'eb-notes'"
+        ))
+        #expect(imported["notes"] as String? == nil)
+        #expect(imported["imported_description"] as String? == "Blue Bottle")
+    }
+
     @Test func firstSyncOpensAtTheBalanceAndNeverAsksForMoreThanTheBanksWindow() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }

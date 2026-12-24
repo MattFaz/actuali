@@ -408,6 +408,13 @@ struct AppleWalletSyncView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("bankSync.wallet.linked.\(account.id)")
                     Spacer()
+                    NavigationLink {
+                        BankSyncAccountSettingsView(account: account)
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+                    .font(.subheadline)
+                    .accessibilityIdentifier("bankSync.wallet.settings.\(account.id)")
                     Button("Unlink", role: .destructive) {
                         unlinkTarget = account
                     }
@@ -1027,6 +1034,12 @@ struct BankAccountLinkView: View {
 
                 if let linked = remote.link(in: budgetStore.bankSyncAccounts) {
                     Section {
+                        NavigationLink {
+                            BankSyncAccountSettingsView(account: linked)
+                        } label: {
+                            Label("Settings", systemImage: "gearshape")
+                        }
+                        .accessibilityIdentifier("bankSync.accountSettings.\(linked.id)")
                         Button(role: .destructive) {
                             unlink(linked)
                         } label: {
@@ -1111,6 +1124,111 @@ struct BankAccountLinkView: View {
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// The per-account bank-sync settings that Actual stores in the synced
+/// preferences table. Read on entry so changes made in Actual are shown here.
+struct BankSyncAccountSettingsView: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
+
+    let account: BankSyncAccount
+
+    @State private var importNotesEnabled = true
+    /// The last value confirmed by the budget database. Keeping it separate
+    /// lets the Toggle use its native State binding without a custom setter.
+    @State private var savedImportNotesEnabled: Bool?
+    @State private var isLoading = true
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+    @State private var isErrorPresented = false
+
+    var body: some View {
+        List {
+            Section {
+                if savedImportNotesEnabled != nil {
+                    Toggle("Import transaction notes", isOn: $importNotesEnabled)
+                        .disabled(isLoading || isSaving)
+                        .accessibilityIdentifier("bankSync.accountSettings.importNotes")
+                        .onChange(of: importNotesEnabled) { oldValue, newValue in
+                            guard let saved = savedImportNotesEnabled,
+                                  oldValue == saved,
+                                  newValue != saved
+                            else { return }
+                            saveImportNotes(newValue, previous: saved)
+                        }
+                } else if isLoading {
+                    ProgressView()
+                } else {
+                    Button {
+                        Task { await loadSettings() }
+                    } label: {
+                        Label("Retry", systemImage: "arrow.clockwise")
+                    }
+                }
+            } footer: {
+                Text("This setting is shared with Actual. When off, notes supplied by the bank are not imported. Existing transaction notes are left unchanged.")
+            }
+        }
+        .navigationTitle(account.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: budgetStore.dataVersion) {
+            await loadSettings()
+        }
+        .alert("Bank Sync", isPresented: $isErrorPresented) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private func loadSettings() async {
+        // A refresh may finish while a local write is waiting on SyncClient.
+        // The optimistic value stays visible until that write resolves.
+        guard !isSaving else { return }
+        isLoading = true
+        savedImportNotesEnabled = nil
+        defer {
+            // A cancelled read must not end a newer read's loading state.
+            if !Task.isCancelled {
+                isLoading = false
+            }
+        }
+        do {
+            let enabled = try await budgetStore.bankSyncImportNotesEnabled(for: account.id)
+            // A cancelled task may still finish its database read. Don't let
+            // an older snapshot overwrite a newer refresh.
+            guard !Task.isCancelled, !isSaving else { return }
+            importNotesEnabled = enabled
+            savedImportNotesEnabled = enabled
+        } catch is CancellationError {
+            // A budget refresh superseded this read.
+        } catch {
+            guard !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+            isErrorPresented = true
+        }
+    }
+
+    private func saveImportNotes(_ enabled: Bool, previous: Bool) {
+        guard previous != enabled, !isSaving else { return }
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            do {
+                try await budgetStore.setBankSyncImportNotesEnabled(enabled, for: account.id)
+                savedImportNotesEnabled = enabled
+            } catch {
+                // The preference can be committed before SyncClient reports a
+                // later clock-save error. Show the database's actual value.
+                let actual = (try? await budgetStore.bankSyncImportNotesEnabled(for: account.id))
+                    ?? previous
+                importNotesEnabled = actual
+                savedImportNotesEnabled = actual
+                errorMessage = error.localizedDescription
+                isErrorPresented = true
             }
         }
     }

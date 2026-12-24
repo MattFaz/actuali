@@ -755,6 +755,31 @@ struct BudgetStoreAppleWalletSyncTests {
         #expect(store.bankSyncSummary == nil)
     }
 
+    /// FinanceKit descriptions use the same per-account notes preference
+    /// as bank feeds, without losing the merchant/payee fallback.
+    @Test func disabledTransactionNotesPreferenceOmitsWalletNotesButKeepsPayee() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, walletStore: appleCard())
+        let accountId = Self.accountId
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(
+                sql: "INSERT INTO preferences (id, value) VALUES (?, 'false')",
+                arguments: ["sync-import-notes-\(accountId)"]
+            )
+        }
+
+        let result = try await store.syncBankAccounts()
+
+        #expect(result.problems.isEmpty)
+        let imported = try rows(path: url, where: "financial_id IS NOT NULL")
+        #expect(imported.count == 2)
+        #expect(imported[0]["notes"] as String? == nil)
+        #expect(imported[0]["imported_description"] as String? == "Blue Bottle")
+        #expect(imported[1]["notes"] as String? == nil)
+        #expect(imported[1]["imported_description"] as String? == "Corner Store")
+    }
+
     @Test func firstSyncImportsTransactionsAndACreditCardOpeningBalance() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
