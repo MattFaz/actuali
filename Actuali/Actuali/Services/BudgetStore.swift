@@ -6688,20 +6688,25 @@ final class BudgetStore: ObservableObject {
         } catch is CancellationError {}
     }
 
+    private static func importNotesPreference(_ accountId: String) -> String {
+        "sync-import-notes-\(accountId)"
+    }
+
     /// Actual's per-account preference, read from the synced budget so a value
     /// changed in Actual or on another device is reflected here.
     func bankSyncImportNotesEnabled(for accountId: String) async throws -> Bool {
         guard let database else { throw BudgetStoreError.syncNotConfigured }
-        return (try await database.fetchPreference(
-            id: "sync-import-notes-\(accountId)"
-        ) ?? "true") == "true"
+        let value = try await database.fetchPreference(
+            id: Self.importNotesPreference(accountId)
+        )
+        return (value ?? "true") == "true"
     }
 
     /// Write the same preference Actual uses, rather than a device-local setting.
     func setBankSyncImportNotesEnabled(_ enabled: Bool, for accountId: String) async throws {
         guard let syncClient else { throw BudgetStoreError.syncNotConfigured }
         try await syncClient.setPreference(
-            id: "sync-import-notes-\(accountId)",
+            id: Self.importNotesPreference(accountId),
             value: enabled ? "true" : "false"
         )
     }
@@ -7276,10 +7281,8 @@ final class BudgetStore: ObservableObject {
         // far as the hungriest of them.
         var candidates = download.candidates
         // Match Actual's synced per-account setting; an absent preference defaults to true.
-        let importNotes = try await (database.fetchPreference(
-            id: "sync-import-notes-\(target.id)"
-        ) ?? "true") == "true"
-        if !importNotes {
+        let importNotesEnabled = try await bankSyncImportNotesEnabled(for: target.id)
+        if !importNotesEnabled {
             for index in candidates.indices {
                 candidates[index].notes = nil
             }

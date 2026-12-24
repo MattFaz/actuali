@@ -1140,7 +1140,6 @@ struct BankSyncAccountSettingsView: View {
     /// The last value confirmed by the budget database. Keeping it separate
     /// lets the Toggle use its native State binding without a custom setter.
     @State private var savedImportNotesEnabled: Bool?
-    @State private var isLoading = true
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var isErrorPresented = false
@@ -1148,26 +1147,16 @@ struct BankSyncAccountSettingsView: View {
     var body: some View {
         List {
             Section {
-                if savedImportNotesEnabled != nil {
-                    Toggle("Import transaction notes", isOn: $importNotesEnabled)
-                        .disabled(isLoading || isSaving)
-                        .accessibilityIdentifier("bankSync.accountSettings.importNotes")
-                        .onChange(of: importNotesEnabled) { oldValue, newValue in
-                            guard let saved = savedImportNotesEnabled,
-                                  oldValue == saved,
-                                  newValue != saved
-                            else { return }
-                            saveImportNotes(newValue, previous: saved)
-                        }
-                } else if isLoading {
-                    ProgressView()
-                } else {
-                    Button {
-                        Task { await loadSettings() }
-                    } label: {
-                        Label("Retry", systemImage: "arrow.clockwise")
+                Toggle("Import transaction notes", isOn: $importNotesEnabled)
+                    .disabled(savedImportNotesEnabled == nil || isSaving)
+                    .accessibilityIdentifier("bankSync.accountSettings.importNotes")
+                    .onChange(of: importNotesEnabled) { oldValue, newValue in
+                        guard let saved = savedImportNotesEnabled,
+                              oldValue == saved,
+                              newValue != saved
+                        else { return }
+                        saveImportNotes(newValue, previous: saved)
                     }
-                }
             } footer: {
                 Text("This setting is shared with Actual. When off, notes supplied by the bank are not imported. Existing transaction notes are left unchanged.")
             }
@@ -1188,14 +1177,6 @@ struct BankSyncAccountSettingsView: View {
         // A refresh may finish while a local write is waiting on SyncClient.
         // The optimistic value stays visible until that write resolves.
         guard !isSaving else { return }
-        isLoading = true
-        savedImportNotesEnabled = nil
-        defer {
-            // A cancelled read must not end a newer read's loading state.
-            if !Task.isCancelled {
-                isLoading = false
-            }
-        }
         do {
             let enabled = try await budgetStore.bankSyncImportNotesEnabled(for: account.id)
             // A cancelled task may still finish its database read. Don't let
@@ -1223,10 +1204,10 @@ struct BankSyncAccountSettingsView: View {
             } catch {
                 // The preference can be committed before SyncClient reports a
                 // later clock-save error. Show the database's actual value.
-                let actual = (try? await budgetStore.bankSyncImportNotesEnabled(for: account.id))
-                    ?? previous
-                importNotesEnabled = actual
-                savedImportNotesEnabled = actual
+                let actual = try? await budgetStore.bankSyncImportNotesEnabled(for: account.id)
+                let resolved = actual ?? previous
+                importNotesEnabled = resolved
+                savedImportNotesEnabled = resolved
                 errorMessage = error.localizedDescription
                 isErrorPresented = true
             }
