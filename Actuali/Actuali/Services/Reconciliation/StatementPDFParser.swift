@@ -63,9 +63,6 @@ struct StatementDocument: Sendable, Equatable {
     var isCreditCard: Bool
     var lines: [StatementLine]
     var validation: StatementValidation
-    var hasTextLayer: Bool
-    var source: StatementParseSource
-    var droppedDuplicateRefs: Int = 0
     /// Plain text per PDF page, retained in memory so AI fallback can reuse it.
     var pageTexts: [String] = []
 }
@@ -148,9 +145,10 @@ enum StatementPDFParser {
         case wrongPassword
     }
 
-    /// Opens a PDF document from disk, unlocking it in memory if `password` is
-    /// provided. Never persists or logs `password`.
-    static func open(url: URL, password: String?) throws -> OpenResult {
+    /// Opens a PDF document from disk off the main actor, unlocking it in
+    /// memory if `password` is provided. Never persists or logs `password`.
+    @concurrent
+    nonisolated static func open(url: URL, password: String?) async throws -> OpenResult {
         guard let document = PDFDocument(url: url) else {
             throw StatementPDFError.unreadable
         }
@@ -184,8 +182,15 @@ enum StatementPDFParser {
         return .opened(pageTexts: pageTexts, lines: allLines)
     }
 
-    /// Renders PDF pages to JPEG images for scanned statements without a text layer.
-    static func renderPages(url: URL, password: String?, maxPages: Int = 6, maxDimension: CGFloat = 1800) throws -> [AIImage] {
+    /// Renders PDF pages to JPEG images off the main actor for scanned
+    /// statements without a text layer.
+    @concurrent
+    nonisolated static func renderPages(
+        url: URL,
+        password: String?,
+        maxPages: Int = 6,
+        maxDimension: CGFloat = 1800
+    ) async throws -> [AIImage] {
         guard let document = PDFDocument(url: url) else {
             throw StatementPDFError.unreadable
         }
@@ -197,6 +202,7 @@ enum StatementPDFParser {
         var images: [AIImage] = []
         let count = min(document.pageCount, maxPages)
         for pageIndex in 0..<count {
+            try Task.checkCancellation()
             guard let page = document.page(at: pageIndex) else { continue }
             let bounds = page.bounds(for: .mediaBox)
             guard bounds.width > 0, bounds.height > 0 else { continue }
@@ -209,19 +215,46 @@ enum StatementPDFParser {
         return images
     }
 
+    /// Picks the date order from unambiguous dates on the page: a first part
+    /// above 12 can only be a day, a second part above 12 can only be a month.
+    /// Falls back to the user's locale when every date is ambiguous.
+    static func inferDateOrder(from lines: [PositionedLine], locale: Locale = .current) -> StatementDateOrder {
+        for line in lines {
+            for item in line.items {
+                let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let range = NSRange(text.startIndex..., in: text)
+                guard leadingDateRegex.firstMatch(in: text, range: range) != nil else { continue }
+                let parts = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+                guard parts.count >= 3 else { continue }
+                if parts[0] >= 1000 {
+                    return .ymd
+                }
+                if parts[0] > 12, parts[1] <= 12 {
+                    return .dmy
+                }
+                if parts[1] > 12, parts[0] <= 12 {
+                    return .mdy
+                }
+            }
+        }
+        let template = DateFormatter.dateFormat(fromTemplate: "yMd", options: 0, locale: locale) ?? "d/M/y"
+        return template.hasPrefix("M") ? .mdy : .dmy
+    }
+
     /// Convenience end-to-end entry point for an already-unlocked PDF payload.
     static func parse(
         lines: [PositionedLine],
         pageTexts: [String],
         forceCreditCard: Bool? = nil,
-        dateOrder: StatementDateOrder = .dmy
+        dateOrder: StatementDateOrder? = nil,
+        locale: Locale = .current
     ) -> StatementDocument? {
         let hasTextLayer = pageTexts.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        guard hasTextLayer, !lines.isEmpty else { return nil }
-
-        guard let headerIndex = lines.firstIndex(where: isHeaderLine) else {
-            return nil
-        }
+        let order = dateOrder ?? inferDateOrder(from: lines, locale: locale)
+        guard hasTextLayer,
+              !lines.isEmpty,
+              let headerIndex = lines.firstIndex(where: { isHeaderLine($0, dateOrder: order) })
+        else { return nil }
 
         // Gather consecutive header lines (some banks wrap headers onto 2 lines).
         var headerLines = [lines[headerIndex]]
@@ -229,7 +262,7 @@ enum StatementPDFParser {
         for idx in (headerIndex + 1)..<lines.count {
             let candidate = lines[idx]
             guard candidate.page == lines[headerIndex].page,
-                  !isAnchorLine(candidate),
+                  !isAnchorLine(candidate, dateOrder: order),
                   !isSummaryLine(candidate),
                   lines[lastHeaderIndex].y - candidate.y <= maxHeaderGap,
                   candidate.items.contains(where: { roleForHeader($0.text) != nil })
@@ -245,7 +278,7 @@ enum StatementPDFParser {
 
         // Build column bands strictly from header + dated transaction anchor lines
         // so prose or footers cannot bridge column gutters.
-        let tableAnchorLines = lines[(lastHeaderIndex + 1)...].filter(isAnchorLine)
+        let tableAnchorLines = lines[(lastHeaderIndex + 1)...].filter { isAnchorLine($0, dateOrder: order) }
         guard !tableAnchorLines.isEmpty else { return nil }
 
         let bands = inferColumnBands(from: headerLines + tableAnchorLines)
@@ -259,14 +292,16 @@ enum StatementPDFParser {
         let assembledRows = assembleRows(
             lines: Array(lines[(lastHeaderIndex + 1)...]),
             bands: bands,
-            dateBand: dateBand
+            dateBand: dateBand,
+            dateOrder: order
         )
 
         var parsedLines: [StatementLine] = []
         for (idx, row) in assembledRows.enumerated() {
             let dateCell = cell(row, index: columnMap.date).nonEmpty ?? cell(row, index: columnMap.valueDate)
-            guard let date = parseDate(dateCell, order: dateOrder) else { continue }
-            guard let amountCents = resolveAmountCents(row: row, map: columnMap, isCreditCard: isCard) else { continue }
+            guard let date = parseDate(dateCell, order: order),
+                  let amountCents = resolveAmountCents(row: row, map: columnMap, isCreditCard: isCard)
+            else { continue }
 
             let rawDesc = cell(row, index: columnMap.description)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -287,7 +322,7 @@ enum StatementPDFParser {
 
         guard !parsedLines.isEmpty else { return nil }
 
-        let droppedRefs = dropRepeatedReferences(&parsedLines)
+        dropRepeatedReferences(&parsedLines)
         let validation: StatementValidation = isCard
             ? validateCardTotals(parsedLines, figures: figures)
             : validateBalances(parsedLines)
@@ -305,9 +340,6 @@ enum StatementPDFParser {
             isCreditCard: isCard,
             lines: parsedLines,
             validation: validation,
-            hasTextLayer: true,
-            source: .localParser,
-            droppedDuplicateRefs: droppedRefs,
             pageTexts: pageTexts
         )
     }
@@ -318,6 +350,7 @@ enum StatementPDFParser {
         let bounds = page.bounds(for: .mediaBox)
         guard let pageSelection = page.selection(for: bounds) else { return [] }
         let rawLines = pageSelection.selectionsByLine()
+        let pageString = page.string as NSString?
 
         var items: [PositionedItem] = []
         for lineSelection in rawLines {
@@ -327,11 +360,10 @@ enum StatementPDFParser {
 
             let rangeCount = lineSelection.numberOfTextRanges(on: page)
             var tokenized = false
-            if rangeCount > 0 {
+            if rangeCount > 0, let pageString {
                 for r in 0..<rangeCount {
                     let nsRange = lineSelection.range(at: r, on: page)
-                    guard let pageString = page.string as NSString?,
-                          nsRange.location != NSNotFound,
+                    guard nsRange.location != NSNotFound,
                           NSMaxRange(nsRange) <= pageString.length
                     else { continue }
 
@@ -418,11 +450,11 @@ enum StatementPDFParser {
         options: [.caseInsensitive]
     )
 
-    static func isAnchorLine(_ line: PositionedLine) -> Bool {
+    static func isAnchorLine(_ line: PositionedLine, dateOrder: StatementDateOrder = .dmy) -> Bool {
         line.items.contains { item in
             let range = NSRange(item.text.startIndex..., in: item.text)
             return leadingDateRegex.firstMatch(in: item.text, range: range) != nil
-                && parseDate(item.text) != nil
+                && parseDate(item.text, order: dateOrder) != nil
         }
     }
 
@@ -432,8 +464,8 @@ enum StatementPDFParser {
         return summaryLineRegex.firstMatch(in: joined, range: range) != nil
     }
 
-    static func isHeaderLine(_ line: PositionedLine) -> Bool {
-        guard !isAnchorLine(line), !isSummaryLine(line) else { return false }
+    static func isHeaderLine(_ line: PositionedLine, dateOrder: StatementDateOrder = .dmy) -> Bool {
+        guard !isAnchorLine(line, dateOrder: dateOrder), !isSummaryLine(line) else { return false }
         let matched = line.items.count { roleForHeader($0.text) != nil }
         return matched >= 2
     }
@@ -485,7 +517,8 @@ enum StatementPDFParser {
     private static func assembleRows(
         lines: [PositionedLine],
         bands: [Band],
-        dateBand: Band?
+        dateBand: Band?,
+        dateOrder: StatementDateOrder
     ) -> [[String]] {
         let minX = (bands.first?.left ?? 0) - tableLeftMargin
         var groups: [[PositionedLine]] = []
@@ -493,7 +526,7 @@ enum StatementPDFParser {
         var activePage: Int?
 
         for line in lines {
-            if isSummaryLine(line) || isHeaderLine(line) {
+            if isSummaryLine(line) || isHeaderLine(line, dateOrder: dateOrder) {
                 activeAnchorY = nil
                 continue
             }
@@ -501,7 +534,7 @@ enum StatementPDFParser {
             let matchesAnchor = line.items.contains { item in
                 let range = NSRange(item.text.startIndex..., in: item.text)
                 guard leadingDateRegex.firstMatch(in: item.text, range: range) != nil,
-                      parseDate(item.text) != nil else { return false }
+                      parseDate(item.text, order: dateOrder) != nil else { return false }
                 if let dateBand {
                     return item.x >= dateBand.left - dateAlignment && item.x <= dateBand.right + dateAlignment
                 }
@@ -922,8 +955,8 @@ enum StatementPDFParser {
                 matched: 0,
                 issues: [
                     withBalance.isEmpty
-                        ? "No balance column found; amounts could not be cross-checked."
-                        : "Only one row carried a balance; not enough to cross-check.",
+                        ? String(localized: "statement.issue.noBalanceColumn")
+                        : String(localized: "statement.issue.oneBalanceRow"),
                 ]
             )
         }
@@ -968,7 +1001,11 @@ enum StatementPDFParser {
             order: order,
             checked: checked,
             matched: matched,
-            issues: ["\(checked - matched) of \(checked) rows do not agree with the running balance."] + Array(failures.prefix(5))
+            issues: [String(
+                format: String(localized: "statement.issue.rowsDisagree"),
+                Int64(checked - matched),
+                Int64(checked)
+            )] + Array(failures.prefix(5))
         )
     }
 
@@ -988,7 +1025,11 @@ enum StatementPDFParser {
             for figure in matched {
                 // Unlike india2actual's `?? 0`, surface unparseable totals explicitly.
                 guard let cents = parseAmountCents(figure.value) else {
-                    parseIssues.append("Could not parse summary total '\(figure.label)': \(figure.value)")
+                    parseIssues.append(String(
+                        format: String(localized: "statement.issue.unparseableTotal"),
+                        figure.label,
+                        figure.value
+                    ))
                     return nil
                 }
                 total += abs(cents)
@@ -998,11 +1039,11 @@ enum StatementPDFParser {
 
         if let spent = sumFigures(matching: spentPatterns) {
             let parsedSpent = -lines.reduce(0) { $0 + min($1.amountCents, 0) }
-            checks.append(("Purchases & fees", spent, parsedSpent))
+            checks.append((String(localized: "statement.total.purchasesAndFees"), spent, parsedSpent))
         }
         if let paid = sumFigures(matching: paidPatterns) {
             let parsedPaid = lines.reduce(0) { $0 + max($1.amountCents, 0) }
-            checks.append(("Payments & credits", paid, parsedPaid))
+            checks.append((String(localized: "statement.total.paymentsAndCredits"), paid, parsedPaid))
         }
 
         guard !checks.isEmpty else {
@@ -1011,13 +1052,18 @@ enum StatementPDFParser {
                 order: nil,
                 checked: 0,
                 matched: 0,
-                issues: parseIssues.isEmpty ? ["No statement summary totals found."] : parseIssues
+                issues: parseIssues.isEmpty ? [String(localized: "statement.issue.noSummaryTotals")] : parseIssues
             )
         }
 
         var failures = checks.compactMap { check -> String? in
             guard check.statedCents != check.parsedCents else { return nil }
-            return "\(check.name): statement says \(formatCents(check.statedCents)), parsed \(formatCents(check.parsedCents))."
+            return String(
+                format: String(localized: "statement.issue.totalMismatch"),
+                check.name,
+                formatCents(check.statedCents),
+                formatCents(check.parsedCents)
+            )
         }
         failures.append(contentsOf: parseIssues)
 
@@ -1046,7 +1092,11 @@ enum StatementPDFParser {
         if expectedClosing == closingCents {
             matched += 1
         } else {
-            issues.append("Opening + transactions = \(formatCents(expectedClosing)), closing = \(formatCents(closingCents)).")
+            issues.append(String(
+                format: String(localized: "statement.issue.openingClosingMismatch"),
+                formatCents(expectedClosing),
+                formatCents(closingCents)
+            ))
         }
 
         if let order, let endBal = order == .descending ? lines.first?.runningBalanceCents : lines.last?.runningBalanceCents {
@@ -1054,7 +1104,11 @@ enum StatementPDFParser {
             if endBal == closingCents {
                 matched += 1
             } else {
-                issues.append("Final row balance \(formatCents(endBal)) differs from closing balance \(formatCents(closingCents)).")
+                issues.append(String(
+                    format: String(localized: "statement.issue.finalRowMismatch"),
+                    formatCents(endBal),
+                    formatCents(closingCents)
+                ))
             }
         }
 
@@ -1086,12 +1140,18 @@ enum StatementPDFParser {
     }
 
     private static func formatDeltaIssue(_ line: StatementLine, expectedCents: Int) -> String {
-        let snippet = line.rawDescription.prefix(40)
-        return "\(line.date) \"\(snippet)\": balance moved \(formatCents(expectedCents)), parsed \(formatCents(line.amountCents))."
+        let snippet = String(line.rawDescription.prefix(40))
+        return String(
+            format: String(localized: "statement.issue.balanceDelta"),
+            Transaction.formattedDate(from: line.date, style: .abbreviated),
+            snippet,
+            formatCents(expectedCents),
+            formatCents(line.amountCents)
+        )
     }
 
     private static func formatCents(_ cents: Int) -> String {
-        String(format: "%.2f", Double(cents) / 100.0)
+        (Decimal(cents) / 100).formatted(.number.precision(.fractionLength(2)))
     }
 
     private static func cell(_ row: [String], index: Int?) -> String {
