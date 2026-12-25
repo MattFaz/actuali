@@ -21,6 +21,7 @@ extension BudgetStore {
             accounts: accounts,
             budgetMonth: month,
             budgetMonths: budgetMonths,
+            spendingMonths: spendingMonths,
             schedules: schedules,
             scheduleStatuses: scheduleStatuses,
             payees: payees,
@@ -66,6 +67,8 @@ extension BudgetStore {
 struct MonthToDateSpending: Equatable {
     var thisMonth: [String: Int]
     var lastMonth: [String: Int]
+    /// The budget month's total so far, when it starts on another day than thisMonth.
+    var budgetMonth: Int?
 }
 
 extension WidgetSnapshot {
@@ -84,6 +87,7 @@ extension WidgetSnapshot {
         accounts: [Account] = [],
         budgetMonth: BudgetMonth? = nil,
         budgetMonths: BudgetMonths = .calendar,
+        spendingMonths: BudgetMonths? = nil,
         schedules: [ScheduleSummary] = [],
         scheduleStatuses: [String: ScheduleStatus] = [:],
         payees: [Payee] = [],
@@ -167,6 +171,14 @@ extension WidgetSnapshot {
         if !budgetMonths.isCalendar, let period = budgetMonths.period(month) {
             snapshot.monthDates = WidgetMonthDates(first: period.lowerBound.yyyymmdd, last: period.upperBound.yyyymmdd)
         }
+        // Spending widgets without a budgeted amount start their month where the reports do.
+        let spendingMonths = spendingMonths ?? budgetMonths
+        let spendingMonth = spendingMonths.month(of: todayKey)
+        if spendingMonths != budgetMonths {
+            let dates = spendingMonths.dates(in: spendingMonth)
+            snapshot.spendingMonthDates = WidgetMonthDates(first: dates.lowerBound, last: dates.upperBound)
+            snapshot.formattedSpendingMonthTotal = monthToDateSpending.map { format(-$0.thisMonth.values.reduce(0, +)) }
+        }
         snapshot.progressBarsInverted = progressBarsInverted
         snapshot.categoryStatusColors = categoryStatusColors
         snapshot.accounts = widgetAccounts
@@ -199,7 +211,7 @@ extension WidgetSnapshot {
             accounts: accounts,
             hiddenCategoryIds: Set(budgetMonth.map { $0.hiddenCategoryBudgets.map(\.categoryId) + $0.hiddenIncomeCategories.map(\.categoryId) } ?? []),
             through: todayKey,
-            budgetMonths: budgetMonths,
+            monthDates: spendingMonths == budgetMonths ? budgetMonths.dates(in: BudgetMonthMath.monthInt(month)) : spendingMonths.dates(in: spendingMonth),
             format: format
         )
         if let comparison {
@@ -211,7 +223,7 @@ extension WidgetSnapshot {
             snapshot.addDailyRates(
                 budgetMonth,
                 budgetMonths: budgetMonths,
-                spentToDate: monthToDateSpending?.thisMonth.values.reduce(0, +) ?? budgetMonth.totalSpent,
+                spentToDate: monthToDateSpending.map { $0.budgetMonth ?? $0.thisMonth.values.reduce(0, +) } ?? budgetMonth.totalSpent,
                 now: generatedAt,
                 format: format
             )
@@ -230,7 +242,7 @@ extension WidgetSnapshot {
         accounts: [Account],
         hiddenCategoryIds: Set<String>,
         through: Int,
-        budgetMonths: BudgetMonths,
+        monthDates: ClosedRange<Int>,
         format: (Int) -> String
     ) {
         let hidden = balancesHidden
@@ -257,7 +269,6 @@ extension WidgetSnapshot {
             .prefix(WidgetRowLimits.fitted)
             .map(row)
         let offBudgetIds = Set(accounts.filter(\.offBudget).map(\.id))
-        let monthDates = budgetMonths.dates(in: BudgetMonthMath.monthInt(month))
         // Hidden balances pick and order by date: ranking by amount, even
         // under masked amounts, would still reveal which purchases were biggest.
         largestTransactions = happened

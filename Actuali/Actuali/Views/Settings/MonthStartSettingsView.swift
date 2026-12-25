@@ -16,7 +16,7 @@ struct MonthStartSettingsView: View {
                 }
                 .accessibilityIdentifier("monthStart.day")
             } footer: {
-                Text("These dates apply to monthly report ranges. The start day, working day adjustment and weekend days sync with this budget.")
+                Text("These dates apply to monthly report ranges and the spending widgets. The start day, working day adjustment and weekend days sync with this budget.")
             }
 
             budgetSection
@@ -74,10 +74,9 @@ struct MonthStartSettingsView: View {
         .environment(\.timeZone, .gmt)
         .environment(\.calendar, MonthStartRule.calendar)
         .navigationTitle("Report Month Start")
-        // The budget counts from the synced start day, so a change can't wait for the next refresh.
+        // The budget and the widgets count from it, so a change can't wait for the next refresh.
         .onChange(of: budgetStore.monthStartRule) {
-            guard budgetStore.budgetMonths.followsMonthStart else { return }
-            Task { await budgetStore.reconcileSyncedAppearance() }
+            Task { await budgetStore.monthStartRuleChanged() }
         }
     }
 

@@ -17,6 +17,9 @@ struct SpendingComparisonEntry: TimelineEntry {
     /// Medium entries don't have to spell it out.
     var movers: [Mover] = []
 
+    /// The days this month covers; nil for a calendar month.
+    var monthDates: WidgetMonthDates?
+
     struct Mover: Identifiable {
         let category: WidgetCategoryBalance
         let trend: WidgetSnapshot.SpendingTrend?
@@ -57,7 +60,7 @@ extension SpendingComparisonEntry {
     /// without new data; the app's write reloads it sooner.
     static func current() -> SpendingComparisonEntry {
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
-              snapshot.isForMonth(containing: .now) else {
+              snapshot.isForSpendingMonth(containing: .now) else {
             return .empty
         }
         return SpendingComparisonEntry(
@@ -72,13 +75,15 @@ extension SpendingComparisonEntry {
             // drops what doesn't.
             movers: snapshot.categoryMovers(limit: WidgetRowLimits.fitted).map {
                 SpendingComparisonEntry.Mover(category: $0, trend: snapshot.spendingTrend(of: $0))
-            }
+            },
+            monthDates: snapshot.spendingMonthDates ?? snapshot.monthDates
         )
     }
 }
 
 struct SpendingComparisonWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.locale) private var locale
 
     let entry: SpendingComparisonEntry
 
@@ -186,7 +191,7 @@ struct SpendingComparisonWidgetView: View {
         HStack(alignment: .top, spacing: 16) {
             column(
                 amount: Text(entry.formattedThisMonth ?? "—").font(.title3.weight(.semibold)),
-                label: String(localized: "This month so far"),
+                label: entry.monthDates.map { WidgetDateFormatting.dates($0, locale: locale) } ?? String(localized: "This month so far"),
                 identifier: "spendingComparisonWidget.thisMonth"
             )
             column(

@@ -1916,11 +1916,11 @@ final class BudgetDatabase: Sendable {
     /// `through` (YYYYMMDD), keyed by the mapped category id. The Spent
     /// figure's rules (spentSource), bounded by date for month-to-date
     /// comparisons. A category with no transactions in the window has no key.
-    func spentByCategory(month: String, through: Int) async throws -> [String: Int] {
+    func spentByCategory(month: String, through: Int, months: BudgetMonths = .calendar) async throws -> [String: Int] {
         guard let monthInt = Int(month.replacingOccurrences(of: "-", with: "")) else { return [:] }
+        let dates = months.dates(in: monthInt)
         return try await dbQueue.read { db in
-            let dates = try Self.budgetMonths(db).dates(in: monthInt)
-            return try Row.fetchAll(db, sql: """
+            try Row.fetchAll(db, sql: """
             SELECT COALESCE(cm.transferId, t.category) AS category_id, SUM(t.amount) AS spent
             \(Self.spentSource)
               AND t.date BETWEEN ? AND ?

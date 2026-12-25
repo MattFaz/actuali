@@ -99,6 +99,27 @@ struct BudgetStoreSyncedAppearanceTests {
         }
     }
 
+    @Test func aChangedMonthStartMovesTheSpendingWidgets() async throws {
+        try await withStore { store, _, _ in
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("widgets-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let widgets = WidgetSnapshotStore(containerURL: folder)
+            store.widgetSnapshotStore = widgets
+
+            store.monthStartRule.day = 15
+            await store.monthStartRuleChanged()
+            let dates = try #require(widgets.read()?.spendingMonthDates)
+            #expect(dates.first % 100 == 15)
+            #expect(dates.last % 100 == 14)
+
+            store.monthStartRule.day = 1
+            await store.monthStartRuleChanged()
+            #expect(widgets.read() != nil)
+            #expect(widgets.read()?.spendingMonthDates == nil)
+        }
+    }
+
     @Test func aChangedSettingIsWrittenOnTheNextPass() async throws {
         try await withStore { store, _, queue in
             store.showBalancePills.toggle()

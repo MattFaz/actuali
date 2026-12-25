@@ -56,7 +56,7 @@ struct BudgetDatabaseFollowsMonthStartTests {
         #expect(try await food(db, "2027-01").spent == -50)
 
         #expect(try await db.fetchCategoryTransactions(categoryId: "food", month: "2026-12").map(\.id) == ["t4", "t3"])
-        #expect(try await db.spentByCategory(month: "2026-12", through: 20_261_231)["food"] == -200)
+        #expect(try await db.spentByCategory(month: "2026-12", through: 20_261_231, months: db.fetchBudgetMonths())["food"] == -200)
         let sheet = try await db.fetchGoalTemplateSheet(month: "2026-12")
         #expect(sheet.firstActivityMonth["fun"] == 202_612)
         #expect(sheet.months.monthKey(of: 20_270_124) == "2026-12")
@@ -77,7 +77,7 @@ struct BudgetDatabaseFollowsMonthStartTests {
         let (db, url) = try await makeDatabase(follows: "true", monthStart: Self.day25)
         defer { cleanup(url) }
         let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 12)))
-        let spending = try await BudgetStore.monthToDateSpending(in: db, categoryIds: ["food"], now: now)
+        let spending = try await BudgetStore.monthToDateSpending(in: db, categoryIds: ["food"], now: now, months: db.fetchBudgetMonths())
         #expect(spending.thisMonth == ["food": -200]) // Dec 25 - 31
         #expect(spending.lastMonth.isEmpty) // Nov 25 - 30; the -300 is Dec 24
     }

@@ -154,6 +154,11 @@ struct WidgetSnapshot: Codable, Equatable {
     let month: String
     /// The days `month` covers; nil for a calendar month.
     var monthDates: WidgetMonthDates?
+    /// The days Spending vs Last Month and Largest Transactions cover when
+    /// they start with the reports' month instead of the budget's; else nil.
+    var spendingMonthDates: WidgetMonthDates?
+    /// Spending in those days so far, as a positive amount.
+    var formattedSpendingMonthTotal: String?
     var generatedAt: Date
     /// Mirrors the app's hide-balances privacy setting. The formatted amounts
     /// arrive already masked; the widget additionally mutes overspent
@@ -287,6 +292,15 @@ struct WidgetSnapshot: Codable, Equatable {
     /// balances as current.
     func isForMonth(containing date: Date) -> Bool {
         guard let monthDates else { return month == Self.yearMonthFormatter.string(from: date) }
+        return Self.contains(date, in: monthDates)
+    }
+
+    /// isForMonth for the spending widgets, whose month can start on another day.
+    func isForSpendingMonth(containing date: Date) -> Bool {
+        spendingMonthDates.map { Self.contains(date, in: $0) } ?? isForMonth(containing: date)
+    }
+
+    private static func contains(_ date: Date, in monthDates: WidgetMonthDates) -> Bool {
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
         let day = (parts.year ?? 0) * 10000 + (parts.month ?? 0) * 100 + (parts.day ?? 0)
         return day >= monthDates.first && day <= monthDates.last
