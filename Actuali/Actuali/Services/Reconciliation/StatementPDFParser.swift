@@ -227,7 +227,9 @@ enum StatementPDFParser {
                 let parts = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
                 guard parts.count >= 3 else { continue }
                 if parts[0] >= 1000 {
-                    return .ymd
+                    // Four-digit years match parseDate's ISO branch regardless of order;
+                    // keep scanning for a date that actually distinguishes dmy vs mdy.
+                    continue
                 }
                 if parts[0] > 12, parts[1] <= 12 {
                     return .dmy
@@ -247,6 +249,7 @@ enum StatementPDFParser {
         pageTexts: [String],
         forceCreditCard: Bool? = nil,
         dateOrder: StatementDateOrder? = nil,
+        numberFormat: ActualNumberFormat = .commaDot,
         locale: Locale = .current
     ) -> StatementDocument? {
         let hasTextLayer = pageTexts.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -300,14 +303,19 @@ enum StatementPDFParser {
         for (idx, row) in assembledRows.enumerated() {
             let dateCell = cell(row, index: columnMap.date).nonEmpty ?? cell(row, index: columnMap.valueDate)
             guard let date = parseDate(dateCell, order: order),
-                  let amountCents = resolveAmountCents(row: row, map: columnMap, isCreditCard: isCard)
+                  let amountCents = resolveAmountCents(
+                      row: row,
+                      map: columnMap,
+                      isCreditCard: isCard,
+                      numberFormat: numberFormat
+                  )
             else { continue }
 
             let rawDesc = cell(row, index: columnMap.description)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let parsedNarration = parseNarration(rawDesc)
             let explicitRef = columnMap.ref.flatMap { usableColumnRef(cell(row, index: $0)) }
-            let balanceCents = columnMap.balance.flatMap { parseAmountCents(cell(row, index: $0)) }
+            let balanceCents = columnMap.balance.flatMap { parseAmountCents(cell(row, index: $0), numberFormat: numberFormat) }
 
             parsedLines.append(StatementLine(
                 id: "stmt-\(idx)-\(date)-\(amountCents)",
@@ -324,11 +332,11 @@ enum StatementPDFParser {
 
         dropRepeatedReferences(&parsedLines)
         let validation: StatementValidation = isCard
-            ? validateCardTotals(parsedLines, figures: figures)
+            ? validateCardTotals(parsedLines, figures: figures, numberFormat: numberFormat)
             : validateBalances(parsedLines)
 
-        let openingCents = findOpeningBalance(in: figures)
-        let closingCents = findClosingBalance(in: figures, lines: parsedLines, order: validation.order)
+        let openingCents = findOpeningBalance(in: figures, numberFormat: numberFormat)
+        let closingCents = findClosingBalance(in: figures, lines: parsedLines, order: validation.order, numberFormat: numberFormat)
         let periodStart = parsedLines.map(\.date).min() ?? 0
         let periodEnd = parsedLines.map(\.date).max() ?? periodStart
 
@@ -735,8 +743,12 @@ enum StatementPDFParser {
     }
 
     /// Parses an amount string directly into integer cents without floating-point rounding.
-    /// Supports `Dr`/`Cr`, `(123.45)`, Unicode minus, `Rs.`/`INR`/`₹`/`$`, lakh/crore commas.
-    static func parseAmountCents(_ raw: String) -> Int? {
+    /// Supports `Dr`/`Cr`, `(123.45)`, Unicode minus, `Rs.`/`INR`/`₹`/`$`, and the
+    /// decimal/grouping convention defined by `numberFormat` (including Indian grouping).
+    static func parseAmountCents(
+        _ raw: String,
+        numberFormat: ActualNumberFormat = .commaDot
+    ) -> Int? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
 
@@ -759,7 +771,13 @@ enum StatementPDFParser {
         text = text.replacingOccurrences(of: #"(?i)\b(inr|rs)\b\.?"#, with: " ", options: .regularExpression)
         text = text.replacingOccurrences(of: "₹", with: " ").replacingOccurrences(of: "$", with: " ")
 
-        let digitsOnly = text.filter { $0.isNumber || $0 == "." }
+        let decimal = Character(numberFormat.decimalSeparator)
+        let digitsOnly = String(text.compactMap { character -> Character? in
+            if character == decimal {
+                return "."
+            }
+            return character.isNumber ? character : nil
+        })
         guard digitsOnly.contains(where: \.isNumber) else { return nil }
 
         let parts = digitsOnly.split(separator: ".", omittingEmptySubsequences: false)
@@ -793,9 +811,14 @@ enum StatementPDFParser {
         return negative ? -total : total
     }
 
-    private static func resolveAmountCents(row: [String], map: ColumnMap, isCreditCard: Bool) -> Int? {
-        let debit = parseAmountCents(cell(row, index: map.debit)).flatMap { $0 == 0 ? nil : $0 }
-        let credit = parseAmountCents(cell(row, index: map.credit)).flatMap { $0 == 0 ? nil : $0 }
+    private static func resolveAmountCents(
+        row: [String],
+        map: ColumnMap,
+        isCreditCard: Bool,
+        numberFormat: ActualNumberFormat
+    ) -> Int? {
+        let debit = parseAmountCents(cell(row, index: map.debit), numberFormat: numberFormat).flatMap { $0 == 0 ? nil : $0 }
+        let credit = parseAmountCents(cell(row, index: map.credit), numberFormat: numberFormat).flatMap { $0 == 0 ? nil : $0 }
 
         if map.debit != nil || map.credit != nil {
             if let credit {
@@ -807,7 +830,7 @@ enum StatementPDFParser {
         }
 
         let amountText = cell(row, index: map.amount)
-        guard let amount = parseAmountCents(amountText), amount != 0 else { return nil }
+        guard let amount = parseAmountCents(amountText, numberFormat: numberFormat), amount != 0 else { return nil }
 
         let indicator = cell(row, index: map.drcr).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if indicator.hasPrefix("d") {
@@ -1010,7 +1033,11 @@ enum StatementPDFParser {
         )
     }
 
-    static func validateCardTotals(_ lines: [StatementLine], figures: [StatementFigure]) -> StatementValidation {
+    static func validateCardTotals(
+        _ lines: [StatementLine],
+        figures: [StatementFigure],
+        numberFormat: ActualNumberFormat = .commaDot
+    ) -> StatementValidation {
         let spentPatterns = [#"^purchases?"#, #"^cash\s*advances?"#, #"^finance\s*charges?"#, #"^fees?"#]
         let paidPatterns = [#"^payments?"#]
 
@@ -1025,7 +1052,7 @@ enum StatementPDFParser {
             var total = 0
             for figure in matched {
                 // Unlike india2actual's `?? 0`, surface unparseable totals explicitly.
-                guard let cents = parseAmountCents(figure.value) else {
+                guard let cents = parseAmountCents(figure.value, numberFormat: numberFormat) else {
                     parseIssues.append(String(
                         format: String(localized: "statement.issue.unparseableTotal"),
                         figure.label,
@@ -1122,16 +1149,21 @@ enum StatementPDFParser {
         )
     }
 
-    private static func findOpeningBalance(in figures: [StatementFigure]) -> Int? {
+    private static func findOpeningBalance(in figures: [StatementFigure], numberFormat: ActualNumberFormat) -> Int? {
         figures.first {
             $0.label.range(of: #"^(opening\s*balance|previous\s*balance|b\/f)"#, options: [.regularExpression, .caseInsensitive]) != nil
-        }.flatMap { parseAmountCents($0.value) }
+        }.flatMap { parseAmountCents($0.value, numberFormat: numberFormat) }
     }
 
-    private static func findClosingBalance(in figures: [StatementFigure], lines: [StatementLine], order: StatementOrder?) -> Int? {
+    private static func findClosingBalance(
+        in figures: [StatementFigure],
+        lines: [StatementLine],
+        order: StatementOrder?,
+        numberFormat: ActualNumberFormat
+    ) -> Int? {
         if let printed = figures.first(where: {
             $0.label.range(of: #"^(closing\s*balance|total\s*amount\s*due|new\s*balance|statement\s*balance)"#, options: [.regularExpression, .caseInsensitive]) != nil
-        }).flatMap({ parseAmountCents($0.value) }) {
+        }).flatMap({ parseAmountCents($0.value, numberFormat: numberFormat) }) {
             return printed
         }
         if order == .descending {
