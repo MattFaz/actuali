@@ -451,6 +451,7 @@ final class BudgetStore: ObservableObject {
                 depositConfigs = [:]
                 cardAccountMappings = [:]
                 monthStartRule = .load(for: currentBudgetId)
+                budgetMonths = .calendar
                 loadBudgetSettings()
                 excludedFromSpentCategoryIds = Self.loadExcludedFromSpentCategoryIds(for: currentBudgetId)
                 // Read before either write: both didSets save under the new id.
@@ -512,6 +513,9 @@ final class BudgetStore: ObservableObject {
             monthStartRule.save(for: budgetID)
         }
     }
+
+    /// The days each budget month covers, read from the budget with every load and refresh.
+    @Published private(set) var budgetMonths = BudgetMonths.calendar
 
     /// Categories left out of the Spent (and so Saved/Net) summaries on the
     /// Budget and Accounts tabs. This
@@ -2788,7 +2792,8 @@ final class BudgetStore: ObservableObject {
             } else {
                 return nil
             }
-            let monthBudget = try await db.fetchBudgetMonth(month: currentMonth)
+            // Read here: a background launch hasn't loaded `budgetMonths`.
+            let monthBudget = try await db.fetchBudgetMonth(month: db.fetchBudgetMonths().currentMonth())
             return monthBudget.categoryBudgets.first(where: { $0.categoryId == categoryId })
         } catch {
             logger.error("categoryBudgetForIntent DB fallback failed: \(error.localizedDescription, privacy: .public)")
@@ -4346,7 +4351,8 @@ final class BudgetStore: ObservableObject {
                 fetchedSchedules = nil
                 fetchedScheduleError = error.localizedDescription
             }
-            let currentMonth = currentMonthString()
+            let fetchedBudgetMonths = try await openedDb.fetchBudgetMonths()
+            let currentMonth = fetchedBudgetMonths.currentMonth()
             let displayedMonth = budgetMonthRequestGeneration == monthRequestGenerationBeforeLoad
                 ? lastViewedBudgetMonth ?? currentMonth
                 : requestedBudgetMonth ?? lastViewedBudgetMonth ?? currentMonth
@@ -4356,7 +4362,8 @@ final class BudgetStore: ObservableObject {
                 : try await openedDb.fetchBudgetMonth(month: currentMonth)
             // A failed comparison read only drops the comparison, not the load.
             let fetchedWidgetMonthToDate = try? await Self.monthToDateSpending(
-                in: openedDb, categoryIds: fetchedWidgetBudgetMonth.categoryBudgets.map(\.categoryId), now: Date()
+                in: openedDb, categoryIds: fetchedWidgetBudgetMonth.categoryBudgets.map(\.categoryId), now: Date(),
+                months: spendingMonths(budget: fetchedBudgetMonths), budgetMonths: fetchedBudgetMonths
             )
             #if DEBUG
             await budgetMonthsFetchedForTesting?()
@@ -4400,6 +4407,7 @@ final class BudgetStore: ObservableObject {
                 numberFormat = .commaDot
             }
             budgetType = fetchedBudgetType
+            budgetMonths = fetchedBudgetMonths
 
             upcomingScheduledTransactionLength = fetchedUpcomingLength
 
@@ -4787,6 +4795,9 @@ final class BudgetStore: ObservableObject {
             let fetchedPayees = try await database.fetchPayees()
             let fetchedTags = await (try? database.fetchTags(includeHidden: true)) ?? []
             let fetchedTagSummaries = await (try? database.fetchTagSummaries()) ?? []
+            let fetchedBudgetMonths = try await database.fetchBudgetMonths()
+            guard self.database === database, currentBudgetId == budgetId else { return }
+            adoptBudgetMonths(fetchedBudgetMonths)
             let currentMonth = currentMonthString()
             // `currentBudgetMonth` follows the month BudgetView is browsing.
             // Foreground sync must not silently replace a historical month
@@ -4801,7 +4812,8 @@ final class BudgetStore: ObservableObject {
             }
             // A failed comparison read only drops the comparison, not the refresh.
             let fetchedWidgetMonthToDate = try? await Self.monthToDateSpending(
-                in: database, categoryIds: fetchedWidgetBudgetMonth.categoryBudgets.map(\.categoryId), now: Date()
+                in: database, categoryIds: fetchedWidgetBudgetMonth.categoryBudgets.map(\.categoryId), now: Date(),
+                months: spendingMonths(budget: fetchedBudgetMonths), budgetMonths: fetchedBudgetMonths
             )
             // Re-read here as well as on load: a sync can bring in a changed
             // upcoming window, and the status badges below are computed from it.
@@ -10506,7 +10518,7 @@ final class BudgetStore: ObservableObject {
             throw BudgetStoreError.syncNotConfigured
         }
         try await syncClient.setBudgetCarryover(
-            months: Self.carryoverMonths(from: month, now: now), categoryIds: [categoryId], flag: enabled
+            months: Self.carryoverMonths(from: month, now: now, budgetMonths: budgetMonths), categoryIds: [categoryId], flag: enabled
         )
         await fetchBudgetMonth(month)
     }
@@ -10515,8 +10527,10 @@ final class BudgetStore: ObservableObject {
     /// latest month in the web's sheet, which `createAllBudgets` extends to
     /// twelve months past today (`getBudgetRange`). A month already beyond
     /// that gets flagged alone. Pure, so it stays callable off the main actor.
-    nonisolated static func carryoverMonths(from month: String, now: Date = Date()) -> [String] {
-        let latest = BudgetMonthMath.addMonths(BudgetMonthMath.currentMonth(now), 12)
+    nonisolated static func carryoverMonths(
+        from month: String, now: Date = Date(), budgetMonths: BudgetMonths = .calendar
+    ) -> [String] {
+        let latest = BudgetMonthMath.addMonths(budgetMonths.currentMonth(now), 12)
         let count = max(BudgetMonthMath.differenceInCalendarMonths(latest, month), 0)
         return (0...count).map { BudgetMonthMath.addMonths(month, $0) }
     }
@@ -11402,12 +11416,6 @@ final class BudgetStore: ObservableObject {
 
     // MARK: - Helpers
 
-    private static let yearMonthFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM"
-        return formatter
-    }()
-
     /// Upstream's currentDay() format, used for metadata.json's lastUploaded.
     private static let yearMonthDayFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -11421,31 +11429,89 @@ final class BudgetStore: ObservableObject {
     /// Oct 1–25, and Mar 31 clamps last month to Feb 28. Same rules as
     /// BudgetMonth.totalSpent (split-aware, on-budget accounts, refunds net
     /// out) over `categoryIds`, so month-to-date compares like for like and a
-    /// transaction dated later this month stays out of both sides.
+    /// transaction dated later this month stays out of both sides. When the
+    /// budget follows the month start day, both months start on it instead.
     nonisolated static func monthToDateSpending(
         in database: BudgetDatabase,
         categoryIds: [String],
-        now: Date
+        now: Date,
+        months: BudgetMonths = .calendar,
+        budgetMonths: BudgetMonths? = nil
     ) async throws -> MonthToDateSpending {
-        let calendar = Calendar.current
         let visible = Set(categoryIds)
-        func spent(through date: Date) async throws -> [String: Int] {
-            let parts = calendar.dateComponents([.year, .month, .day], from: date)
-            guard let year = parts.year, let month = parts.month, let day = parts.day else { return [:] }
+        let today = DayDate.today(now: now)
+        func spent(in month: String, through day: DayDate, months: BudgetMonths) async throws -> [String: Int] {
             // The grouped read covers every category; keep the visible ones.
-            return try await database.spentByCategory(
-                month: String(format: "%04d-%02d", year, month), through: year * 10000 + month * 100 + day
-            ).filter { visible.contains($0.key) }
+            try await database.spentByCategory(month: month, through: day.yyyymmdd, months: months)
+                .filter { visible.contains($0.key) }
         }
-        let thisMonth = try await spent(through: now)
-        guard let sameDayLastMonth = calendar.date(byAdding: .month, value: -1, to: now) else {
-            return MonthToDateSpending(thisMonth: thisMonth, lastMonth: [:])
+        let month = months.currentMonth(now)
+        let lastMonth = BudgetMonthMath.prevMonth(month)
+        let thisMonth = try await spent(in: month, through: today, months: months)
+        var budgetTotal: Int?
+        if let budgetMonths, budgetMonths != months {
+            budgetTotal = try await spent(in: budgetMonths.currentMonth(now), through: today, months: budgetMonths).values.reduce(0, +)
         }
-        return try await MonthToDateSpending(thisMonth: thisMonth, lastMonth: spent(through: sameDayLastMonth))
+        guard let period = months.period(month), let lastPeriod = months.period(lastMonth) else {
+            return MonthToDateSpending(thisMonth: thisMonth, lastMonth: [:], budgetMonth: budgetTotal)
+        }
+        // As many days in; the month's end stops it in a shorter month.
+        let sameDay = lastPeriod.lowerBound.adding(days: period.lowerBound.days(until: today))
+        return try await MonthToDateSpending(
+            thisMonth: thisMonth, lastMonth: spent(in: lastMonth, through: sameDay, months: months), budgetMonth: budgetTotal
+        )
     }
 
-    private func currentMonthString() -> String {
-        Self.yearMonthFormatter.string(from: Date())
+    /// The months the spending widgets count: the budget's when it follows the month start day, else the
+    /// reports'.
+    var spendingMonths: BudgetMonths {
+        spendingMonths(budget: budgetMonths)
+    }
+
+    private func spendingMonths(budget: BudgetMonths) -> BudgetMonths {
+        budget.followsMonthStart ? budget : BudgetMonths(reportRule: monthStartRule)
+    }
+
+    /// Applies a month start changed in Settings without waiting for the next refresh.
+    func monthStartRuleChanged() async {
+        if budgetMonths.followsMonthStart {
+            await reconcileSyncedAppearance()
+        } else {
+            await refreshWidgetSpending()
+        }
+    }
+
+    /// Counts the spending widgets again for a new month start.
+    private func refreshWidgetSpending() async {
+        guard let database, let month = widgetBudgetMonth, !budgetMonths.followsMonthStart else { return }
+        let months = spendingMonths
+        let spending = try? await Self.monthToDateSpending(
+            in: database, categoryIds: month.categoryBudgets.map(\.categoryId), now: Date(),
+            months: months, budgetMonths: budgetMonths
+        )
+        // A later change or refresh counts for itself.
+        guard self.database === database, months == spendingMonths else { return }
+        widgetMonthToDateSpending = spending
+        publishWidgetSnapshot()
+    }
+
+    /// The budget month today counts in.
+    func currentMonthString() -> String {
+        budgetMonths.currentMonth()
+    }
+
+    /// Takes newly read budget months. Whoever is looking at the current month stays on it: with day 25,
+    /// Dec 10 moves from December to November.
+    private func adoptBudgetMonths(_ months: BudgetMonths) {
+        guard months != budgetMonths else { return }
+        let before = currentMonthString()
+        budgetMonths = months
+        if requestedBudgetMonth == before {
+            requestedBudgetMonth = currentMonthString()
+        }
+        if lastViewedBudgetMonth == before {
+            lastViewedBudgetMonth = currentMonthString()
+        }
     }
 }
 
@@ -11556,6 +11622,31 @@ extension BudgetStore {
             try await syncClient.setPreference(key: SyncedSettings.prefix + key, value: value)
         }
         UserDefaults.standard.set(plan.base, forKey: baseKey)
+        if plan.apply[SyncedSettings.monthStart] != nil {
+            await refreshWidgetSpending()
+        }
+        // A start day written above moves the months of a budget that follows it.
+        if plan.write[SyncedSettings.monthStart] != nil, budgetMonths.followsMonthStart {
+            await refreshDataOnly()
+        }
+    }
+
+    /// Turns "Budget Follows Month Start Day" on or off for this budget on every device. Turning it on
+    /// writes the start day too, in one batch, because the budget counts from the synced row.
+    func setBudgetFollowsMonthStart(_ follows: Bool) async {
+        guard let syncClient else { return }
+        var rows: [(key: String, value: String?)] = [
+            (SyncedSettings.prefix + SyncedSettings.budgetFollowsMonthStart, String(follows)),
+        ]
+        if follows {
+            rows.append((SyncedSettings.prefix + SyncedSettings.monthStart, monthStartRule.syncedValue))
+        }
+        do {
+            try await syncClient.setPreferences(rows)
+        } catch {
+            self.error = String(format: String(localized: "Failed to update the budget months: %@"), error.localizedDescription)
+        }
+        await refreshDataOnly()
     }
 }
 

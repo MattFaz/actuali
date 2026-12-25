@@ -137,6 +137,13 @@ struct WidgetPayday: Codable, Equatable {
     }
 }
 
+/// The first and last day (YYYYMMDD) of a budget month that follows the month
+/// start day.
+struct WidgetMonthDates: Codable, Equatable {
+    let first: Int
+    let last: Int
+}
+
 /// Everything the widget needs to render, written by the app after each data
 /// refresh and read by the widget extension through the app group container.
 /// App and widget ship as one bundle, so both always agree on this format;
@@ -145,6 +152,13 @@ struct WidgetSnapshot: Codable, Equatable {
     /// The budget month these balances describe ("2026-08"). The widget
     /// refuses to show a past month as current — see isForMonth(containing:).
     let month: String
+    /// The days `month` covers; nil for a calendar month.
+    var monthDates: WidgetMonthDates?
+    /// The days Spending vs Last Month and Largest Transactions cover when
+    /// they start with the reports' month instead of the budget's; else nil.
+    var spendingMonthDates: WidgetMonthDates?
+    /// Spending in those days so far, as a positive amount.
+    var formattedSpendingMonthTotal: String?
     var generatedAt: Date
     /// Mirrors the app's hide-balances privacy setting. The formatted amounts
     /// arrive already masked; the widget additionally mutes overspent
@@ -264,8 +278,8 @@ struct WidgetSnapshot: Codable, Equatable {
     /// app's loaded transactions don't reach back to the 1st.
     var netWorthChangeThisMonth: Int?
 
-    /// Same format as BudgetStore's yearMonthFormatter — the two must agree
-    /// or the widget would flag every snapshot as stale.
+    /// Same format as `month` (BudgetMonths.monthKey) — the two must agree or
+    /// the widget would flag every snapshot as stale.
     private static let yearMonthFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM"
@@ -273,11 +287,23 @@ struct WidgetSnapshot: Codable, Equatable {
     }()
 
     /// Whether these balances describe the month containing `date`. False
-    /// once the calendar rolls over without the app running — the widget
+    /// once the month rolls over without the app running — the widget
     /// shows its empty state then, rather than passing off last month's
     /// balances as current.
     func isForMonth(containing date: Date) -> Bool {
-        month == Self.yearMonthFormatter.string(from: date)
+        guard let monthDates else { return month == Self.yearMonthFormatter.string(from: date) }
+        return Self.contains(date, in: monthDates)
+    }
+
+    /// isForMonth for the spending widgets, whose month can start on another day.
+    func isForSpendingMonth(containing date: Date) -> Bool {
+        spendingMonthDates.map { Self.contains(date, in: $0) } ?? isForMonth(containing: date)
+    }
+
+    private static func contains(_ date: Date, in monthDates: WidgetMonthDates) -> Bool {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let day = (parts.year ?? 0) * 10000 + (parts.month ?? 0) * 100 + (parts.day ?? 0)
+        return day >= monthDates.first && day <= monthDates.last
     }
 
     /// The user's chosen categories in their chosen order, capped at what the

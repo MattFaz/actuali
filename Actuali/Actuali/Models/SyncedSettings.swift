@@ -6,6 +6,9 @@ import Foundation
 enum SyncedSettings {
     static let prefix = "actuali:setting:"
     static let monthStart = "monthStart"
+    /// Not one of the reconciled settings below: the budget is worked out straight from the synced row,
+    /// so there is no device copy to keep in step (`BudgetMonths`).
+    static let budgetFollowsMonthStart = "budgetFollowsMonthStart"
 
     /// What to do with each setting, given this device's value (`local`), the value it last synced
     /// (`base`) and the synced rows (`remote`). `apply` is for the device, `write` for the budget,

@@ -318,7 +318,7 @@ struct AccountDetailView: View {
         if budgetStore.pairedLoanCategory(for: account.id) != nil {
             breakdownRow(
                 String(localized: "Payment Target"),
-                value: config.targetIsSnoozed(in: BudgetMonthMath.currentMonth())
+                value: config.targetIsSnoozed(in: budgetStore.currentMonthString())
                     ? String(localized: "Skipped this month")
                     : loanTarget.map { budgetStore.displayBalance($0) }
                     ?? String(localized: "No target set")
@@ -416,7 +416,7 @@ struct AccountDetailView: View {
         .accessibilityIdentifier("accountLoan.target")
 
         if loanTarget != nil {
-            let month = BudgetMonthMath.currentMonth()
+            let month = budgetStore.currentMonthString()
             let isSnoozed = config.targetIsSnoozed(in: month)
             Button {
                 Task {
@@ -491,7 +491,7 @@ struct AccountDetailView: View {
     private func refreshLoanTarget() async {
         loanTarget = await budgetStore.loanTargetMonthly(
             accountId: account.id,
-            month: BudgetMonthMath.currentMonth()
+            month: budgetStore.currentMonthString()
         )
     }
 
@@ -1177,7 +1177,7 @@ struct AccountDetailView: View {
             if let category = budgetStore.pairedLoanCategory(for: account.id) {
                 BudgetAutomationsSheet(
                     categoryId: category.id,
-                    month: BudgetMonthMath.currentMonth()
+                    month: budgetStore.currentMonthString()
                 )
                 .environmentObject(budgetStore)
             }

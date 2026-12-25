@@ -66,6 +66,60 @@ struct BudgetStoreSyncedAppearanceTests {
         }
     }
 
+    /// Start day tomorrow puts today in the month before, whatever the date.
+    @Test func theBudgetFollowsTheMonthStartDayAndTheCurrentMonthStaysOnScreen() async throws {
+        let today = DayDate.today()
+        let tomorrow = today.adding(days: 1)
+        // On a month's last day that is the 1st, which leaves calendar months.
+        let day = tomorrow.day
+        try await withStore { store, _, queue in
+            store.monthStartRule.day = day
+            store.monthStartRule.holidays = [today.utcDate]
+            let calendarMonth = store.currentMonthString()
+            #expect(store.currentBudgetMonth?.month == calendarMonth)
+
+            await store.setBudgetFollowsMonthStart(true)
+            let on = try await rows(queue, SyncedSettings.prefix)
+            #expect(on["budgetFollowsMonthStart"] == "true")
+            #expect(on["monthStart"] == store.monthStartRule.syncedValue)
+            #expect(store.budgetMonths.followsMonthStart)
+            #expect(store.currentMonthString() == (day == 1 ? calendarMonth : BudgetMonthMath.prevMonth(calendarMonth)))
+            #expect(store.currentBudgetMonth?.month == store.currentMonthString())
+
+            // A new start day moves the months without waiting for a sync.
+            store.monthStartRule.day = 1
+            await store.reconcileSyncedAppearance()
+            #expect(store.budgetMonths.isCalendar && store.budgetMonths.followsMonthStart)
+            #expect(store.currentBudgetMonth?.month == calendarMonth)
+
+            await store.setBudgetFollowsMonthStart(false)
+            let off = try await rows(queue, SyncedSettings.prefix)
+            #expect(off["budgetFollowsMonthStart"] == "false")
+            #expect(store.budgetMonths == .calendar)
+        }
+    }
+
+    @Test func aChangedMonthStartMovesTheSpendingWidgets() async throws {
+        try await withStore { store, _, _ in
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("widgets-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let widgets = WidgetSnapshotStore(containerURL: folder)
+            store.widgetSnapshotStore = widgets
+
+            store.monthStartRule.day = 15
+            await store.monthStartRuleChanged()
+            let dates = try #require(widgets.read()?.spendingMonthDates)
+            #expect(dates.first % 100 == 15)
+            #expect(dates.last % 100 == 14)
+
+            store.monthStartRule.day = 1
+            await store.monthStartRuleChanged()
+            #expect(widgets.read() != nil)
+            #expect(widgets.read()?.spendingMonthDates == nil)
+        }
+    }
+
     @Test func aChangedSettingIsWrittenOnTheNextPass() async throws {
         try await withStore { store, _, queue in
             store.showBalancePills.toggle()

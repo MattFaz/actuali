@@ -101,4 +101,26 @@ struct BudgetStoreMonthToDateSpendingTests {
         #expect(spent.thisMonth == ["food": -3000, "fun": -500])
         #expect(spent.lastMonth == ["food": -2000])
     }
+
+    /// The reports start on the 25th while the budget keeps calendar months: on Dec 27 the comparison is
+    /// Dec 25 - 27 against Nov 25 - 27, and the budget's own total still starts on Dec 1.
+    @Test func monthToDateFollowsTheReportsMonthStart() async throws {
+        let (db, url) = try await lastMonthDatabase("""
+            INSERT INTO transactions (id, acct, category, amount, date) VALUES
+                ('nov-24', 'on', 'food', -1, 20261124), ('nov-25', 'on', 'food', -20, 20261125),
+                ('nov-27', 'on', 'food', -300, 20261127), ('nov-28', 'on', 'food', -4000, 20261128),
+                ('dec-24', 'on', 'food', -50000, 20261224), ('dec-25', 'on', 'food', -600000, 20261225),
+                ('dec-28', 'on', 'food', -7000000, 20261228);
+        """)
+        defer { cleanup(url) }
+
+        let spent = try await BudgetStore.monthToDateSpending(
+            in: db, categoryIds: ["food"], now: dayOfMonth(27, month: 12),
+            months: BudgetMonths(reportRule: MonthStartRule(day: 25)), budgetMonths: .calendar
+        )
+
+        #expect(spent.thisMonth == ["food": -600_000])
+        #expect(spent.lastMonth == ["food": -320])
+        #expect(spent.budgetMonth == -650_000)
+    }
 }

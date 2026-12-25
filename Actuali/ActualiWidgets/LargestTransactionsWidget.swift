@@ -13,6 +13,8 @@ struct LargestTransactionsEntry: TimelineEntry {
     /// upstream when balances are hidden. Defaulted so the Small and Medium
     /// entries don't have to spell it out.
     var formattedTotalSpending: String?
+    /// The days this month covers; nil for a calendar month.
+    var monthDates: WidgetMonthDates?
 
     static let sample = LargestTransactionsEntry(
         date: .now,
@@ -33,7 +35,7 @@ extension LargestTransactionsEntry {
     static func current(for family: WidgetFamily) -> LargestTransactionsEntry {
         let limit = WidgetRowLimits.largestTransactions.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
-              snapshot.isForMonth(containing: .now) else {
+              snapshot.isForSpendingMonth(containing: .now) else {
             return LargestTransactionsEntry(date: .now, balancesHidden: false, transactions: [], hasSnapshot: false)
         }
         return LargestTransactionsEntry(
@@ -41,7 +43,8 @@ extension LargestTransactionsEntry {
             balancesHidden: snapshot.balancesHidden,
             transactions: snapshot.largestTransactions(limit: limit),
             hasSnapshot: true,
-            formattedTotalSpending: snapshot.formattedTotalSpending
+            formattedTotalSpending: snapshot.spendingMonthDates == nil ? snapshot.formattedTotalSpending : snapshot.formattedSpendingMonthTotal,
+            monthDates: snapshot.spendingMonthDates ?? snapshot.monthDates
         )
     }
 }
@@ -142,7 +145,7 @@ struct LargestTransactionsWidgetView: View {
     /// under budget.
     private func totalSpentHeader(_ total: String) -> some View {
         HStack {
-            Text(String(localized: "Monthly Spending"))
+            Text(entry.monthDates.map { WidgetDateFormatting.dates($0, locale: locale) } ?? String(localized: "Monthly Spending"))
                 .font(.subheadline)
                 .lineLimit(1)
             Spacer(minLength: 8)

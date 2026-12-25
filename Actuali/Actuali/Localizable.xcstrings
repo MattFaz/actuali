@@ -24984,48 +24984,48 @@
         }
       }
     },
-    "These dates apply to monthly report ranges. The start day, working day adjustment and weekend days sync with this budget." : {
+    "These dates apply to monthly report ranges and the spending widgets. The start day, working day adjustment and weekend days sync with this budget." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Daten gelten für monatliche Berichtszeiträume. Starttag, Arbeitstag-Anpassung und Wochenendtage werden mit diesem Budget synchronisiert."
+            "value" : "Diese Daten gelten für monatliche Berichtszeiträume und die Ausgaben-Widgets. Starttag, Arbeitstag-Anpassung und Wochenendtage werden mit diesem Budget synchronisiert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These dates apply to monthly report ranges. The start day, working day adjustment and weekend days sync with this budget."
+            "value" : "These dates apply to monthly report ranges and the spending widgets. The start day, working day adjustment and weekend days sync with this budget."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Estas fechas se aplican a los periodos de los informes mensuales. El día de inicio, el ajuste a día laborable y los días de fin de semana se sincronizan con este presupuesto."
+            "value" : "Estas fechas se aplican a los periodos de los informes mensuales y a los widgets de gastos. El día de inicio, el ajuste a día laborable y los días de fin de semana se sincronizan con este presupuesto."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ces dates s’appliquent aux périodes des rapports mensuels. Le jour de début, l’ajustement au jour ouvré et les jours de week-end sont synchronisés avec ce budget."
+            "value" : "Ces dates s’appliquent aux périodes des rapports mensuels et aux widgets de dépenses. Le jour de début, l’ajustement au jour ouvré et les jours de week-end sont synchronisés avec ce budget."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Queste date si applicano ai periodi dei report mensili. Il giorno di inizio, l’adattamento al giorno lavorativo e i giorni del fine settimana si sincronizzano con questo budget."
+            "value" : "Queste date si applicano ai periodi dei report mensili e ai widget delle spese. Il giorno di inizio, l’adattamento al giorno lavorativo e i giorni del fine settimana si sincronizzano con questo budget."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deze datums gelden voor maandelijkse rapportperioden. De startdag, de werkdagaanpassing en de weekenddagen worden met dit budget gesynchroniseerd."
+            "value" : "Deze datums gelden voor maandelijkse rapportperioden en de uitgavenwidgets. De startdag, de werkdagaanpassing en de weekenddagen worden met dit budget gesynchroniseerd."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Essas datas se aplicam aos períodos dos relatórios mensais. O dia de início, o ajuste de dia útil e os dias de fim de semana são sincronizados com este orçamento."
+            "value" : "Essas datas se aplicam aos períodos dos relatórios mensais e aos widgets de gastos. O dia de início, o ajuste de dia útil e os dias de fim de semana são sincronizados com este orçamento."
           }
         }
       }
@@ -122641,6 +122641,328 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Redefinir vínculo da Carteira"
+          }
+        }
+      }
+    },
+    "Budget Follows Month Start Day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget folgt dem Monatsbeginn"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget Follows Month Start Day"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El presupuesto sigue el día de inicio del mes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le budget suit le jour de début du mois"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il budget segue il giorno di inizio mese"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begroting volgt de begindag van de maand"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O orçamento segue o dia de início do mês"
+          }
+        }
+      }
+    },
+    "Budget months run from your start day, so spending and balances match your pay period. Applies to this budget on all your devices." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budgetmonate beginnen an deinem Starttag, sodass Ausgaben und Salden zu deinem Gehaltszeitraum passen. Gilt für dieses Budget auf allen deinen Geräten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget months run from your start day, so spending and balances match your pay period. Applies to this budget on all your devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los meses del presupuesto empiezan en tu día de inicio, para que los gastos y saldos coincidan con tu periodo de cobro. Se aplica a este presupuesto en todos tus dispositivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les mois du budget commencent à votre jour de début, pour que dépenses et soldes correspondent à votre période de paie. S’applique à ce budget sur tous vos appareils."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I mesi del budget partono dal tuo giorno di inizio, così spese e saldi corrispondono al tuo periodo di paga. Vale per questo budget su tutti i tuoi dispositivi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begrotingsmaanden beginnen op je begindag, zodat uitgaven en saldi bij je salarisperiode passen. Geldt voor deze begroting op al je apparaten."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os meses do orçamento começam no seu dia de início, para que gastos e saldos acompanhem seu período de pagamento. Vale para este orçamento em todos os seus dispositivos."
+          }
+        }
+      }
+    },
+    "Choose a start day other than 1, or a working day adjustment, to use this." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle einen anderen Starttag als 1 oder eine Arbeitstag-Anpassung, um dies zu nutzen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a start day other than 1, or a working day adjustment, to use this."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige un día de inicio distinto del 1, o un ajuste a día laborable, para usar esta opción."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez un jour de début autre que le 1, ou un ajustement au jour ouvré, pour utiliser cette option."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli un giorno di inizio diverso da 1, o un adattamento al giorno lavorativo, per usare questa opzione."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies een andere begindag dan 1, of een werkdagaanpassing, om dit te gebruiken."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha um dia de início diferente de 1, ou um ajuste de dia útil, para usar esta opção."
+          }
+        }
+      }
+    },
+    "Use your start day for the budget?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deinen Starttag für das Budget verwenden?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use your start day for the budget?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Usar tu día de inicio en el presupuesto?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser votre jour de début pour le budget ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usare il tuo giorno di inizio per il budget?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je begindag voor de begroting gebruiken?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar seu dia de início no orçamento?"
+          }
+        }
+      }
+    },
+    "Spending, balances and To Budget will be counted from your start day, including in past months. Apps that use calendar months, such as Actual on the web, will show different amounts for this budget.\n\nThe amounts you budgeted don’t change. Amounts filled in by templates or by covering overspending while this is on stay if you turn it off.\n\nYour holiday list doesn’t move budget months." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgaben, Salden und der noch zu budgetierende Betrag werden ab deinem Starttag gezählt, auch in vergangenen Monaten. Apps mit Kalendermonaten, etwa Actual im Web, zeigen für dieses Budget andere Beträge.\n\nDeine budgetierten Beträge ändern sich nicht. Beträge, die währenddessen durch Vorlagen oder das Decken von Überziehungen eingetragen werden, bleiben nach dem Ausschalten erhalten.\n\nDeine Feiertagsliste verschiebt keine Budgetmonate."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spending, balances and To Budget will be counted from your start day, including in past months. Apps that use calendar months, such as Actual on the web, will show different amounts for this budget.\n\nThe amounts you budgeted don’t change. Amounts filled in by templates or by covering overspending while this is on stay if you turn it off.\n\nYour holiday list doesn’t move budget months."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los gastos, los saldos y lo que queda por presupuestar se contarán desde tu día de inicio, también en meses pasados. Las apps que usan meses naturales, como Actual en la web, mostrarán importes distintos para este presupuesto.\n\nLos importes que presupuestaste no cambian. Los que se rellenen con plantillas o al cubrir excesos mientras esté activado se mantienen si lo desactivas.\n\nTu lista de festivos no mueve los meses del presupuesto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les dépenses, les soldes et le montant à budgéter seront comptés à partir de votre jour de début, y compris pour les mois passés. Les applications qui utilisent les mois calendaires, comme Actual sur le Web, afficheront des montants différents pour ce budget.\n\nLes montants budgétés ne changent pas. Ceux remplis par des modèles ou en couvrant un dépassement pendant ce temps restent si vous désactivez l’option.\n\nVotre liste de jours fériés ne décale pas les mois du budget."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spese, saldi e importo da assegnare saranno contati dal tuo giorno di inizio, anche nei mesi passati. Le app che usano i mesi di calendario, come Actual sul web, mostreranno importi diversi per questo budget.\n\nGli importi assegnati non cambiano. Quelli inseriti da modelli o coprendo uno sforamento mentre è attivo restano se lo disattivi.\n\nIl tuo elenco di festività non sposta i mesi del budget."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uitgaven, saldi en het te budgetteren bedrag worden vanaf je begindag geteld, ook in eerdere maanden. Apps die kalendermaanden gebruiken, zoals Actual op het web, tonen andere bedragen voor deze begroting.\n\nDe bedragen die je hebt begroot veranderen niet. Bedragen die sjablonen of het dekken van een tekort invullen terwijl dit aanstaat, blijven staan als je het uitzet.\n\nJe lijst met feestdagen verschuift geen begrotingsmaanden."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gastos, saldos e o valor a orçar serão contados a partir do seu dia de início, inclusive em meses passados. Apps que usam meses do calendário, como o Actual na web, mostrarão valores diferentes para este orçamento.\n\nOs valores que você orçou não mudam. Os preenchidos por modelos ou ao cobrir gastos excedidos enquanto estiver ativado permanecem se você desativar.\n\nSua lista de feriados não muda os meses do orçamento."
+          }
+        }
+      }
+    },
+    "Turn On" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einschalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zet aan"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ativar"
+          }
+        }
+      }
+    },
+    "Failed to update the budget months: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budgetmonate konnten nicht geändert werden: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to update the budget months: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron cambiar los meses del presupuesto: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de modifier les mois du budget : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile modificare i mesi del budget: %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan de begrotingsmaanden niet wijzigen: %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível alterar os meses do orçamento: %@"
           }
         }
       }

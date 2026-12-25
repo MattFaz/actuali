@@ -105,6 +105,13 @@ struct InsightsData: Sendable {
     var schedules: [InsightsSchedule] = []
     var today = DayDate.today()
     var monthStartRule = MonthStartRule.calendarMonth
+    /// The days the month of `budget` covers.
+    var budgetMonths = BudgetMonths.calendar
+
+    /// The budget month under way.
+    var budgetPeriod: ClosedRange<DayDate> {
+        budgetMonths.period(budgetMonths.monthKey(of: today.yyyymmdd)) ?? today.monthStart...today.monthEnd
+    }
 }
 
 struct InsightsCashFlow: Equatable, Sendable {
@@ -421,12 +428,13 @@ struct InsightsEngine: Sendable {
         let previous = period.previous(today: today, rule: data.monthStartRule)
         let flow = cashFlow(range)
         let previousFlow = cashFlow(previous)
-        let monthYmd = today.monthStart.yyyymmdd...today.monthEnd.yyyymmdd
+        let budgetPeriod = data.budgetPeriod
+        let monthYmd = budgetPeriod.lowerBound.yyyymmdd...budgetPeriod.upperBound.yyyymmdd
         var counts: [String?: Int] = [:]
         for row in classified where row.kind == .expense && row.transaction.amount < 0 && monthYmd.contains(row.transaction.date) {
             counts[row.transaction.categoryId, default: 0] += 1
         }
-        // The budget keeps calendar months whatever the month start, so its
+        // The budget keeps its own months whatever the month start, so its
         // pace does too. Overspent first, then everyday spending closest to its budget, then bills.
         let pace = data.budget
             .filter { $0.budgeted > 0 }
@@ -439,8 +447,8 @@ struct InsightsEngine: Sendable {
             months: monthFlows(count: 6),
             dailyAverage: flow.spent / (range.lowerBound.days(until: range.upperBound) + 1),
             previousDailyAverage: previousFlow.spent / (previous.lowerBound.days(until: previous.upperBound) + 1),
-            dayOfMonth: today.day,
-            daysInMonth: today.monthEnd.day,
+            dayOfMonth: budgetPeriod.lowerBound.days(until: today) + 1,
+            daysInMonth: budgetPeriod.lowerBound.days(until: budgetPeriod.upperBound) + 1,
             pace: pace,
             insights: insights(period, pace: pace)
         )
@@ -448,16 +456,18 @@ struct InsightsEngine: Sendable {
 
     private func insights(_ period: InsightsPeriod, pace: [InsightsPaceLine]) -> [Insight] {
         var out: [Insight] = []
-        let days = today.monthEnd.day
+        let monthStart = data.budgetPeriod.lowerBound
+        let day = monthStart.days(until: today) + 1
+        let days = monthStart.days(until: data.budgetPeriod.upperBound) + 1
         for line in pace {
             if line.isOver {
                 out.append(.overspent(categoryId: line.categoryId, name: line.name, over: -line.available))
             } else if line.isEveryday, line.spent > 0 {
-                let projected = line.spent * days / today.day
+                let projected = line.spent * days / day
                 if projected > line.funds {
                     // The day the month's daily rate uses up the money.
-                    let crossDay = (line.funds * today.day + line.spent - 1) / line.spent
-                    let date = DayDate(year: today.year, month: today.month, day: min(max(crossDay, today.day), days))
+                    let crossDay = (line.funds * day + line.spent - 1) / line.spent
+                    let date = monthStart.adding(days: min(max(crossDay, day), days) - 1)
                     out.append(.onPaceToOverspend(categoryId: line.categoryId, name: line.name, date: date,
                                                   over: projected - line.funds))
                 }

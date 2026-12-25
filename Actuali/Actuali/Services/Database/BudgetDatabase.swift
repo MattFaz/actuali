@@ -1912,20 +1912,21 @@ final class BudgetDatabase: Sendable {
         }
     }
 
-    /// Net spending per category in one "yyyy-MM" month from its 1st through
+    /// Net spending per category in one "yyyy-MM" month from its first day through
     /// `through` (YYYYMMDD), keyed by the mapped category id. The Spent
     /// figure's rules (spentSource), bounded by date for month-to-date
     /// comparisons. A category with no transactions in the window has no key.
-    func spentByCategory(month: String, through: Int) async throws -> [String: Int] {
+    func spentByCategory(month: String, through: Int, months: BudgetMonths = .calendar) async throws -> [String: Int] {
         guard let monthInt = Int(month.replacingOccurrences(of: "-", with: "")) else { return [:] }
+        let dates = months.dates(in: monthInt)
         return try await dbQueue.read { db in
             try Row.fetchAll(db, sql: """
             SELECT COALESCE(cm.transferId, t.category) AS category_id, SUM(t.amount) AS spent
             \(Self.spentSource)
-              AND (t.date / 100) = ?
+              AND t.date BETWEEN ? AND ?
               AND t.date <= ?
             GROUP BY COALESCE(cm.transferId, t.category)
-            """, arguments: [monthInt, through])
+            """, arguments: [dates.lowerBound, dates.upperBound, through])
                 .reduce(into: [:]) { result, row in
                     if let categoryId: String = row["category_id"] {
                         result[categoryId] = row["spent"] ?? 0
@@ -1966,10 +1967,10 @@ final class BudgetDatabase: Sendable {
 
             var arguments: [any DatabaseValueConvertible] = [categoryId]
 
-            // Dates are YYYYMMDD ints, so date/100 is the YYYYMM month.
             if let month, let monthInt = Int(month.replacingOccurrences(of: "-", with: "")) {
-                sql += " AND (t.date / 100) = ?"
-                arguments.append(monthInt)
+                let dates = try Self.budgetMonths(db).dates(in: monthInt)
+                sql += " AND t.date BETWEEN ? AND ?"
+                arguments += [dates.lowerBound, dates.upperBound]
             }
 
             sql += " ORDER BY t.date DESC, t.sort_order DESC"
@@ -2524,7 +2525,9 @@ final class BudgetDatabase: Sendable {
         }
 
         // Bulk-load spent per (YYYYMM, category) up to and including the
-        // target month. date is YYYYMMDD, so date / 100 = YYYYMM.
+        // target month. date is YYYYMMDD, so date / 100 = YYYYMM. When the
+        // budget follows the month start day it groups by day instead, and
+        // each day is added to the month it counts in.
         // Mirrors Actual's own spent query (loot-core base.ts
         // getSumAmountsByMonth over v_transactions_internal_alive):
         //   * Resolve the category through category_mapping — merged/renamed
@@ -2552,21 +2555,28 @@ final class BudgetDatabase: Sendable {
         //     tombstone = 0, so a per-row tombstone check alone still counts
         //     those orphans. Actual's alive view (v_transactions_layer1)
         //     requires the parent to be alive too.
+        let months = try Self.budgetMonths(db)
+        let bucket = months.isCalendar ? "(t.date / 100)" : "t.date"
         let spentRows = try Row.fetchAll(db, sql: """
         SELECT
-            (t.date / 100) AS month,
+            \(bucket) AS bucket,
             COALESCE(cm.transferId, t.category) AS category_id,
             SUM(t.amount) AS spent
         \(Self.spentSource)
-          AND (t.date / 100) <= ?
-        GROUP BY (t.date / 100), COALESCE(cm.transferId, t.category)
-        """, arguments: [targetMonthInt])
+          AND \(bucket) <= ?
+        GROUP BY \(bucket), COALESCE(cm.transferId, t.category)
+        """, arguments: [months.isCalendar ? targetMonthInt : months.dates(in: targetMonthInt).upperBound])
         var spentByMonthCat: [Int: [String: Int]] = [:]
+        var monthOfDay: [Int: Int] = [:]
         for row in spentRows {
-            let m: Int = row["month"] ?? 0
+            var m: Int = row["bucket"] ?? 0
             guard m > 0, let categoryId: String = row["category_id"] else { continue }
-            let spent: Int = row["spent"] ?? 0
-            spentByMonthCat[m, default: [:]][categoryId] = spent
+            if !months.isCalendar {
+                let day = m
+                m = monthOfDay[day] ?? months.month(of: day)
+                monthOfDay[day] = m
+            }
+            spentByMonthCat[m, default: [:]][categoryId, default: 0] += row["spent"] ?? 0
         }
 
         // "Hold for next month" amounts, keyed by YYYYMM. Upstream writes
@@ -3281,6 +3291,7 @@ final class BudgetDatabase: Sendable {
 
             var sheet = GoalTemplateSheet()
             sheet.isTracking = !walk.isEnvelope
+            sheet.months = try Self.budgetMonths(db)
 
             if walk.isEnvelope {
                 sheet.availableStart = walk.toBudget
@@ -3371,6 +3382,24 @@ final class BudgetDatabase: Sendable {
                 db, sql: "SELECT value FROM preferences WHERE id = ?", arguments: [id]
             )
         }
+    }
+
+    /// The days each budget month covers, from the budget's synced rows.
+    func fetchBudgetMonths() async throws -> BudgetMonths {
+        try await dbQueue.read { db in try Self.budgetMonths(db) }
+    }
+
+    private static func budgetMonths(_ db: Database) throws -> BudgetMonths {
+        guard try db.tableExists("preferences") else { return .calendar }
+        func setting(_ key: String) throws -> String? {
+            try String.fetchOne(
+                db, sql: "SELECT value FROM preferences WHERE id = ?", arguments: [SyncedSettings.prefix + key]
+            )
+        }
+        return try BudgetMonths(
+            followsMonthStart: setting(SyncedSettings.budgetFollowsMonthStart),
+            monthStart: setting(SyncedSettings.monthStart)
+        )
     }
 
     /// Every `preferences` row whose id starts with `prefix`, keyed by the rest of the id. A cleared

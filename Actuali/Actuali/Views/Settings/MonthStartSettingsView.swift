@@ -3,6 +3,7 @@ import SwiftUI
 struct MonthStartSettingsView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
+    @State private var confirmingBudget = false
     @State private var holiday = MonthStartRule.calendar.startOfDay(for: DayDate.today().utcDate)
 
     var body: some View {
@@ -15,8 +16,10 @@ struct MonthStartSettingsView: View {
                 }
                 .accessibilityIdentifier("monthStart.day")
             } footer: {
-                Text("These dates apply to monthly report ranges. The start day, working day adjustment and weekend days sync with this budget.")
+                Text("These dates apply to monthly report ranges and the spending widgets. The start day, working day adjustment and weekend days sync with this budget.")
             }
+
+            budgetSection
 
             // Its own section with the choices as rows: the label and a
             // choice like "Previous Working Day" don't fit on one row.
@@ -71,6 +74,44 @@ struct MonthStartSettingsView: View {
         .environment(\.timeZone, .gmt)
         .environment(\.calendar, MonthStartRule.calendar)
         .navigationTitle("Report Month Start")
+        // The budget and the widgets count from it, so a change can't wait for the next refresh.
+        .onChange(of: budgetStore.monthStartRule) {
+            Task { await budgetStore.monthStartRuleChanged() }
+        }
+    }
+
+    /// Asks before turning on, because amounts then differ from apps that use calendar months. Turning
+    /// off stays possible on day 1, so the setting can't get stuck on.
+    private var budgetSection: some View {
+        let follows = budgetStore.budgetMonths.followsMonthStart
+        let available = !budgetStore.monthStartRule.isCalendarMonth
+        return Section {
+            Toggle("Budget Follows Month Start Day", isOn: Binding {
+                follows
+            } set: { on in
+                if on {
+                    confirmingBudget = true
+                } else {
+                    Task { await budgetStore.setBudgetFollowsMonthStart(false) }
+                }
+            })
+            .disabled(!available && !follows)
+            .accessibilityIdentifier("monthStart.budgetFollows")
+            .alert("Use your start day for the budget?", isPresented: $confirmingBudget) {
+                Button("Turn On") {
+                    Task { await budgetStore.setBudgetFollowsMonthStart(true) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Spending, balances and To Budget will be counted from your start day, including in past months. Apps that use calendar months, such as Actual on the web, will show different amounts for this budget.\n\nThe amounts you budgeted don’t change. Amounts filled in by templates or by covering overspending while this is on stay if you turn it off.\n\nYour holiday list doesn’t move budget months.")
+            }
+        } footer: {
+            if available {
+                Text("Budget months run from your start day, so spending and balances match your pay period. Applies to this budget on all your devices.")
+            } else {
+                Text("Choose a start day other than 1, or a working day adjustment, to use this.")
+            }
+        }
     }
 
     private var weekdayNames: [String] {

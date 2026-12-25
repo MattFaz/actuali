@@ -20,6 +20,8 @@ extension BudgetStore {
             formatWholeUnits: displayBalanceWholeUnits,
             accounts: accounts,
             budgetMonth: month,
+            budgetMonths: budgetMonths,
+            spendingMonths: spendingMonths,
             schedules: schedules,
             scheduleStatuses: scheduleStatuses,
             payees: payees,
@@ -65,6 +67,8 @@ extension BudgetStore {
 struct MonthToDateSpending: Equatable {
     var thisMonth: [String: Int]
     var lastMonth: [String: Int]
+    /// The budget month's total so far, when it starts on another day than thisMonth.
+    var budgetMonth: Int?
 }
 
 extension WidgetSnapshot {
@@ -82,6 +86,8 @@ extension WidgetSnapshot {
         formatWholeUnits: ((Int) -> String)? = nil,
         accounts: [Account] = [],
         budgetMonth: BudgetMonth? = nil,
+        budgetMonths: BudgetMonths = .calendar,
+        spendingMonths: BudgetMonths? = nil,
         schedules: [ScheduleSummary] = [],
         scheduleStatuses: [String: ScheduleStatus] = [:],
         payees: [Payee] = [],
@@ -148,7 +154,7 @@ extension WidgetSnapshot {
         let today = Calendar.current.dateComponents([.year, .month, .day], from: generatedAt)
         let todayKey = (today.year ?? 0) * 10000 + (today.month ?? 0) * 100 + (today.day ?? 0)
         let billItems = Self.buildUpcomingBills(
-            throughMonth: todayKey / 100,
+            throughDay: budgetMonths.dates(in: budgetMonths.month(of: todayKey)).upperBound,
             schedules: schedules,
             statuses: scheduleStatuses,
             activeAccountIds: activeAccountIds,
@@ -162,6 +168,17 @@ extension WidgetSnapshot {
             balancesHidden: balancesHidden,
             categories: sortedCategories
         )
+        if !budgetMonths.isCalendar, let period = budgetMonths.period(month) {
+            snapshot.monthDates = WidgetMonthDates(first: period.lowerBound.yyyymmdd, last: period.upperBound.yyyymmdd)
+        }
+        // Spending widgets without a budgeted amount start their month where the reports do.
+        let spendingMonths = spendingMonths ?? budgetMonths
+        let spendingMonth = spendingMonths.month(of: todayKey)
+        if spendingMonths != budgetMonths {
+            let dates = spendingMonths.dates(in: spendingMonth)
+            snapshot.spendingMonthDates = WidgetMonthDates(first: dates.lowerBound, last: dates.upperBound)
+            snapshot.formattedSpendingMonthTotal = monthToDateSpending.map { format(-$0.thisMonth.values.reduce(0, +)) }
+        }
         snapshot.progressBarsInverted = progressBarsInverted
         snapshot.categoryStatusColors = categoryStatusColors
         snapshot.accounts = widgetAccounts
@@ -187,13 +204,14 @@ extension WidgetSnapshot {
             schedules: schedules, statuses: scheduleStatuses, activeAccountIds: activeAccountIds, onOrAfter: todayKey
         )
         snapshot.netWorthChangeThisMonth = Self.netWorthChange(
-            transactions, accountIds: activeAccountIds, month: month
+            transactions, accountIds: activeAccountIds, month: month, budgetMonths: budgetMonths
         )
         snapshot.addTransactions(
             transactions,
             accounts: accounts,
             hiddenCategoryIds: Set(budgetMonth.map { $0.hiddenCategoryBudgets.map(\.categoryId) + $0.hiddenIncomeCategories.map(\.categoryId) } ?? []),
             through: todayKey,
+            monthDates: spendingMonths == budgetMonths ? budgetMonths.dates(in: BudgetMonthMath.monthInt(month)) : spendingMonths.dates(in: spendingMonth),
             format: format
         )
         if let comparison {
@@ -204,7 +222,8 @@ extension WidgetSnapshot {
             // month; without it (a failed read) the whole month stands in.
             snapshot.addDailyRates(
                 budgetMonth,
-                spentToDate: monthToDateSpending?.thisMonth.values.reduce(0, +) ?? budgetMonth.totalSpent,
+                budgetMonths: budgetMonths,
+                spentToDate: monthToDateSpending.map { $0.budgetMonth ?? $0.thisMonth.values.reduce(0, +) } ?? budgetMonth.totalSpent,
                 now: generatedAt,
                 format: format
             )
@@ -223,6 +242,7 @@ extension WidgetSnapshot {
         accounts: [Account],
         hiddenCategoryIds: Set<String>,
         through: Int,
+        monthDates: ClosedRange<Int>,
         format: (Int) -> String
     ) {
         let hidden = balancesHidden
@@ -249,12 +269,11 @@ extension WidgetSnapshot {
             .prefix(WidgetRowLimits.fitted)
             .map(row)
         let offBudgetIds = Set(accounts.filter(\.offBudget).map(\.id))
-        let monthKey = Int(month.replacingOccurrences(of: "-", with: ""))
         // Hidden balances pick and order by date: ranking by amount, even
         // under masked amounts, would still reveal which purchases were biggest.
         largestTransactions = happened
             .filter {
-                $0.amount < 0 && $0.date / 100 == monthKey
+                $0.amount < 0 && monthDates.contains($0.date)
                     && $0.transferAcct == nil && !offBudgetIds.contains($0.accountId)
             }
             .sorted(by: hidden ? newestFirst : { ($0.amount, -$0.date) < ($1.amount, -$1.date) })
@@ -287,21 +306,22 @@ extension WidgetSnapshot {
         formattedSpendingDifference = format(difference)
     }
 
-    /// Only for the calendar month `now` falls in; a stale month has no
+    /// Only for the budget month `now` falls in; a stale month has no
     /// meaningful "today". Integer division rounds both rates down. The pace
     /// (average, projection) runs on `spentToDate`, so a bill dated later
     /// this month can't inflate it; the safe rate keeps totalSpent, because
     /// money already committed this month isn't free to spend.
     private mutating func addDailyRates(
         _ budgetMonth: BudgetMonth,
+        budgetMonths: BudgetMonths,
         spentToDate: Int,
         now: Date,
         format: (Int) -> String
     ) {
-        guard isForMonth(containing: now),
-              let daysInMonth = Calendar.current.range(of: .day, in: .month, for: now)?.count
-        else { return }
-        let elapsed = Calendar.current.component(.day, from: now)
+        let today = DayDate.today(now: now)
+        guard isForMonth(containing: now), let period = budgetMonths.period(month) else { return }
+        let daysInMonth = period.lowerBound.days(until: period.upperBound) + 1
+        let elapsed = period.lowerBound.days(until: today) + 1
         let remaining = daysInMonth - elapsed + 1
         daysElapsed = elapsed
         daysRemaining = remaining
@@ -323,7 +343,7 @@ extension WidgetSnapshot {
     /// sorted by date. Keep outflows through month end beyond the display
     /// limit so Signature can account for every outstanding bill.
     private static func buildUpcomingBills(
-        throughMonth: Int,
+        throughDay: Int,
         schedules: [ScheduleSummary],
         statuses: [String: ScheduleStatus],
         activeAccountIds: Set<String>,
@@ -337,7 +357,7 @@ extension WidgetSnapshot {
             .enumerated()
             .compactMap { index, item in
                 let (schedule, date) = item
-                guard index < WidgetRowLimits.fitted || (date.yyyymmdd / 100 <= throughMonth && schedule.postAmount < 0)
+                guard index < WidgetRowLimits.fitted || (date.yyyymmdd <= throughDay && schedule.postAmount < 0)
                 else { return nil }
                 let title = schedule.name.flatMap { $0.isEmpty ? nil : $0 }
                     ?? schedule.payeeId.flatMap { payeeMap[$0] }
@@ -388,19 +408,23 @@ extension WidgetSnapshot {
             .min { $0.dateKey < $1.dateKey }
     }
 
-    /// Net worth's change since the 1st of `month`: every open-account
+    /// Net worth's change since the first day of `month`: every open-account
     /// transaction dated in or after it, post-dated ones included because the
     /// balances include them. `transactions` is BudgetStore's newest-first
     /// page, split parents standing in for their children, so the sum is
-    /// exact only when the page reaches back past the 1st or holds the whole
+    /// exact only when the page reaches back past that day or holds the whole
     /// history; otherwise nil rather than a partial figure.
-    static func netWorthChange(_ transactions: [Transaction], accountIds: Set<String>, month: String) -> Int? {
-        guard let monthKey = Int(month.replacingOccurrences(of: "-", with: "")) else { return nil }
+    static func netWorthChange(
+        _ transactions: [Transaction], accountIds: Set<String>, month: String, budgetMonths: BudgetMonths = .calendar
+    ) -> Int? {
+        let monthInt = BudgetMonthMath.monthInt(month)
+        guard monthInt > 0 else { return nil }
+        let firstDay = budgetMonths.dates(in: monthInt).lowerBound
         let complete = transactions.count < BudgetDatabase.transactionPageSize
-            || transactions.contains { $0.date / 100 < monthKey }
+            || transactions.contains { $0.date < firstDay }
         guard complete else { return nil }
         return transactions
-            .filter { $0.date / 100 >= monthKey && accountIds.contains($0.accountId) }
+            .filter { $0.date >= firstDay && accountIds.contains($0.accountId) }
             .reduce(0) { $0 + $1.amount }
     }
 }
