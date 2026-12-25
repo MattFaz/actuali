@@ -4,6 +4,32 @@ import Synchronization
 import Testing
 @testable import Actuali
 
+/// Holds a bank-link mutation at the migration await so a budget switch can
+/// be tested deterministically.
+private actor BankSyncMigrationGate {
+    private var hasStarted = false
+    private var startWaiters: [CheckedContinuation<Void, Never>] = []
+    private var resumeContinuation: CheckedContinuation<Void, Never>?
+
+    func pause() async {
+        hasStarted = true
+        let waiters = startWaiters
+        startWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+        await withCheckedContinuation { resumeContinuation = $0 }
+    }
+
+    func waitUntilStarted() async {
+        guard !hasStarted else { return }
+        await withCheckedContinuation { startWaiters.append($0) }
+    }
+
+    func resume() {
+        resumeContinuation?.resume()
+        resumeContinuation = nil
+    }
+}
+
 /// Counts how often a sync asks Wallet for its accounts.
 private final class CountingWalletStore: AppleWalletReading {
     let base: StubWalletStore
@@ -101,7 +127,11 @@ struct BudgetStoreAppleWalletSyncTests {
     ) async throws -> BudgetStore {
         let store = try await makeTestStore(database: database)
         let defaults = try walletDefaults(for: URL(fileURLWithPath: database.dbQueueForTesting.path))
-        store.configureAppleWalletLinksForTesting(defaults: defaults, budgetId: "wallet-tests")
+        store.configureAppleWalletLinksForTesting(
+            defaults: defaults,
+            budgetId: "wallet-tests",
+            cloudFileId: "wallet-cloud-tests"
+        )
         store.setAppleWalletStoreForTesting(walletStore)
         if linked {
             let remote = AppleWalletAccount(
@@ -685,6 +715,86 @@ struct BudgetStoreAppleWalletSyncTests {
         #expect(result.accountsSynced == 1)
     }
 
+    @Test func explicitlyUnlinkedLegacyFinanceKitColumnsAreNotAdopted() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeTestStore(database: database)
+        let defaults = try walletDefaults(for: url)
+        store.configureAppleWalletLinksForTesting(
+            defaults: defaults,
+            budgetId: "wallet-tests",
+            cloudFileId: "wallet-cloud-tests"
+        )
+
+        let accountId = Self.accountId
+        let externalAccountId = Self.externalAccountId
+        let expectedLink = ExpectedBankSyncLink(
+            accountId: accountId,
+            externalAccountId: externalAccountId,
+            source: BankSyncSource.financeKit.rawValue
+        )
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: """
+                UPDATE accounts
+                SET account_id = ?, account_sync_source = 'financeKit', bank = 'bank-1'
+                WHERE id = ?
+            """, arguments: [externalAccountId, accountId])
+        }
+        let markerData = try JSONEncoder().encode([
+            DeviceBankSyncLink(budgetFileId: "wallet-cloud-tests", link: expectedLink),
+        ])
+        defaults.set(markerData, forKey: "deviceBankSyncUnlinks_wallet-cloud-tests")
+
+        await store.loadBankSyncAccounts()
+
+        #expect(store.bankSyncAccount(forAccountId: Self.accountId) == nil)
+        #expect(try await database.fetchBankSyncLocalLinks().isEmpty)
+        #expect(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests") == nil)
+        #expect(defaults.data(forKey: "deviceBankSyncUnlinks_wallet-cloud-tests") != nil)
+    }
+
+    @Test func failedLegacyUnlinkCleanupDoesNotResurfaceFinanceKitLink() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, walletStore: appleCard(), linked: false)
+        let defaults = try walletDefaults(for: url)
+        let accountId = Self.accountId
+        let externalAccountId = Self.externalAccountId
+        let expectedLink = ExpectedBankSyncLink(
+            accountId: accountId,
+            externalAccountId: externalAccountId,
+            source: BankSyncSource.financeKit.rawValue
+        )
+
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: """
+                UPDATE accounts
+                SET account_id = ?, account_sync_source = 'financeKit', bank = 'Apple'
+                WHERE id = ?
+            """, arguments: [externalAccountId, accountId])
+            try db.execute(sql: """
+                CREATE TRIGGER fail_legacy_finance_kit_unlink
+                BEFORE UPDATE OF account_id ON accounts
+                WHEN OLD.id = '\(accountId)'
+                BEGIN
+                    SELECT RAISE(ABORT, 'forced FinanceKit unlink failure');
+                END
+            """)
+        }
+        let markerData = try JSONEncoder().encode([
+            DeviceBankSyncLink(budgetFileId: "wallet-cloud-tests", link: expectedLink),
+        ])
+        defaults.set(markerData, forKey: "deviceBankSyncUnlinks_wallet-cloud-tests")
+
+        await store.loadBankSyncAccounts()
+
+        #expect(store.bankSyncAccount(forAccountId: accountId) == nil)
+        let account = try #require(
+            try row(path: url, sql: "SELECT account_id FROM accounts WHERE id = ?", arguments: [accountId])
+        )
+        #expect(account["account_id"] as String? == externalAccountId)
+    }
+
     @Test func failedLegacyColumnMigrationPreservesSyncedIdentityAndSkipsCleanup() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
@@ -990,6 +1100,17 @@ struct BudgetStoreAppleWalletSyncTests {
         #expect(store.bankSyncAccount(forAccountId: Self.accountId)?.externalAccountId
             == Self.externalAccountId)
         #expect(defaults.object(forKey: "appleWalletLinks_wallet-tests") == nil)
+        let savedData = try #require(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests"))
+        #expect(try JSONDecoder().decode([DeviceBankSyncLink].self, from: savedData) == [
+            DeviceBankSyncLink(
+                budgetFileId: "wallet-cloud-tests",
+                link: ExpectedBankSyncLink(
+                    accountId: Self.accountId,
+                    externalAccountId: Self.externalAccountId,
+                    source: BankSyncSource.financeKit.rawValue
+                )
+            ),
+        ])
         #expect(try await database.fetchBankSyncLocalLinks() == [ExpectedBankSyncLink(
             accountId: Self.accountId,
             externalAccountId: Self.externalAccountId,
@@ -997,7 +1118,7 @@ struct BudgetStoreAppleWalletSyncTests {
         )])
     }
 
-    @Test func legacyWalletDefaultsMigrateLiveLinksAndDiscardStaleLinks() async throws {
+    @Test func legacyWalletDefaultsMigrateLiveLinksAndPreserveMissingAccounts() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
         let store = try await makeStore(database: database, walletStore: appleCard(), linked: false)
@@ -1027,6 +1148,85 @@ struct BudgetStoreAppleWalletSyncTests {
             source: BankSyncSource.financeKit.rawValue
         )])
         #expect(defaults.object(forKey: "appleWalletLinks_wallet-tests") == nil)
+        let durableData = try #require(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests"))
+        let durableLinks = try JSONDecoder().decode([DeviceBankSyncLink].self, from: durableData)
+        #expect(Set(durableLinks.map(\.accountId)) == [Self.accountId, missingAccountId])
+        #expect(!durableLinks.contains { $0.accountId == tombstonedAccountId })
+
+        // The account can arrive in CRDT catch-up after the legacy migration.
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: """
+                INSERT INTO accounts (id, name, type, offbudget, closed, tombstone, sort_order)
+                VALUES (?, 'Restored Card', 'credit', 0, 0, 0, 3)
+            """, arguments: [missingAccountId])
+        }
+        await store.loadBankSyncAccounts()
+
+        #expect(try await database.fetchBankSyncLocalLinks().contains {
+            $0.accountId == missingAccountId && $0.externalAccountId == "missing-wallet-id"
+        })
+        #expect(store.bankSyncAccount(forAccountId: missingAccountId)?.externalAccountId == "missing-wallet-id")
+    }
+
+    @Test func missingAccountKeepsExistingSQLiteWalletIdentityOverLegacyDefault() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, walletStore: appleCard(), linked: false)
+        let defaults = try walletDefaults(for: url)
+        let missingAccountId = "acct-missing"
+        let sqliteLink = ExpectedBankSyncLink(
+            accountId: missingAccountId,
+            externalAccountId: "sqlite-wallet-id",
+            source: BankSyncSource.financeKit.rawValue
+        )
+
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: """
+                INSERT INTO accounts (id, name, type, offbudget, closed, tombstone, sort_order)
+                VALUES (?, 'Card', 'credit', 0, 0, 0, 2)
+            """, arguments: [missingAccountId])
+        }
+        try database.setBankSyncLocalLink(sqliteLink)
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: "DELETE FROM accounts WHERE id = ?", arguments: [missingAccountId])
+        }
+        defaults.set(
+            [missingAccountId: "legacy-wallet-id"],
+            forKey: "appleWalletLinks_wallet-tests"
+        )
+
+        await store.loadBankSyncAccounts()
+
+        #expect(try await database.fetchBankSyncLocalLinks() == [sqliteLink])
+        #expect(defaults.object(forKey: "appleWalletLinks_wallet-tests") == nil)
+        let saved = try #require(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests"))
+        let durable = try JSONDecoder().decode([DeviceBankSyncLink].self, from: saved)
+        #expect(durable.map(\.expectedLink) == [sqliteLink])
+    }
+
+    @Test func tombstonedAccountDropsItsSavedWalletLink() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, walletStore: appleCard())
+        let defaults = try walletDefaults(for: url)
+        #expect(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests") != nil)
+
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(
+                sql: "UPDATE accounts SET tombstone = 1 WHERE id = ?",
+                arguments: [Self.accountId]
+            )
+            try db.execute(
+                sql: "DELETE FROM bank_sync_local_links WHERE account_id = ?",
+                arguments: [Self.accountId]
+            )
+        }
+
+        await store.loadBankSyncAccounts()
+
+        #expect(try await database.isBankSyncAccountTombstoned(accountId: Self.accountId))
+        #expect(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests") == nil)
+        #expect(store.bankSyncAccount(forAccountId: Self.accountId) == nil)
     }
 
     @Test func staleLegacyWalletDefaultsDoNotBlockUnlinkingAValidLocalLink() async throws {
@@ -1111,6 +1311,53 @@ struct BudgetStoreAppleWalletSyncTests {
         #expect(account["bank"] as String? == nil)
     }
 
+    @Test func failedFinanceKitRelinkKeepsUnlinkMarkerUntilLinkSucceeds() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, walletStore: appleCard(), linked: false)
+        let defaults = try walletDefaults(for: url)
+        let accountId = Self.accountId
+        let externalAccountId = Self.externalAccountId
+        let previousLink = ExpectedBankSyncLink(
+            accountId: accountId,
+            externalAccountId: externalAccountId,
+            source: BankSyncSource.financeKit.rawValue
+        )
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: """
+                UPDATE accounts
+                SET account_id = ?, account_sync_source = 'financeKit', bank = 'Apple'
+                WHERE id = ?
+            """, arguments: [externalAccountId, accountId])
+        }
+        let unlinkMarker = try JSONEncoder().encode([
+            DeviceBankSyncLink(budgetFileId: "wallet-cloud-tests", link: previousLink),
+        ])
+        defaults.set(unlinkMarker, forKey: "deviceBankSyncUnlinks_wallet-cloud-tests")
+
+        let attemptedLink = AppleWalletAccount(
+            id: "77777777-7777-7777-7777-777777777777",
+            name: "New Apple Card",
+            institutionName: "Apple",
+            balanceCents: nil
+        ).remoteAccount
+        await #expect(throws: BankSyncDatabaseError.bankSyncMaterializationStale) {
+            try await store.linkBankAccount(accountId: Self.accountId, to: attemptedLink)
+        }
+
+        #expect(defaults.data(forKey: "deviceBankSyncUnlinks_wallet-cloud-tests") != nil)
+        #expect(try await database.fetchBankSyncLocalLinks().isEmpty)
+        #expect(store.bankSyncAccount(forAccountId: Self.accountId) == nil)
+        let account = try #require(
+            try row(
+                path: url,
+                sql: "SELECT account_id FROM accounts WHERE id = ?",
+                arguments: [Self.accountId]
+            )
+        )
+        #expect(account["account_id"] as String? == nil)
+    }
+
     @Test func newerSQLiteWalletRelinkWinsOverStaleDefaults() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
@@ -1139,14 +1386,162 @@ struct BudgetStoreAppleWalletSyncTests {
         )])
     }
 
+    @Test func unlinkIsCancelledWhenBudgetSwitchesDuringMigration() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, walletStore: appleCard())
+        let defaults = try walletDefaults(for: url)
+        let gate = BankSyncMigrationGate()
+        store.bankSyncMigrationForTesting = { await gate.pause() }
+
+        let unlink = Task {
+            try await store.unlinkBankAccount(accountId: Self.accountId)
+        }
+        await gate.waitUntilStarted()
+        store.openBudgetIdForTesting("another-budget")
+        await gate.resume()
+
+        await #expect(throws: CancellationError.self) {
+            try await unlink.value
+        }
+        #expect(try await database.fetchBankSyncLocalLinks() == [ExpectedBankSyncLink(
+            accountId: Self.accountId,
+            externalAccountId: Self.externalAccountId,
+            source: BankSyncSource.financeKit.rawValue
+        )])
+        #expect(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests") != nil)
+    }
+
+    @Test func linkIsCancelledWhenBudgetSwitchesDuringMigration() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, walletStore: appleCard(), linked: false)
+        let defaults = try walletDefaults(for: url)
+        let gate = BankSyncMigrationGate()
+        store.bankSyncMigrationForTesting = { await gate.pause() }
+        let remote = AppleWalletAccount(
+            id: Self.externalAccountId,
+            name: "Apple Card",
+            institutionName: "Apple",
+            balanceCents: nil
+        ).remoteAccount
+
+        let link = Task {
+            try await store.linkBankAccount(accountId: Self.accountId, to: remote)
+        }
+        await gate.waitUntilStarted()
+        store.openBudgetIdForTesting("another-budget")
+        await gate.resume()
+
+        await #expect(throws: CancellationError.self) {
+            try await link.value
+        }
+        #expect(try await database.fetchBankSyncLocalLinks().isEmpty)
+        #expect(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests") == nil)
+    }
+
+    @Test func interruptedFinanceKitUnlinkIsFinishedAfterRestart() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeStore(database: database, walletStore: appleCard())
+        let defaults = try walletDefaults(for: url)
+        let gate = BankSyncMigrationGate()
+        store.bankSyncUnlinkMarkerWrittenForTesting = { await gate.pause() }
+
+        let unlink = Task {
+            try await store.unlinkBankAccount(accountId: Self.accountId)
+        }
+        await gate.waitUntilStarted()
+
+        // A fresh store models launch after the unlink marker landed but before
+        // the SQLite mirror could be deleted.
+        let recoveredStore = try await makeTestStore(database: database)
+        recoveredStore.configureAppleWalletLinksForTesting(
+            defaults: defaults,
+            budgetId: "wallet-tests",
+            cloudFileId: "wallet-cloud-tests"
+        )
+        await recoveredStore.loadBankSyncAccounts()
+
+        #expect(try await database.fetchBankSyncLocalLinks().isEmpty)
+        #expect(recoveredStore.bankSyncAccount(forAccountId: Self.accountId) == nil)
+        #expect(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests") == nil)
+
+        await gate.resume()
+        try await unlink.value
+        #expect(store.bankSyncAccount(forAccountId: Self.accountId) == nil)
+        #expect(defaults.data(forKey: "deviceBankSyncUnlinks_wallet-cloud-tests") != nil)
+
+        let remote = AppleWalletAccount(
+            id: Self.externalAccountId,
+            name: "Apple Card",
+            institutionName: "Apple",
+            balanceCents: nil
+        ).remoteAccount
+        try await recoveredStore.linkBankAccount(accountId: Self.accountId, to: remote)
+        #expect(defaults.data(forKey: "deviceBankSyncUnlinks_wallet-cloud-tests") == nil)
+        #expect(try await database.fetchBankSyncLocalLinks() == [ExpectedBankSyncLink(
+            accountId: Self.accountId,
+            externalAccountId: Self.externalAccountId,
+            source: BankSyncSource.financeKit.rawValue
+        )])
+    }
+
+    @Test func removingLocalBudgetClearsPersistentWalletLinks() async throws {
+        let (database, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        let store = try await makeTestStore(database: database)
+        store.closeDatabaseForTesting()
+        let defaults = try walletDefaults(for: url)
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = BudgetFileManager(rootDirectoryForTesting: root)
+        let budgetId = "wallet-tests"
+        try FileManager.default.createDirectory(
+            at: manager.budgetDirectory(for: budgetId),
+            withIntermediateDirectories: true
+        )
+        let metadata = BudgetMetadata(
+            id: budgetId,
+            budgetName: "Wallet test budget",
+            cloudFileId: "wallet-cloud-tests",
+            groupId: "wallet-group-tests",
+            resetClock: nil,
+            lastUploaded: nil,
+            encryptKeyId: nil
+        )
+        try JSONEncoder().encode(metadata).write(to: manager.metadataPath(for: budgetId))
+        store.setFileManagerForTesting(manager)
+        store.configureAppleWalletLinksForTesting(defaults: defaults, budgetId: "another-budget")
+
+        let expectedLink = ExpectedBankSyncLink(
+            accountId: Self.accountId,
+            externalAccountId: Self.externalAccountId,
+            source: BankSyncSource.financeKit.rawValue
+        )
+        let savedLinkData = try JSONEncoder().encode([
+            DeviceBankSyncLink(budgetFileId: "wallet-cloud-tests", link: expectedLink),
+        ])
+        defaults.set(savedLinkData, forKey: "deviceBankSyncLinks_wallet-cloud-tests")
+
+        await store.removeLocalBudget(cloudFileId: "wallet-cloud-tests")
+
+        #expect(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests") == nil)
+        #expect(manager.listLocalBudgets().isEmpty)
+    }
+
     @Test func unlinkingRemovesTheDeviceLocalLink() async throws {
         let (database, url) = try await makeDatabase()
         defer { cleanup(url) }
         let store = try await makeStore(database: database, walletStore: appleCard())
+        let defaults = try walletDefaults(for: url)
 
         try await store.unlinkBankAccount(accountId: Self.accountId)
 
         #expect(store.bankSyncAccount(forAccountId: Self.accountId) == nil)
+        #expect(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests") == nil)
     }
 
     @Test(arguments: [

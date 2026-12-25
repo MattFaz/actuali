@@ -14,6 +14,7 @@ enum BankSyncDatabaseError: Error, Equatable {
 struct BankSyncLocalLinkMigrationResult: Sendable, Equatable {
     let staleAccountIds: Set<String>
     let adoptedAccountIds: Set<String>
+    let missingAccountIds: Set<String>
 }
 
 struct BankSyncRulesFingerprint: Sendable, Equatable {
@@ -4305,6 +4306,16 @@ final class BudgetDatabase: Sendable {
         }
     }
 
+    func isBankSyncAccountTombstoned(accountId: String) async throws -> Bool {
+        try await dbQueue.read { db in
+            try Bool.fetchOne(db, sql: """
+            SELECT EXISTS(
+                SELECT 1 FROM accounts WHERE id IS ? AND tombstone = 1
+            )
+            """, arguments: [accountId]) ?? false
+        }
+    }
+
     /// Imports device-local link identities without replacing a link that was
     /// already created locally. Account classification and all inserts share
     /// one transaction so a failed write leaves the caller's old source intact.
@@ -4312,19 +4323,23 @@ final class BudgetDatabase: Sendable {
         _ links: [ExpectedBankSyncLink]
     ) throws -> BankSyncLocalLinkMigrationResult {
         guard !links.isEmpty else {
-            return BankSyncLocalLinkMigrationResult(staleAccountIds: [], adoptedAccountIds: [])
+            return BankSyncLocalLinkMigrationResult(
+                staleAccountIds: [], adoptedAccountIds: [], missingAccountIds: []
+            )
         }
         return try dbQueue.write { db in
             var staleAccountIds = Set<String>()
             var adoptedAccountIds = Set<String>()
+            var missingAccountIds = Set<String>()
             for link in links {
-                let isLive = try Bool.fetchOne(db, sql: """
-                SELECT EXISTS(
-                    SELECT 1 FROM accounts
-                    WHERE id IS ? AND (tombstone = 0 OR tombstone IS NULL)
-                )
-                """, arguments: [link.accountId]) ?? false
-                guard isLive else {
+                guard let account = try Row.fetchOne(
+                    db, sql: "SELECT tombstone FROM accounts WHERE id IS ?", arguments: [link.accountId]
+                ) else {
+                    missingAccountIds.insert(link.accountId)
+                    continue
+                }
+                let tombstone: Int? = account["tombstone"]
+                guard tombstone != 1 else {
                     staleAccountIds.insert(link.accountId)
                     continue
                 }
@@ -4337,7 +4352,8 @@ final class BudgetDatabase: Sendable {
             }
             return BankSyncLocalLinkMigrationResult(
                 staleAccountIds: staleAccountIds,
-                adoptedAccountIds: adoptedAccountIds
+                adoptedAccountIds: adoptedAccountIds,
+                missingAccountIds: missingAccountIds
             )
         }
     }
@@ -4402,8 +4418,10 @@ final class BudgetDatabase: Sendable {
     func fetchBankSyncLocalLinks() async throws -> [ExpectedBankSyncLink] {
         try await dbQueue.read { db in
             try Row.fetchAll(db, sql: """
-            SELECT account_id, external_account_id, source
-            FROM bank_sync_local_links
+            SELECT local.account_id, local.external_account_id, local.source
+            FROM bank_sync_local_links AS local
+            LEFT JOIN accounts ON accounts.id = local.account_id
+            WHERE accounts.id IS NULL OR accounts.tombstone = 0 OR accounts.tombstone IS NULL
             """).map {
                 ExpectedBankSyncLink(
                     accountId: $0["account_id"],
