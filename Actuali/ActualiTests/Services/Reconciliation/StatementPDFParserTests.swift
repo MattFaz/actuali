@@ -1,0 +1,174 @@
+import CoreGraphics
+import Foundation
+import PDFKit
+import Testing
+@testable import Actuali
+
+struct StatementPDFParserTests {
+    private func line(page: Int = 1, y: CGFloat, _ cells: [(CGFloat, CGFloat, String)]) -> StatementPDFParser.PositionedLine {
+        StatementPDFParser.PositionedLine(
+            page: page,
+            y: y,
+            items: cells.map { StatementPDFParser.PositionedItem(x: $0.0, right: $0.1, y: y, text: $0.2) }
+        )
+    }
+
+    @Test func parsesIndianAmountFormatsIntoExactCents() {
+        #expect(StatementPDFParser.parseAmountCents("1,23,456.78") == 12_345_678)
+        #expect(StatementPDFParser.parseAmountCents("Rs. 1,234.50") == 123_450)
+        #expect(StatementPDFParser.parseAmountCents("₹450.05 Dr") == -45005)
+        #expect(StatementPDFParser.parseAmountCents("INR 1,500.00 Cr") == 150_000)
+        #expect(StatementPDFParser.parseAmountCents("(250.25)") == -25025)
+        #expect(StatementPDFParser.parseAmountCents("−99.99") == -9999)
+        #expect(StatementPDFParser.parseAmountCents("NIL") == nil)
+        #expect(StatementPDFParser.parseAmountCents("-") == nil)
+        #expect(StatementPDFParser.parseAmountCents("1.234,56", numberFormat: .dotComma) == 123_456)
+        #expect(StatementPDFParser.parseAmountCents("1234,56", numberFormat: .dotComma) == 123_456)
+        #expect(StatementPDFParser.parseAmountCents("1 234,56", numberFormat: .spaceComma) == 123_456)
+    }
+
+    @Test func parsesDatesAndRejectsInvalidCalendarDays() {
+        #expect(StatementPDFParser.parseDate("01/04/2026", order: .dmy) == 20_260_401)
+        #expect(StatementPDFParser.parseDate("04/01/2026", order: .mdy) == 20_260_401)
+        #expect(StatementPDFParser.parseDate("2026-04-01") == 20_260_401)
+        #expect(StatementPDFParser.parseDate("5 Apr 26") == 20_260_405)
+        #expect(StatementPDFParser.parseDate("31/02/2026") == nil)
+        #expect(StatementPDFParser.parseDate("not a date") == nil)
+    }
+
+    @Test func cleansUPINarrationAndExtractsUTR() {
+        let upi = StatementPDFParser.parseNarration("UPI/DR/412345678901/SWIGGY/YESB/swiggy@ybl/Payment")
+        #expect(upi.payee == "Swiggy")
+        #expect(upi.utr == "412345678901")
+
+        let accountVpa = StatementPDFParser.parseNarration("UPI/412345678902/0000000000@BANK000/Payment")
+        #expect(!accountVpa.payee.contains("@BANK000"))
+        #expect(accountVpa.utr == "412345678902")
+    }
+
+    @Test func dropsRepeatedReferencesAcrossStatement() {
+        var lines = [
+            StatementLine(id: "1", date: 20_260_401, amountCents: -1000, payee: "A", rawDescription: "A", reference: "123456789012"),
+            StatementLine(id: "2", date: 20_260_402, amountCents: -2000, payee: "B", rawDescription: "B", reference: "123456789012"),
+            StatementLine(id: "3", date: 20_260_403, amountCents: -3000, payee: "C", rawDescription: "C", reference: "999999999999"),
+        ]
+        let dropped = StatementPDFParser.dropRepeatedReferences(&lines)
+        #expect(dropped == 2)
+        #expect(lines[0].reference == nil)
+        #expect(lines[1].reference == nil)
+        #expect(lines[2].reference == "999999999999")
+    }
+
+    @Test func reconstructsBankTableAndPassesBalanceCheck() {
+        let lines = [
+            line(y: 700, [(40, 80, "Date"), (120, 190, "Description"), (300, 360, "Withdrawal"), (390, 440, "Deposit"), (470, 520, "Balance")]),
+            line(y: 675, [(40, 95, "01/04/2026"), (120, 260, "UPI/DR/412345678901/SWIGGY/ybl"), (300, 345, "450.50"), (470, 520, "9,549.50")]),
+            line(y: 655, [(40, 95, "02/04/2026"), (120, 240, "NEFT ACME SALARY"), (390, 445, "50,000.00"), (470, 525, "59,549.50")]),
+            line(y: 635, [(40, 95, "03/04/2026"), (120, 240, "ATM CASH WDL"), (300, 350, "2,000.00"), (470, 525, "57,549.50")]),
+        ]
+        let doc = StatementPDFParser.parse(lines: lines, pageTexts: ["mock"])
+        #expect(doc != nil)
+        #expect(doc?.isCreditCard == false)
+        #expect(doc?.lines.count == 3)
+        #expect(doc?.lines[0].amountCents == -45050)
+        #expect(doc?.lines[0].payee == "Swiggy")
+        #expect(doc?.lines[0].reference == "412345678901")
+        #expect(doc?.lines[1].amountCents == 5_000_000)
+        #expect(doc?.validation.status == .passed)
+        #expect(doc?.validation.order == .ascending)
+        #expect(doc?.closingBalanceCents == 5_754_950)
+    }
+
+    @Test func detectsDescendingOrderAndFailsOnBadDelta() {
+        let validDesc = [
+            StatementLine(id: "1", date: 20_260_403, amountCents: -2000, payee: "ATM", rawDescription: "ATM", runningBalanceCents: 8000),
+            StatementLine(id: "2", date: 20_260_402, amountCents: 5000, payee: "Pay", rawDescription: "Pay", runningBalanceCents: 10000),
+        ]
+        let pass = StatementPDFParser.validateBalances(validDesc)
+        #expect(pass.status == .passed)
+        #expect(pass.order == .descending)
+
+        let broken = [
+            StatementLine(id: "1", date: 20_260_402, amountCents: -1000, payee: "A", rawDescription: "A", runningBalanceCents: 9000),
+            StatementLine(id: "2", date: 20_260_403, amountCents: -9999, payee: "B", rawDescription: "B", runningBalanceCents: 7000),
+        ]
+        let fail = StatementPDFParser.validateBalances(broken)
+        #expect(fail.status == .failed)
+    }
+
+    @Test func infersMonthFirstAndDayFirstDateOrder() {
+        let mdyLines = [
+            line(y: 700, [(40, 80, "Date"), (120, 190, "Description"), (300, 360, "Amount"), (420, 470, "Balance")]),
+            line(y: 675, [(40, 95, "03/05/2026"), (120, 220, "Coffee"), (300, 345, "-4.50"), (420, 470, "95.50")]),
+            line(y: 655, [(40, 95, "04/15/2026"), (120, 220, "Grocery"), (300, 345, "-20.00"), (420, 470, "75.50")]),
+        ]
+        let mdyDoc = StatementPDFParser.parse(lines: mdyLines, pageTexts: ["mock"])
+        #expect(mdyDoc?.lines.count == 2)
+        #expect(mdyDoc?.lines[0].date == 20_260_305)
+        #expect(mdyDoc?.lines[1].date == 20_260_415)
+
+        let dmyLines = [
+            line(y: 700, [(40, 80, "Date"), (120, 190, "Description"), (300, 360, "Amount"), (420, 470, "Balance")]),
+            line(y: 675, [(40, 95, "15/04/2026"), (120, 220, "Grocery"), (300, 345, "-20.00"), (420, 470, "75.50")]),
+        ]
+        #expect(StatementPDFParser.inferDateOrder(from: dmyLines) == .dmy)
+
+        // An ISO date printed in a header/footer must not force .ymd onto DMY rows.
+        let isoHeaderLines = [
+            line(y: 740, [(40, 140, "Generated 2026-04-30")]),
+            line(y: 700, [(40, 80, "Date"), (120, 190, "Description"), (300, 360, "Amount"), (420, 470, "Balance")]),
+            line(y: 675, [(40, 95, "15/04/2026"), (120, 220, "Grocery"), (300, 345, "-20.00"), (420, 470, "75.50")]),
+        ]
+        #expect(StatementPDFParser.inferDateOrder(from: isoHeaderLines) == .dmy)
+    }
+
+    @Test func cardTotalsCheckSurfacesUnparseableFigures() {
+        let lines = [
+            StatementLine(id: "1", date: 20_260_401, amountCents: -5000, payee: "Shop", rawDescription: "Shop"),
+        ]
+        let unparseable = [StatementFigure(label: "Purchases", value: "N/A")]
+        let result = StatementPDFParser.validateCardTotals(lines, figures: unparseable)
+        #expect(result.status == .skipped)
+        #expect(!result.issues.isEmpty)
+        #expect(result.issues.first?.contains("Purchases") == true)
+    }
+
+    @Test func handlesPasswordProtectedPDFInMemory() throws {
+        let data = NSMutableData()
+        var mediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let info: [CFString: Any] = [
+            kCGPDFContextUserPassword: "secret",
+            kCGPDFContextOwnerPassword: "owner",
+        ]
+        guard let consumer = CGDataConsumer(data: data),
+              let ctx = CGContext(consumer: consumer, mediaBox: &mediaBox, info as CFDictionary)
+        else {
+            Issue.record("Failed to create encrypted PDF fixture")
+            return
+        }
+        ctx.beginPDFPage(nil)
+        ctx.endPDFPage()
+        ctx.closePDF()
+
+        let locked = try StatementPDFParser.open(data: data as Data, password: nil)
+        if case .passwordRequired = locked {
+            // expected
+        } else {
+            Issue.record("Expected passwordRequired")
+        }
+
+        let wrong = try StatementPDFParser.open(data: data as Data, password: "wrong")
+        if case .wrongPassword = wrong {
+            // expected
+        } else {
+            Issue.record("Expected wrongPassword")
+        }
+
+        let ok = try StatementPDFParser.open(data: data as Data, password: "secret")
+        if case .opened = ok {
+            // expected
+        } else {
+            Issue.record("Expected opened")
+        }
+    }
+}

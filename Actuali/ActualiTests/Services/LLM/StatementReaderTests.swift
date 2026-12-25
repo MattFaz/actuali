@@ -1,0 +1,117 @@
+import Foundation
+import Testing
+@testable import Actuali
+
+struct StatementReaderTests {
+    @MainActor
+    private struct StubBudgetData: AIBudgetData {
+        func aiCategories() -> [AICategory] {
+            [AICategory(id: "cat-1", name: "SECRET_CATEGORY")]
+        }
+
+        func aiAccounts() -> [AINamedItem] {
+            [AINamedItem(id: "acct-1", name: "SECRET_ACCOUNT")]
+        }
+
+        func aiPayees(for description: String, feature: AIFeature) -> [String] {
+            ["SECRET_PAYEE"]
+        }
+    }
+
+    private struct CapturingClient: LLMClient {
+        let replyText: String
+        let onPrompt: @Sendable (AIPrompt) -> Void
+
+        func checkAccess() async throws {}
+
+        func complete(_ prompt: AIPrompt) async throws -> AIReply {
+            onPrompt(prompt)
+            return AIReply(text: replyText, usage: LLMUsage(inputTokens: 100, outputTokens: 50))
+        }
+    }
+
+    @Test func chunksLongPagesRespectingLineLimit() {
+        let page = (1...60).map { "line \($0)" }.joined(separator: "\n")
+        let chunks = StatementReader.textChunks(from: [page], maxLines: 25)
+        #expect(chunks.count == 3)
+        #expect(chunks[0].components(separatedBy: "\n").count == 25)
+        #expect(chunks[2].components(separatedBy: "\n").count == 10)
+    }
+
+    @Test @MainActor func capsTextPagesSentToAI() async throws {
+        let json = """
+        {
+          "is_credit_card": false,
+          "opening_balance": 0,
+          "has_opening_balance": false,
+          "closing_balance": 0,
+          "has_closing_balance": false,
+          "transactions": [
+            {
+              "date": "2026-04-01",
+              "payee": "Shop",
+              "description": "Shop",
+              "amount": -10.00,
+              "reference": "",
+              "balance": 0,
+              "has_balance": false
+            }
+          ]
+        }
+        """
+        nonisolated(unsafe) var callCount = 0
+        let client = CapturingClient(replyText: json) { _ in callCount += 1 }
+        let pages = (1...10).map { "01/04/2026 Page \($0) Shop -10.00" }
+        let context = AIContext(
+            access: AIDataAccess(feature: .statementReconcile),
+            provided: AIProvided(statementPageTexts: pages),
+            budget: StubBudgetData()
+        )
+        let result = try await StatementReader.read(context, with: client)
+        #expect(callCount == StatementReader.maxTextPages)
+        #expect(result.pagesProcessed == StatementReader.maxTextPages)
+    }
+
+    @Test @MainActor func neverSendsBudgetDataInStatementPrompt() async throws {
+        let json = """
+        {
+          "is_credit_card": false,
+          "opening_balance": 1000.00,
+          "has_opening_balance": true,
+          "closing_balance": 900.00,
+          "has_closing_balance": true,
+          "transactions": [
+            {
+              "date": "2026-04-01",
+              "payee": "Swiggy",
+              "description": "UPI SWIGGY 412345678901",
+              "amount": -100.00,
+              "reference": "412345678901",
+              "balance": 900.00,
+              "has_balance": true
+            }
+          ]
+        }
+        """
+        nonisolated(unsafe) var capturedPrompt: AIPrompt?
+        let client = CapturingClient(replyText: json) { capturedPrompt = $0 }
+        let context = AIContext(
+            access: AIDataAccess(feature: .statementReconcile),
+            provided: AIProvided(statementPageTexts: ["01/04/2026 UPI SWIGGY -100.00 900.00"]),
+            budget: StubBudgetData()
+        )
+        let manifest = AIManifest(access: AIDataAccess(feature: .statementReconcile), context: context)
+        #expect(manifest.lines.count == 1)
+        #expect(manifest.lines[0].data == .statementPages)
+
+        let result = try await StatementReader.read(context, with: client)
+        #expect(result.document.lines.count == 1)
+        #expect(result.document.lines[0].amountCents == -10000)
+        #expect(result.document.validation.status == .passed)
+
+        let body = try #require(capturedPrompt?.text)
+        #expect(!body.contains("SECRET_CATEGORY"))
+        #expect(!body.contains("SECRET_ACCOUNT"))
+        #expect(!body.contains("SECRET_PAYEE"))
+    }
+}

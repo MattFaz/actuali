@@ -35,6 +35,7 @@ struct AccountDetailView: View {
     @Namespace private var addTransactionNamespace
     @State private var addTransactionSource: AddTransactionSource?
     @State private var showingReconcile = false
+    @State private var showingStatementReconcile = false
     @State private var reconciliationTarget: Int?
     @State private var showingWalletImport = false
     @State private var showingUnlinkConfirmation = false
@@ -1074,6 +1075,12 @@ struct AccountDetailView: View {
             }
             Section {
                 Button {
+                    showingStatementReconcile = true
+                } label: {
+                    Label("Reconcile Statement", systemImage: "doc.text.magnifyingglass")
+                }
+                .accessibilityIdentifier("accountDetail.reconcileStatement")
+                Button {
                     showingReconcile = true
                 } label: {
                     Label("Reconcile", systemImage: "lock.fill")
@@ -1196,6 +1203,10 @@ struct AccountDetailView: View {
                 LoanEditorView(mode: .edit(accountId: account.id, config: config))
                     .environmentObject(budgetStore)
             }
+        }
+        .sheet(isPresented: $showingStatementReconcile) {
+            StatementReconcileView(account: account)
+                .environmentObject(budgetStore)
         }
         .sheet(isPresented: $showingReconcile) {
             ReconcileView(account: account) { targetBalance in

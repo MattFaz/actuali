@@ -8654,6 +8654,139 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    // MARK: - Statement Reconciliation
+
+    struct StatementApplyResult: Sendable, Equatable {
+        var updated: Int
+        var added: Int
+        var deleted: Int
+    }
+
+    /// Fetches non-tombstone transactions within `[periodStart - 3d, periodEnd + 3d]`
+    /// and any known `financial_id` values for exact UTR matching.
+    func fetchStatementReconcileWindow(
+        accountId: String,
+        statement: StatementDocument
+    ) async -> (transactions: [Transaction], financialIds: [String: String]) {
+        guard let database else { return ([], [:]) }
+        let radius = StatementReconciler.matchDayRadius
+        let fromDate = DayDate(yyyymmdd: statement.periodStart)?.adding(days: -radius).yyyymmdd ?? statement.periodStart
+        let toDate = DayDate(yyyymmdd: statement.periodEnd)?.adding(days: radius).yyyymmdd ?? statement.periodEnd
+
+        let rows = await (try? database.fetchTransactions(
+            accountId: accountId,
+            startDate: fromDate,
+            endDate: toDate,
+            limit: .max
+        )) ?? []
+
+        let refs = Set(statement.lines.compactMap(\.reference).filter { !$0.isEmpty })
+        var financialIds: [String: String] = [:]
+        if !refs.isEmpty,
+           let window = try? await database.bankSyncWindow(
+               accountId: accountId,
+               from: fromDate,
+               to: toDate,
+               importedIds: refs
+           ) {
+            for row in window {
+                if let ref = row.importedId {
+                    financialIds[row.id] = ref
+                }
+            }
+        }
+        return (rows, financialIds)
+    }
+
+    /// Applies a reviewed `StatementReconcileDraft` in one cohesive batch:
+    /// clears (and optionally locks) matched rows, inserts missing statement
+    /// rows, and soft-deletes rows explicitly marked `.delete`.
+    @discardableResult
+    func applyStatementReconciliation(
+        accountId: String,
+        draft: StatementReconcileDraft
+    ) async throws -> StatementApplyResult {
+        guard let syncClient else {
+            throw BudgetStoreError.syncNotConfigured
+        }
+
+        var updatedRows: [Transaction] = []
+        var originalRows: [Transaction] = []
+        var parentsChanged: [(parent: Transaction, originalPayeeId: String?)] = []
+
+        for pair in draft.matched where pair.isIncluded && !pair.existing.reconciled {
+            var updated = pair.existing
+            updated.cleared = true
+            if draft.lockReconciled {
+                updated.reconciled = true
+            }
+            // A transfer's legs are written together everywhere else; moving one
+            // on its own leaves the pair on different days (see updateTransfer).
+            if draft.useStatementDates, pair.existing.transferId == nil {
+                updated.date = pair.statementLine.date
+            }
+            guard !Self.changedFields(original: pair.existing, updated: updated).isEmpty else { continue }
+            updatedRows.append(updated)
+            originalRows.append(pair.existing)
+            if updated.isParent {
+                parentsChanged.append((updated, pair.existing.payeeId))
+            }
+        }
+
+        if !updatedRows.isEmpty {
+            try await updateTransactions(updatedRows, originals: originalRows)
+        }
+        for item in parentsChanged {
+            try await cascadeSharedFieldsToChildren(of: item.parent, originalPayeeId: item.originalPayeeId)
+        }
+
+        let toAdd = draft.missingInActuali.filter(\.shouldAdd).sorted { $0.line.date < $1.line.date }
+        let prepared = try await syncClient.prepareRules()
+        for item in toAdd {
+            let tx = Transaction(
+                id: UUID().uuidString,
+                accountId: accountId,
+                date: item.line.date,
+                amount: item.line.amountCents,
+                payeeId: nil,
+                payeeName: item.line.payee,
+                categoryId: nil,
+                categoryName: nil,
+                notes: item.line.rawDescription.isEmpty ? nil : item.line.rawDescription.replacingOccurrences(of: "#", with: "##"),
+                cleared: true,
+                reconciled: draft.lockReconciled,
+                transferId: nil,
+                isParent: false,
+                parentId: nil,
+                tombstone: false,
+                sortOrder: nil,
+                importedPayee: item.line.rawDescription.isEmpty ? item.line.payee : item.line.rawDescription,
+                financialId: item.line.reference
+            )
+            _ = try await syncClient.createTransaction(
+                tx,
+                applyRules: true,
+                prepared: prepared,
+                preserveCategory: false,
+                resolvePayeeName: true
+            )
+        }
+
+        let toDelete = draft.missingOnStatement
+            .filter { $0.action == .delete && !$0.transaction.reconciled }
+            .map(\.transaction)
+        if !toDelete.isEmpty {
+            await performDeleteTransactions(toDelete)
+        }
+
+        await refreshDataOnly()
+        return StatementApplyResult(
+            updated: updatedRows.count,
+            added: toAdd.count,
+            deleted: toDelete.count
+        )
+    }
+
     // MARK: - Transaction Form
 
     struct AutomaticCategoryPreview: Equatable {
