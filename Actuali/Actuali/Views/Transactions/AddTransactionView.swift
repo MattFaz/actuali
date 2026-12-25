@@ -313,7 +313,7 @@ struct AddTransactionView: View {
     /// The budget month the transaction lands in, whose balances the
     /// category picker shows.
     private var balanceMonth: String {
-        TransactionImpact.month(forDate: Transaction.yyyymmdd(from: date))
+        budgetStore.budgetMonths.monthKey(of: Transaction.yyyymmdd(from: date))
     }
 
     /// Cents still unassigned across the split lines, nil while the total

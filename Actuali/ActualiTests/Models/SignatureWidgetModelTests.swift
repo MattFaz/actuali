@@ -119,6 +119,18 @@ struct SignatureWidgetModelTests {
         #expect(fresh.daysInMonth == 31)
     }
 
+    /// With day 25, Dec 7 is in November's Nov 25 - Dec 24, so bills after Dec 24 belong to the next month.
+    @Test func aMonthWithItsOwnDatesCountsInThem() throws {
+        var paydayMonth = snapshot(month: "2026-11")
+        paydayMonth.monthDates = WidgetMonthDates(first: 20_261_125, last: 20_261_224)
+        let shown = try #require(figures(paydayMonth))
+        #expect(shown.dayOfMonth == 13)
+        #expect(shown.daysInMonth == 30)
+        #expect(calendar.component(.month, from: shown.monthName) == 11)
+        #expect(shown.bills.map(\.id) == ["loan", "energy", "health", "rates"])
+        #expect(figures(paydayMonth, now: date(2026, 12, 25, hour: 1)) == nil)
+    }
+
     // MARK: - The Home Screen widget
 
     /// Saved placements are keyed to the kind and their settings hold these

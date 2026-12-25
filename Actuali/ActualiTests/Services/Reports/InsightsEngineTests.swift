@@ -196,6 +196,25 @@ struct InsightsEngineTests {
         #expect(o.pace.first?.available == -20000)
     }
 
+    @Test func paceFollowsABudgetThatStartsOnPayday() {
+        // Today is Dec 15, so with day 25 the budget month runs Nov 25 - Dec 24.
+        var data = InsightsData(
+            transactions: [tx(20_261_124, -9000, "dine"), tx(20_261_125, -5000, "dine"), tx(20_261_201, -5000, "dine"),
+                           tx(20_261_210, -5000, "dine")],
+            accounts: accounts, categories: categories,
+            budget: [budget("dine", "Dining", budgeted: 20000, spent: -15000)], today: today
+        )
+        data.budgetMonths = BudgetMonths(
+            followsMonthStart: "true", monthStart: #"{"day":25,"adjustment":"none","weekend":["sat","sun"]}"#
+        )
+        let o = InsightsEngine(data: data).overview(.thisMonth)
+        #expect(o.dayOfMonth == 21)
+        #expect(o.daysInMonth == 30)
+        #expect(o.pace.map(\.transactions) == [3])
+        // 15,000 in 21 days uses up 20,000 on day 28, Dec 22; 30 days project 21,428.
+        #expect(o.insights.contains(.onPaceToOverspend(categoryId: "dine", name: "Dining", date: day(20_261_222), over: 1428)))
+    }
+
     @Test func aBillPaidInFullEarlyIsNotOnPaceToGoOver() {
         let o = engine(
             [tx(20_261_201, -110_000, "rent"), tx(20_261_203, -2500, "dine")],

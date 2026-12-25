@@ -26,6 +26,13 @@ One row per setting, `actuali:setting:<key>`, value `"true"` or `"false"`: `show
 - Values are compared after parsing. One that doesn't parse is ignored and never overwritten.
 - Holidays stay on the device; the apps store them differently.
 
+`actuali:setting:budgetFollowsMonthStart` (`"true"` or `"false"`, no row means off) makes the budget count from the month start day too:
+
+- It is read straight from the budget, together with the `monthStart` row and never this device's holidays, so every device counts the same amounts. No valid `monthStart` row, or day 1 without an adjustment, means calendar months.
+- With day 25, December is December 25 to January 24. Spending, income, balances, templates that count days, weeks or due dates, and the widgets use those days.
+- Budgeted amounts, holds, rollover flags and goals keep their month in the budget file. Actual itself always counts calendar months, so it shows different amounts.
+- Turning it on writes both rows in one batch.
+
 These settings belong to the budget on the device too (`<key>.<budgetId>` in `UserDefaults`), so one budget never changes another. A budget with no value of its own starts from the older app-wide one. The month start is kept in `reportMonthStartRule.<budgetId>`, and a budget without one uses calendar months.
 
 Each device remembers the value it last synced. Only-here changes are written, only-elsewhere changes applied, a row that does not exist yet is written only once the setting changes here (opening a budget writes nothing), no history takes the row, and if both changed this device wins (`SyncedSettings.plan`).

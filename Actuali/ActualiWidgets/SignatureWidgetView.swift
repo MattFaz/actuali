@@ -309,7 +309,7 @@ struct SignatureLayout: View {
     var body: some View {
         if let figures = entry.figures {
             let parts = SignatureParts(
-                figures: figures, theme: theme, locale: locale, monthDate: entry.date, rowScale: rowScale,
+                figures: figures, theme: theme, locale: locale, monthDate: figures.monthName, rowScale: rowScale,
                 composition: composition
             )
             switch composition {
@@ -405,7 +405,7 @@ struct SignatureLayout: View {
     // MARK: Shared pieces
 
     private var monthHeader: some View {
-        Text(entry.date.formatted(Date.FormatStyle(locale: locale).month(.wide)))
+        Text((entry.figures?.monthName ?? entry.date).formatted(Date.FormatStyle(locale: locale).month(.wide)))
             .font(.system(size: SignatureToken.header, weight: .bold))
             .foregroundStyle(theme.ink)
             .lineLimit(1)
