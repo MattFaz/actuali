@@ -4,6 +4,8 @@ import Foundation
 enum AIData: String, CaseIterable, Sendable {
     /// Photos the user picked or took for the feature.
     case chosenPhotos
+    /// Text or rendered images from a bank/card statement PDF chosen by the user.
+    case statementPages
     /// The budget's category names, with their groups.
     case categoryNames
     case rulePair
@@ -33,6 +35,7 @@ enum AIData: String, CaseIterable, Sendable {
         case .payeeNames: String(localized: "Payee Names")
         case .accountNames: String(localized: "Account Names")
         case .chosenPhotos: String(localized: "Photos You Choose")
+        case .statementPages: String(localized: "Statement Pages You Choose")
         case .categoryNames: String(localized: "Category Names")
         }
     }
@@ -50,6 +53,8 @@ enum AIData: String, CaseIterable, Sendable {
 enum AIFeature: String, CaseIterable, Identifiable, Sendable {
     /// Reading receipt photos and order screenshots into transactions.
     case receiptImport
+    /// Extracting transactions from a bank or credit card statement PDF.
+    case statementReconcile
     case transactionEntry
     case askActuali
     case ruleSuggestions
@@ -243,6 +248,20 @@ enum AIFeature: String, CaseIterable, Identifiable, Sendable {
                 usesLabel: String(localized: "Photos"),
                 costLabel: String(localized: "Estimated cost per photo"),
                 neverSent: String(localized: "Your transactions, payees, accounts and balances are never sent: orders are matched to transactions on this device, and nothing is saved until you confirm it.")
+            )
+        case .statementReconcile:
+            Definition(
+                title: String(localized: "Statement Reconciler"),
+                required: [.statementPages],
+                optional: [],
+                // Estimated per statement page (~1200 input / 600 output tokens).
+                models: Definition.Models(
+                    anthropic: .init("claude-sonnet-5-5", referenceCost: 0.0084),
+                    openRouter: .init("openai/gpt-6-luna", referenceCost: 0.00042)
+                ),
+                usesLabel: String(localized: "Pages"),
+                costLabel: String(localized: "Estimated cost per page"),
+                neverSent: String(localized: "Only the statement pages you choose are sent. Existing transactions, payees, accounts, balances and notes stay on this device, and nothing changes until you confirm.")
             )
         }
     }

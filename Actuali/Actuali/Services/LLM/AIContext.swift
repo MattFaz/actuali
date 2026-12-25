@@ -39,6 +39,8 @@ struct AIProvided: Sendable, Equatable {
     var question = ""
     var transactionDescription = ""
     var photos: [AIImage] = []
+    var statementPageTexts: [String] = []
+    var statementImages: [AIImage] = []
 }
 
 /// Everything a feature may put in a prompt for one use. This is the only
@@ -63,6 +65,8 @@ struct AIContext: Sendable, Equatable {
     let accounts: [AINamedItem]
     let payees: [String]
     private(set) var photos: [AIImage] = []
+    private(set) var statementPageTexts: [String] = []
+    private(set) var statementImages: [AIImage] = []
     private(set) var categories: [AICategory] = []
 
     @MainActor
@@ -84,6 +88,8 @@ struct AIContext: Sendable, Equatable {
         accounts = access.sharing(.accountNames, budget.aiAccounts()) ?? []
         payees = access.sharing(.payeeNames, budget.aiPayees(for: provided.transactionDescription, feature: access.feature)) ?? []
         photos = access.sharing(.chosenPhotos, provided.photos) ?? []
+        statementPageTexts = access.sharing(.statementPages, provided.statementPageTexts) ?? []
+        statementImages = access.sharing(.statementPages, provided.statementImages) ?? []
         categories = access.sharing(.categoryNames, budget.aiCategories()) ?? []
     }
 }
@@ -114,6 +120,7 @@ struct AIManifest: Sendable, Equatable {
             case .payeeNames: (data, context.payees.count)
             case .categoryNames: (data, context.categories.count)
             case .chosenPhotos: (data, context.photos.count)
+            case .statementPages: (data, context.statementPageTexts.count + context.statementImages.count)
             }
         })
         self.init(access: access, counts: counts)
