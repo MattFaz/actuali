@@ -2,8 +2,44 @@ import Combine
 import CryptoKit
 import Foundation
 import GRDB
+import Synchronization
 import Testing
 @testable import Actuali
+
+/// Counts how often initial download enumerates Wallet accounts.
+private final class CountingInitialSyncWalletStore: AppleWalletReading {
+    private let base: StubWalletStore
+    private let calls = Mutex(0)
+
+    init(base: StubWalletStore) {
+        self.base = base
+    }
+
+    var accountReadCount: Int {
+        calls.withLock { $0 }
+    }
+
+    func availability() async -> AppleWalletAvailability {
+        await base.availability()
+    }
+
+    func requestAccess() async throws -> Bool {
+        try await base.requestAccess()
+    }
+
+    func accounts() async throws -> [AppleWalletAccount] {
+        calls.withLock { $0 += 1 }
+        return try await base.accounts()
+    }
+
+    func transactions(accountId: String, sinceDay: Int) async throws -> [AppleWalletTransaction] {
+        try await base.transactions(accountId: accountId, sinceDay: sinceDay)
+    }
+
+    func setBackgroundDelivery(enabled: Bool) -> Bool {
+        base.setBackgroundDelivery(enabled: enabled)
+    }
+}
 
 /// GH #126: a first-time setup downloaded the budget, showed the snapshot's
 /// balances, and then just sat there — nothing synced until the user
@@ -18,7 +54,7 @@ struct BudgetStoreInitialSyncTests {
 
     /// A budget ZIP shaped like the one `/sync/download-user-file` returns:
     /// `db.sqlite` on the upstream schema plus `metadata.json`.
-    private func makeBudgetZip(budgetId: String) throws -> Data {
+    private func makeBudgetZip(budgetId: String, accountId: String = "acct-1") throws -> Data {
         let dbURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("snapshot-\(UUID().uuidString).sqlite")
         defer { try? FileManager.default.removeItem(at: dbURL) }
@@ -30,7 +66,7 @@ struct BudgetStoreInitialSyncTests {
                 try db.execute(sql: TestSchema.upstream)
                 try db.execute(sql: """
                 INSERT INTO accounts (id, name, type, sort_order)
-                VALUES ('acct-1', 'Checking', 'checking', 1.0);
+                VALUES ('\(accountId)', 'Checking', 'checking', 1.0);
                 """)
             }
         }
@@ -104,6 +140,318 @@ struct BudgetStoreInitialSyncTests {
     )
 
     // MARK: - Tests
+
+    @Test func existingSQLiteOnlyWalletLinkSurvivesRealBudgetDownloadAndSyncsOnce() async throws {
+        let savedBudgetId = UserDefaults.standard.string(forKey: "currentBudgetId")
+        let root = try makeRootDirectory()
+        let budgetId = "test-wallet-replacement-\(UUID().uuidString)"
+        let remoteBudget = BudgetStore.RemoteBudget(
+            id: "cloud-file-wallet-\(UUID().uuidString)",
+            name: "Wallet Budget",
+            groupId: "wallet-group",
+            isEncrypted: false
+        )
+        let defaultsName = "BudgetStoreInitialSyncTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: defaultsName))
+        defer {
+            defaults.removePersistentDomain(forName: defaultsName)
+            cleanUp(root: root, budgetId: budgetId, savedBudgetId: savedBudgetId)
+        }
+
+        let manager = BudgetFileManager(rootDirectoryForTesting: root)
+        let budgetDirectory = manager.budgetDirectory(for: budgetId)
+        try FileManager.default.createDirectory(at: budgetDirectory, withIntermediateDirectories: true)
+
+        let localMetadata = BudgetMetadata(
+            id: budgetId,
+            budgetName: "Wallet Budget",
+            cloudFileId: remoteBudget.id,
+            groupId: remoteBudget.groupId,
+            resetClock: nil,
+            lastUploaded: nil,
+            encryptKeyId: nil
+        )
+        try JSONEncoder().encode(localMetadata).write(to: manager.metadataPath(for: budgetId))
+
+        let accountId = "acct-card"
+        let externalAccountId = "22222222-2222-2222-2222-222222222222"
+        let dbPath = manager.databasePath(for: budgetId)
+        do {
+            let queue = try DatabaseQueue(path: dbPath.path)
+            try await queue.write { db in
+                try db.execute(sql: TestSchema.upstream)
+                try db.execute(sql: """
+                    INSERT INTO accounts (id, name, type, sort_order)
+                    VALUES (?, 'Apple Card', 'credit', 1.0)
+                """, arguments: [accountId])
+            }
+        }
+        do {
+            let oldDatabase = try BudgetDatabase(path: dbPath)
+            try oldDatabase.setBankSyncLocalLink(ExpectedBankSyncLink(
+                accountId: accountId,
+                externalAccountId: externalAccountId,
+                source: BankSyncSource.financeKit.rawValue
+            ))
+        }
+
+        let walletAccount = AppleWalletAccount(
+            id: externalAccountId,
+            name: "Apple Card",
+            institutionName: "Apple",
+            balanceCents: nil
+        )
+        let walletStore = CountingInitialSyncWalletStore(
+            base: StubWalletStore(
+                accountsValue: [walletAccount],
+                transactionsByAccount: [:]
+            )
+        )
+        let store = try await makeStore(
+            zip: makeBudgetZip(budgetId: budgetId, accountId: accountId),
+            root: root
+        )
+        store.configureAppleWalletLinksForTesting(
+            defaults: defaults,
+            budgetId: budgetId,
+            cloudFileId: remoteBudget.id
+        )
+        store.setAppleWalletStoreForTesting(walletStore)
+
+        await store.downloadBudget(remoteBudget)
+
+        #expect(store.error == nil)
+        #expect(store.bankSyncAccount(forAccountId: accountId)?.externalAccountId == externalAccountId)
+        #expect(walletStore.accountReadCount == 1)
+
+        let importedDatabase = try BudgetDatabase(path: manager.databasePath(for: budgetId))
+        #expect(try await importedDatabase.fetchBankSyncLocalLinks() == [ExpectedBankSyncLink(
+            accountId: accountId,
+            externalAccountId: externalAccountId,
+            source: BankSyncSource.financeKit.rawValue
+        )])
+        let saved = try #require(defaults.data(forKey: "deviceBankSyncLinks_\(remoteBudget.id)"))
+        #expect(try JSONDecoder().decode([DeviceBankSyncLink].self, from: saved).count == 1)
+    }
+
+    @Test func walletLinkRestoredDuringCatchUpIsRefreshedOnlyOnce() async throws {
+        let savedBudgetId = UserDefaults.standard.string(forKey: "currentBudgetId")
+        let root = try makeRootDirectory()
+        let budgetId = "test-wallet-catch-up-\(UUID().uuidString)"
+        let remoteBudget = BudgetStore.RemoteBudget(
+            id: "cloud-file-catch-up-\(UUID().uuidString)",
+            name: "Wallet Budget",
+            groupId: "wallet-group",
+            isEncrypted: false
+        )
+        let defaultsName = "BudgetStoreInitialSyncTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: defaultsName))
+        defer {
+            defaults.removePersistentDomain(forName: defaultsName)
+            cleanUp(root: root, budgetId: budgetId, savedBudgetId: savedBudgetId)
+        }
+
+        let manager = BudgetFileManager(rootDirectoryForTesting: root)
+        let budgetDirectory = manager.budgetDirectory(for: budgetId)
+        try FileManager.default.createDirectory(at: budgetDirectory, withIntermediateDirectories: true)
+        let localMetadata = BudgetMetadata(
+            id: budgetId,
+            budgetName: "Wallet Budget",
+            cloudFileId: remoteBudget.id,
+            groupId: remoteBudget.groupId,
+            resetClock: nil,
+            lastUploaded: nil,
+            encryptKeyId: nil
+        )
+        try JSONEncoder().encode(localMetadata).write(to: manager.metadataPath(for: budgetId))
+
+        let accountId = "acct-card"
+        let externalAccountId = "33333333-3333-3333-3333-333333333333"
+        let oldDatabasePath = manager.databasePath(for: budgetId)
+        do {
+            let queue = try DatabaseQueue(path: oldDatabasePath.path)
+            try await queue.write { db in
+                try db.execute(sql: TestSchema.upstream)
+                try db.execute(sql: """
+                    INSERT INTO accounts (id, name, type, sort_order)
+                    VALUES (?, 'Apple Card', 'credit', 1.0)
+                """, arguments: [accountId])
+            }
+        }
+        do {
+            let oldDatabase = try BudgetDatabase(path: oldDatabasePath)
+            try oldDatabase.setBankSyncLocalLink(ExpectedBankSyncLink(
+                accountId: accountId,
+                externalAccountId: externalAccountId,
+                source: BankSyncSource.financeKit.rawValue
+            ))
+        }
+
+        let walletStore = CountingInitialSyncWalletStore(
+            base: StubWalletStore(
+                accountsValue: [AppleWalletAccount(
+                    id: externalAccountId,
+                    name: "Apple Card",
+                    institutionName: "Apple",
+                    balanceCents: nil
+                )],
+                transactionsByAccount: [:]
+            )
+        )
+        let store = try await makeStore(
+            zip: makeBudgetZip(budgetId: budgetId, accountId: "acct-checking"),
+            root: root
+        )
+        store.configureAppleWalletLinksForTesting(
+            defaults: defaults,
+            budgetId: budgetId,
+            cloudFileId: remoteBudget.id
+        )
+        store.setAppleWalletStoreForTesting(walletStore)
+
+        let fetchCount = Mutex(0)
+        store.bankSyncAccountsFetchedForTesting = {
+            let count = fetchCount.withLock { value in
+                value += 1
+                return value
+            }
+            // The snapshot omits the linked account. Model CRDT catch-up
+            // restoring it immediately before the refreshed local links load.
+            if count == 2, let imported = try? BudgetDatabase(
+                path: manager.databasePath(for: budgetId)
+            ) {
+                try? await imported.dbQueueForTesting.write { db in
+                    try db.execute(sql: """
+                        INSERT INTO accounts (id, name, type, offbudget, closed, tombstone, sort_order)
+                        VALUES (?, 'Apple Card', 'credit', 0, 0, 0, 2)
+                    """, arguments: [accountId])
+                }
+            }
+        }
+
+        await store.downloadBudget(remoteBudget)
+
+        #expect(store.error == nil)
+        #expect(store.bankSyncAccount(forAccountId: accountId)?.externalAccountId == externalAccountId)
+        #expect(walletStore.accountReadCount == 1)
+        await store.closeBudgetConnectionsForTesting()
+    }
+
+    @Test func syncDoesNotRefreshWalletAfterRealBudgetSwitchDuringAccountLoad() async throws {
+        let savedBudgetId = UserDefaults.standard.string(forKey: "currentBudgetId")
+        let root = try makeRootDirectory()
+        let firstBudgetId = "test-sync-switch-first-\(UUID().uuidString)"
+        let secondBudgetId = "test-sync-switch-second-\(UUID().uuidString)"
+        let firstZip = try makeBudgetZip(budgetId: firstBudgetId, accountId: "acct-first")
+        let secondZip = try makeBudgetZip(budgetId: secondBudgetId, accountId: "acct-second")
+        let firstCloudFileId = "cloud-file-first-\(UUID().uuidString)"
+        let secondCloudFileId = "cloud-file-second-\(UUID().uuidString)"
+        let defaultsName = "BudgetStoreInitialSyncTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: defaultsName))
+        defer {
+            defaults.removePersistentDomain(forName: defaultsName)
+            cleanUp(root: root, budgetId: firstBudgetId, savedBudgetId: savedBudgetId)
+        }
+
+        let manager = BudgetFileManager(rootDirectoryForTesting: root)
+        _ = try await manager.importBudget(
+            from: firstZip, fileId: firstCloudFileId, groupId: "group-1", encryptionKeyId: nil
+        )
+        _ = try await manager.importBudget(
+            from: secondZip, fileId: secondCloudFileId, groupId: "group-1", encryptionKeyId: nil
+        )
+        let externalAccountId = "44444444-4444-4444-4444-444444444444"
+        do {
+            let secondDatabase = try BudgetDatabase(path: manager.databasePath(for: secondBudgetId))
+            try secondDatabase.setBankSyncLocalLink(ExpectedBankSyncLink(
+                accountId: "acct-second",
+                externalAccountId: externalAccountId,
+                source: BankSyncSource.financeKit.rawValue
+            ))
+        }
+
+        let store = try await makeStore(zip: firstZip, root: root)
+        store.configureAppleWalletLinksForTesting(
+            defaults: defaults,
+            budgetId: firstBudgetId,
+            cloudFileId: firstCloudFileId
+        )
+        let walletStore = CountingInitialSyncWalletStore(
+            base: StubWalletStore(
+                accountsValue: [AppleWalletAccount(
+                    id: externalAccountId,
+                    name: "Apple Card",
+                    institutionName: "Apple",
+                    balanceCents: nil
+                )],
+                transactionsByAccount: [:]
+            )
+        )
+        store.setAppleWalletStoreForTesting(walletStore)
+        store.openBudgetIdForTesting(firstBudgetId)
+        await store.loadLocalBudget(firstBudgetId)
+
+        let fetchStarted = Gate()
+        let resumeFetch = Gate()
+        let fetchCount = Mutex(0)
+        store.bankSyncAccountsFetchedForTesting = {
+            let count = fetchCount.withLock { value in
+                value += 1
+                return value
+            }
+            if count == 1 {
+                fetchStarted.open()
+                await resumeFetch.wait()
+            }
+        }
+
+        let syncing = Task { await store.sync() }
+        await fetchStarted.wait()
+        store.openBudgetIdForTesting(secondBudgetId)
+        await store.loadLocalBudget(secondBudgetId)
+        #expect(store.bankSyncAccount(forAccountId: "acct-second")?.source == .financeKit)
+
+        resumeFetch.open()
+        await syncing.value
+
+        #expect(walletStore.accountReadCount == 0)
+        await store.closeBudgetConnectionsForTesting()
+    }
+
+    @Test func corruptLocalDatabaseDoesNotBlockDownloadedBudgetReplacement() async throws {
+        let savedBudgetId = UserDefaults.standard.string(forKey: "currentBudgetId")
+        let root = try makeRootDirectory()
+        let budgetId = "test-corrupt-budget-\(UUID().uuidString)"
+        let remoteBudget = BudgetStore.RemoteBudget(
+            id: "cloud-file-corrupt-\(UUID().uuidString)",
+            name: "Repair Budget",
+            groupId: "group-1",
+            isEncrypted: false
+        )
+        defer { cleanUp(root: root, budgetId: budgetId, savedBudgetId: savedBudgetId) }
+
+        let manager = BudgetFileManager(rootDirectoryForTesting: root)
+        let budgetDirectory = manager.budgetDirectory(for: budgetId)
+        try FileManager.default.createDirectory(at: budgetDirectory, withIntermediateDirectories: true)
+        let metadata = BudgetMetadata(
+            id: budgetId,
+            budgetName: "Repair Budget",
+            cloudFileId: remoteBudget.id,
+            groupId: remoteBudget.groupId,
+            resetClock: nil,
+            lastUploaded: nil,
+            encryptKeyId: nil
+        )
+        try JSONEncoder().encode(metadata).write(to: manager.metadataPath(for: budgetId))
+        try Data("not a SQLite database".utf8).write(to: manager.databasePath(for: budgetId))
+
+        let store = try await makeStore(zip: makeBudgetZip(budgetId: budgetId), root: root)
+        await store.downloadBudget(remoteBudget)
+
+        #expect(store.error == nil)
+        #expect(store.accounts.map(\.name) == ["Checking"])
+        await store.closeBudgetConnectionsForTesting()
+    }
 
     /// The bug: nothing kicked off a sync after the download, so the snapshot's
     /// figures stayed on screen until some other event happened to sync.

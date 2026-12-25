@@ -3021,12 +3021,27 @@ final class BudgetStore: ObservableObject {
     }
 
     /// Test-only: isolate device-local Wallet links from the app's defaults.
-    func configureAppleWalletLinksForTesting(defaults: UserDefaults, budgetId: String) {
+    func configureAppleWalletLinksForTesting(
+        defaults: UserDefaults,
+        budgetId: String,
+        cloudFileId: String? = nil
+    ) {
         appleWalletLinkDefaults = defaults
         _currentBudgetId = Published(initialValue: budgetId)
         // As a finished load leaves it, which a bank sync checks for.
         loadedBudgetId = budgetId
         refreshCurrentLocalBudget()
+        if let cloudFileId {
+            currentLocalBudget = BudgetMetadata(
+                id: budgetId,
+                budgetName: nil,
+                cloudFileId: cloudFileId,
+                groupId: nil,
+                resetClock: nil,
+                lastUploaded: nil,
+                encryptKeyId: nil
+            )
+        }
     }
 
     /// Test-only: give the open database a budget id of its own, as a
@@ -3072,6 +3087,10 @@ final class BudgetStore: ObservableObject {
     /// Test-only: pause the first bank-account read before budget-local links
     /// are migrated or published.
     var bankSyncAccountsFetchedForTesting: (() async -> Void)?
+    /// Test-only: pause link/unlink after the migration read to exercise a
+    /// budget switch at the MainActor reentrancy point.
+    var bankSyncMigrationForTesting: (() async -> Void)?
+    var bankSyncUnlinkMarkerWrittenForTesting: (() async -> Void)?
 
     /// Test-only: release the open database and sync client the way the app's
     /// file-mutating paths (disconnect, downloadBudget) do, so a test can
@@ -3766,6 +3785,7 @@ final class BudgetStore: ObservableObject {
                 AccountIconCustomizationStore.shared.clear(budgetID: local.id)
                 forgetCachedCurrencyCode(for: local.id)
                 forgetAppleWalletLinks(for: local.id)
+                forgetDeviceBankSyncLinks(for: local.cloudFileId ?? local.id)
                 forgetBudgetSettings(for: local.id)
             }
 
@@ -3873,6 +3893,7 @@ final class BudgetStore: ObservableObject {
             where: { $0.cloudFileId == cloudFileId }
         ) else {
             try? EncryptionKeyManager.remove(fileId: cloudFileId)
+            forgetDeviceBankSyncLinks(for: cloudFileId)
             return
         }
         // Reject new shortcut writers before closing the current one. Otherwise a
@@ -3912,6 +3933,7 @@ final class BudgetStore: ObservableObject {
         await intentWriterRegistry.allowWriters(for: local.id)
         forgetCachedCurrencyCode(for: local.id)
         forgetAppleWalletLinks(for: local.id)
+        forgetDeviceBankSyncLinks(for: cloudFileId)
         forgetBudgetSettings(for: local.id)
     }
 
@@ -4084,6 +4106,10 @@ final class BudgetStore: ObservableObject {
                 )
             }
 
+            if let targetLocalBudgetID {
+                await preserveDeviceBankSyncLinksBeforeBudgetReplacement(for: targetLocalBudgetID)
+            }
+
             let metadata = try await fileManager.importBudget(
                 from: zipData, fileId: remoteBudget.id, groupId: remoteBudget.groupId,
                 encryptionKeyId: loadedKey?.keyId
@@ -4107,6 +4133,25 @@ final class BudgetStore: ObservableObject {
         return opened
     }
 
+    /// Preserve device-local identities before import deletes the previous SQLite file.
+    /// The scoped connection is released before BudgetFileManager replaces db.sqlite.
+    private func preserveDeviceBankSyncLinksBeforeBudgetReplacement(for budgetId: String) async {
+        guard fileManager.budgetExists(budgetId) else { return }
+        do {
+            let existingDatabase = try BudgetDatabase(path: fileManager.databasePath(for: budgetId))
+            try await migrateLegacyAppleWalletLinksIfNeeded(
+                database: existingDatabase,
+                budgetId: budgetId
+            )
+        } catch {
+            // The downloaded copy is the recovery path for a damaged local DB.
+            // Keep any device-owned mappings already saved and never block import.
+            logger.warning(
+                "Could not preserve Wallet links from the previous database: \(error.localizedDescription, privacy: .private)"
+            )
+        }
+    }
+
     /// The first sync after a budget is opened. A downloaded budget is a server
     /// snapshot that can trail the server's message log by hours or days, so
     /// catch it up immediately instead of leaving those figures on screen until
@@ -4114,8 +4159,18 @@ final class BudgetStore: ObservableObject {
     /// survived a fresh setup (GH #126).
     private func runInitialSync() async {
         defer { isInitialSyncing = false }
-        guard syncClient != nil else { return }
-        await sync()
+        guard let initialSyncClient = syncClient,
+              let initialSyncBudgetId = currentBudgetId else { return }
+        // Initial sync owns the one Wallet refresh for this download. Running
+        // it here (rather than inside sync()) covers existing and catch-up-
+        // restored links without refreshing either group twice.
+        await sync(includeWalletRefresh: false)
+        guard currentBudgetId == initialSyncBudgetId,
+              syncClient === initialSyncClient else { return }
+        let walletTransactions = await autoSyncAppleWalletAccounts()
+        guard currentBudgetId == initialSyncBudgetId,
+              syncClient === initialSyncClient else { return }
+        await notifyAboutSyncedTransactions(additional: walletTransactions)
     }
 
     /// Validate an encryption password for a budget, persist the derived key, then download it.
@@ -4313,6 +4368,12 @@ final class BudgetStore: ObservableObject {
             db = openedDb
             database = openedDb
             databaseBudgetId = budgetId
+
+            do {
+                try await migrateLegacyAppleWalletLinksIfNeeded(database: openedDb, budgetId: budgetId)
+            } catch {
+                // Keep legacy defaults intact; the bank-sync load retries the migration.
+            }
 
             // Fetch all data into locals first, then publish in one batch so
             // the UI never sees a torn snapshot if another load interleaves
@@ -5916,10 +5977,148 @@ final class BudgetStore: ObservableObject {
     /// out of the way.
     private var appleWalletStore: any AppleWalletReading = FinanceKitWalletStore()
 
-    /// FinanceKit identifiers are meaningful only on this device. Keeping the
-    /// links per budget in UserDefaults prevents unknown provider values from
-    /// reaching Actual's synced `accounts` rows.
+    /// FinanceKit identifiers are meaningful only on this device. This
+    /// app-owned store survives replacement of a budget's SQLite file; the
+    /// budget's `bank_sync_local_links` table is only its working mirror.
     private var appleWalletLinkDefaults = UserDefaults.standard
+
+    private func bankSyncBudgetFileId(for budgetId: String) -> String {
+        let metadata: BudgetMetadata? = if currentBudgetId == budgetId {
+            currentLocalBudget
+        } else {
+            fileManager.listLocalBudgets().first { $0.id == budgetId }
+        }
+        return metadata?.cloudFileId ?? metadata?.id ?? budgetId
+    }
+
+    private func deviceBankSyncLinksKey(for budgetFileId: String) -> String {
+        "deviceBankSyncLinks_\(budgetFileId)"
+    }
+
+    private func deviceBankSyncUnlinksKey(for budgetFileId: String) -> String {
+        "deviceBankSyncUnlinks_\(budgetFileId)"
+    }
+
+    private func deviceLinks(
+        key: String,
+        for budgetFileId: String
+    ) -> [String: DeviceBankSyncLink] {
+        guard let data = appleWalletLinkDefaults.data(forKey: key),
+              let links = try? JSONDecoder().decode([DeviceBankSyncLink].self, from: data)
+        else { return [:] }
+
+        return links.reduce(into: [:]) { result, link in
+            guard link.budgetFileId == budgetFileId,
+                  link.source == BankSyncSource.financeKit.rawValue else { return }
+            result[link.accountId] = link
+        }
+    }
+
+    private func saveDeviceLinks(
+        _ links: [String: DeviceBankSyncLink],
+        key: String,
+        for budgetFileId: String
+    ) {
+        let records = links.values.sorted { $0.accountId < $1.accountId }
+        guard !records.isEmpty, let data = try? JSONEncoder().encode(records) else {
+            appleWalletLinkDefaults.removeObject(forKey: key)
+            return
+        }
+        appleWalletLinkDefaults.set(data, forKey: key)
+    }
+
+    private func deviceBankSyncUnlinks(for budgetFileId: String) -> [String: DeviceBankSyncLink] {
+        deviceLinks(key: deviceBankSyncUnlinksKey(for: budgetFileId), for: budgetFileId)
+    }
+
+    private func saveDeviceBankSyncUnlinks(
+        _ links: [String: DeviceBankSyncLink],
+        for budgetFileId: String
+    ) {
+        saveDeviceLinks(
+            links,
+            key: deviceBankSyncUnlinksKey(for: budgetFileId),
+            for: budgetFileId
+        )
+    }
+
+    private func deviceBankSyncLinks(for budgetFileId: String) -> [String: DeviceBankSyncLink] {
+        let unlinks = deviceBankSyncUnlinks(for: budgetFileId)
+        return deviceLinks(key: deviceBankSyncLinksKey(for: budgetFileId), for: budgetFileId)
+            .filter { unlinks[$0.key]?.expectedLink != $0.value.expectedLink }
+    }
+
+    private func saveDeviceBankSyncLinks(
+        _ links: [String: DeviceBankSyncLink],
+        for budgetFileId: String
+    ) {
+        saveDeviceLinks(
+            links,
+            key: deviceBankSyncLinksKey(for: budgetFileId),
+            for: budgetFileId
+        )
+    }
+
+    /// SQLite wins when it has a row: it may contain a newer relink made just
+    /// before a download or process interruption. Missing rows are restored
+    /// from this app-owned copy when a budget file is opened again.
+    private func persistDeviceBankSyncLinks(
+        _ links: [ExpectedBankSyncLink],
+        for budgetFileId: String
+    ) {
+        var stored = deviceBankSyncLinks(for: budgetFileId)
+        var unlinks = deviceBankSyncUnlinks(for: budgetFileId)
+        for link in links where link.source == BankSyncSource.financeKit.rawValue {
+            if let unlink = unlinks[link.accountId], unlink.expectedLink != link {
+                unlinks.removeValue(forKey: link.accountId)
+            }
+            guard unlinks[link.accountId]?.expectedLink != link else {
+                stored.removeValue(forKey: link.accountId)
+                continue
+            }
+            stored[link.accountId] = DeviceBankSyncLink(budgetFileId: budgetFileId, link: link)
+        }
+        saveDeviceBankSyncUnlinks(unlinks, for: budgetFileId)
+        saveDeviceBankSyncLinks(stored, for: budgetFileId)
+    }
+
+    private func storeDeviceBankSyncLink(_ link: ExpectedBankSyncLink, for budgetFileId: String) {
+        guard link.source == BankSyncSource.financeKit.rawValue else { return }
+        clearDeviceBankSyncUnlink(forAccountId: link.accountId, budgetFileId: budgetFileId)
+        var stored = deviceBankSyncLinks(for: budgetFileId)
+        stored[link.accountId] = DeviceBankSyncLink(budgetFileId: budgetFileId, link: link)
+        saveDeviceBankSyncLinks(stored, for: budgetFileId)
+    }
+
+    private func markDeviceBankSyncLinkUnlinked(_ link: ExpectedBankSyncLink, for budgetFileId: String) {
+        guard link.source == BankSyncSource.financeKit.rawValue else { return }
+        var unlinks = deviceBankSyncUnlinks(for: budgetFileId)
+        unlinks[link.accountId] = DeviceBankSyncLink(budgetFileId: budgetFileId, link: link)
+        saveDeviceBankSyncUnlinks(unlinks, for: budgetFileId)
+        removeDeviceBankSyncLink(link, for: budgetFileId)
+    }
+
+    private func clearDeviceBankSyncUnlink(forAccountId accountId: String, budgetFileId: String) {
+        var unlinks = deviceBankSyncUnlinks(for: budgetFileId)
+        unlinks.removeValue(forKey: accountId)
+        saveDeviceBankSyncUnlinks(unlinks, for: budgetFileId)
+    }
+
+    /// Exact-match deletion keeps a stale unlink from erasing a newer relink.
+    private func removeDeviceBankSyncLink(_ link: ExpectedBankSyncLink, for budgetFileId: String) {
+        var stored = deviceLinks(
+            key: deviceBankSyncLinksKey(for: budgetFileId),
+            for: budgetFileId
+        )
+        guard stored[link.accountId]?.expectedLink == link else { return }
+        stored.removeValue(forKey: link.accountId)
+        saveDeviceBankSyncLinks(stored, for: budgetFileId)
+    }
+
+    private func forgetDeviceBankSyncLinks(for budgetFileId: String) {
+        appleWalletLinkDefaults.removeObject(forKey: deviceBankSyncLinksKey(for: budgetFileId))
+        appleWalletLinkDefaults.removeObject(forKey: deviceBankSyncUnlinksKey(for: budgetFileId))
+    }
 
     private func appleWalletLinksKey(for budgetId: String) -> String {
         "appleWalletLinks_\(budgetId)"
@@ -5959,19 +6158,6 @@ final class BudgetStore: ObservableObject {
         return DayDate.today().adding(days: -Self.bankSyncMaxLookbackDays).yyyymmdd
     }
 
-    private var appleWalletLinks: [String: String] {
-        get {
-            guard let budgetId = currentBudgetId else { return [:] }
-            return appleWalletLinkDefaults.dictionary(
-                forKey: appleWalletLinksKey(for: budgetId)
-            ) as? [String: String] ?? [:]
-        }
-        set {
-            guard let budgetId = currentBudgetId else { return }
-            appleWalletLinkDefaults.set(newValue, forKey: appleWalletLinksKey(for: budgetId))
-        }
-    }
-
     private func forgetAppleWalletLinks(for budgetId: String) {
         appleWalletLinkDefaults.removeObject(forKey: appleWalletLinksKey(for: budgetId))
     }
@@ -5982,7 +6168,9 @@ final class BudgetStore: ObservableObject {
         storedWalletLinks: [String: String]
     ) throws -> BankSyncLocalLinkMigrationResult {
         guard !storedWalletLinks.isEmpty else {
-            return BankSyncLocalLinkMigrationResult(staleAccountIds: [], adoptedAccountIds: [])
+            return BankSyncLocalLinkMigrationResult(
+                staleAccountIds: [], adoptedAccountIds: [], missingAccountIds: []
+            )
         }
         let links = storedWalletLinks.map { accountId, externalAccountId in
             ExpectedBankSyncLink(
@@ -5998,7 +6186,9 @@ final class BudgetStore: ObservableObject {
         budgetId: String,
         result: BankSyncLocalLinkMigrationResult
     ) {
-        let resolvedAccountIds = result.staleAccountIds.union(result.adoptedAccountIds)
+        let resolvedAccountIds = result.staleAccountIds
+            .union(result.adoptedAccountIds)
+            .union(result.missingAccountIds)
         var remainingWalletLinks = appleWalletLinkDefaults.dictionary(
             forKey: appleWalletLinksKey(for: budgetId)
         ) as? [String: String] ?? [:]
@@ -6015,14 +6205,47 @@ final class BudgetStore: ObservableObject {
         }
     }
 
-    private func migrateLegacyAppleWalletLinksIfNeeded() throws {
-        guard let database, let budgetId = currentBudgetId else { return }
-        let storedWalletLinks = appleWalletLinks
+    func migrateLegacyAppleWalletLinksIfNeeded(
+        database: BudgetDatabase,
+        budgetId: String
+    ) async throws {
+        let storedWalletLinks = appleWalletLinkDefaults.dictionary(
+            forKey: appleWalletLinksKey(for: budgetId)
+        ) as? [String: String] ?? [:]
+        guard !storedWalletLinks.isEmpty else { return }
+        let capturedBudgetFileId = bankSyncBudgetFileId(for: budgetId)
         let result = try migrateLegacyAppleWalletLinksIfNeeded(
             database: database,
             budgetId: budgetId,
             storedWalletLinks: storedWalletLinks
         )
+        let localLinks = try await database.fetchBankSyncLocalLinks()
+        #if DEBUG
+        await bankSyncMigrationForTesting?()
+        #endif
+        var durableLinks = localLinks
+        let existingLocalAccountIds = Set(localLinks.map(\.accountId))
+        durableLinks += storedWalletLinks.compactMap { accountId, externalAccountId in
+            guard result.missingAccountIds.contains(accountId),
+                  !existingLocalAccountIds.contains(accountId) else { return nil }
+            return ExpectedBankSyncLink(
+                accountId: accountId,
+                externalAccountId: externalAccountId,
+                source: BankSyncSource.financeKit.rawValue
+            )
+        }
+        persistDeviceBankSyncLinks(durableLinks, for: capturedBudgetFileId)
+        for accountId in result.staleAccountIds {
+            guard let externalAccountId = storedWalletLinks[accountId] else { continue }
+            removeDeviceBankSyncLink(
+                ExpectedBankSyncLink(
+                    accountId: accountId,
+                    externalAccountId: externalAccountId,
+                    source: BankSyncSource.financeKit.rawValue
+                ),
+                for: capturedBudgetFileId
+            )
+        }
         removeMigratedAppleWalletLinks(
             budgetId: budgetId,
             result: result
@@ -6460,6 +6683,7 @@ final class BudgetStore: ObservableObject {
     private func fetchBankSyncAccounts(fallbackAccounts: [Account]? = nil) async -> [BankSyncAccount]? {
         let capturedDatabase = database
         let capturedBudgetId = currentBudgetId
+        let capturedBudgetFileId = capturedBudgetId.map { bankSyncBudgetFileId(for: $0) }
         bankSyncLoadGeneration += 1
         let capturedGeneration = bankSyncLoadGeneration
         guard let database = capturedDatabase else {
@@ -6480,84 +6704,135 @@ final class BudgetStore: ObservableObject {
         #endif
         guard isCurrentRequest() else { return nil }
 
-        // UserDefaults was the original Wallet-link store. Copy it into the
-        // budget-local SQLite identity table before exposing links to imports.
-        let storedWalletLinks = capturedBudgetId.flatMap { budgetId in
-            appleWalletLinkDefaults.dictionary(forKey: appleWalletLinksKey(for: budgetId))
-                as? [String: String]
-        } ?? [:]
-        if !storedWalletLinks.isEmpty {
+        // Retry a first-launch migration that could not be completed while the
+        // database opened. Its legacy key is removed only after the app-owned
+        // copy has been saved successfully.
+        if let capturedBudgetId {
             do {
-                guard isCurrentRequest(), let capturedBudgetId else { return nil }
-                let result = try migrateLegacyAppleWalletLinksIfNeeded(
-                    database: database,
-                    budgetId: capturedBudgetId,
-                    storedWalletLinks: storedWalletLinks
-                )
                 guard isCurrentRequest() else { return nil }
-                removeMigratedAppleWalletLinks(
-                    budgetId: capturedBudgetId,
-                    result: result
+                try await migrateLegacyAppleWalletLinksIfNeeded(
+                    database: database,
+                    budgetId: capturedBudgetId
                 )
             } catch {
-                // Retain the legacy key so a later load can retry the batch.
+                // Keep the legacy key so a later load can retry the batch.
             }
         }
+
         var localLinks = await (try? database.fetchBankSyncLocalLinks()) ?? []
         guard isCurrentRequest() else { return nil }
 
-        // Early builds wrote financeKit links into the synced columns, where
-        // the ids mean nothing to any other device and today's unlink path
-        // can no longer reach them. Adopt each into the device-local store
-        // first, then clear the columns the way any unlink would. Idempotent:
-        // once cleared, there are no strays left to find.
+        if let capturedBudgetId, let capturedBudgetFileId {
+            // Finish an unlink whose durable marker landed before the app stopped.
+            let pendingUnlinks = deviceBankSyncUnlinks(for: capturedBudgetFileId)
+            for link in localLinks where pendingUnlinks[link.accountId]?.expectedLink == link {
+                guard isCurrentRequest() else { return nil }
+                try? database.removeBankSyncLocalLink(link)
+            }
+            localLinks = await (try? database.fetchBankSyncLocalLinks()) ?? localLinks
+            guard isCurrentRequest() else { return nil }
+            let currentUnlinks = deviceBankSyncUnlinks(for: capturedBudgetFileId)
+            localLinks.removeAll { currentUnlinks[$0.accountId]?.expectedLink == $0 }
+
+            // Existing DB rows are authoritative over a possibly older device
+            // copy. This also captures a link committed just before a crash.
+            persistDeviceBankSyncLinks(localLinks, for: capturedBudgetFileId)
+            let currentAccountIds = Set(localLinks.map(\.accountId))
+            for saved in deviceBankSyncLinks(for: capturedBudgetFileId).values
+                where !currentAccountIds.contains(saved.accountId) {
+                guard isCurrentRequest() else { return nil }
+                do {
+                    try database.setBankSyncLocalLink(saved.expectedLink)
+                } catch let error as BankSyncDatabaseError
+                    where error == .bankSyncMaterializationStale {
+                    // A downloaded snapshot can omit an account that the initial CRDT
+                    // catch-up will restore. Only a tombstone proves it was deleted.
+                    let isTombstoned = await (try? database.isBankSyncAccountTombstoned(
+                        accountId: saved.accountId
+                    )) ?? false
+                    if isTombstoned {
+                        removeDeviceBankSyncLink(saved.expectedLink, for: capturedBudgetFileId)
+                    }
+                } catch {
+                    // Keep the device copy; the next load can retry the mirror.
+                }
+            }
+            localLinks = await (try? database.fetchBankSyncLocalLinks()) ?? localLinks
+            guard isCurrentRequest() else { return nil }
+        }
+
+        // Early builds wrote FinanceKit links into synced columns, where the
+        // ids mean nothing to another device. Adopt still-linked identities
+        // locally and clear the old columns, but let durable unlink markers win.
         let strays = synced.filter { $0.source == .financeKit }
         if !strays.isEmpty, capturedBudgetId != nil {
-            let strayLinks = strays.map {
+            // An older app wrote FinanceKit identities into synced columns.
+            // A durable unlink for that exact identity must win over adoption:
+            // otherwise this compatibility migration would undo the user's choice.
+            let pendingUnlinks = capturedBudgetFileId.map {
+                deviceBankSyncUnlinks(for: $0)
+            } ?? [:]
+            let explicitlyUnlinkedIds = Set(strays.compactMap { stray -> String? in
+                let expectedLink = ExpectedBankSyncLink(
+                    accountId: stray.id,
+                    externalAccountId: stray.externalAccountId,
+                    source: BankSyncSource.financeKit.rawValue
+                )
+                return pendingUnlinks[stray.id]?.expectedLink == expectedLink ? stray.id : nil
+            })
+            let linksToAdopt = strays.filter { !explicitlyUnlinkedIds.contains($0.id) }
+            let strayLinks = linksToAdopt.map {
                 ExpectedBankSyncLink(
                     accountId: $0.id,
                     externalAccountId: $0.externalAccountId,
                     source: BankSyncSource.financeKit.rawValue
                 )
             }
+
+            var adoptedIds = Set<String>()
             do {
                 guard isCurrentRequest() else { return nil }
                 _ = try database.migrateBankSyncLocalLinks(strayLinks)
                 let persistedLinks = try await database.fetchBankSyncLocalLinks()
                 guard isCurrentRequest() else { return nil }
-                let adopted = strays.filter { stray in
+                adoptedIds = Set(linksToAdopt.filter { stray in
                     persistedLinks.contains { link in
                         link.accountId == stray.id
                             && link.source == BankSyncSource.financeKit.rawValue
                     }
-                }
-                if let syncClient {
-                    for stray in adopted {
-                        guard isCurrentRequest() else { return nil }
-                        let expectedLink = ExpectedBankSyncLink(
-                            accountId: stray.id,
-                            externalAccountId: stray.externalAccountId,
-                            source: BankSyncSource.financeKit.rawValue
-                        )
-                        try? await syncClient.unlinkAccount(
-                            accountId: stray.id,
-                            expectedLink: expectedLink
-                        )
-                        guard isCurrentRequest() else { return nil }
-                    }
-                    synced = await (try? database.fetchBankSyncAccounts()) ?? []
-                    guard isCurrentRequest() else { return nil }
-                } else {
-                    // No sync client yet (restored budget): serve adopted
-                    // links locally and leave their columns for later.
-                    let adoptedIds = adopted.map(\.id)
-                    synced.removeAll { adoptedIds.contains($0.id) }
-                }
-                localLinks = await (try? database.fetchBankSyncLocalLinks()) ?? localLinks
-                guard isCurrentRequest() else { return nil }
+                }.map(\.id))
             } catch {
-                // Keep the synced columns intact so a later load can retry.
+                // Keep unadopted synchronized columns intact so a later load can retry.
             }
+
+            // Even when a link is intentionally suppressed, clear its old
+            // synchronized columns when the sync client is available.
+            let idsToClear = adoptedIds.union(explicitlyUnlinkedIds)
+            if let syncClient {
+                for stray in strays where idsToClear.contains(stray.id) {
+                    guard isCurrentRequest() else { return nil }
+                    let expectedLink = ExpectedBankSyncLink(
+                        accountId: stray.id,
+                        externalAccountId: stray.externalAccountId,
+                        source: BankSyncSource.financeKit.rawValue
+                    )
+                    try? await syncClient.unlinkAccount(
+                        accountId: stray.id,
+                        expectedLink: expectedLink
+                    )
+                    guard isCurrentRequest() else { return nil }
+                }
+                synced = await (try? database.fetchBankSyncAccounts()) ?? []
+                guard isCurrentRequest() else { return nil }
+                synced.removeAll { explicitlyUnlinkedIds.contains($0.id) }
+            } else {
+                // Hide both adopted and explicitly unlinked legacy rows while
+                // leaving their synced columns for a later load with a client.
+                synced.removeAll { idsToClear.contains($0.id) }
+            }
+
+            localLinks = await (try? database.fetchBankSyncLocalLinks()) ?? localLinks
+            guard isCurrentRequest() else { return nil }
         }
 
         // A synchronized non-FinanceKit identity outranks a hidden local
@@ -6574,6 +6849,9 @@ final class BudgetStore: ObservableObject {
             let removed = (try? database.removeBankSyncLocalLinkIfSynchronizedProviderWins(link)) ?? false
             if removed {
                 localLinks.removeAll { $0 == link }
+                if let capturedBudgetFileId {
+                    removeDeviceBankSyncLink(link, for: capturedBudgetFileId)
+                }
             } else if !refetchedAfterStaleCleanup {
                 refetchedAfterStaleCleanup = true
                 synced = await (try? database.fetchBankSyncAccounts()) ?? synced
@@ -6582,6 +6860,10 @@ final class BudgetStore: ObservableObject {
             }
         }
 
+        if let capturedBudgetFileId {
+            // Keep the durable copy aligned with any concurrent SQLite relink.
+            persistDeviceBankSyncLinks(localLinks, for: capturedBudgetFileId)
+        }
         let walletLinks = Dictionary(
             uniqueKeysWithValues: localLinks.map { ($0.accountId, $0.externalAccountId) }
         )
@@ -6632,12 +6914,22 @@ final class BudgetStore: ObservableObject {
     /// that can't serve the feed skips; a manual sync still reports problems.
     @discardableResult
     func autoSyncAppleWalletAccounts() async -> [Transaction] {
+        let capturedBudgetId = currentBudgetId
+        let capturedDatabase = database
+        let capturedSyncClient = syncClient
         let walletIds = bankSyncAccounts
             .filter { $0.source == .financeKit && !$0.closed }
             .map(\.id)
         let authorized = walletIds.isEmpty ? false : await appleWalletStore.availability() == .authorized
+        guard currentBudgetId == capturedBudgetId,
+              database === capturedDatabase,
+              syncClient === capturedSyncClient else { return [] }
         updateWalletBackgroundDelivery(enabled: authorized)
-        guard authorized, let result = try? await syncBankAccounts(accountIds: walletIds),
+        guard authorized,
+              let result = try? await syncBankAccounts(accountIds: walletIds),
+              currentBudgetId == capturedBudgetId,
+              database === capturedDatabase,
+              syncClient === capturedSyncClient,
               !result.importedTransactions.isEmpty else { return [] }
 
         return result.importedTransactions
@@ -6802,7 +7094,33 @@ final class BudgetStore: ObservableObject {
         defaults.set(enabled, forKey: Self.walletBackgroundDeliveryKey)
     }
 
+    private func isCurrentBankSyncSession(
+        database capturedDatabase: BudgetDatabase?,
+        syncClient capturedSyncClient: SyncClient?,
+        budgetId capturedBudgetId: String?
+    ) -> Bool {
+        database === capturedDatabase
+            && syncClient === capturedSyncClient
+            && currentBudgetId == capturedBudgetId
+    }
+
+    private func requireCurrentBankSyncSession(
+        database capturedDatabase: BudgetDatabase?,
+        syncClient capturedSyncClient: SyncClient?,
+        budgetId capturedBudgetId: String?
+    ) throws {
+        guard isCurrentBankSyncSession(
+            database: capturedDatabase,
+            syncClient: capturedSyncClient,
+            budgetId: capturedBudgetId
+        ) else { throw CancellationError() }
+    }
+
     func linkBankAccount(accountId: String, to remote: BankSyncRemoteAccount) async throws {
+        let capturedDatabase = database
+        let capturedSyncClient = syncClient
+        let capturedBudgetId = currentBudgetId
+        let capturedBudgetFileId = capturedBudgetId.map { bankSyncBudgetFileId(for: $0) }
         let expectedOldLink = bankSyncAccount(forAccountId: accountId).map {
             ExpectedBankSyncLink(
                 accountId: accountId,
@@ -6810,32 +7128,70 @@ final class BudgetStore: ObservableObject {
                 source: $0.syncSource
             )
         }
-        do {
-            try migrateLegacyAppleWalletLinksIfNeeded()
-        } catch let error as BankSyncDatabaseError
-            where error == .bankSyncMaterializationStale {
-            await loadBankSyncAccounts()
-            throw error
-        }
-        if remote.source == .financeKit {
-            guard let syncClient else { throw BudgetStoreError.syncNotConfigured }
+
+        if let capturedDatabase, let capturedBudgetId {
             do {
-                try await syncClient.linkFinanceKitAccount(
+                try await migrateLegacyAppleWalletLinksIfNeeded(
+                    database: capturedDatabase,
+                    budgetId: capturedBudgetId
+                )
+            } catch let error as BankSyncDatabaseError
+                where error == .bankSyncMaterializationStale {
+                try requireCurrentBankSyncSession(
+                    database: capturedDatabase,
+                    syncClient: capturedSyncClient,
+                    budgetId: capturedBudgetId
+                )
+                await loadBankSyncAccounts()
+                throw error
+            }
+        }
+        try requireCurrentBankSyncSession(
+            database: capturedDatabase,
+            syncClient: capturedSyncClient,
+            budgetId: capturedBudgetId
+        )
+
+        if remote.source == .financeKit {
+            guard let capturedSyncClient else { throw BudgetStoreError.syncNotConfigured }
+            do {
+                try await capturedSyncClient.linkFinanceKitAccount(
                     accountId: accountId,
                     externalAccountId: remote.id,
                     expectedOldLink: expectedOldLink
                 )
             } catch let error as BankSyncDatabaseError
                 where error == .bankSyncMaterializationStale {
+                try requireCurrentBankSyncSession(
+                    database: capturedDatabase,
+                    syncClient: capturedSyncClient,
+                    budgetId: capturedBudgetId
+                )
                 await loadBankSyncAccounts()
                 throw error
             }
+            if let capturedBudgetFileId {
+                storeDeviceBankSyncLink(
+                    ExpectedBankSyncLink(
+                        accountId: accountId,
+                        externalAccountId: remote.id,
+                        source: BankSyncSource.financeKit.rawValue
+                    ),
+                    for: capturedBudgetFileId
+                )
+            }
+            guard isCurrentBankSyncSession(
+                database: capturedDatabase,
+                syncClient: capturedSyncClient,
+                budgetId: capturedBudgetId
+            ) else { return }
             await loadBankSyncAccounts()
             return
         }
-        guard let syncClient else { throw BudgetStoreError.syncNotConfigured }
+
+        guard let capturedSyncClient else { throw BudgetStoreError.syncNotConfigured }
         do {
-            try await syncClient.linkAccount(
+            try await capturedSyncClient.linkAccount(
                 accountId: accountId,
                 externalAccountId: remote.id,
                 source: remote.source,
@@ -6846,9 +7202,24 @@ final class BudgetStore: ObservableObject {
             )
         } catch let error as BankSyncDatabaseError
             where error == .bankSyncMaterializationStale {
+            try requireCurrentBankSyncSession(
+                database: capturedDatabase,
+                syncClient: capturedSyncClient,
+                budgetId: capturedBudgetId
+            )
             await loadBankSyncAccounts()
             throw error
         }
+        if let expectedOldLink,
+           expectedOldLink.source == BankSyncSource.financeKit.rawValue,
+           let capturedBudgetFileId {
+            removeDeviceBankSyncLink(expectedOldLink, for: capturedBudgetFileId)
+        }
+        guard isCurrentBankSyncSession(
+            database: capturedDatabase,
+            syncClient: capturedSyncClient,
+            budgetId: capturedBudgetId
+        ) else { return }
         await refreshDataOnly()
     }
 
@@ -6857,43 +7228,102 @@ final class BudgetStore: ObservableObject {
               !linked.syncSource.isEmpty else {
             return
         }
+
+        let capturedDatabase = database
+        let capturedSyncClient = syncClient
+        let capturedBudgetId = currentBudgetId
+        let capturedBudgetFileId = capturedBudgetId.map { bankSyncBudgetFileId(for: $0) }
         let expectedLink = ExpectedBankSyncLink(
             accountId: accountId,
             externalAccountId: linked.externalAccountId,
             source: linked.syncSource
         )
-        do {
-            try migrateLegacyAppleWalletLinksIfNeeded()
-        } catch let error as BankSyncDatabaseError
-            where error == .bankSyncMaterializationStale {
-            await loadBankSyncAccounts()
-            throw error
-        }
-        if linked.syncSource == BankSyncSource.financeKit.rawValue {
-            guard let database else { throw BudgetStoreError.syncNotConfigured }
+
+        if let capturedDatabase, let capturedBudgetId {
             do {
-                try database.removeBankSyncLocalLink(expectedLink)
+                try await migrateLegacyAppleWalletLinksIfNeeded(
+                    database: capturedDatabase,
+                    budgetId: capturedBudgetId
+                )
             } catch let error as BankSyncDatabaseError
                 where error == .bankSyncMaterializationStale {
+                try requireCurrentBankSyncSession(
+                    database: capturedDatabase,
+                    syncClient: capturedSyncClient,
+                    budgetId: capturedBudgetId
+                )
                 await loadBankSyncAccounts()
-                guard let refreshed = bankSyncAccount(forAccountId: accountId),
-                      refreshed.syncSource == BankSyncSource.financeKit.rawValue,
+                throw error
+            }
+        }
+        try requireCurrentBankSyncSession(
+            database: capturedDatabase,
+            syncClient: capturedSyncClient,
+            budgetId: capturedBudgetId
+        )
+
+        if linked.syncSource == BankSyncSource.financeKit.rawValue {
+            guard let capturedDatabase else { throw BudgetStoreError.syncNotConfigured }
+            if let capturedBudgetFileId {
+                markDeviceBankSyncLinkUnlinked(expectedLink, for: capturedBudgetFileId)
+            }
+            #if DEBUG
+            await bankSyncUnlinkMarkerWrittenForTesting?()
+            #endif
+            do {
+                try capturedDatabase.removeBankSyncLocalLink(expectedLink)
+            } catch let error as BankSyncDatabaseError
+                where error == .bankSyncMaterializationStale {
+                try requireCurrentBankSyncSession(
+                    database: capturedDatabase,
+                    syncClient: capturedSyncClient,
+                    budgetId: capturedBudgetId
+                )
+                await loadBankSyncAccounts()
+                try requireCurrentBankSyncSession(
+                    database: capturedDatabase,
+                    syncClient: capturedSyncClient,
+                    budgetId: capturedBudgetId
+                )
+                guard let refreshed = bankSyncAccount(forAccountId: accountId) else {
+                    return
+                }
+                guard refreshed.syncSource == BankSyncSource.financeKit.rawValue,
                       refreshed.externalAccountId == expectedLink.externalAccountId else {
                     throw error
                 }
-                try database.removeBankSyncLocalLink(expectedLink)
+                try capturedDatabase.removeBankSyncLocalLink(expectedLink)
             }
+            if let capturedBudgetFileId {
+                removeDeviceBankSyncLink(expectedLink, for: capturedBudgetFileId)
+            }
+            guard isCurrentBankSyncSession(
+                database: capturedDatabase,
+                syncClient: capturedSyncClient,
+                budgetId: capturedBudgetId
+            ) else { return }
             await loadBankSyncAccounts()
             return
         }
-        guard let syncClient else { throw BudgetStoreError.syncNotConfigured }
+
+        guard let capturedSyncClient else { throw BudgetStoreError.syncNotConfigured }
         do {
-            try await syncClient.unlinkAccount(accountId: accountId, expectedLink: expectedLink)
+            try await capturedSyncClient.unlinkAccount(accountId: accountId, expectedLink: expectedLink)
         } catch let error as BankSyncDatabaseError
             where error == .bankSyncMaterializationStale {
+            try requireCurrentBankSyncSession(
+                database: capturedDatabase,
+                syncClient: capturedSyncClient,
+                budgetId: capturedBudgetId
+            )
             await loadBankSyncAccounts()
             throw error
         }
+        guard isCurrentBankSyncSession(
+            database: capturedDatabase,
+            syncClient: capturedSyncClient,
+            budgetId: capturedBudgetId
+        ) else { return }
         await refreshDataOnly()
     }
 
@@ -9861,7 +10291,7 @@ final class BudgetStore: ObservableObject {
     // MARK: - Sync
 
     /// Force immediate sync
-    func sync() async {
+    func sync(includeWalletRefresh: Bool = true) async {
         // Pull-to-refresh runs this inside SwiftUI's .refreshable task, which
         // the system cancels on further scroll interaction or when the
         // hosting scroll view goes away (tab switch). Run the pipeline in an
@@ -9875,23 +10305,28 @@ final class BudgetStore: ObservableObject {
                 logger.notice("syncClient is nil, cannot sync!")
             }
             let success = await client?.syncNow() ?? false
+            guard currentBudgetId == syncBudgetId, syncClient === client else { return }
             // Read here as well as at the end: a refresh iOS froze in the
             // background can resume hours later in the foreground, with this
             // budget sync long out of date.
             let syncedInUse = success && !isAppInBackground
-            if success, currentBudgetId == syncBudgetId, syncClient === client {
+            if success {
                 clearShortcutInitialSyncAfterSuccessfulSync(for: syncBudgetId)
             }
             syncStatus.lastSyncTime = Date()
             logger.debug("sync() completed, refreshing data...")
             await refreshDataOnly()
+            guard currentBudgetId == syncBudgetId, syncClient === client else { return }
             // Pull-to-refresh doubles as the Wallet feed's refresh, and starts
-            // the automatic bank sync once it is due.
-            let walletTransactions = await autoSyncAppleWalletAccounts()
+            // the automatic bank sync once it is due. Initial download owns its
+            // one Wallet refresh after catch-up instead.
+            let walletTransactions = includeWalletRefresh
+                ? await autoSyncAppleWalletAccounts()
+                : []
+            guard currentBudgetId == syncBudgetId, syncClient === client else { return }
             await notifyAboutSyncedTransactions(additional: walletTransactions)
-            startAutomaticBankSyncIfDue(
-                budgetSynced: syncedInUse && currentBudgetId == syncBudgetId && syncClient === client
-            )
+            guard currentBudgetId == syncBudgetId, syncClient === client else { return }
+            startAutomaticBankSyncIfDue(budgetSynced: syncedInUse)
         }
         await work.value
     }
