@@ -20,6 +20,11 @@ struct BudgetMonths: Equatable, Sendable {
         rule = monthStart.flatMap(MonthStartRule.init(syncedValue:)) ?? .calendarMonth
     }
 
+    /// Months that start where this device's reports do, holidays included.
+    init(reportRule: MonthStartRule) {
+        rule = reportRule
+    }
+
     var isCalendar: Bool {
         rule.isCalendarMonth
     }

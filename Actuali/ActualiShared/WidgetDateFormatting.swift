@@ -27,4 +27,9 @@ enum WidgetDateFormatting {
         guard let date = Calendar.current.date(from: parts) else { return nil }
         return date.formatted(Date.FormatStyle(locale: locale, calendar: locale.calendar).month(.abbreviated).day())
     }
+
+    /// "Dec 25 – Jan 24"
+    static func dates(_ dates: WidgetMonthDates, locale: Locale) -> String {
+        [dates.first, dates.last].compactMap { shortDate($0, locale: locale) }.joined(separator: " – ")
+    }
 }
