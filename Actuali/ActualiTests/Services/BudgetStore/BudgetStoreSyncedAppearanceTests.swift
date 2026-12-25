@@ -66,6 +66,39 @@ struct BudgetStoreSyncedAppearanceTests {
         }
     }
 
+    /// Start day tomorrow puts today in the month before, whatever the date.
+    @Test func theBudgetFollowsTheMonthStartDayAndTheCurrentMonthStaysOnScreen() async throws {
+        let today = DayDate.today()
+        let tomorrow = today.adding(days: 1)
+        // On a month's last day that is the 1st, which leaves calendar months.
+        let day = tomorrow.day
+        try await withStore { store, _, queue in
+            store.monthStartRule.day = day
+            store.monthStartRule.holidays = [today.utcDate]
+            let calendarMonth = store.currentMonthString()
+            #expect(store.currentBudgetMonth?.month == calendarMonth)
+
+            await store.setBudgetFollowsMonthStart(true)
+            let on = try await rows(queue, SyncedSettings.prefix)
+            #expect(on["budgetFollowsMonthStart"] == "true")
+            #expect(on["monthStart"] == store.monthStartRule.syncedValue)
+            #expect(store.budgetMonths.followsMonthStart)
+            #expect(store.currentMonthString() == (day == 1 ? calendarMonth : BudgetMonthMath.prevMonth(calendarMonth)))
+            #expect(store.currentBudgetMonth?.month == store.currentMonthString())
+
+            // A new start day moves the months without waiting for a sync.
+            store.monthStartRule.day = 1
+            await store.reconcileSyncedAppearance()
+            #expect(store.budgetMonths.isCalendar && store.budgetMonths.followsMonthStart)
+            #expect(store.currentBudgetMonth?.month == calendarMonth)
+
+            await store.setBudgetFollowsMonthStart(false)
+            let off = try await rows(queue, SyncedSettings.prefix)
+            #expect(off["budgetFollowsMonthStart"] == "false")
+            #expect(store.budgetMonths == .calendar)
+        }
+    }
+
     @Test func aChangedSettingIsWrittenOnTheNextPass() async throws {
         try await withStore { store, _, queue in
             store.showBalancePills.toggle()

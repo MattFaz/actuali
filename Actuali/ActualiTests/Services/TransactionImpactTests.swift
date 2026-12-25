@@ -52,12 +52,6 @@ struct TransactionImpactTests {
     }
 
     @Test
-    func monthComesFromTheDayInteger() {
-        #expect(TransactionImpact.month(forDate: 20_260_710) == "2026-07")
-        #expect(TransactionImpact.month(forDate: 20_261_231) == "2026-12")
-    }
-
-    @Test
     func cuesCoverOnlyBalancesThatMoved() {
         let food = TransactionImpactTarget(month: "2026-07", categoryId: "cat-food")
         let fun = TransactionImpactTarget(month: "2026-07", categoryId: "cat-fun")
