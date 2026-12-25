@@ -167,4 +167,37 @@ struct BudgetStoreStatementReconcileTests {
         #expect(result == BudgetStore.StatementApplyResult(updated: 0, added: 0, deleted: 0))
         #expect(try await stored(database, "locked") != nil)
     }
+
+    @Test func useStatementDatesDoesNotSplitTransferLegDate() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        var leg = makeTx("transfer-leg", date: 20_260_410, amount: -5000, payee: "Card Payment")
+        leg.transferId = "partner-leg"
+        try await store.createTransaction(leg)
+
+        let doc = StatementDocument(
+            periodStart: 20_260_401,
+            periodEnd: 20_260_430,
+            openingBalanceCents: nil,
+            closingBalanceCents: nil,
+            isCreditCard: false,
+            lines: [
+                StatementLine(id: "s1", date: 20_260_412, amountCents: -5000, payee: "Card Payment", rawDescription: "CARD PMT"),
+            ],
+            validation: StatementValidation(status: .passed, order: .ascending, checked: 1, matched: 1, issues: [])
+        )
+
+        var draft = StatementReconcileDraft(statement: doc, existingTransactions: [leg])
+        draft.useStatementDates = true
+        draft.lockReconciled = false
+        draft.rebuildMatches()
+
+        let result = try await store.applyStatementReconciliation(accountId: "acct-1", draft: draft)
+        #expect(result == BudgetStore.StatementApplyResult(updated: 1, added: 0, deleted: 0))
+
+        let saved = try await stored(database, "transfer-leg")
+        #expect(saved?.cleared == true)
+        #expect(saved?.date == 20_260_410)
+    }
 }

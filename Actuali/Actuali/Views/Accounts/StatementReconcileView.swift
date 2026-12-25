@@ -42,7 +42,8 @@ struct StatementReconcileView: View {
     @State private var parseTask: Task<Void, Never>?
 
     private var availableAIProvider: LLMProvider? {
-        llmSettings.enabledProvider
+        // Same gate as every other AI entry point: on, chosen, and usable.
+        llmSettings.isConfigured ? llmSettings.provider : nil
     }
 
     var body: some View {
@@ -139,6 +140,12 @@ struct StatementReconcileView: View {
                 // the match window while preserving manual pairings and choices.
                 guard phase == .reviewing, draft != nil else { return }
                 Task { await refreshWindowAfterEdit() }
+            }
+            .onDisappear {
+                aiTask?.cancel()
+                parseTask?.cancel()
+                releaseFileAccess()
+                password = ""
             }
             .sheet(item: $pairingStatementLine) { line in
                 manualPairSheet(for: line)
@@ -587,7 +594,11 @@ struct StatementReconcileView: View {
                     phase = .needsAI(reason: String(localized: "statement.error.noTextLayer"), hasTextLayer: false)
                     return
                 }
-                if let doc = StatementPDFParser.parse(lines: lines, pageTexts: pageTexts) {
+                if let doc = StatementPDFParser.parse(
+                    lines: lines,
+                    pageTexts: pageTexts,
+                    numberFormat: budgetStore.numberFormat
+                ) {
                     await prepareDraft(with: doc)
                     if doc.validation.status == .failed {
                         phase = .needsAI(
@@ -707,15 +718,18 @@ struct StatementReconcileView: View {
         draft?.matched[idx].isIncluded.toggle()
     }
 
+    private func releaseFileAccess() {
+        guard securityScoped, let url = selectedURL else { return }
+        url.stopAccessingSecurityScopedResource()
+        securityScoped = false
+    }
+
     private func cleanupAndDismiss() {
         aiTask?.cancel()
         aiTask = nil
         parseTask?.cancel()
         parseTask = nil
-        if securityScoped, let url = selectedURL {
-            url.stopAccessingSecurityScopedResource()
-            securityScoped = false
-        }
+        releaseFileAccess()
         password = ""
         dismiss()
     }

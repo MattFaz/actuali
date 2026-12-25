@@ -8720,7 +8720,9 @@ final class BudgetStore: ObservableObject {
             if draft.lockReconciled {
                 updated.reconciled = true
             }
-            if draft.useStatementDates {
+            // A transfer's legs are written together everywhere else; moving one
+            // on its own leaves the pair on different days (see updateTransfer).
+            if draft.useStatementDates, pair.existing.transferId == nil {
                 updated.date = pair.statementLine.date
             }
             guard !Self.changedFields(original: pair.existing, updated: updated).isEmpty else { continue }

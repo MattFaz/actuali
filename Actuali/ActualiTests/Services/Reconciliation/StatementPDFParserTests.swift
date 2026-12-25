@@ -22,6 +22,9 @@ struct StatementPDFParserTests {
         #expect(StatementPDFParser.parseAmountCents("−99.99") == -9999)
         #expect(StatementPDFParser.parseAmountCents("NIL") == nil)
         #expect(StatementPDFParser.parseAmountCents("-") == nil)
+        #expect(StatementPDFParser.parseAmountCents("1.234,56", numberFormat: .dotComma) == 123_456)
+        #expect(StatementPDFParser.parseAmountCents("1234,56", numberFormat: .dotComma) == 123_456)
+        #expect(StatementPDFParser.parseAmountCents("1 234,56", numberFormat: .spaceComma) == 123_456)
     }
 
     @Test func parsesDatesAndRejectsInvalidCalendarDays() {
@@ -109,6 +112,14 @@ struct StatementPDFParserTests {
             line(y: 675, [(40, 95, "15/04/2026"), (120, 220, "Grocery"), (300, 345, "-20.00"), (420, 470, "75.50")]),
         ]
         #expect(StatementPDFParser.inferDateOrder(from: dmyLines) == .dmy)
+
+        // An ISO date printed in a header/footer must not force .ymd onto DMY rows.
+        let isoHeaderLines = [
+            line(y: 740, [(40, 140, "Generated 2026-04-30")]),
+            line(y: 700, [(40, 80, "Date"), (120, 190, "Description"), (300, 360, "Amount"), (420, 470, "Balance")]),
+            line(y: 675, [(40, 95, "15/04/2026"), (120, 220, "Grocery"), (300, 345, "-20.00"), (420, 470, "75.50")]),
+        ]
+        #expect(StatementPDFParser.inferDateOrder(from: isoHeaderLines) == .dmy)
     }
 
     @Test func cardTotalsCheckSurfacesUnparseableFigures() {
