@@ -30,5 +30,21 @@ final class ReportMonthStartUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Keep Selected Day"].exists)
         next.tap()
         XCTAssertTrue(next.isSelected)
+
+        // The budget can use the same start day, after a warning that other apps will differ.
+        let follows = app.switches["monthStart.budgetFollows"]
+        scrollUntilHittable(follows, in: app, maxSwipes: 4, velocity: .slow)
+        XCTAssertEqual(follows.value as? String, "0")
+        follows.switches.firstMatch.tap()
+        let turnOn = app.alerts.buttons["Turn On"]
+        XCTAssertTrue(turnOn.waitForExistence(timeout: 5))
+        turnOn.tap()
+        XCTAssertTrue(app.switches.matching(NSPredicate(format: "identifier == %@ AND value == %@", "monthStart.budgetFollows", "1"))
+            .firstMatch.waitForExistence(timeout: 5))
+
+        // The Budget tab then names the days its month covers.
+        app.tabBars.buttons["Budget"].tap()
+        let month = app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".+ [0-9]{4}, .+ – .+")).firstMatch
+        XCTAssertTrue(month.waitForExistence(timeout: 5))
     }
 }

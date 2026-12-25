@@ -101,7 +101,7 @@ struct CompactBudgetSummary: View {
             showsSpent: showsSpent,
             showsBudgeted: showsBudgeted,
             excludedFromSpentCategoryIds: budgetStore.excludedFromSpentCategoryIds,
-            currentMonth: BudgetView.currentMonthString()
+            currentMonth: budgetStore.currentMonthString()
         )
     }
 

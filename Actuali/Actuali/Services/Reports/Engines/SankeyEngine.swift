@@ -219,6 +219,7 @@ enum SankeyEngine {
         budget: SankeyBudgetInput? = nil,
         today: Date,
         monthStartRule: MonthStartRule = .calendarMonth,
+        budgetMonths: BudgetMonths = .calendar,
         context: ConditionsFilter.Context = .empty,
         maxNodesPerLayer: Int = 6,
         locale: Locale = .current,
@@ -232,8 +233,9 @@ enum SankeyEngine {
             start = monthStart(of: start)
             end = endOfMonth(monthStart(of: end))
         }
-        let startYMD = ymdInt(from: start)
-        let endYMD = ymdInt(from: end)
+        // Budgeted mode sums whole budget months, by the days they cover.
+        let startYMD = isBudgeted ? budgetMonths.dates(in: ymdInt(from: start) / 100).lowerBound : ymdInt(from: start)
+        let endYMD = isBudgeted ? budgetMonths.dates(in: ymdInt(from: end) / 100).upperBound : ymdInt(from: end)
 
         // AQL `transactions` defaults to inline splits: children shown,
         // parents excluded.

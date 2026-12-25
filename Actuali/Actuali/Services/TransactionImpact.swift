@@ -32,11 +32,6 @@ struct TransactionImpactTarget: Hashable {
 
 /// Pure rules behind the balance impact popup.
 enum TransactionImpact {
-    /// "2026-10" for a YYYYMMDD day integer, the budget month it falls in.
-    nonisolated static func month(forDate date: Int) -> String {
-        String(format: "%04d-%02d", date / 10000, (date % 10000) / 100)
-    }
-
     /// One cue per category whose balance moved. Categories missing from
     /// either snapshot (income, hidden away, deleted) and unchanged balances
     /// show nothing. Ordered by month, then name, so the cards are stable.
@@ -66,7 +61,7 @@ extension BudgetStore {
         var targets = Set<TransactionImpactTarget>()
         for tx in transactions where tx.transferId == nil && tx.transferAcct == nil
             && !offBudgetAccountIds.contains(tx.accountId) {
-            let month = TransactionImpact.month(forDate: tx.date)
+            let month = budgetMonths.monthKey(of: tx.date)
             var categoryIds: [String] = []
             if tx.isParent, let database = databaseForLogger {
                 let children = await (try? database.fetchChildTransactions(parentId: tx.id)) ?? []
@@ -84,7 +79,7 @@ extension BudgetStore {
     /// The same, for a transaction form that is about to be saved.
     func impactTargets(for form: TransactionForm) -> Set<TransactionImpactTarget> {
         guard form.type != .transfer, !offBudgetAccountIds.contains(form.accountId) else { return [] }
-        let month = TransactionImpact.month(forDate: Transaction.yyyymmdd(from: form.date))
+        let month = budgetMonths.monthKey(of: Transaction.yyyymmdd(from: form.date))
         let ids = form.splits.isEmpty ? [form.categoryId] : form.splits.map(\.categoryId)
         return Set(ids.compactMap { $0.map { TransactionImpactTarget(month: month, categoryId: $0) } })
     }
@@ -174,7 +169,7 @@ extension BudgetStore {
         let format = cue.isExpense
             ? String(localized: "%@: %@ to %@, down %@")
             : String(localized: "%@: %@ to %@, up %@")
-        let name = cue.month == TransactionImpact.month(forDate: Transaction.yyyymmdd(from: Date()))
+        let name = cue.month == currentMonthString()
             ? cue.categoryName
             : String(format: String(localized: "%@ (%@)"), cue.categoryName, MonthPicker.title(for: cue.month))
         return String(format: format, name, before, after, change)

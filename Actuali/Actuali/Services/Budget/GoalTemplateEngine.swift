@@ -39,6 +39,8 @@ struct GoalTemplateSheet: Sendable {
     var goalRows: Set<MonthCat> = []
     /// `total-income` per month (sum of income categories' activity).
     var totalIncome: [Int: Int] = [:]
+    /// The days each month covers, for templates that count days, weeks or due dates.
+    var months = BudgetMonths.calendar
     /// Earliest YYYYMM with a budget row or on-budget activity, per category.
     var firstActivityMonth: [String: Int] = [:]
 
@@ -248,7 +250,8 @@ final class GoalTemplateContext {
                         lastMonthGoal: sheet.goal(month: lastMonth, category: category.id),
                         categoryIsIncome: category.isIncome,
                         isTracking: sheet.isTracking,
-                        schedules: schedules
+                        schedules: schedules,
+                        months: sheet.months
                     )
                     // The schedule run returns the whole to-budget figure, so
                     // strip what earlier templates already contributed.
@@ -536,7 +539,7 @@ final class GoalTemplateContext {
 
             switch limit.period {
             case .daily:
-                let numDays = BudgetMonthMath.daysInMonth(month)
+                let numDays = sheet.months.period(month).map { $0.lowerBound.days(until: $0.upperBound) + 1 } ?? 30
                 limitAmount += BudgetMonthMath.amountToInteger(limit.amount) * numDays
             case .weekly:
                 // Also rejects unparseable dates: addWeeks returns them
@@ -546,11 +549,12 @@ final class GoalTemplateContext {
                         "Weekly limit requires a start date (YYYY-MM-DD)"
                     )
                 }
-                let nextMonth = BudgetMonthMath.nextMonth(month)
+                let monthStart = sheet.months.boundary(month)
+                let nextMonth = sheet.months.boundary(BudgetMonthMath.nextMonth(month))
                 var week = start
                 let baseLimit = BudgetMonthMath.amountToInteger(limit.amount)
                 while week < nextMonth {
-                    if week >= month {
+                    if week >= monthStart {
                         limitAmount += baseLimit
                     }
                     week = BudgetMonthMath.addWeeks(week, 1)
@@ -612,8 +616,13 @@ final class GoalTemplateContext {
         var toBudget = 0
         let amount = BudgetMonthMath.amountToInteger(template.amount ?? 0)
         let numPeriods = period.amount
+        // Days and weeks are counted in the days the month covers; month and
+        // year repeats go by the month's name.
+        let countsDays = period.period == .day || period.period == .week
+        let months = countsDays ? sheet.months : .calendar
+        let monthStart = months.boundary(month)
         var date = (template.starting?.isEmpty == false)
-            ? template.starting! : BudgetMonthMath.firstDayOfMonth(month)
+            ? template.starting! : months.period(month)?.lowerBound.iso ?? month
         // A zero period or an unparseable start date would make the date walks
         // below never advance (the shift helpers return malformed input
         // unchanged), hanging the app.
@@ -628,13 +637,10 @@ final class GoalTemplateContext {
         case .year: { BudgetMonthMath.addMonths($0, $1 * 12) }
         }
 
-        while month > date {
+        while monthStart > date {
             date = shift(date, numPeriods)
         }
-        if BudgetMonthMath.differenceInCalendarMonths(month, date) < 0 {
-            return 0 // nothing due this month
-        }
-        let nextMonth = BudgetMonthMath.addMonths(month, 1)
+        let nextMonth = months.boundary(BudgetMonthMath.addMonths(month, 1))
         while date < nextMonth {
             toBudget += amount
             date = shift(date, numPeriods)
@@ -851,7 +857,7 @@ enum GoalTemplateEngine {
         allCategories: [GoalTemplateCategory],
         schedules: [GoalScheduleInfo],
         sheet: GoalTemplateSheet,
-        currentMonth: String = BudgetMonthMath.currentMonth()
+        currentMonth: String? = nil
     ) -> RunResult {
         var contexts: [GoalTemplateContext] = []
         var availBudget = sheet.availableStart
@@ -874,7 +880,7 @@ enum GoalTemplateEngine {
                         sheet: sheet,
                         schedules: schedules,
                         allCategories: allCategories,
-                        currentMonth: currentMonth
+                        currentMonth: currentMonth ?? sheet.months.currentMonth()
                     )
                     // Funds not managed by templates stay out of the pool.
                     if !context.isGoalOnly() {
@@ -956,7 +962,7 @@ enum GoalTemplateEngine {
         allCategories: [GoalTemplateCategory],
         schedules: [GoalScheduleInfo],
         sheet: GoalTemplateSheet,
-        currentMonth: String = BudgetMonthMath.currentMonth()
+        currentMonth: String? = nil
     ) -> (budgeted: Int, perTemplate: [Int]) {
         let zeros = [Int](repeating: 0, count: templates.count)
         guard !templates.isEmpty else { return (0, zeros) }
@@ -970,7 +976,7 @@ enum GoalTemplateEngine {
                 sheet: sheet,
                 schedules: schedules,
                 allCategories: allCategories,
-                currentMonth: currentMonth,
+                currentMonth: currentMonth ?? sheet.months.currentMonth(),
                 skipAvailableClamp: true
             )
             var availBudget = sheet.availableStart

@@ -193,7 +193,11 @@ struct BudgetView: View {
                 // The last file's note for the same month string isn't this
                 // file's note.
                 monthNoteMonth = nil
-                selectedMonth = budgetStore.lastViewedBudgetMonth ?? Self.currentMonthString()
+                selectedMonth = budgetStore.lastViewedBudgetMonth ?? budgetStore.currentMonthString()
+            }
+            // The switch or the start day changed which month today is in.
+            .onChange(of: budgetStore.budgetMonths) { _, _ in
+                selectedMonth = budgetStore.lastViewedBudgetMonth ?? budgetStore.currentMonthString()
             }
             .onChange(of: selectedMonth) { _, newMonth in
                 budgetStore.lastViewedBudgetMonth = newMonth
@@ -480,7 +484,7 @@ struct BudgetView: View {
 
     /// The principal toolbar item opens the month-and-year picker.
     private var monthStepper: some View {
-        MonthPicker(selectedMonth: $selectedMonth)
+        MonthPicker(selectedMonth: $selectedMonth, dates: budgetStore.budgetMonths.datesText(selectedMonth, locale: locale))
             .buttonStyle(.plain)
             .foregroundStyle(.primary)
             .tint(.primary)
@@ -1928,25 +1932,21 @@ extension View {
     }
 }
 
-/// Whether `month` ("YYYY-MM") is before the current calendar month. The
-/// strings are zero-padded, so a plain lexicographic compare is exact.
-@MainActor private func isPastMonth(_ month: String) -> Bool {
-    month < BudgetView.currentMonthString()
-}
-
 /// The tracking-budget result figure for the summary bar: actual savings once
 /// a month is finished, projected savings while it's still current or ahead.
 /// Mirrors the Actual webapp, which flips "Projected savings" to "Saved" when
-/// the month rolls over.
-@MainActor private func trackingSavings(
+/// the month rolls over. Months ("YYYY-MM") are zero-padded, so a plain
+/// lexicographic compare is exact.
+private func trackingSavings(
     _ budget: BudgetMonth,
+    currentMonth: String,
     excluding excluded: Set<String>
 ) -> Int {
-    isPastMonth(budget.month) ? budget.savedActual(excluding: excluded) : budget.projectedSavings
+    budget.month < currentMonth ? budget.savedActual(excluding: excluded) : budget.projectedSavings
 }
 
-@MainActor private func trackingSavingsLabel(_ budget: BudgetMonth) -> String {
-    isPastMonth(budget.month) ? "Saved" : "Projected"
+private func trackingSavingsLabel(_ budget: BudgetMonth, currentMonth: String) -> String {
+    budget.month < currentMonth ? "Saved" : "Projected"
 }
 
 /// Clean-style summary card: a 2x2 grid whose reading order follows the
@@ -1995,10 +1995,11 @@ struct CleanBudgetSummary: View {
                 } else {
                     let value = trackingSavings(
                         budget,
+                        currentMonth: budgetStore.currentMonthString(),
                         excluding: budgetStore.excludedFromSpentCategoryIds
                     )
                     SummaryStat(
-                        label: trackingSavingsLabel(budget),
+                        label: trackingSavingsLabel(budget, currentMonth: budgetStore.currentMonthString()),
                         value: budgetStore.displayBalance(value),
                         valueColor: budgetResultColor(value, isMasked: budgetStore.hideBalances, accent: budgetStore.accent),
                         alignment: .trailing
@@ -2525,6 +2526,8 @@ struct EditBudgetAmountSheet: View {
 
 struct MonthPicker: View {
     @Binding var selectedMonth: String
+    /// The days the month covers, when it isn't a calendar month.
+    var dates: String?
     @Environment(\.locale) private var locale
     @State private var isShowingMonthGrid = false
     @State private var displayedYear = Calendar.current.component(.year, from: Date())
@@ -2534,17 +2537,25 @@ struct MonthPicker: View {
             displayedYear = Self.year(fromMonth: selectedMonth)
             isShowingMonthGrid = true
         } label: {
-            HStack(spacing: 6) {
-                Text(Self.shortTitle(for: selectedMonth, locale: locale))
-                    .font(.headline)
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.semibold))
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Text(Self.shortTitle(for: selectedMonth, locale: locale))
+                        .font(.headline)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                }
+                if let dates {
+                    Text(dates)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             .contentShape(.rect)
         }
         // Keep the month fully spoken even though the toolbar uses an abbreviation.
-        .accessibilityLabel(Self.title(for: selectedMonth, locale: locale))
+        .accessibilityLabel([Self.title(for: selectedMonth, locale: locale), dates].compactMap(\.self).joined(separator: ", "))
         .accessibilityHint("Choose a month")
         .popover(isPresented: $isShowingMonthGrid, arrowEdge: .top) {
             monthGrid

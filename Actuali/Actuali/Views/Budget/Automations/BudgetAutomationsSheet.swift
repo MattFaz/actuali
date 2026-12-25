@@ -53,7 +53,7 @@ struct BudgetAutomationsSheet: View {
             entry: entry,
             allTemplates: templates,
             schedules: data?.schedules ?? [],
-            currentMonth: BudgetMonthMath.currentMonth(),
+            currentMonth: budgetStore.currentMonthString(),
             validPercentageSources: validSources
         )
     }
