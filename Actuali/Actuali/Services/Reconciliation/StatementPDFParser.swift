@@ -903,12 +903,13 @@ enum StatementPDFParser {
             }
         }
 
-        let chosen = (candidate ?? vpaFallback ?? trimmed)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let chosen = (candidate ?? vpaFallback)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !chosen.isEmpty
+        else { return ("Unknown", utr) }
         let display = chosen == chosen.uppercased() && chosen.count > 4
             ? chosen.capitalized
             : chosen
-        return (display.isEmpty ? "Unknown" : display, utr)
+        return (display, utr)
     }
 
     private static func usableColumnRef(_ value: String) -> String? {
