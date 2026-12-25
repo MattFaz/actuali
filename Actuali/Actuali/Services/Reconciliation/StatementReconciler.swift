@@ -16,8 +16,6 @@ struct StatementReconcileDraft: Sendable, Equatable {
         var isManual: Bool = false
         /// User controls whether Apply updates this row.
         var isIncluded: Bool = true
-        /// Snap transaction date to statement date when committing.
-        var useStatementDate: Bool = false
     }
 
     struct StatementOnlyItem: Identifiable, Sendable, Equatable {
@@ -25,8 +23,6 @@ struct StatementReconcileDraft: Sendable, Equatable {
         var line: StatementLine
         /// Default true because the statement is the source of truth.
         var shouldAdd: Bool = true
-        /// Optional category picked during review.
-        var categoryId: String?
     }
 
     struct ExistingOnlyItem: Identifiable, Sendable, Equatable {
@@ -76,22 +72,35 @@ struct StatementReconcileDraft: Sendable, Equatable {
         return currentClearedCents + delta
     }
 
-    func balanceDifference(currentClearedCents: Int) -> Int? {
-        guard let closing = statement.closingBalanceCents else { return nil }
-        return closing - projectedClearedBalance(currentClearedCents: currentClearedCents)
-    }
-
     mutating func rebuildMatches() {
+        // Review choices belong to the user, not to the match pass: carry them
+        // across by id so a re-pair, sign flip, or background sync can't undo them.
+        let adds = Dictionary(uniqueKeysWithValues: missingInActuali.map { ($0.id, $0.shouldAdd) })
+        let actions = Dictionary(uniqueKeysWithValues: missingOnStatement.map { ($0.id, $0.action) })
+        let included = Dictionary(uniqueKeysWithValues: matched.map { ($0.id, $0.isIncluded) })
+
         let rebuilt = StatementReconciler.build(
             statement: statement,
             existing: existingTransactions,
             existingFinancialIds: existingFinancialIds,
             manualPairs: manualPairs
         )
-        matched = rebuilt.matched
+        matched = rebuilt.matched.map {
+            var pair = $0
+            pair.isIncluded = included[$0.id] ?? true
+            return pair
+        }
         alreadyReconciled = rebuilt.alreadyReconciled
-        missingInActuali = rebuilt.missingInActuali
-        missingOnStatement = rebuilt.missingOnStatement
+        missingInActuali = rebuilt.missingInActuali.map {
+            var item = $0
+            item.shouldAdd = adds[$0.id] ?? true
+            return item
+        }
+        missingOnStatement = rebuilt.missingOnStatement.map {
+            var item = $0
+            item.action = actions[$0.id] ?? .keep
+            return item
+        }
     }
 
     mutating func flipSigns() {
@@ -116,14 +125,6 @@ struct StatementReconcileDraft: Sendable, Equatable {
 
     mutating func unpair(statementLineId: String) {
         manualPairs.removeValue(forKey: statementLineId)
-        rebuildMatches()
-    }
-
-    /// Update an edited existing transaction in place and re-run matching.
-    mutating func replaceExisting(_ updated: Transaction) {
-        if let idx = existingTransactions.firstIndex(where: { $0.id == updated.id }) {
-            existingTransactions[idx] = updated
-        }
         rebuildMatches()
     }
 }

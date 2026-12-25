@@ -93,6 +93,24 @@ struct StatementPDFParserTests {
         #expect(fail.status == .failed)
     }
 
+    @Test func infersMonthFirstAndDayFirstDateOrder() {
+        let mdyLines = [
+            line(y: 700, [(40, 80, "Date"), (120, 190, "Description"), (300, 360, "Amount"), (420, 470, "Balance")]),
+            line(y: 675, [(40, 95, "03/05/2026"), (120, 220, "Coffee"), (300, 345, "-4.50"), (420, 470, "95.50")]),
+            line(y: 655, [(40, 95, "04/15/2026"), (120, 220, "Grocery"), (300, 345, "-20.00"), (420, 470, "75.50")]),
+        ]
+        let mdyDoc = StatementPDFParser.parse(lines: mdyLines, pageTexts: ["mock"])
+        #expect(mdyDoc?.lines.count == 2)
+        #expect(mdyDoc?.lines[0].date == 20_260_305)
+        #expect(mdyDoc?.lines[1].date == 20_260_415)
+
+        let dmyLines = [
+            line(y: 700, [(40, 80, "Date"), (120, 190, "Description"), (300, 360, "Amount"), (420, 470, "Balance")]),
+            line(y: 675, [(40, 95, "15/04/2026"), (120, 220, "Grocery"), (300, 345, "-20.00"), (420, 470, "75.50")]),
+        ]
+        #expect(StatementPDFParser.inferDateOrder(from: dmyLines) == .dmy)
+    }
+
     @Test func cardTotalsCheckSurfacesUnparseableFigures() {
         let lines = [
             StatementLine(id: "1", date: 20_260_401, amountCents: -5000, payee: "Shop", rawDescription: "Shop"),

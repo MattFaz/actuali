@@ -38,6 +38,8 @@ struct StatementReconcileView: View {
     @State private var pairingStatementLine: StatementLine?
     @State private var askingAIConsent = false
     @State private var applyResultSummary: String?
+    @State private var aiTask: Task<Void, Never>?
+    @State private var parseTask: Task<Void, Never>?
 
     private var availableAIProvider: LLMProvider? {
         llmSettings.enabledProvider
@@ -111,12 +113,18 @@ struct StatementReconcileView: View {
                 }
             }
             .confirmationDialog(
-                String(localized: "statement.aiConsent.title"),
+                availableAIProvider.map {
+                    String(format: String(localized: "statement.aiConsent.title"), llmSettings.recipientName(for: $0))
+                } ?? "",
                 isPresented: $askingAIConsent,
                 titleVisibility: .visible
             ) {
                 Button(String(localized: "statement.aiConsent.send")) {
-                    Task { await runAIExtraction() }
+                    if let provider = availableAIProvider {
+                        llmSettings.recordConsent(to: provider)
+                    }
+                    aiTask?.cancel()
+                    aiTask = Task { await runAIExtraction() }
                 }
                 Button(String(localized: "Cancel"), role: .cancel) {}
             } message: {
@@ -164,7 +172,8 @@ struct StatementReconcileView: View {
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("statementReconcile.password")
                 Button {
-                    Task { await parseSelectedPDF() }
+                    parseTask?.cancel()
+                    parseTask = Task { await parseSelectedPDF() }
                 } label: {
                     Text(String(localized: "statement.password.unlock"))
                         .frame(maxWidth: .infinity)
@@ -196,9 +205,14 @@ struct StatementReconcileView: View {
             Text(reason)
         } actions: {
             VStack(spacing: 12) {
-                if availableAIProvider != nil {
+                if let provider = availableAIProvider {
                     Button {
-                        askingAIConsent = true
+                        if llmSettings.hasConsented(to: provider) {
+                            aiTask?.cancel()
+                            aiTask = Task { await runAIExtraction() }
+                        } else {
+                            askingAIConsent = true
+                        }
                     } label: {
                         Text(String(localized: "statement.needsAI.tryAI"))
                     }
@@ -549,7 +563,8 @@ struct StatementReconcileView: View {
             securityScoped = url.startAccessingSecurityScopedResource()
             selectedURL = url
             password = ""
-            Task { await parseSelectedPDF() }
+            parseTask?.cancel()
+            parseTask = Task { await parseSelectedPDF() }
         }
     }
 
@@ -557,7 +572,8 @@ struct StatementReconcileView: View {
         guard let url = selectedURL else { return }
         phase = .parsing
         do {
-            let result = try StatementPDFParser.open(url: url, password: password.isEmpty ? nil : password)
+            let result = try await StatementPDFParser.open(url: url, password: password.isEmpty ? nil : password)
+            try Task.checkCancellation()
             switch result {
             case .passwordRequired:
                 phase = .passwordRequired(wrongPassword: false)
@@ -588,6 +604,8 @@ struct StatementReconcileView: View {
                     )
                 }
             }
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
             phase = .picking
@@ -604,19 +622,23 @@ struct StatementReconcileView: View {
             if hasText {
                 provided = AIProvided(statementPageTexts: cachedPageTexts)
             } else {
-                let images = try StatementPDFParser.renderPages(url: url, password: password.isEmpty ? nil : password)
+                let images = try await StatementPDFParser.renderPages(url: url, password: password.isEmpty ? nil : password)
                 provided = AIProvided(statementImages: images)
             }
+            try Task.checkCancellation()
             let context = AIContext(
                 access: llmSettings.access(for: .statementReconcile, provider: provider),
                 provided: provided,
                 budget: budgetStore
             )
             let readResult = try await StatementReader.read(context, with: client)
+            try Task.checkCancellation()
             LLMUsageLog(feature: .statementReconcile, provider: provider)
                 .record(readResult.usage, uses: readResult.pagesProcessed)
             await prepareDraft(with: readResult.document)
             phase = .reviewing
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
             phase = .needsAI(reason: error.localizedDescription, hasTextLayer: !cachedPageTexts.isEmpty)
@@ -686,6 +708,10 @@ struct StatementReconcileView: View {
     }
 
     private func cleanupAndDismiss() {
+        aiTask?.cancel()
+        aiTask = nil
+        parseTask?.cancel()
+        parseTask = nil
         if securityScoped, let url = selectedURL {
             url.stopAccessingSecurityScopedResource()
             securityScoped = false

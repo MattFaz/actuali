@@ -9,6 +9,8 @@ enum StatementReader {
     /// Approximate line limit per text chunk so smaller models (e.g. Apple Intelligence)
     /// can process long statements without exceeding context limits.
     static let maxLinesPerTextChunk = 25
+    /// Caps text pages sent to AI to match `StatementPDFParser.renderPages(maxPages: 6)`.
+    static let maxTextPages = 6
 
     struct ReadResult: Sendable, Equatable {
         var document: StatementDocument
@@ -35,7 +37,8 @@ enum StatementReader {
         }
 
         if !context.statementPageTexts.isEmpty {
-            let chunks = textChunks(from: context.statementPageTexts, maxLines: maxLinesPerTextChunk)
+            let pages = Array(context.statementPageTexts.prefix(maxTextPages))
+            let chunks = textChunks(from: pages, maxLines: maxLinesPerTextChunk)
             for (index, chunk) in chunks.enumerated() {
                 try Task.checkCancellation()
                 let prompt = try StatementPrompt.textPrompt(chunk: chunk, chunkIndex: index + 1, totalChunks: chunks.count)
@@ -51,7 +54,7 @@ enum StatementReader {
                 }
                 isCreditCard = isCreditCard || decoded.isCreditCard
             }
-            pagesProcessed = context.statementPageTexts.count
+            pagesProcessed = pages.count
         } else if !context.statementImages.isEmpty {
             // Send 1–2 scanned page images per call to stay within output token limits.
             let batchSize = 2
@@ -83,7 +86,7 @@ enum StatementReader {
             throw StatementPDFError.noTransactionsFound
         }
 
-        let dropped = StatementPDFParser.dropRepeatedReferences(&allLines)
+        StatementPDFParser.dropRepeatedReferences(&allLines)
         var validation = StatementPDFParser.validateBalances(allLines)
         if validation.status == .skipped,
            let openCloseCheck = StatementPDFParser.validateOpeningAndClosing(
@@ -106,9 +109,6 @@ enum StatementReader {
             isCreditCard: isCreditCard,
             lines: allLines,
             validation: validation,
-            hasTextLayer: !context.statementPageTexts.isEmpty,
-            source: .ai,
-            droppedDuplicateRefs: dropped,
             pageTexts: context.statementPageTexts
         )
         return ReadResult(

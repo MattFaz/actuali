@@ -3151,9 +3151,9 @@ final class BudgetStore: ObservableObject {
 
     private init() {
         let defaults = UserDefaults.standard
-        /// Read stored Bool values and UI-test `YES`/`NO` launch overrides through the
-        /// same path. We migrated from `as? Bool` because NSArgumentDomain exposes those
-        /// overrides as strings; checking for existence first preserves non-false defaults.
+        // Read stored Bool values and UI-test `YES`/`NO` launch overrides through the
+        // same path. We migrated from `as? Bool` because NSArgumentDomain exposes those
+        // overrides as strings; checking for existence first preserves non-false defaults.
         func persistedBool(_ key: String, default defaultValue: Bool) -> Bool {
             Self.loadPersistedBool(key, default: defaultValue, from: defaults)
         }
@@ -7827,8 +7827,8 @@ final class BudgetStore: ObservableObject {
         }
 
         let offBudgetIds = offBudgetAccountIds
-        /// The edited leg takes the form's category, the partner keeps its own —
-        /// then both are cleared unless that leg is the categorizable side.
+        // The edited leg takes the form's category, the partner keeps its own —
+        // then both are cleared unless that leg is the categorizable side.
         func resolvedCategory(for leg: Transaction, accountId: String,
                               otherAccountId: String) -> String? {
             guard Self.transferLegTakesCategory(
@@ -8720,11 +8720,10 @@ final class BudgetStore: ObservableObject {
             if draft.lockReconciled {
                 updated.reconciled = true
             }
-            if draft.useStatementDates || pair.useStatementDate {
+            if draft.useStatementDates {
                 updated.date = pair.statementLine.date
             }
-            let changed = Self.changedFields(original: pair.existing, updated: updated)
-            guard !changed.isEmpty else { continue }
+            guard !Self.changedFields(original: pair.existing, updated: updated).isEmpty else { continue }
             updatedRows.append(updated)
             originalRows.append(pair.existing)
             if updated.isParent {
@@ -8732,13 +8731,8 @@ final class BudgetStore: ObservableObject {
             }
         }
 
-        var batches: [Set<String>: [Transaction]] = [:]
-        for (updated, original) in zip(updatedRows, originalRows) {
-            let fields = Self.changedFields(original: original, updated: updated)
-            batches[fields, default: []].append(updated)
-        }
-        for (fields, rows) in batches {
-            try await syncClient.updateTransactions(rows, changedFields: fields)
+        if !updatedRows.isEmpty {
+            try await updateTransactions(updatedRows, originals: originalRows)
         }
         for item in parentsChanged {
             try await cascadeSharedFieldsToChildren(of: item.parent, originalPayeeId: item.originalPayeeId)
@@ -8754,7 +8748,7 @@ final class BudgetStore: ObservableObject {
                 amount: item.line.amountCents,
                 payeeId: nil,
                 payeeName: item.line.payee,
-                categoryId: item.categoryId,
+                categoryId: nil,
                 categoryName: nil,
                 notes: item.line.rawDescription.isEmpty ? nil : item.line.rawDescription.replacingOccurrences(of: "#", with: "##"),
                 cleared: true,
@@ -8771,7 +8765,7 @@ final class BudgetStore: ObservableObject {
                 tx,
                 applyRules: true,
                 prepared: prepared,
-                preserveCategory: item.categoryId != nil,
+                preserveCategory: false,
                 resolvePayeeName: true
             )
         }

@@ -38,6 +38,40 @@ struct StatementReaderTests {
         #expect(chunks[2].components(separatedBy: "\n").count == 10)
     }
 
+    @Test @MainActor func capsTextPagesSentToAI() async throws {
+        let json = """
+        {
+          "is_credit_card": false,
+          "opening_balance": 0,
+          "has_opening_balance": false,
+          "closing_balance": 0,
+          "has_closing_balance": false,
+          "transactions": [
+            {
+              "date": "2026-04-01",
+              "payee": "Shop",
+              "description": "Shop",
+              "amount": -10.00,
+              "reference": "",
+              "balance": 0,
+              "has_balance": false
+            }
+          ]
+        }
+        """
+        nonisolated(unsafe) var callCount = 0
+        let client = CapturingClient(replyText: json) { _ in callCount += 1 }
+        let pages = (1...10).map { "01/04/2026 Page \($0) Shop -10.00" }
+        let context = AIContext(
+            access: AIDataAccess(feature: .statementReconcile),
+            provided: AIProvided(statementPageTexts: pages),
+            budget: StubBudgetData()
+        )
+        let result = try await StatementReader.read(context, with: client)
+        #expect(callCount == StatementReader.maxTextPages)
+        #expect(result.pagesProcessed == StatementReader.maxTextPages)
+    }
+
     @Test @MainActor func neverSendsBudgetDataInStatementPrompt() async throws {
         let json = """
         {

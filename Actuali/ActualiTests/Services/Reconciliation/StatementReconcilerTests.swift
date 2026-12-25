@@ -47,9 +47,7 @@ struct StatementReconcilerTests {
             closingBalanceCents: closing,
             isCreditCard: false,
             lines: lines,
-            validation: StatementValidation(status: .passed, order: .ascending, checked: 1, matched: 1, issues: []),
-            hasTextLayer: true,
-            source: .localParser
+            validation: StatementValidation(status: .passed, order: .ascending, checked: 1, matched: 1, issues: [])
         )
     }
 
@@ -140,5 +138,27 @@ struct StatementReconcilerTests {
         #expect(draft.missingInActuali.isEmpty)
         #expect(draft.missingOnStatement.isEmpty)
         #expect(draft.matched.contains { $0.isManual && $0.existing.id == "t2" })
+    }
+
+    @Test func rebuildMatchesPreservesPerRowChoices() {
+        let doc = makeDoc([
+            StatementLine(id: "s1", date: 20_260_410, amountCents: -1000, payee: "Coffee", rawDescription: "Coffee"),
+            StatementLine(id: "s2", date: 20_260_411, amountCents: -2000, payee: "Books", rawDescription: "Books"),
+        ])
+        let existing = [
+            makeTx(id: "t1", date: 20_260_410, amount: -1000, payee: "Coffee"),
+            makeTx(id: "t2", date: 20_260_412, amount: -500, payee: "Extra"),
+        ]
+
+        var draft = StatementReconcileDraft(statement: doc, existingTransactions: existing)
+        draft.rebuildMatches()
+        draft.matched[0].isIncluded = false
+        draft.missingInActuali[0].shouldAdd = false
+        draft.missingOnStatement[0].action = .delete
+
+        draft.rebuildMatches()
+        #expect(draft.matched[0].isIncluded == false)
+        #expect(draft.missingInActuali[0].shouldAdd == false)
+        #expect(draft.missingOnStatement[0].action == .delete)
     }
 }
