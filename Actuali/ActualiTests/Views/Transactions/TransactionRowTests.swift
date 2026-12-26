@@ -251,6 +251,13 @@ struct TransactionRowTests {
         #expect(try maxAlpha(in: reconciledSelecting, rect: slot) == 255)
     }
 
+    @Test func rowOpacityRespectsIncreasedContrast() {
+        #expect(TransactionRow.rowOpacity(reconciled: false, contrast: .standard) == 1)
+        #expect(TransactionRow.rowOpacity(reconciled: false, contrast: .increased) == 1)
+        #expect(TransactionRow.rowOpacity(reconciled: true, contrast: .standard) == TransactionRow.reconciledOpacity)
+        #expect(TransactionRow.rowOpacity(reconciled: true, contrast: .increased) == 1)
+    }
+
     @MainActor
     private func renderedRow(
         accountName: String = "A",
