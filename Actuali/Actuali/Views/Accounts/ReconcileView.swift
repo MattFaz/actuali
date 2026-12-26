@@ -252,78 +252,74 @@ struct ReconciliationBanner: View {
 
     var body: some View {
         let version = budgetStore.dataVersion
-        Section {
-            VStack(spacing: 12) {
-                if loadedVersion == nil {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("reconciliationBanner.loading")
-                } else {
-                    if let clearedBalance {
-                        if target == clearedBalance {
-                            Label("All reconciled!", systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
-                                .accessibilityIdentifier("reconciliationBanner.allReconciled")
-                        } else {
-                            Text(String(
-                                format: String(localized: "reconcile.differenceMessage"),
-                                budgetStore.reconciliationAmount(clearedBalance),
-                                budgetStore.reconciliationAmount(target - clearedBalance, signed: true),
-                                budgetStore.reconciliationAmount(target)
-                            ))
-                            .accessibilityIdentifier("reconciliationBanner.difference")
-                        }
+        VStack(spacing: 12) {
+            if loadedVersion == nil {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("reconciliationBanner.loading")
+            } else {
+                if let clearedBalance {
+                    if target == clearedBalance {
+                        Label("All reconciled!", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .accessibilityIdentifier("reconciliationBanner.allReconciled")
                     } else {
-                        Text(String(localized: "reconcile.balanceLoadFailed"))
-                            .accessibilityIdentifier("reconciliationBanner.loadError")
+                        Text(String(
+                            format: String(localized: "reconcile.differenceMessage"),
+                            budgetStore.reconciliationAmount(clearedBalance),
+                            budgetStore.reconciliationAmount(target - clearedBalance, signed: true),
+                            budgetStore.reconciliationAmount(target)
+                        ))
+                        .accessibilityIdentifier("reconciliationBanner.difference")
                     }
-
-                    HStack(spacing: 8) {
-                        if let clearedBalance {
-                            let matches = target == clearedBalance
-                            Button {
-                                guard !isWorking else { return }
-                                isWorking = true
-                                Task { await reconcile(clearedBalance) }
-                            } label: {
-                                actionLabel(matches ? "Lock transactions" : "Create transaction")
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(loadedVersion != version)
-                            .accessibilityIdentifier(matches ? "reconciliationBanner.lock" : "reconciliationBanner.create")
-                        } else {
-                            Button("Retry") {
-                                loadedVersion = nil
-                                retryCount += 1
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .accessibilityIdentifier("reconciliationBanner.retry")
-                        }
-                        Button(action: onExit) {
-                            actionLabel("Exit reconciliation")
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("reconciliationBanner.exit")
-                    }
-                    .buttonBorderShape(.roundedRectangle(radius: 10))
-                    .controlSize(.small)
-                    .disabled(isWorking)
+                } else {
+                    Text(String(localized: "reconcile.balanceLoadFailed"))
+                        .accessibilityIdentifier("reconciliationBanner.loadError")
                 }
+
+                HStack(spacing: 8) {
+                    if let clearedBalance {
+                        let matches = target == clearedBalance
+                        Button {
+                            guard !isWorking else { return }
+                            isWorking = true
+                            Task { await reconcile(clearedBalance) }
+                        } label: {
+                            actionLabel(matches ? "Lock transactions" : "Create transaction")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(loadedVersion != version)
+                        .accessibilityIdentifier(matches ? "reconciliationBanner.lock" : "reconciliationBanner.create")
+                    } else {
+                        Button("Retry") {
+                            loadedVersion = nil
+                            retryCount += 1
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("reconciliationBanner.retry")
+                    }
+                    Button(action: onExit) {
+                        actionLabel("Exit reconciliation")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("reconciliationBanner.exit")
+                }
+                .buttonBorderShape(.roundedRectangle(radius: 10))
+                .controlSize(.small)
+                .disabled(isWorking)
             }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(12)
-            .frame(maxWidth: .infinity)
-            .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-            }
-            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-            .listRowBackground(Color.clear)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .glassSurface(
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous),
+            fill: Color(uiColor: .secondarySystemGroupedBackground)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         }
         .task(id: "\(accountID)-\(version)-\(retryCount)") {
             let balance = await budgetStore.clearedBalance(accountId: accountID)
