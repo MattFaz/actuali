@@ -3,29 +3,6 @@ import SwiftUI
 /// View for managing credit card accounts and their monthly billing cycles.
 struct CreditCardsSettingsView: View {
     @EnvironmentObject var budgetStore: BudgetStore
-    @Environment(\.locale) private var locale
-    enum DueDateMode: CaseIterable, Hashable {
-        case daysAfter, dayOfMonth
-
-        var title: String {
-            switch self {
-            case .daysAfter: String(localized: "Days After")
-            case .dayOfMonth: String(localized: "Day of Month")
-            }
-        }
-    }
-
-    enum AnnualFeeMode: CaseIterable, Hashable {
-        case notSet, noFee, amount
-
-        var title: String {
-            switch self {
-            case .notSet: String(localized: "Not Set")
-            case .noFee: String(localized: "No Annual Fee")
-            case .amount: String(localized: "Annual Fee")
-            }
-        }
-    }
 
     enum CardFilter: String, CaseIterable, Hashable, Sendable {
         case all
@@ -253,6 +230,29 @@ struct CreditCardEditorSheet: View {
         case edit(accountId: String, config: CreditCardConfig)
     }
 
+    enum DueDateMode: CaseIterable, Hashable {
+        case daysAfter, dayOfMonth
+
+        var title: String {
+            switch self {
+            case .daysAfter: String(localized: "Days After")
+            case .dayOfMonth: String(localized: "Day of Month")
+            }
+        }
+    }
+
+    enum AnnualFeeMode: CaseIterable, Hashable {
+        case notSet, noFee, amount
+
+        var title: String {
+            switch self {
+            case .notSet: String(localized: "Not Set")
+            case .noFee: String(localized: "No Annual Fee")
+            case .amount: String(localized: "Annual Fee")
+            }
+        }
+    }
+
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -262,17 +262,36 @@ struct CreditCardEditorSheet: View {
 
     @State private var selectedAccountId: String
     @State private var selectedStatementDay: Int
-    @State private var selectedDueMode: CreditCardsSettingsView.DueDateMode
+    @State private var selectedDueMode: DueDateMode
     @State private var selectedDueOffset: Int
     @State private var selectedDueDay: Int
     /// Dot-decimal amount as typed, the format `AmountInputField` binds to.
     /// Empty means "no limit set".
     @State private var selectedLimitText: String
-    @State private var selectedAnnualFeeMode: CreditCardsSettingsView.AnnualFeeMode
+    @State private var selectedAnnualFeeMode: AnnualFeeMode
     @State private var selectedAnnualFeeText: String
     @State private var hasRenewalDate: Bool
     @State private var selectedRenewalDate: Date
     @State private var addAnnualFeeToSchedules: Bool
+
+    /// Annual fee field values for a stored card. A nil fee means "Not Set",
+    /// a zero fee means "No Annual Fee".
+    nonisolated static func annualFeeFields(_ config: CreditCardConfig) -> (mode: AnnualFeeMode, text: String) {
+        guard let fee = config.annualFee else { return (.notSet, "") }
+        return fee == 0 ? (.noFee, "") : (.amount, decimalText(cents: fee))
+    }
+
+    /// Credit limit as `AmountInputField` takes it. A zero limit reads as unset.
+    nonisolated static func limitText(_ config: CreditCardConfig) -> String {
+        config.limit.flatMap { $0 != 0 ? decimalText(cents: $0) : nil } ?? ""
+    }
+
+    /// Converts a stored `YYYYMMDD` renewal date back to a calendar date.
+    nonisolated static func renewalDate(_ config: CreditCardConfig, calendar: Calendar = .current) -> Date? {
+        guard let renewalInt = config.annualFeeRenewalDate,
+              let dayDate = DayDate(yyyymmdd: renewalInt) else { return nil }
+        return calendar.date(from: DateComponents(year: dayDate.year, month: dayDate.month, day: dayDate.day))
+    }
 
     init(mode: Mode) {
         switch mode {
@@ -305,23 +324,11 @@ struct CreditCardEditorSheet: View {
                 _selectedDueDay = State(initialValue: day)
                 _selectedDueOffset = State(initialValue: CreditCardCycle.defaultDueOffsetDays)
             }
-            let limit = config.limit.flatMap { $0 != 0 ? Self.decimalText(cents: $0) : nil } ?? ""
-            _selectedLimitText = State(initialValue: limit)
-            if let fee = config.annualFee {
-                if fee == 0 {
-                    _selectedAnnualFeeMode = State(initialValue: .noFee)
-                    _selectedAnnualFeeText = State(initialValue: "")
-                } else {
-                    _selectedAnnualFeeMode = State(initialValue: .amount)
-                    _selectedAnnualFeeText = State(initialValue: Self.decimalText(cents: fee))
-                }
-            } else {
-                _selectedAnnualFeeMode = State(initialValue: .notSet)
-                _selectedAnnualFeeText = State(initialValue: "")
-            }
-            if let renewalInt = config.annualFeeRenewalDate,
-               let dayDate = DayDate(yyyymmdd: renewalInt),
-               let date = Calendar.current.date(from: DateComponents(year: dayDate.year, month: dayDate.month, day: dayDate.day)) {
+            _selectedLimitText = State(initialValue: Self.limitText(config))
+            let fee = Self.annualFeeFields(config)
+            _selectedAnnualFeeMode = State(initialValue: fee.mode)
+            _selectedAnnualFeeText = State(initialValue: fee.text)
+            if let date = Self.renewalDate(config) {
                 _hasRenewalDate = State(initialValue: true)
                 _selectedRenewalDate = State(initialValue: date)
             } else {
@@ -355,7 +362,7 @@ struct CreditCardEditorSheet: View {
                     }
 
                     Picker(String(localized: "Payment Due"), selection: $selectedDueMode) {
-                        ForEach(CreditCardsSettingsView.DueDateMode.allCases, id: \.self) { mode in
+                        ForEach(DueDateMode.allCases, id: \.self) { mode in
                             Text(mode.title).tag(mode)
                         }
                     }
@@ -392,7 +399,7 @@ struct CreditCardEditorSheet: View {
 
                 Section {
                     Picker(String(localized: "Annual Fee"), selection: $selectedAnnualFeeMode) {
-                        ForEach(CreditCardsSettingsView.AnnualFeeMode.allCases, id: \.self) { mode in
+                        ForEach(AnnualFeeMode.allCases, id: \.self) { mode in
                             Text(mode.title).tag(mode)
                         }
                     }
