@@ -448,6 +448,10 @@ struct TransactionGroupingToggle: View {
 }
 
 struct TransactionRow: View {
+    /// Matches actual-budget-tweaks' `dim-reconciled` opacity so settled rows
+    /// visually recede without losing legibility.
+    static let reconciledOpacity = 0.45
+
     @EnvironmentObject var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
     let transaction: Transaction
@@ -604,6 +608,7 @@ struct TransactionRow: View {
     }
 
     var body: some View {
+        let rowOpacity = transaction.reconciled ? Self.reconciledOpacity : 1
         HStack(spacing: 10) {
             if isSelectionMode {
                 // In the status dot's slot, not a column of its own: an extra
@@ -646,6 +651,7 @@ struct TransactionRow: View {
                         // changing the row's layout.
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
+                        .opacity(rowOpacity)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("transaction.status.\(transaction.id)")
@@ -662,6 +668,7 @@ struct TransactionRow: View {
                 // (split children under parents) keep their columns aligned.
                 ClearedIndicator(cleared: transaction.cleared, reconciled: transaction.reconciled)
                     .frame(width: 28, height: 28)
+                    .opacity(rowOpacity)
             }
             // Payee and amount share a line however tall either column gets:
             // centered, a wrapped account name pushed the payee down the row.
@@ -705,6 +712,7 @@ struct TransactionRow: View {
                     }
                 }
             }
+            .opacity(rowOpacity)
         }
         .padding(.vertical, 2)
         .onChange(of: isSelectionMode) { _, active in
