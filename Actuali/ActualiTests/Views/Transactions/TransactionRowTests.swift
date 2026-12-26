@@ -220,6 +220,44 @@ struct TransactionRowTests {
         #expect(UIImage(cgImage: selectingContent).pngData() == UIImage(cgImage: browsingContent).pngData())
     }
 
+    @Test @MainActor func reconciledRowsRenderDimmed() throws {
+        func maxAlpha(in image: CGImage, rect: CGRect) throws -> UInt8 {
+            let cropped = try #require(image.cropping(to: rect))
+            var pixels = [UInt8](repeating: 0, count: cropped.width * cropped.height * 4)
+            let context = try #require(CGContext(
+                data: &pixels,
+                width: cropped.width,
+                height: cropped.height,
+                bitsPerComponent: 8,
+                bytesPerRow: cropped.width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.draw(cropped, in: CGRect(x: 0, y: 0, width: cropped.width, height: cropped.height))
+            return try #require(stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] }.max())
+        }
+
+        let open = try renderedRow(reconciled: false)
+        let reconciled = try renderedRow(reconciled: true)
+        let slot = CGRect(x: 0, y: 0, width: 28, height: open.height)
+        let content = CGRect(x: 38, y: 0, width: CGFloat(open.width) - 38, height: CGFloat(open.height))
+
+        #expect(try maxAlpha(in: open, rect: content) == 255)
+        #expect(try maxAlpha(in: reconciled, rect: content) < 140)
+        #expect(try maxAlpha(in: reconciled, rect: slot) < 140)
+
+        let reconciledSelecting = try renderedRow(reconciled: true, isSelectionMode: true, isSelected: true)
+        #expect(try maxAlpha(in: reconciledSelecting, rect: content) < 140)
+        #expect(try maxAlpha(in: reconciledSelecting, rect: slot) == 255)
+    }
+
+    @Test func rowOpacityRespectsIncreasedContrast() {
+        #expect(TransactionRow.rowOpacity(reconciled: false, contrast: .standard) == 1)
+        #expect(TransactionRow.rowOpacity(reconciled: false, contrast: .increased) == 1)
+        #expect(TransactionRow.rowOpacity(reconciled: true, contrast: .standard) == TransactionRow.reconciledOpacity)
+        #expect(TransactionRow.rowOpacity(reconciled: true, contrast: .increased) == 1)
+    }
+
     @MainActor
     private func renderedRow(
         accountName: String = "A",
