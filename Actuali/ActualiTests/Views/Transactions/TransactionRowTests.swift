@@ -223,18 +223,18 @@ struct TransactionRowTests {
     @Test @MainActor func reconciledRowsRenderDimmed() throws {
         func maxAlpha(in image: CGImage, rect: CGRect) throws -> UInt8 {
             let cropped = try #require(image.cropping(to: rect))
-            var pixels = [UInt8](repeating: 0, count: cropped.width * cropped.height)
+            var pixels = [UInt8](repeating: 0, count: cropped.width * cropped.height * 4)
             let context = try #require(CGContext(
                 data: &pixels,
                 width: cropped.width,
                 height: cropped.height,
                 bitsPerComponent: 8,
-                bytesPerRow: cropped.width,
-                space: nil,
-                bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue
+                bytesPerRow: cropped.width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             ))
             context.draw(cropped, in: CGRect(x: 0, y: 0, width: cropped.width, height: cropped.height))
-            return try #require(pixels.max())
+            return try #require(stride(from: 3, to: pixels.count, by: 4).map { pixels[$0] }.max())
         }
 
         let open = try renderedRow(reconciled: false)

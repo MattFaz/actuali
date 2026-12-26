@@ -234,4 +234,28 @@ struct CreditCardsSettingsViewTests {
         #expect(mixedOptions.map(\.filter) == [.all, .anyMissing, .missingLimit])
         #expect(mixedOptions.map(\.count) == [2, 1, 1])
     }
+
+    @Test func annualFeeFieldsSeparateNoFeeFromNotSet() {
+        #expect(CreditCardEditorSheet.annualFeeFields(CreditCardConfig(statementDay: 15)).mode == .notSet)
+        #expect(CreditCardEditorSheet.annualFeeFields(CreditCardConfig(statementDay: 15, annualFee: 0)).mode == .noFee)
+        let paid = CreditCardEditorSheet.annualFeeFields(CreditCardConfig(statementDay: 15, annualFee: 9500))
+        #expect(paid.mode == .amount)
+        #expect(paid.text == "95.00")
+    }
+
+    @Test func limitTextTreatsZeroAsUnset() {
+        #expect(CreditCardEditorSheet.limitText(CreditCardConfig(statementDay: 15, limit: 0)) == "")
+        #expect(CreditCardEditorSheet.limitText(CreditCardConfig(statementDay: 15, limit: nil)) == "")
+        #expect(CreditCardEditorSheet.limitText(CreditCardConfig(statementDay: 15, limit: 250_000)) == "2500.00")
+    }
+
+    @Test func renewalDateDecodesStoredDayDate() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let config = CreditCardConfig(statementDay: 15, annualFeeRenewalDate: 20_260_315)
+        let decoded = CreditCardEditorSheet.renewalDate(config, calendar: calendar)
+        #expect(decoded.map { calendar.dateComponents([.year, .month, .day], from: $0) }
+            == DateComponents(year: 2026, month: 3, day: 15))
+        #expect(CreditCardEditorSheet.renewalDate(CreditCardConfig(statementDay: 15), calendar: calendar) == nil)
+    }
 }
