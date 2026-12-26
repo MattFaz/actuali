@@ -161,7 +161,9 @@ struct SchedulePosterTests {
         conditions: String? = nil,
         actions: String = "[]",
         nextDate: Int,
-        nextDateTs: Int64? = 1000
+        nextDateTs: Int64? = 1000,
+        postsTransaction: Bool = true,
+        completed: Bool = false
     ) throws {
         let conditionsJSON = conditions ?? """
         [{"op":"is","field":"acct","value":"acct-1"},
@@ -176,8 +178,8 @@ struct SchedulePosterTests {
             """, arguments: ["rule-\(id)", conditionsJSON, actions])
             try conn.execute(sql: """
             INSERT INTO schedules (id, rule, completed, posts_transaction, tombstone, name)
-            VALUES (?, ?, 0, 1, 0, ?)
-            """, arguments: [id, "rule-\(id)", "Schedule \(id)"])
+            VALUES (?, ?, ?, ?, 0, ?)
+            """, arguments: [id, "rule-\(id)", completed, postsTransaction, "Schedule \(id)"])
             try conn.execute(sql: """
             INSERT INTO schedules_next_date
                 (id, schedule_id, local_next_date, local_next_date_ts, base_next_date, base_next_date_ts)
@@ -784,6 +786,114 @@ struct SchedulePosterTests {
         #expect(actions.created.count == 200)
         #expect(actions.created.first?.date == start.yyyymmdd)
         #expect(actions.created.last?.date == start.adding(days: 199).yyyymmdd)
+    }
+
+    // MARK: - Advancing paid manual schedules
+
+    private static func conditions(account: String = "acct-1", date: String) -> String {
+        """
+        [{"op":"is","field":"acct","value":"\(account)"},
+         {"op":"isapprox","field":"amount","value":-1500},
+         {"op":"isapprox","field":"date","value":\(date)}]
+        """
+    }
+
+    /// GH #1007: every two weeks, the 13th was missed and posted on the 15th.
+    @Test func paidManualScheduleMovesToItsNextOccurrence() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try insertSchedule(db, conditions: Self.conditions(
+            date: #"{"frequency":"weekly","interval":2,"start":"2026-06-29"}"#
+        ), nextDate: 20_260_713, postsTransaction: false)
+        let (poster, actions, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(await poster.advancePaidSchedules(today: Self.today) == 0)
+
+        try insertTransaction(db, id: "t-1", schedule: "sched-1", date: 20_260_713)
+        #expect(await poster.advancePaidSchedules(today: Self.today) == 1)
+        #expect(try await db.fetchSchedules().first?.nextDate?.yyyymmdd == 20_260_727)
+
+        // The new occurrence isn't paid, so another pass leaves it alone.
+        #expect(await poster.advancePaidSchedules(today: Self.today) == 0)
+        #expect(actions.advances.count == 1)
+        #expect(actions.advances.first?.baseTs == 1000)
+        #expect(actions.created.isEmpty)
+    }
+
+    @Test func manualSchedulePaidOnItsDueDateMovesTheDayAfter() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try insertSchedule(db, nextDate: 20_260_715, postsTransaction: false)
+        try insertTransaction(db, id: "t-1", schedule: "sched-1", date: 20_260_715)
+        let (poster, _, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(await poster.advancePaidSchedules(today: Self.today) == 0)
+        #expect(await poster.advancePaidSchedules(today: Self.today.adding(days: 1)) == 1)
+        #expect(try await db.fetchSchedules().first?.nextDate?.yyyymmdd == 20_260_815)
+    }
+
+    /// Every Saturday, moved to the Monday after. The one from Saturday the
+    /// 18th is due on Monday the 20th and must not be passed over that day.
+    @Test func advancingStopsAtAnOccurrenceMovedOntoToday() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try insertSchedule(db, conditions: Self.conditions(
+            date: #"{"frequency":"weekly","start":"2026-07-04","skipWeekend":true,"weekendSolveMode":"after"}"#
+        ), nextDate: 20_260_713, postsTransaction: false)
+        try insertTransaction(db, id: "t-1", schedule: "sched-1", date: 20_260_713)
+        let (poster, _, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let monday = try #require(DayDate(yyyymmdd: 20_260_720))
+
+        #expect(await poster.advancePaidSchedules(today: monday) == 1)
+        #expect(try await db.fetchSchedules().first?.nextDate == monday)
+
+        try insertTransaction(db, id: "t-2", schedule: "sched-1", date: 20_260_720)
+        #expect(await poster.advancePaidSchedules(today: monday) == 0)
+        #expect(await poster.advancePaidSchedules(today: monday.adding(days: 1)) == 1)
+        #expect(try await db.fetchSchedules().first?.nextDate?.yyyymmdd == 20_260_727)
+    }
+
+    /// The 22nd was skipped and the 29th paid early: the first occurrence from
+    /// today on is the 15th, which must not bring the skipped ones back.
+    @Test func advancingNeverMovesAScheduleBack() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try insertSchedule(db, conditions: Self.conditions(
+            date: #"{"frequency":"weekly","interval":1,"start":"2026-07-01"}"#
+        ), nextDate: 20_260_729, postsTransaction: false)
+        try insertTransaction(db, id: "t-1", schedule: "sched-1", date: 20_260_729)
+        let (poster, actions, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(await poster.advancePaidSchedules(today: Self.today) == 0)
+        #expect(actions.advances.isEmpty)
+    }
+
+    @Test func advancingLeavesOtherPaidSchedulesAlone() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try await db.dbQueueForTesting.write { conn in
+            try conn.execute(sql: "INSERT INTO accounts (id, name, closed) VALUES ('acct-closed', 'Old', 1)")
+        }
+        let monthly = #"{"frequency":"monthly","start":"2026-01-13"}"#
+        try insertSchedule(db, id: "automatic", conditions: Self.conditions(date: monthly), nextDate: 20_260_713)
+        try insertSchedule(db, id: "completed", conditions: Self.conditions(date: monthly),
+                           nextDate: 20_260_713, postsTransaction: false, completed: true)
+        try insertSchedule(db, id: "closed", conditions: Self.conditions(account: "acct-closed", date: monthly),
+                           nextDate: 20_260_713, postsTransaction: false)
+        try insertSchedule(db, id: "once", conditions: Self.conditions(date: #""2026-07-13""#),
+                           nextDate: 20_260_713, postsTransaction: false)
+        for id in ["automatic", "completed", "closed", "once"] {
+            try insertTransaction(db, id: "t-\(id)", schedule: id, date: 20_260_713)
+        }
+        let (poster, actions, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(await poster.advancePaidSchedules(today: Self.today) == 0)
+        #expect(actions.advances.isEmpty)
     }
 
     // MARK: - Amounts

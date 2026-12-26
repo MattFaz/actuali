@@ -5260,15 +5260,21 @@ final class BudgetDatabase: Sendable {
         try await dbQueue.read { db in try Self.schedules(db, postableOnly: false) }
     }
 
+    func closedAccountIds() throws -> Set<String> {
+        try dbQueue.read { db in try Self.closedAccountIds(db) }
+    }
+
+    private static func closedAccountIds(_ db: Database) throws -> Set<String> {
+        try Set(String.fetchAll(db, sql: "SELECT id FROM accounts WHERE closed = 1"))
+    }
+
     private static func schedules(_ db: Database, postableOnly: Bool) throws -> [Schedule] {
         guard try db.tableExists("schedules"),
               try db.tableExists("schedules_next_date"),
               try db.tableExists("rules")
         else { return [] }
 
-        let closedAccounts = try Set(String.fetchAll(
-            db, sql: "SELECT id FROM accounts WHERE closed = 1"
-        ))
+        let closedAccounts = try closedAccountIds(db)
 
         let rows = try Row.fetchAll(db, sql: """
         SELECT s.id, s.name, nd.id AS nd_id,

@@ -52,7 +52,8 @@ func scheduledTransfer(
 }
 
 /// Posts due automatic schedules and advances their next dates.
-/// Mirrors the posting half of loot-core `advanceSchedulesService`.
+/// Mirrors loot-core `advanceSchedulesService`: `runIfNeeded` is the posting
+/// half, `advancePaidSchedules` the one that moves manual schedules on.
 ///
 /// Every write here lands on the user's real Actual server, so failure
 /// behavior is conservative throughout: a fetch error is a logged no-op, a
@@ -131,6 +132,51 @@ actor SchedulePoster {
             logger.info("Posted \(posted, privacy: .public) scheduled transaction(s)")
         }
         return posted
+    }
+
+    /// Move manual recurring schedules on once a transaction covers their
+    /// current occurrence. The next date becomes the first occurrence on or
+    /// after `today`, so a schedule paid on its due date moves a day later.
+    /// Upstream does this after every sync, so there is no once-per-day gate.
+    /// - Returns: number of schedules advanced.
+    @discardableResult
+    func advancePaidSchedules(today: DayDate = .today()) async -> Int {
+        let paid: [ScheduleSummary]
+        do {
+            let schedules = try await database.fetchSchedules().filter {
+                $0.isRecurring && !$0.postsTransaction && !$0.completed
+            }
+            let paidIds = try await database.fetchPaidScheduleIds(for: schedules, today: today)
+            let closedAccounts = try database.closedAccountIds()
+            paid = schedules.filter { schedule in
+                paidIds.contains(schedule.id) && !(schedule.accountId.map(closedAccounts.contains) ?? false)
+            }
+        } catch {
+            logger.error("Fetching paid schedules failed - skipping advance: \(error, privacy: .public)")
+            return 0
+        }
+
+        var advanced = 0
+        for schedule in paid {
+            // Only ever forward: an occurrence paid early can lie past `next`.
+            guard let current = schedule.nextDate,
+                  let rowId = schedule.nextDateRowId,
+                  case .recurring(let config)? = schedule.dateCondition,
+                  let next = ScheduleRecurrence.nextDate(config: config, from: today),
+                  next > current
+            else { continue }
+            do {
+                try await actions.advanceScheduleNextDate(
+                    nextDateRowId: rowId,
+                    newNextDate: next.yyyymmdd,
+                    baseNextDateTs: schedule.baseNextDateTs
+                )
+                advanced += 1
+            } catch {
+                logger.error("Schedule \(schedule.id, privacy: .public) failed to advance: \(error, privacy: .public)")
+            }
+        }
+        return advanced
     }
 
     /// Post all due occurrences of one schedule, advancing after each.

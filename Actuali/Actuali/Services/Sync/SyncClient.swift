@@ -2188,9 +2188,9 @@ actor SyncClient {
     /// Post a transaction for a schedule now. Port of loot-core
     /// `postTransactionForSchedule`.
     ///
-    /// Deliberately does NOT advance the next date — upstream leaves that to
-    /// the advance service, which will see the posted transaction through the
-    /// same dedup guard the auto-poster uses and move the schedule on.
+    /// Deliberately does NOT advance the next date — as upstream, that is up
+    /// to the advance service, which sees the posted transaction and moves the
+    /// schedule on (`SchedulePoster.advancePaidSchedules` for manual ones).
     func postScheduleTransaction(_ schedule: ScheduleSummary, today: Bool) async throws {
         guard let accountId = schedule.accountId else { throw ScheduleWriteError.noAccount }
         guard let database else { throw SyncError.notConfigured }
