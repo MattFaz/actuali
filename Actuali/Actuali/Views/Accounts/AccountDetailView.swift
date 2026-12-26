@@ -13,6 +13,7 @@ struct AccountDetailView: View {
     @State private var breakdown: AccountBalanceBreakdown?
     @State private var showingBreakdown = false
     @State private var showingBillingCycle = false
+    @State private var showingCreditCardEditor = false
     @State private var showingLoanDetails = false
     @State private var showingLoanEditor = false
     @State private var showingLoanPlanner = false
@@ -738,7 +739,6 @@ struct AccountDetailView: View {
                     }
 
                     if !recentStatements.isEmpty {
-                        Divider()
                         ForEach(recentStatements) { statement in
                             let sStartStr = Transaction.formattedDate(from: statement.startDate.yyyymmdd, style: .abbreviated)
                             let sEndStr = Transaction.formattedDate(from: statement.endDate.yyyymmdd, style: .abbreviated)
@@ -1073,6 +1073,15 @@ struct AccountDetailView: View {
                 }
             }
             Section {
+                if !budgetStore.syncDetachedByRestore,
+                   budgetStore.activeCreditCardCycle(for: account.id) != nil {
+                    Button {
+                        showingCreditCardEditor = true
+                    } label: {
+                        Label(String(localized: "Edit Card"), systemImage: "creditcard")
+                    }
+                    .accessibilityIdentifier("accountDetails.editCard")
+                }
                 Button {
                     showingReconcile = true
                 } label: {
@@ -1187,6 +1196,12 @@ struct AccountDetailView: View {
                     month: BudgetMonthMath.currentMonth()
                 )
                 .environmentObject(budgetStore)
+            }
+        }
+        .sheet(isPresented: $showingCreditCardEditor) {
+            if let config = budgetStore.creditCardConfigs[account.id], !account.closed {
+                CreditCardEditorSheet(mode: .edit(accountId: account.id, config: config))
+                    .environmentObject(budgetStore)
             }
         }
         .sheet(isPresented: $showingDepositEditor) {

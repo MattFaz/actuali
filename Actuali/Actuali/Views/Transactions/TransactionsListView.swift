@@ -450,10 +450,17 @@ struct TransactionGroupingToggle: View {
 struct TransactionRow: View {
     /// Matches actual-budget-tweaks' `dim-reconciled` opacity so settled rows
     /// visually recede without losing legibility.
-    static let reconciledOpacity = 0.45
+    nonisolated static let reconciledOpacity = 0.45
+
+    /// Secondary text is already drawn at ~60%; dimming it again drops it below
+    /// readable contrast, so honour the user's contrast setting.
+    nonisolated static func rowOpacity(reconciled: Bool, contrast: ColorSchemeContrast) -> Double {
+        reconciled && contrast != .increased ? reconciledOpacity : 1
+    }
 
     @EnvironmentObject var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
+    @Environment(\.colorSchemeContrast) private var contrast
     let transaction: Transaction
     var showAccount: Bool = true
     var showDate: Bool = true
@@ -608,7 +615,7 @@ struct TransactionRow: View {
     }
 
     var body: some View {
-        let rowOpacity = transaction.reconciled ? Self.reconciledOpacity : 1
+        let rowOpacity = Self.rowOpacity(reconciled: transaction.reconciled, contrast: contrast)
         HStack(spacing: 10) {
             if isSelectionMode {
                 // In the status dot's slot, not a column of its own: an extra
