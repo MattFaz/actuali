@@ -11,6 +11,7 @@ struct StatementReconcileView: View {
     @Environment(\.dismiss) private var dismiss
 
     let account: Account
+    var initialURL: URL?
     private let llmSettings = LLMSettings()
 
     private enum Phase: Equatable {
@@ -40,6 +41,7 @@ struct StatementReconcileView: View {
     @State private var applyResultSummary: String?
     @State private var aiTask: Task<Void, Never>?
     @State private var parseTask: Task<Void, Never>?
+    @State private var didStartInitialURL = false
 
     private var availableAIProvider: LLMProvider? {
         // Same gate as every other AI entry point: on, chosen, and usable.
@@ -146,6 +148,9 @@ struct StatementReconcileView: View {
                 parseTask?.cancel()
                 releaseFileAccess()
                 password = ""
+            }
+            .task {
+                startInitialURLIfNeeded()
             }
             .sheet(item: $pairingStatementLine) { line in
                 manualPairSheet(for: line)
@@ -557,6 +562,15 @@ struct StatementReconcileView: View {
     }
 
     // MARK: - Actions
+
+    private func startInitialURLIfNeeded() {
+        guard !didStartInitialURL, let url = initialURL else { return }
+        didStartInitialURL = true
+        selectedURL = url
+        password = ""
+        parseTask?.cancel()
+        parseTask = Task { await parseSelectedPDF() }
+    }
 
     private func handlePickedFile(_ result: Result<[URL], any Error>) {
         switch result {
