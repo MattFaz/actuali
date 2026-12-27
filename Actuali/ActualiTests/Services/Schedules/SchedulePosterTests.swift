@@ -872,6 +872,20 @@ struct SchedulePosterTests {
         #expect(actions.advances.isEmpty)
     }
 
+    /// A new date can't take effect here, so writing one would only start the
+    /// next sync, which would write it again.
+    @Test func advancingSkipsSchedulesWithoutABaseTimestamp() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try insertSchedule(db, nextDate: 20_260_615, nextDateTs: nil, postsTransaction: false)
+        try insertTransaction(db, id: "t-1", schedule: "sched-1", date: 20_260_615)
+        let (poster, actions, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(await poster.advancePaidSchedules(today: Self.today) == 0)
+        #expect(actions.advances.isEmpty)
+    }
+
     @Test func advancingLeavesOtherPaidSchedulesAlone() async throws {
         let (db, url) = try await makeDatabase()
         defer { cleanup(url) }

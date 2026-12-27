@@ -159,8 +159,12 @@ actor SchedulePoster {
         var advanced = 0
         for schedule in paid {
             // Only ever forward: an occurrence paid early can lie past `next`.
+            // Without a base timestamp the new date never takes effect
+            // (v_schedules falls back to base_next_date), and as each write
+            // starts a sync, it would be written again after every one.
             guard let current = schedule.nextDate,
                   let rowId = schedule.nextDateRowId,
+                  schedule.baseNextDateTs != nil,
                   case .recurring(let config)? = schedule.dateCondition,
                   let next = ScheduleRecurrence.nextDate(config: config, from: today),
                   next > current
