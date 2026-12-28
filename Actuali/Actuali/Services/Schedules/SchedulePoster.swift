@@ -76,6 +76,10 @@ actor SchedulePoster {
     /// In-flight guard; see the actor rationale above.
     private var isRunning = false
 
+    /// The same guard for `advancePaidSchedules`. Separate, because the two
+    /// handle different schedules and must not make each other skip a pass.
+    private var isAdvancing = false
+
     /// Hard stop for a single schedule's catch-up loop. A schedule can fall
     /// arbitrarily far behind (long-unopened budget); 200 occurrences is far
     /// beyond anything sane to backfill and guards against recurrence bugs
@@ -137,10 +141,16 @@ actor SchedulePoster {
     /// Move manual recurring schedules on once a transaction covers their
     /// current occurrence. The next date becomes the first occurrence on or
     /// after `today`, so a schedule paid on its due date moves a day later.
-    /// Upstream does this after every sync, so there is no once-per-day gate.
+    /// Unlike upstream there is no once-per-day gate, as a schedule can be paid
+    /// after the day's first sync.
+    /// A call that overlaps an in-flight pass returns 0 without running.
     /// - Returns: number of schedules advanced.
     @discardableResult
     func advancePaidSchedules(today: DayDate = .today()) async -> Int {
+        guard !isAdvancing else { return 0 }
+        isAdvancing = true
+        defer { isAdvancing = false }
+
         let paid: [ScheduleSummary]
         do {
             let schedules = try await database.fetchSchedules().filter {

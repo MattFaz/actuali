@@ -119,4 +119,37 @@ struct BudgetStoreSchedulePostingTriggerTests {
         #expect(store.schedules.first?.nextDate == nextDate)
         #expect(store.scheduleStatuses["sched-1"] != .paid)
     }
+
+    /// A schedule paid on another client, or by linking a transaction, moves
+    /// on after the sync, without anything being posted here.
+    @Test func syncSuccessStateTransitionAdvancesPaidManualSchedules() async throws {
+        let (database, url) = try await makeTestDatabase(
+            TestSchema.core + [TestSchema.rules, TestSchema.schedules, TestSchema.schedulesNextDate]
+        )
+        defer { cleanup(url) }
+        let missed = DayDate.today().adding(days: -2)
+        try insertDueSchedule(database, dueOn: missed.yyyymmdd, postsTransaction: false)
+        try await database.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+            INSERT INTO transactions (id, acct, date, amount, schedule, tombstone)
+            VALUES ('t-1', 'acct-1', ?, -1500, 'sched-1', 0)
+            """, arguments: [missed.yyyymmdd])
+        }
+        let store = BudgetStore.previewInstance()
+        let syncClient = try await makeTestSyncClient(database: database)
+        store.configureForTesting(database: database, syncClient: syncClient)
+
+        syncClient.stateSubject.send(.syncing)
+        syncClient.stateSubject.send(.idle)
+
+        // The refresh that follows the advance is what the screens see.
+        for _ in 0..<200 {
+            if let nextDate = store.schedules.first?.nextDate, nextDate > DayDate.today() {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(try #require(store.schedules.first?.nextDate) > DayDate.today())
+        #expect(try postedTransactionCount(database) == 1)
+    }
 }

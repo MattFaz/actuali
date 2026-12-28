@@ -24,6 +24,8 @@ private final class RecordingActions: SchedulePostingActions {
         /// Runs once, before the next create's write — the network round-trip
         /// — so the concurrency test can hold a pass mid-flight.
         var beforeNextCreate: (@Sendable () async -> Void)?
+        /// The same for the next advance.
+        var beforeNextAdvance: (@Sendable () async -> Void)?
     }
 
     private let state = Mutex(State())
@@ -44,6 +46,11 @@ private final class RecordingActions: SchedulePostingActions {
     var beforeNextCreate: (@Sendable () async -> Void)? {
         get { state.withLock { $0.beforeNextCreate } }
         set { state.withLock { $0.beforeNextCreate = newValue } }
+    }
+
+    var beforeNextAdvance: (@Sendable () async -> Void)? {
+        get { state.withLock { $0.beforeNextAdvance } }
+        set { state.withLock { $0.beforeNextAdvance = newValue } }
     }
 
     struct FakeError: Error {}
@@ -96,6 +103,12 @@ private final class RecordingActions: SchedulePostingActions {
     }
 
     func advanceScheduleNextDate(nextDateRowId: String, newNextDate: Int, baseNextDateTs: Int64?) async throws {
+        if let hook = state.withLock({ state in
+            defer { state.beforeNextAdvance = nil }
+            return state.beforeNextAdvance
+        }) {
+            await hook()
+        }
         try await database.dbQueueForTesting.write { conn in
             try conn.execute(sql: """
             UPDATE schedules_next_date
@@ -884,6 +897,32 @@ struct SchedulePosterTests {
 
         #expect(await poster.advancePaidSchedules(today: Self.today) == 0)
         #expect(actions.advances.isEmpty)
+    }
+
+    /// Every foreground sync starts two passes: its own and the one the
+    /// sync-state sink starts.
+    @Test func overlappingAdvancesWriteOnce() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try insertSchedule(db, nextDate: 20_260_615, postsTransaction: false)
+        try insertTransaction(db, id: "t-1", schedule: "sched-1", date: 20_260_615)
+        let (poster, actions, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let advanceStarted = Gate(), release = Gate()
+        actions.beforeNextAdvance = {
+            advanceStarted.open()
+            await release.wait()
+        }
+
+        async let a = poster.advancePaidSchedules(today: Self.today)
+        await advanceStarted.wait()
+        let second = await poster.advancePaidSchedules(today: Self.today)
+        release.open()
+        let first = await a
+
+        #expect(first == 1)
+        #expect(second == 0)
+        #expect(actions.advances.count == 1)
     }
 
     @Test func advancingLeavesOtherPaidSchedulesAlone() async throws {
