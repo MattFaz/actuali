@@ -19,6 +19,14 @@ enum NotificationDestination: Identifiable, Equatable {
     }
 }
 
+/// A PDF statement handed to Actuali from Share / "Open in…" or Shortcuts.
+/// `account` is nil until the user picks one in the sheet (or the intent supplies it).
+struct IncomingStatement: Identifiable, Equatable {
+    let id = UUID()
+    let url: URL
+    var account: Account?
+}
+
 /// Routes tapped notifications to pending UI state. New-transaction
 /// notifications resolve to a destination (a single transaction opens its
 /// editor, a batch — or a transaction that no longer exists — opens the
@@ -32,6 +40,8 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
 
     /// From a tapped log-failure notification (Wallet automation).
     @Published var pendingPrefill: TransactionPrefill?
+    /// From Share / "Open in…" or `ImportStatementIntent`.
+    @Published var pendingStatement: IncomingStatement?
     @Published var pendingAllAccountsNavigation = false
 
     /// Account whose transaction list should open after a credit card

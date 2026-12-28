@@ -1,0 +1,24 @@
+{
+  "pages": [
+    "Statement Period: 01/04/2026 - 30/04/2026\nOpening Balance: 1000.00\nDate Description Withdrawal Deposit Balance\n01/04/2026 UPI/DR/412345678901/SWIGGY/ybl 45.50 954.50\n02/04/2026 SALARY DEPOSIT 500.00 1454.50\n05/04/2026 COFFEE SHOP 12.00 1442.50\nClosing Balance: 1442.50"
+  ],
+  "openingBalanceCents": 100000,
+  "closingBalanceCents": 144250,
+  "lines": [
+    {
+      "date": 20260401,
+      "amountCents": -4550,
+      "payee": "swiggy"
+    },
+    {
+      "date": 20260402,
+      "amountCents": 50000,
+      "payee": "salary"
+    },
+    {
+      "date": 20260405,
+      "amountCents": -1200,
+      "payee": "coffee"
+    }
+  ]
+}

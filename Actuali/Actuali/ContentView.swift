@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
@@ -25,6 +26,7 @@ struct ContentView: View {
     @State private var metrics = WindowMetrics()
 
     @State private var showingClientCertificate = false
+    @State private var activeStatementURL: URL?
 
     private nonisolated static func host(ofDeepLink url: URL) -> String {
         url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -44,6 +46,39 @@ struct ContentView: View {
     /// The widget link that opens the add-transaction sheet rather than a tab.
     nonisolated static func opensAddTransaction(deepLink url: URL) -> Bool {
         host(ofDeepLink: url) == "add-transaction"
+    }
+
+    nonisolated static func isStatementPDF(url: URL) -> Bool {
+        guard url.isFileURL else {
+            return false
+        }
+        if url.pathExtension.lowercased() == "pdf" {
+            return true
+        }
+        return (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType?.conforms(to: .pdf)) == true
+    }
+
+    /// Copies a shared PDF into `temporaryDirectory` and removes the system
+    /// Inbox copy so stale statements don't linger in Documents/Inbox.
+    private static func stageIncomingPDF(_ url: URL) -> URL? {
+        let fm = FileManager.default
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        let name = url.lastPathComponent.isEmpty ? "statement.pdf" : url.lastPathComponent
+        let dest = fm.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-\(name)")
+        do {
+            try fm.copyItem(at: url, to: dest)
+        } catch {
+            return nil
+        }
+        if url.pathComponents.contains("Inbox") {
+            try? fm.removeItem(at: url)
+        }
+        return dest
     }
 
     /// Presents whenever the store publishes an error; dismissing clears it
@@ -96,7 +131,13 @@ struct ContentView: View {
                 onShake: budgetStore.handleDeviceShake
             ))
             .onOpenURL { url in
-                if Self.opensAddTransaction(deepLink: url) {
+                if Self.isStatementPDF(url: url) {
+                    if let staged = Self.stageIncomingPDF(url) {
+                        notificationRouter.pendingStatement = IncomingStatement(url: staged)
+                    } else {
+                        budgetStore.error = StatementPDFError.unreadable.localizedDescription
+                    }
+                } else if Self.opensAddTransaction(deepLink: url) {
                     notificationRouter.pendingAddTransaction = true
                 } else if let tab = Self.tab(forDeepLink: url) {
                     notificationRouter.pendingTabNavigation = tab
@@ -185,6 +226,81 @@ struct ContentView: View {
                     .environmentObject(budgetStore)
                 }
             }
+            .onChange(of: notificationRouter.pendingStatement, initial: true) { _, statement in
+                let newURL = statement?.url
+                if let previous = activeStatementURL, previous != newURL {
+                    try? FileManager.default.removeItem(at: previous)
+                }
+                activeStatementURL = newURL
+            }
+            .sheet(item: $notificationRouter.pendingStatement, onDismiss: {
+                if let url = activeStatementURL {
+                    try? FileManager.default.removeItem(at: url)
+                    activeStatementURL = nil
+                }
+            }) { statement in
+                incomingStatementSheet(for: statement)
+                    .environmentObject(budgetStore)
+            }
+    }
+
+    @ViewBuilder
+    private func incomingStatementSheet(for statement: IncomingStatement) -> some View {
+        let openAccounts = budgetStore.accounts.filter { !$0.closed }
+        if budgetStore.currentBudgetId == nil {
+            NavigationStack {
+                ContentUnavailableView(
+                    String(localized: "statement.incoming.noBudget.title"),
+                    systemImage: "doc.text.magnifyingglass",
+                    description: Text(String(localized: "statement.incoming.noBudget.description"))
+                )
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Cancel")) { notificationRouter.pendingStatement = nil }
+                    }
+                }
+            }
+        } else if let account = statement.account {
+            StatementReconcileView(account: account, initialURL: statement.url)
+        } else if openAccounts.isEmpty {
+            NavigationStack {
+                ContentUnavailableView(
+                    "No Accounts",
+                    systemImage: "building.columns",
+                    description: Text("Add an account to create transactions")
+                )
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Cancel")) { notificationRouter.pendingStatement = nil }
+                    }
+                }
+            }
+        } else {
+            NavigationStack {
+                List(openAccounts) { account in
+                    Button {
+                        notificationRouter.pendingStatement?.account = account
+                    } label: {
+                        HStack {
+                            Text(account.name)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(budgetStore.displayBalance(account.balance))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                    .accessibilityIdentifier("incomingStatement.account.\(account.id)")
+                }
+                .navigationTitle(String(localized: "statement.incoming.pickAccount"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Cancel")) { notificationRouter.pendingStatement = nil }
+                    }
+                }
+            }
+        }
     }
 
     /// The notification's account if it is still open, else the default

@@ -29,4 +29,20 @@ struct ContentViewTests {
         let schemes = types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
         #expect(schemes.contains("actuali"))
     }
+
+    @Test func isStatementPDFRecognizesPDFFileURLsOnly() {
+        #expect(ContentView.isStatementPDF(url: URL(fileURLWithPath: "/tmp/statement.pdf")))
+        #expect(ContentView.isStatementPDF(url: URL(fileURLWithPath: "/tmp/STATEMENT.PDF")))
+        #expect(!ContentView.isStatementPDF(url: URL(fileURLWithPath: "/tmp/statement.csv")))
+        #expect(!ContentView.isStatementPDF(url: URL(string: "https://example.com/statement.pdf")!))
+        #expect(!ContentView.isStatementPDF(url: URL(string: "actuali://accounts")!))
+    }
+
+    @Test func infoPlistRegistersPDFDocumentType() {
+        let docTypes = Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]] ?? []
+        let contentTypes = docTypes.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }
+        #expect(contentTypes.contains("com.adobe.pdf"))
+        let openInPlace = Bundle.main.object(forInfoDictionaryKey: "LSSupportsOpeningDocumentsInPlace") as? Bool
+        #expect(openInPlace == false)
+    }
 }
