@@ -73032,6 +73032,53 @@
         }
       }
     },
+    "Import \\(\\.$file)" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "\\(\\.$file) importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import \\(\\.$file)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar \\(\\.$file)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer \\(\\.$file)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa \\(\\.$file)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "\\(\\.$file) importeren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar \\(\\.$file)"
+          }
+        }
+      }
+    },
     "Import transaction from \\(\\.$text)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -124862,43 +124909,43 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wählen Sie eine Bank- oder Kreditkartenabrechnung als PDF (passwortgeschützt wird unterstützt), um Buchungen innerhalb von ±3 Tagen abzugleichen."
+            "value" : "Wählen Sie eine Bank- oder Kreditkartenabrechnung als PDF (passwortgeschützt wird unterstützt), um Buchungen innerhalb von ±7 Tagen abzugleichen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose a bank or credit card statement PDF (locked PDFs are supported) to match transactions within ±3 days."
+            "value" : "Choose a bank or credit card statement PDF (locked PDFs are supported) to match transactions within ±7 days."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elige un PDF bancario o de tarjeta (admite PDF bloqueados) para emparejar transacciones en ±3 días."
+            "value" : "Elige un PDF bancario o de tarjeta (admite PDF bloqueados) para emparejar transacciones en ±7 días."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choisissez un relevé PDF bancaire ou carte (PDF verrouillés pris en charge) pour rapprocher les opérations à ±3 jours."
+            "value" : "Choisissez un relevé PDF bancaire ou carte (PDF verrouillés pris en charge) pour rapprocher les opérations à ±7 jours."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scegli un PDF bancario o carta (supporta PDF protetti) per abbinare le transazioni entro ±3 giorni."
+            "value" : "Scegli un PDF bancario o carta (supporta PDF protetti) per abbinare le transazioni entro ±7 giorni."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kies een bank- of creditcardafschrift in PDF (beveiligde PDF's worden ondersteund) om transacties binnen ±3 dagen te matchen."
+            "value" : "Kies een bank- of creditcardafschrift in PDF (beveiligde PDF's worden ondersteund) om transacties binnen ±7 dagen te matchen."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escolha um PDF de extrato bancário ou cartão (PDFs protegidos são suportados) para conciliar transações em ±3 dias."
+            "value" : "Escolha um PDF de extrato bancário ou cartão (PDFs protegidos são suportados) para conciliar transações em ±7 dias."
           }
         }
       }

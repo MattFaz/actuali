@@ -161,4 +161,19 @@ struct StatementReconcilerTests {
         #expect(draft.missingInActuali[0].shouldAdd == false)
         #expect(draft.missingOnStatement[0].action == .delete)
     }
+
+    /// `currentClearedCents` stops at the statement's last day, so a matched
+    /// row dated after it has to be added even when it is already cleared.
+    @Test func projectedBalanceCountsMatchesDatedAfterTheStatement() {
+        let doc = makeDoc([
+            StatementLine(id: "s1", date: 20_260_429, amountCents: -1000, payee: "Gym", rawDescription: "Gym"),
+            StatementLine(id: "s2", date: 20_260_430, amountCents: -2000, payee: "Rent", rawDescription: "Rent"),
+        ])
+        var draft = StatementReconcileDraft(statement: doc, existingTransactions: [
+            makeTx(id: "t1", date: 20_260_502, amount: -1000, payee: "Gym", cleared: true),
+            makeTx(id: "t2", date: 20_260_503, amount: -2000, payee: "Rent", cleared: true, reconciled: true),
+        ])
+        draft.rebuildMatches()
+        #expect(draft.projectedClearedBalance(currentClearedCents: 10000) == 7000)
+    }
 }

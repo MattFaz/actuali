@@ -48,6 +48,10 @@ struct StatementReconcileView: View {
         llmSettings.isConfigured ? llmSettings.provider : nil
     }
 
+    private var hasTextLayer: Bool {
+        cachedPageTexts.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -423,6 +427,8 @@ struct StatementReconcileView: View {
                             .font(.title3)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(pair.existing.payeeName ?? pair.statementLine.payee)
+                    .accessibilityAddTraits(pair.isIncluded ? .isSelected : [])
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(pair.existing.payeeName ?? pair.statementLine.payee)
@@ -438,12 +444,17 @@ struct StatementReconcileView: View {
                                 Text(String(localized: "statement.badge.manual"))
                                     .foregroundStyle(.blue)
                             }
+                            if pair.statementLine.amountCents != pair.existing.amount {
+                                Text(verbatim: "≠ \(budgetStore.displayBalance(pair.statementLine.amountCents))")
+                                    .foregroundStyle(.orange)
+                            }
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(budgetStore.displayBalance(pair.statementLine.amountCents))
+                    // Apply keeps this amount, also on a manual pair where the bank's differs.
+                    Text(budgetStore.displayBalance(pair.existing.amount))
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
                 }
@@ -592,6 +603,8 @@ struct StatementReconcileView: View {
     private func parseSelectedPDF() async {
         guard let url = selectedURL else { return }
         phase = .parsing
+        // A draft left from the last file must not be offered for this one.
+        draft = nil
         do {
             let result = try await StatementPDFParser.open(url: url, password: password.isEmpty ? nil : password)
             try Task.checkCancellation()
@@ -603,15 +616,13 @@ struct StatementReconcileView: View {
                 phase = .passwordRequired(wrongPassword: true)
             case .opened(let pageTexts, let lines):
                 cachedPageTexts = pageTexts
-                let hasText = pageTexts.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                guard hasText else {
+                guard hasTextLayer else {
                     phase = .needsAI(reason: String(localized: "statement.error.noTextLayer"), hasTextLayer: false)
                     return
                 }
                 if let doc = StatementPDFParser.parse(
                     lines: lines,
-                    pageTexts: pageTexts,
-                    numberFormat: budgetStore.numberFormat
+                    pageTexts: pageTexts
                 ) {
                     try await prepareDraft(with: doc)
                     if doc.validation.status == .failed {
@@ -642,10 +653,9 @@ struct StatementReconcileView: View {
         phase = .readingAI
         do {
             let client = try llmSettings.makeClient(for: .statementReconcile, provider: provider)
-            let hasText = cachedPageTexts.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             let provided: AIProvided
             var skippedImagePages = 0
-            if hasText {
+            if hasTextLayer {
                 provided = AIProvided(statementPageTexts: cachedPageTexts)
             } else {
                 let rendered = try await StatementPDFParser.renderPages(url: url, password: password.isEmpty ? nil : password)
@@ -674,13 +684,13 @@ struct StatementReconcileView: View {
             return
         } catch {
             errorMessage = error.localizedDescription
-            phase = .needsAI(reason: error.localizedDescription, hasTextLayer: !cachedPageTexts.isEmpty)
+            phase = .needsAI(reason: error.localizedDescription, hasTextLayer: hasTextLayer)
         }
     }
 
     private func prepareDraft(with document: StatementDocument) async throws {
         let window = try await budgetStore.fetchStatementReconcileWindow(accountId: account.id, statement: document)
-        currentClearedBalance = await budgetStore.clearedBalance(accountId: account.id) ?? 0
+        currentClearedBalance = await budgetStore.clearedBalance(accountId: account.id, through: document.periodEnd) ?? 0
         var newDraft = StatementReconcileDraft(
             statement: document,
             existingTransactions: window.transactions,
@@ -692,7 +702,7 @@ struct StatementReconcileView: View {
 
     private func refreshWindowAfterEdit() async {
         guard var current = draft, let window = try? await budgetStore.fetchStatementReconcileWindow(accountId: account.id, statement: current.statement) else { return }
-        currentClearedBalance = await budgetStore.clearedBalance(accountId: account.id) ?? currentClearedBalance
+        currentClearedBalance = await budgetStore.clearedBalance(accountId: account.id, through: current.statement.periodEnd) ?? currentClearedBalance
         current.existingTransactions = window.transactions
         current.existingFinancialIds = window.financialIds
         current.rebuildMatches()
@@ -713,6 +723,9 @@ struct StatementReconcileView: View {
             )
         } catch {
             errorMessage = error.localizedDescription
+            // Some rows may be written already. Match them, so a second Apply
+            // doesn't add them again.
+            await refreshWindowAfterEdit()
         }
     }
 

@@ -200,4 +200,27 @@ struct BudgetStoreStatementReconcileTests {
         #expect(saved?.cleared == true)
         #expect(saved?.date == 20_260_410)
     }
+
+    @Test func countsOnlyRowsThatWereReallyAdded() async throws {
+        let (store, _, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        // Two applies of one draft: the bank reference stops the second copy.
+        var draft = StatementReconcileDraft(statement: StatementDocument(
+            periodStart: 20_260_401,
+            periodEnd: 20_260_430,
+            openingBalanceCents: nil,
+            closingBalanceCents: nil,
+            isCreditCard: false,
+            lines: [StatementLine(
+                id: "s1", date: 20_260_410, amountCents: -1000,
+                payee: "Tea", rawDescription: "TEA", reference: "412345678901"
+            )],
+            validation: StatementValidation(status: .passed, order: .ascending, checked: 1, matched: 1, issues: [])
+        ), existingTransactions: [])
+        draft.rebuildMatches()
+
+        #expect(try await store.applyStatementReconciliation(accountId: "acct-1", draft: draft).added == 1)
+        #expect(try await store.applyStatementReconciliation(accountId: "acct-1", draft: draft).added == 0)
+    }
 }

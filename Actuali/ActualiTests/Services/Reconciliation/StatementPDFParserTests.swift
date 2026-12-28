@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import PDFKit
 import Testing
+import UIKit
 @testable import Actuali
 
 struct StatementPDFParserTests {
@@ -22,9 +23,9 @@ struct StatementPDFParserTests {
         #expect(StatementPDFParser.parseAmountCents("−99.99") == -9999)
         #expect(StatementPDFParser.parseAmountCents("NIL") == nil)
         #expect(StatementPDFParser.parseAmountCents("-") == nil)
-        #expect(StatementPDFParser.parseAmountCents("1.234,56", numberFormat: .dotComma) == 123_456)
-        #expect(StatementPDFParser.parseAmountCents("1234,56", numberFormat: .dotComma) == 123_456)
-        #expect(StatementPDFParser.parseAmountCents("1 234,56", numberFormat: .spaceComma) == 123_456)
+        #expect(StatementPDFParser.parseAmountCents("1.234,56") == 123_456)
+        #expect(StatementPDFParser.parseAmountCents("1234,56") == 123_456)
+        #expect(StatementPDFParser.parseAmountCents("1 234,56") == 123_456)
     }
 
     @Test func parsesDatesAndRejectsInvalidCalendarDays() {
@@ -170,5 +171,99 @@ struct StatementPDFParserTests {
         } else {
             Issue.record("Expected opened")
         }
+    }
+
+    @Test func readsSignsHoweverTheBankPrintsThem() {
+        #expect(StatementPDFParser.parseAmountCents("500.00CR") == 50000)
+        #expect(StatementPDFParser.parseAmountCents("500.00Dr") == -50000)
+        #expect(StatementPDFParser.parseAmountCents("45.00-") == -4500)
+        #expect(StatementPDFParser.parseAmountCents("$-5.00") == -500)
+    }
+
+    /// The statement's separators are the bank's, not the budget's.
+    @Test func readsEitherDecimalMarkWithoutBeingTold() {
+        #expect(StatementPDFParser.parseAmountCents("1.234,56") == 123_456)
+        #expect(StatementPDFParser.parseAmountCents("1 234,56") == 123_456)
+        #expect(StatementPDFParser.parseAmountCents("1,234.56") == 123_456)
+        #expect(StatementPDFParser.parseAmountCents("1'234.56") == 123_456)
+    }
+
+    @Test(arguments: [
+        ("THE COFFEE CLUB SYDNEY", "The Coffee Club Sydney"),
+        ("NEFT ACME SALARY", "Acme Salary"),
+        ("AMAZON PAY INDIA", "Amazon Pay India"),
+        ("POS 1234XXXX5678 STARBUCKS MUMBAI", "Starbucks Mumbai"),
+        ("SQ *BLUE BOTTLE", "Blue Bottle"),
+        ("ATM CASH WDL", "Unknown"),
+    ])
+    func keepsTheWholeMerchantName(raw: String, payee: String) {
+        #expect(StatementPDFParser.parseNarration(raw).payee == payee)
+    }
+
+    @Test func splitsDashSeparatedTransferNarrations() {
+        let upi = StatementPDFParser.parseNarration("UPI-SWIGGY INSTAMART-SWIGGY8@YBL-YESB0YBLUPI-412345678901-PAYMENT")
+        #expect(upi.payee == "Swiggy Instamart")
+        #expect(upi.utr == "412345678901")
+        // Outside those formats a dash belongs to the name.
+        #expect(StatementPDFParser.parseNarration("JB HI-FI MELBOURNE").payee == "Jb Hi-Fi Melbourne")
+        #expect(StatementPDFParser.parseNarration("ACHILLES-BURGER").payee == "Achilles-Burger")
+    }
+
+    /// Draws a one-page PDF so the test goes through PDFKit's own text
+    /// extraction, not hand-placed cells.
+    private func pdf(_ rows: [[(CGFloat, String)]]) -> Data {
+        UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData { context in
+            context.beginPage()
+            for (index, row) in rows.enumerated() {
+                for (x, text) in row {
+                    (text as NSString).draw(
+                        at: CGPoint(x: x, y: 40 + CGFloat(index) * 22),
+                        withAttributes: [.font: UIFont.systemFont(ofSize: 9)]
+                    )
+                }
+            }
+        }
+    }
+
+    private func parse(_ data: Data) throws -> StatementDocument {
+        guard case .opened(let pageTexts, let lines) = try StatementPDFParser.open(data: data, password: nil) else {
+            throw StatementPDFError.unreadable
+        }
+        return try #require(StatementPDFParser.parse(lines: lines, pageTexts: pageTexts))
+    }
+
+    @Test func readsABankStatementPDF() throws {
+        let doc = try parse(pdf([
+            [(40, "Debit Card Number: XXXX 1234")],
+            [(40, "Closing Balance: 59,549.50")],
+            [(40, "Date"), (120, "Description"), (330, "Withdrawal"), (420, "Deposit"), (500, "Balance")],
+            [(40, "15/04/2026"), (120, "THE COFFEE CLUB"), (330, "450.50"), (500, "9,549.50")],
+            [(40, "16/04/2026"), (120, "NEFT ACME SALARY"), (420, "50,000.00"), (500, "59,549.50")],
+        ]))
+        #expect(doc.isCreditCard == false)
+        #expect(doc.lines.map(\.date) == [20_260_415, 20_260_416])
+        #expect(doc.lines.map(\.amountCents) == [-45050, 5_000_000])
+        #expect(doc.lines.map(\.payee) == ["The Coffee Club", "Acme Salary"])
+        #expect(doc.validation.status == .passed)
+        #expect(doc.closingBalanceCents == 5_954_950)
+    }
+
+    @Test func readsACreditCardStatementPDF() throws {
+        let doc = try parse(pdf([
+            [(40, "Credit Card Statement")],
+            [(40, "Previous Balance: 1,000.00")],
+            [(40, "Purchases: 250.00")],
+            [(40, "Payments: 1,000.00")],
+            [(40, "Total Amount Due: 250.00")],
+            [(40, "Date"), (140, "Description"), (420, "Amount")],
+            [(40, "15/04/2026"), (140, "BOOK SHOP"), (420, "250.00")],
+            [(40, "16/04/2026"), (140, "THANK YOU"), (420, "1,000.00CR")],
+        ]))
+        #expect(doc.isCreditCard)
+        #expect(doc.lines.map(\.amountCents) == [-25000, 100_000])
+        #expect(doc.validation.status == .passed)
+        // What is owed is a negative balance in Actuali.
+        #expect(doc.openingBalanceCents == -100_000)
+        #expect(doc.closingBalanceCents == -25000)
     }
 }

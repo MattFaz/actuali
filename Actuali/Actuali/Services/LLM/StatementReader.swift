@@ -88,6 +88,16 @@ enum StatementReader {
             throw StatementPDFError.noTransactionsFound
         }
 
+        // The model reports balances as printed, and a card prints what is owed
+        // as a positive figure. In Actuali that is a negative balance.
+        if isCreditCard {
+            openingBalanceCents = openingBalanceCents.map(-)
+            closingBalanceCents = closingBalanceCents.map(-)
+            for index in allLines.indices {
+                allLines[index].runningBalanceCents = allLines[index].runningBalanceCents.map(-)
+            }
+        }
+
         StatementPDFParser.dropRepeatedReferences(&allLines)
         var validation = StatementPDFParser.validateBalances(allLines)
         if validation.status == .skipped,
@@ -116,8 +126,7 @@ enum StatementReader {
             closingBalanceCents: closingBalanceCents,
             isCreditCard: isCreditCard,
             lines: allLines,
-            validation: validation,
-            pageTexts: context.statementPageTexts
+            validation: validation
         )
         return ReadResult(
             document: document,
@@ -126,22 +135,34 @@ enum StatementReader {
         )
     }
 
+    /// Looser than the offline parser, which needs a year: statements that print
+    /// "03/14" or "14 Mar" are the ones that end up here.
+    private static func startsWithDate(_ line: String) -> Bool {
+        line.range(
+            of: #"^(\d{1,4}[-/.]\d{1,2}\b|\d{1,2}[-/.\s]+(MONTH)|(MONTH)[a-z]*\.?\s+\d{1,2}\b)"#
+                .replacingOccurrences(of: "MONTH", with: "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"),
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
+    }
+
     static func textChunks(from pages: [String], maxLines: Int = maxLinesPerTextChunk) -> [String] {
         var chunks: [String] = []
+        var header: [String] = []
         for page in pages {
             let lines = page.components(separatedBy: .newlines)
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
             guard !lines.isEmpty else { continue }
-            // Column names are printed once at the top of the page. Repeat them
-            // in every later chunk so the sign of an amount follows its column.
-            let header = Array(lines.prefix(3))
-            var index = 0
-            while index < lines.count {
-                let end = min(index + maxLines, lines.count)
-                let body = Array(lines[index..<end])
-                chunks.append((index == 0 ? body : header + body).joined(separator: "\n"))
-                index = end
+            // Column names are printed once, above the first row. Repeat them in
+            // later chunks so the sign of an amount follows its column, but never
+            // repeat a row: the model would extract it twice.
+            let columns = lines.firstIndex(where: startsWithDate).map { lines[..<$0].suffix(3) } ?? lines.prefix(3)
+            if !columns.isEmpty {
+                header = Array(columns)
+            }
+            for index in stride(from: 0, to: lines.count, by: maxLines) {
+                let body = Array(lines[index..<min(index + maxLines, lines.count)])
+                chunks.append((index == 0 && !columns.isEmpty ? body : header + body).joined(separator: "\n"))
             }
         }
         return chunks
@@ -164,7 +185,8 @@ enum StatementPrompt {
 
     Skip headers, footers, page numbers, reward point lines, and subtotal/grand-total rows. \
     Report opening_balance and closing_balance when clearly printed on the page (0 if absent), \
-    and has_opening_balance / has_closing_balance booleans accordingly.
+    and has_opening_balance / has_closing_balance booleans accordingly. \
+    On a credit card, give balances as the amount owed: positive when money is owed, negative when the card is in credit.
     """
 
     static func textPrompt(chunk: String, chunkIndex: Int, totalChunks: Int) throws -> AIPrompt {

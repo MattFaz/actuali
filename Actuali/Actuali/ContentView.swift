@@ -49,8 +49,6 @@ struct ContentView: View {
     }
 
     nonisolated static func isStatementPDF(url: URL) -> Bool {
-        guard url.isFileURL else { return false }
-        if url.pathExtension.lowercased() == "pdf" { return true }
         guard url.isFileURL else {
             return false
         }
@@ -136,6 +134,8 @@ struct ContentView: View {
                 if Self.isStatementPDF(url: url) {
                     if let staged = Self.stageIncomingPDF(url) {
                         notificationRouter.pendingStatement = IncomingStatement(url: staged)
+                    } else {
+                        budgetStore.error = StatementPDFError.unreadable.localizedDescription
                     }
                 } else if Self.opensAddTransaction(deepLink: url) {
                     notificationRouter.pendingAddTransaction = true
@@ -226,7 +226,7 @@ struct ContentView: View {
                     .environmentObject(budgetStore)
                 }
             }
-            .onChange(of: notificationRouter.pendingStatement) { _, statement in
+            .onChange(of: notificationRouter.pendingStatement, initial: true) { _, statement in
                 let newURL = statement?.url
                 if let previous = activeStatementURL, previous != newURL {
                     try? FileManager.default.removeItem(at: previous)

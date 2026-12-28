@@ -8565,10 +8565,10 @@ final class BudgetStore: ObservableObject {
 
     /// Cleared balance for one account — the figure reconciliation compares
     /// against the bank. Nil when no budget is open or the read fails.
-    func clearedBalance(accountId: String) async -> Int? {
+    func clearedBalance(accountId: String, through: Int = .max) async -> Int? {
         guard let database else { return nil }
         do {
-            return try await database.clearedBalance(accountId: accountId)
+            return try await database.clearedBalance(accountId: accountId, through: through)
         } catch {
             self.error = error.localizedDescription
             return nil
@@ -8772,6 +8772,7 @@ final class BudgetStore: ObservableObject {
 
         let toAdd = draft.missingInActuali.filter(\.shouldAdd).sorted { $0.line.date < $1.line.date }
         let prepared = try await syncClient.prepareRules()
+        var added = 0
         for item in toAdd {
             let tx = Transaction(
                 id: UUID().uuidString,
@@ -8793,13 +8794,10 @@ final class BudgetStore: ObservableObject {
                 importedPayee: item.line.rawDescription.isEmpty ? item.line.payee : item.line.rawDescription,
                 financialId: item.line.reference
             )
-            _ = try await syncClient.createTransaction(
-                tx,
-                applyRules: true,
-                prepared: prepared,
-                preserveCategory: false,
-                resolvePayeeName: true
-            )
+            // A rule can suppress the row, and its bank reference can already exist.
+            if case .inserted = try await syncClient.createTransaction(tx, prepared: prepared, resolvePayeeName: true) {
+                added += 1
+            }
         }
 
         let toDelete = draft.missingOnStatement
@@ -8812,7 +8810,7 @@ final class BudgetStore: ObservableObject {
         await refreshDataOnly()
         return StatementApplyResult(
             updated: updatedRows.count,
-            added: toAdd.count,
+            added: added,
             deleted: toDelete.count
         )
     }

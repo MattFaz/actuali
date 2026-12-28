@@ -3,7 +3,7 @@ import Foundation
 /// Pure, synchronous reconciliation engine comparing a parsed statement against
 /// an account's existing Actuali transactions.
 ///
-/// Rule: exact amount AND date within `±3` days is an exact 1:1 match.
+/// Rule: exact amount AND date within `matchDayRadius` days is a 1:1 match.
 /// Reconciled transactions stay locked as read-only matches so statement totals
 /// still tie out without mutating locked rows.
 struct StatementReconcileDraft: Sendable, Equatable {
@@ -37,7 +37,7 @@ struct StatementReconcileDraft: Sendable, Equatable {
     }
 
     var statement: StatementDocument
-    /// Existing rows in `[periodStart - 3d, periodEnd + 3d]` (non-tombstone).
+    /// Existing rows in `[periodStart - matchDayRadius, periodEnd + matchDayRadius]` (non-tombstone).
     var existingTransactions: [Transaction]
     /// Map of existing `transaction.id` -> bank `financial_id` when known.
     var existingFinancialIds: [String: String] = [:]
@@ -55,12 +55,16 @@ struct StatementReconcileDraft: Sendable, Equatable {
     /// Manual pairings preserved across refreshes: `statementLine.id -> transaction.id`.
     var manualPairs: [String: String] = [:]
 
-    /// Current cleared/total delta preview if `statement.closingBalanceCents` is known.
-    /// Compares projected balance change of applying selected actions against
-    /// the statement's stated closing balance relative to the account's current cleared balance.
+    /// The cleared balance Apply would leave, to compare with the statement's
+    /// closing balance. `currentClearedCents` must stop at `periodEnd`: later
+    /// cleared rows aren't on this statement. Matched rows dated after it are,
+    /// so they are added here.
     func projectedClearedBalance(currentClearedCents: Int) -> Int {
         var delta = 0
-        for pair in matched where pair.isIncluded && !pair.existing.cleared {
+        for pair in matched where pair.isIncluded && (!pair.existing.cleared || pair.existing.date > statement.periodEnd) {
+            delta += pair.existing.amount
+        }
+        for pair in alreadyReconciled where pair.existing.date > statement.periodEnd {
             delta += pair.existing.amount
         }
         for item in missingInActuali where item.shouldAdd {
@@ -194,7 +198,7 @@ enum StatementReconciler {
             recordPair(line: line, tx: tx, manual: false)
         }
 
-        // Pass 2: exact amount within ±3 days, greedy nearest-date first.
+        // Pass 2: exact amount within `matchDayRadius` days, greedy nearest-date first.
         // Build all candidate pairs so a closer match always wins across the whole statement.
         struct Candidate {
             var line: StatementLine
@@ -241,7 +245,7 @@ enum StatementReconciler {
             .map { StatementReconcileDraft.StatementOnlyItem(id: $0.id, line: $0) }
 
         // Unmatched Actuali rows strictly inside [periodStart, periodEnd] -> missing on statement.
-        // Rows from the ±3d buffer outside the statement period aren't flagged as missing.
+        // Rows from the buffer outside the statement period aren't flagged as missing.
         let missingOnStatement = liveExisting
             .filter {
                 !matchedTxIds.contains($0.id)

@@ -81,3 +81,5 @@ SmartInboxEvalTests checks which review task the model prioritizes using synthet
 RuleSuggestionEvalTests checks whether the model flags broad merchants and recognizes specialist payees using synthetic names and categories.
 
 PayeeCleanupEvalTests checks abbreviated merchant labels, store numbers and unknown merchants against synthetic payees.
+
+StatementReconcileEvalTests checks the dates, signed amounts, payees and opening and closing balances read from the text of synthetic statement pages.

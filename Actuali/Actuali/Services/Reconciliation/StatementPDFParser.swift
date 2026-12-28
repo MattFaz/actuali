@@ -58,8 +58,6 @@ struct StatementDocument: Sendable, Equatable {
     var isCreditCard: Bool
     var lines: [StatementLine]
     var validation: StatementValidation
-    /// Plain text per PDF page, retained in memory so AI fallback can reuse it.
-    var pageTexts: [String] = []
 }
 
 enum StatementPDFError: LocalizedError, Equatable {
@@ -217,8 +215,7 @@ enum StatementPDFParser {
         for line in lines {
             for item in line.items {
                 let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                let range = NSRange(text.startIndex..., in: text)
-                guard leadingDateRegex.firstMatch(in: text, range: range) != nil else { continue }
+                guard startsWithDate(text) else { continue }
                 let parts = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
                 guard parts.count >= 3 else { continue }
                 if parts[0] >= 1000 {
@@ -243,7 +240,6 @@ enum StatementPDFParser {
         lines: [PositionedLine],
         pageTexts: [String],
         dateOrder: StatementDateOrder? = nil,
-        numberFormat: ActualNumberFormat = .commaDot,
         locale: Locale = .current
     ) -> StatementDocument? {
         let hasTextLayer = pageTexts.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -300,8 +296,7 @@ enum StatementPDFParser {
                   let amountCents = resolveAmountCents(
                       row: row,
                       map: columnMap,
-                      isCreditCard: isCard,
-                      numberFormat: numberFormat
+                      isCreditCard: isCard
                   )
             else { continue }
 
@@ -309,7 +304,7 @@ enum StatementPDFParser {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let parsedNarration = parseNarration(rawDesc)
             let explicitRef = columnMap.ref.flatMap { usableColumnRef(cell(row, index: $0)) }
-            let balanceCents = columnMap.balance.flatMap { parseAmountCents(cell(row, index: $0), numberFormat: numberFormat) }
+            let balanceCents = columnMap.balance.flatMap { parseBalanceCents(cell(row, index: $0), isCreditCard: isCard) }
 
             parsedLines.append(StatementLine(
                 id: "stmt-\(idx)-\(date)-\(amountCents)",
@@ -326,11 +321,11 @@ enum StatementPDFParser {
 
         dropRepeatedReferences(&parsedLines)
         let validation: StatementValidation = isCard
-            ? validateCardTotals(parsedLines, figures: figures, numberFormat: numberFormat)
+            ? validateCardTotals(parsedLines, figures: figures)
             : validateBalances(parsedLines)
 
-        let openingCents = findOpeningBalance(in: figures, numberFormat: numberFormat)
-        let closingCents = findClosingBalance(in: figures, lines: parsedLines, order: validation.order, numberFormat: numberFormat)
+        let openingCents = findOpeningBalance(in: figures, isCreditCard: isCard)
+        let closingCents = findClosingBalance(in: figures, lines: parsedLines, order: validation.order, isCreditCard: isCard)
         let periodStart = parsedLines.map(\.date).min() ?? 0
         let periodEnd = parsedLines.map(\.date).max() ?? periodStart
 
@@ -341,8 +336,7 @@ enum StatementPDFParser {
             closingBalanceCents: closingCents,
             isCreditCard: isCard,
             lines: parsedLines,
-            validation: validation,
-            pageTexts: pageTexts
+            validation: validation
         )
     }
 
@@ -452,12 +446,12 @@ enum StatementPDFParser {
         options: [.caseInsensitive]
     )
 
+    private static func startsWithDate(_ text: String) -> Bool {
+        leadingDateRegex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
     static func isAnchorLine(_ line: PositionedLine, dateOrder: StatementDateOrder = .dmy) -> Bool {
-        line.items.contains { item in
-            let range = NSRange(item.text.startIndex..., in: item.text)
-            return leadingDateRegex.firstMatch(in: item.text, range: range) != nil
-                && parseDate(item.text, order: dateOrder) != nil
-        }
+        line.items.contains { startsWithDate($0.text) && parseDate($0.text, order: dateOrder) != nil }
     }
 
     static func isSummaryLine(_ line: PositionedLine) -> Bool {
@@ -534,8 +528,7 @@ enum StatementPDFParser {
             }
 
             let matchesAnchor = line.items.contains { item in
-                let range = NSRange(item.text.startIndex..., in: item.text)
-                guard leadingDateRegex.firstMatch(in: item.text, range: range) != nil,
+                guard startsWithDate(item.text),
                       parseDate(item.text, order: dateOrder) != nil else { return false }
                 if let dateBand {
                     return item.x >= dateBand.left - dateAlignment && item.x <= dateBand.right + dateAlignment
@@ -658,7 +651,7 @@ enum StatementPDFParser {
     // MARK: - Figures & Credit Card Detection
 
     private static let cardStatementRegex = try! NSRegularExpression(
-        pattern: #"credit\s*card|card\s*(account\s*)?(no\b|number)"#,
+        pattern: #"credit\s*card|(?<!debit\s)card\s*(account\s*)?(no\b|number)"#,
         options: [.caseInsensitive]
     )
 
@@ -670,7 +663,7 @@ enum StatementPDFParser {
     }
 
     private static let figureRegex = try! NSRegularExpression(
-        pattern: #"^([A-Za-z][A-Za-z\s&/().-]{2,40}?)\s*[:=-]?\s*((?:(?:INR|Rs\.?)\s*)?[₹$]?\s*\(?-?\d[\d,]*\.\d{2}\)?(?:\s*(?:Dr|Cr)\.?)?)$"#,
+        pattern: #"^([A-Za-z][A-Za-z\s&/().-]{2,40}?)\s*[:=-]?\s*((?:(?:INR|Rs\.?)\s*)?[₹$€£]?\s*\(?-?\d[\d.,]*[.,]\d{2}\)?(?:\s*(?:Dr|Cr)\.?)?)$"#,
         options: [.caseInsensitive]
     )
 
@@ -736,83 +729,42 @@ enum StatementPDFParser {
         return year * 10000 + month * 100 + day
     }
 
-    /// Parses an amount string directly into integer cents without floating-point rounding.
-    /// Supports `Dr`/`Cr`, `(123.45)`, Unicode minus, `Rs.`/`INR`/`₹`/`$`, and the
-    /// decimal/grouping convention defined by `numberFormat` (including Indian grouping).
-    static func parseAmountCents(
-        _ raw: String,
-        numberFormat: ActualNumberFormat = .commaDot
-    ) -> Int? {
-        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
+    /// A `Dr`/`Cr` marker, also when printed against the number ("500.00CR").
+    private static func drCrMarker(in text: String) -> Range<String.Index>? {
+        text.range(of: #"(?<![A-Za-z])(dr|cr)\b\.?"#, options: [.regularExpression, .caseInsensitive])
+    }
 
-        var negative = false
-        if let marker = text.firstMatch(of: #/(?i)(^|\s)(dr|cr)\b\.?/#) {
-            negative = marker.2.lowercased() == "dr"
-            text.removeSubrange(marker.range)
+    /// Parses a printed amount into signed cents. Reads `Dr`/`Cr`, `(123.45)` and
+    /// a minus on either side. The separators are the bank's, not the budget's,
+    /// so `AmountParser` works them out from the amount itself.
+    static func parseAmountCents(_ raw: String) -> Int? {
+        var text = raw.replacingOccurrences(of: "−", with: "-")
+        var negative = text.contains("-") || text.contains("(")
+        if let marker = drCrMarker(in: text) {
+            negative = negative || text[marker].lowercased().hasPrefix("d")
+            text.removeSubrange(marker)
         }
+        text.removeAll { $0.isWhitespace || $0 == "-" }
+        guard let amount = AmountParser.parse(text),
+              let cents = Transaction.cents(fromDollars: amount)
+        else { return nil }
+        return negative ? -cents : cents
+    }
 
-        text = text.replacingOccurrences(of: "−", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.hasPrefix("("), text.hasSuffix(")") {
-            negative = true
-            text = String(text.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        if text.hasPrefix("-") {
-            negative = true
-        }
-
-        // Strip currency markers before filtering digits so `Rs.` doesn't leave a stray dot.
-        text = text.replacingOccurrences(of: #"(?i)\b(inr|rs)\b\.?"#, with: " ", options: .regularExpression)
-        text = text.replacingOccurrences(of: "₹", with: " ").replacingOccurrences(of: "$", with: " ")
-
-        let decimal = Character(numberFormat.decimalSeparator)
-        let digitsOnly = String(text.compactMap { character -> Character? in
-            if character == decimal {
-                return "."
-            }
-            return character.isNumber ? character : nil
-        })
-        guard digitsOnly.contains(where: \.isNumber) else { return nil }
-
-        let parts = digitsOnly.split(separator: ".", omittingEmptySubsequences: false)
-        let wholeText: String
-        let fracText: String
-        if parts.count == 1 {
-            wholeText = String(parts[0])
-            fracText = "00"
-        } else {
-            let last = String(parts[parts.count - 1])
-            wholeText = parts.dropLast().joined()
-            fracText = last
-        }
-
-        guard let whole = Int(wholeText.isEmpty ? "0" : wholeText) else { return nil }
-        let paddedFrac = String((fracText + "00").prefix(2))
-        guard let centsPart = Int(paddedFrac) else { return nil }
-
-        // Check overflow defensively for garbage tokens (account numbers parsed as money).
-        let (scaled, overflow1) = whole.multipliedReportingOverflow(by: 100)
-        guard !overflow1 else { return nil }
-        var (total, overflow2) = scaled.addingReportingOverflow(centsPart)
-        guard !overflow2 else { return nil }
-
-        // Round half-up if 3+ decimal digits appeared.
-        if fracText.count > 2,
-           let third = fracText.dropFirst(2).first?.wholeNumberValue,
-           third >= 5 {
-            total += 1
-        }
-        return negative ? -total : total
+    /// A card statement prints what is owed as a plain figure. In Actuali that
+    /// is a negative balance.
+    private static func parseBalanceCents(_ raw: String, isCreditCard: Bool) -> Int? {
+        guard let cents = parseAmountCents(raw) else { return nil }
+        return isCreditCard && drCrMarker(in: raw) == nil ? -cents : cents
     }
 
     private static func resolveAmountCents(
         row: [String],
         map: ColumnMap,
-        isCreditCard: Bool,
-        numberFormat: ActualNumberFormat
+        isCreditCard: Bool
     ) -> Int? {
-        let debit = parseAmountCents(cell(row, index: map.debit), numberFormat: numberFormat).flatMap { $0 == 0 ? nil : $0 }
-        let credit = parseAmountCents(cell(row, index: map.credit), numberFormat: numberFormat).flatMap { $0 == 0 ? nil : $0 }
+        let debit = parseAmountCents(cell(row, index: map.debit)).flatMap { $0 == 0 ? nil : $0 }
+        let credit = parseAmountCents(cell(row, index: map.credit)).flatMap { $0 == 0 ? nil : $0 }
 
         if map.debit != nil || map.credit != nil {
             if let credit {
@@ -824,7 +776,7 @@ enum StatementPDFParser {
         }
 
         let amountText = cell(row, index: map.amount)
-        guard let amount = parseAmountCents(amountText, numberFormat: numberFormat), amount != 0 else { return nil }
+        guard let amount = parseAmountCents(amountText), amount != 0 else { return nil }
 
         let indicator = cell(row, index: map.drcr).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if indicator.hasPrefix("d") {
@@ -841,7 +793,7 @@ enum StatementPDFParser {
             if amountText.range(of: #"\d\s*d\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil {
                 return -abs(amount)
             }
-            if amountText.range(of: #"\b(cr|dr)\b"#, options: [.regularExpression, .caseInsensitive]) == nil {
+            if drCrMarker(in: amountText) == nil {
                 return -amount
             }
         }
@@ -875,58 +827,47 @@ enum StatementPDFParser {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return ("Unknown", nil) }
 
-        let tokens = trimmed.split(whereSeparator: { "/|\\,;:".contains($0) || $0.isWhitespace })
-            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        // Transfer rails join their fields with dashes ("UPI-NAME-VPA-IFSC-REF").
+        // Anywhere else a dash belongs to the name.
+        let isDashed = trimmed.range(
+            of: #"^(upi|imps|neft|rtgs|ach|nach)(\s+(dr|cr))?\s*-"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
+        let delimiters = isDashed ? "/|\\,;:-" : "/|\\,;:"
 
-        let utr = tokens.first { $0.count == 12 && $0.allSatisfy(\.isNumber) }
-
-        // Prefer a readable merchant token before falling back to VPA local part.
-        var candidate: String?
+        var name: String?
         var vpaFallback: String?
+        var utr: String?
 
-        for token in tokens {
-            let lower = token.lowercased()
-            if lower.count == 12, lower.allSatisfy(\.isNumber) {
-                continue
-            }
-            if lower.range(of: #"^[a-z]{4}0[a-z0-9]{6}$"#, options: .regularExpression) != nil {
-                continue
-            } // IFSC
-            if lower.range(of: #"^[\dx*]+$"#, options: .regularExpression) != nil {
-                continue
-            } // masked card/acct
-            if noiseTokens.contains(lower) || bankCodes.contains(lower) {
-                continue
-            }
-
-            // Bare account number dressed as VPA (`000000000@BANK000`) is not a payee.
-            if lower.range(of: #"^\d{6,}@[a-z]{2,}\d+$"#, options: .regularExpression) != nil {
-                continue
-            }
-
-            if let atIndex = token.firstIndex(of: "@"),
-               lower.range(of: #"^[a-z0-9][a-z0-9._-]*@[a-z][a-z0-9]+$"#, options: .regularExpression) != nil {
-                let local = String(token[..<atIndex])
-                if !local.allSatisfy(\.isNumber), vpaFallback == nil {
-                    vpaFallback = local.replacingOccurrences(of: ".", with: " ")
-                        .replacingOccurrences(of: "_", with: " ")
+        for field in trimmed.split(whereSeparator: { delimiters.contains($0) }) {
+            var words: [String] = []
+            for word in field.split(whereSeparator: \.isWhitespace).map(String.init) {
+                let lower = word.lowercased()
+                if lower.count == 12, lower.allSatisfy(\.isNumber) {
+                    utr = utr ?? word
+                } else if lower.range(of: #"^[a-z0-9][a-z0-9._-]*@[a-z][a-z0-9]+$"#, options: .regularExpression) != nil {
+                    let local = lower.prefix { $0 != "@" }
+                    if !local.allSatisfy(\.isNumber), vpaFallback == nil {
+                        vpaFallback = local.replacingOccurrences(of: "[._]", with: " ", options: .regularExpression)
+                    }
+                } else if lower.range(of: #"^([a-z]{4}0[a-z0-9]{6}|[\dx*]+)$"#, options: .regularExpression) == nil {
+                    // Not an IFSC code or a masked card or account number.
+                    words.append(word)
                 }
-                continue
             }
-
-            if token.contains(where: \.isLetter), candidate == nil {
-                candidate = token
+            // Bank jargon wraps a name. Inside one it is part of it ("Amazon Pay India").
+            let isNoise = { (word: String) in
+                noiseTokens.contains(word.lowercased()) || bankCodes.contains(word.lowercased())
+            }
+            let trimmedWords = words.drop(while: isNoise).reversed().drop(while: isNoise).reversed()
+            let candidate = trimmedWords.joined(separator: " ")
+            if name == nil, candidate.contains(where: \.isLetter) {
+                name = candidate
             }
         }
 
-        guard let chosen = (candidate ?? vpaFallback)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !chosen.isEmpty
-        else { return ("Unknown", utr) }
-        let display = chosen == chosen.uppercased() && chosen.count > 4
-            ? chosen.capitalized
-            : chosen
-        return (display, utr)
+        guard let chosen = name ?? vpaFallback else { return ("Unknown", utr) }
+        return (MerchantNormalizer.normalize(chosen), utr)
     }
 
     private static func usableColumnRef(_ value: String) -> String? {
@@ -1029,8 +970,7 @@ enum StatementPDFParser {
 
     static func validateCardTotals(
         _ lines: [StatementLine],
-        figures: [StatementFigure],
-        numberFormat: ActualNumberFormat = .commaDot
+        figures: [StatementFigure]
     ) -> StatementValidation {
         let spentPatterns = [#"^purchases?"#, #"^cash\s*advances?"#, #"^finance\s*charges?"#, #"^fees?"#]
         let paidPatterns = [#"^payments?"#]
@@ -1046,7 +986,7 @@ enum StatementPDFParser {
             var total = 0
             for figure in matched {
                 // Unlike india2actual's `?? 0`, surface unparseable totals explicitly.
-                guard let cents = parseAmountCents(figure.value, numberFormat: numberFormat) else {
+                guard let cents = parseAmountCents(figure.value) else {
                     parseIssues.append(String(
                         format: String(localized: "statement.issue.unparseableTotal"),
                         figure.label,
@@ -1143,21 +1083,21 @@ enum StatementPDFParser {
         )
     }
 
-    private static func findOpeningBalance(in figures: [StatementFigure], numberFormat: ActualNumberFormat) -> Int? {
+    private static func findOpeningBalance(in figures: [StatementFigure], isCreditCard: Bool) -> Int? {
         figures.first {
             $0.label.range(of: #"^(opening\s*balance|previous\s*balance|b\/f)"#, options: [.regularExpression, .caseInsensitive]) != nil
-        }.flatMap { parseAmountCents($0.value, numberFormat: numberFormat) }
+        }.flatMap { parseBalanceCents($0.value, isCreditCard: isCreditCard) }
     }
 
     private static func findClosingBalance(
         in figures: [StatementFigure],
         lines: [StatementLine],
         order: StatementOrder?,
-        numberFormat: ActualNumberFormat
+        isCreditCard: Bool
     ) -> Int? {
         if let printed = figures.first(where: {
             $0.label.range(of: #"^(closing\s*balance|total\s*amount\s*due|new\s*balance|statement\s*balance)"#, options: [.regularExpression, .caseInsensitive]) != nil
-        }).flatMap({ parseAmountCents($0.value, numberFormat: numberFormat) }) {
+        }).flatMap({ parseBalanceCents($0.value, isCreditCard: isCreditCard) }) {
             return printed
         }
         if order == .descending {

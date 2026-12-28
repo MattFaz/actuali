@@ -40,6 +40,41 @@ struct StatementReaderTests {
         #expect(lastLines.count == 13)
     }
 
+    @Test(arguments: ["04/%d/2026", "04/%d", "%d Apr", "Apr %d"])
+    func repeatsOnlyTheColumnNamesNeverATransaction(dateFormat: String) {
+        let rows = (10...29).map { String(format: dateFormat, $0) + " Shop 5.00" }
+        let first = (["My Bank", "Date Description Withdrawal"] + rows).joined(separator: "\n")
+        let second = rows.joined(separator: "\n")
+        let chunks = StatementReader.textChunks(from: [first, second], maxLines: 15)
+        let all = chunks.joined(separator: "\n").components(separatedBy: "\n")
+
+        #expect(all.count { $0.contains("Shop") } == rows.count * 2)
+        // Page two prints no column names, so it takes page one's.
+        #expect(chunks.allSatisfy { $0.contains("Date Description Withdrawal") })
+    }
+
+    @Test @MainActor func readsACardBalanceAsMoneyOwed() async throws {
+        let json = """
+        {
+          "is_credit_card": true,
+          "opening_balance": 100.00, "has_opening_balance": true,
+          "closing_balance": 150.00, "has_closing_balance": true,
+          "transactions": [
+            {"date": "2026-04-01", "payee": "Shop", "description": "Shop", "amount": -50.00,
+             "reference": "", "balance": 0, "has_balance": false}
+          ]
+        }
+        """
+        let context = AIContext(
+            access: AIDataAccess(feature: .statementReconcile),
+            provided: AIProvided(statementPageTexts: ["01/04/2026 Shop 50.00"]),
+            budget: StubBudgetData()
+        )
+        let document = try await StatementReader.read(context, with: CapturingClient(replyText: json) { _ in }).document
+        #expect(document.closingBalanceCents == -15000)
+        #expect(document.validation.status == .passed)
+    }
+
     @Test @MainActor func capsTextPagesSentToAI() async throws {
         let json = """
         {
