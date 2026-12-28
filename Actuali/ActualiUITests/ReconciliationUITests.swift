@@ -146,10 +146,12 @@ final class ReconciliationUITests: XCTestCase {
         _ = reconcileAtCurrentBalance(in: app)
 
         let lock = app.buttons["reconciliationBanner.lock"]
+        let pinnedFrame = lock.frame
         app.swipeUp()
-        XCTAssertTrue(lock.isHittable,
-                      "the pinned reconciliation banner keeps Lock transactions reachable while scrolled")
-        lock.tap()
+        XCTAssertEqual(lock.frame, pinnedFrame, "the banner should stay pinned while the register scrolls")
+        // Tap by coordinate: on iOS 27 `isHittable` is false for this button
+        // once a row is beneath the bar, though taps still land.
+        lock.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
         // Locking marks every cleared transaction reconciled (blue dot).
         let reconciled = app.buttons.matching(

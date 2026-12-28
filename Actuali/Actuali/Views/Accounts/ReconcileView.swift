@@ -310,6 +310,9 @@ struct ReconciliationBanner: View {
             }
         }
         .multilineTextAlignment(.center)
+        // Pinned, so it can't scroll away: uncapped, the largest text sizes
+        // fill the screen with the banner and leave no room for the register.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .fixedSize(horizontal: false, vertical: true)
         .padding(12)
         .frame(maxWidth: .infinity)
