@@ -13,6 +13,7 @@ struct AccountDetailView: View {
     @State private var breakdown: AccountBalanceBreakdown?
     @State private var showingBreakdown = false
     @State private var showingBillingCycle = false
+    @State private var showingCreditCardEditor = false
     @State private var showingLoanDetails = false
     @State private var showingLoanEditor = false
     @State private var showingLoanPlanner = false
@@ -739,7 +740,6 @@ struct AccountDetailView: View {
                     }
 
                     if !recentStatements.isEmpty {
-                        Divider()
                         ForEach(recentStatements) { statement in
                             let sStartStr = Transaction.formattedDate(from: statement.startDate.yyyymmdd, style: .abbreviated)
                             let sEndStr = Transaction.formattedDate(from: statement.endDate.yyyymmdd, style: .abbreviated)
@@ -1074,6 +1074,15 @@ struct AccountDetailView: View {
                 }
             }
             Section {
+                if !budgetStore.syncDetachedByRestore,
+                   budgetStore.activeCreditCardCycle(for: account.id) != nil {
+                    Button {
+                        showingCreditCardEditor = true
+                    } label: {
+                        Label(String(localized: "Edit Card"), systemImage: "creditcard")
+                    }
+                    .accessibilityIdentifier("accountDetails.editCard")
+                }
                 Button {
                     showingStatementReconcile = true
                 } label: {
@@ -1096,12 +1105,6 @@ struct AccountDetailView: View {
             loanSection
             depositSection
             notesSection.animation(AppAnimation.disclosure, value: hideNotes)
-            if let target = reconciliationTarget {
-                ReconciliationBanner(accountID: account.id, target: target) {
-                    reconciliationTarget = nil
-                }
-                .id(target)
-            }
             transactionSection
         }
         // The header sections (balance, billing cycle, note) are one or two rows
@@ -1109,6 +1112,19 @@ struct AccountDetailView: View {
         // screen. Tighter spacing top and between.
         .contentMargins(.top, 8, for: .scrollContent)
         .listSectionSpacing(.compact)
+        // Before `.onDemandSearch` so the iOS 18 fallback search bar opens
+        // above the banner, and outside `List` so Lock/Exit stay reachable
+        // while scrolling down the register.
+        .pinnedBar(edge: .top, fallback: AnyShapeStyle(Color(.systemGroupedBackground))) {
+            if let target = reconciliationTarget {
+                ReconciliationBanner(accountID: account.id, target: target) {
+                    reconciliationTarget = nil
+                }
+                .id(target)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+        }
         .readableWidth()
         // Before the sheets below, not after them: a sheet takes on the
         // refresh action of the view it is attached to, and then a swipe down
@@ -1187,6 +1203,12 @@ struct AccountDetailView: View {
                     month: BudgetMonthMath.currentMonth()
                 )
                 .environmentObject(budgetStore)
+            }
+        }
+        .sheet(isPresented: $showingCreditCardEditor) {
+            if let config = budgetStore.creditCardConfigs[account.id], !account.closed {
+                CreditCardEditorSheet(mode: .edit(accountId: account.id, config: config))
+                    .environmentObject(budgetStore)
             }
         }
         .sheet(isPresented: $showingDepositEditor) {

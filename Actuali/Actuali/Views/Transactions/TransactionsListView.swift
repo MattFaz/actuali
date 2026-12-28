@@ -448,8 +448,19 @@ struct TransactionGroupingToggle: View {
 }
 
 struct TransactionRow: View {
+    /// Matches actual-budget-tweaks' `dim-reconciled` opacity so settled rows
+    /// visually recede without losing legibility.
+    nonisolated static let reconciledOpacity = 0.45
+
+    /// Secondary text is already drawn at ~60%; dimming it again drops it below
+    /// readable contrast, so honour the user's contrast setting.
+    nonisolated static func rowOpacity(reconciled: Bool, contrast: ColorSchemeContrast) -> Double {
+        reconciled && contrast != .increased ? reconciledOpacity : 1
+    }
+
     @EnvironmentObject var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
+    @Environment(\.colorSchemeContrast) private var contrast
     let transaction: Transaction
     var showAccount: Bool = true
     var showDate: Bool = true
@@ -604,6 +615,7 @@ struct TransactionRow: View {
     }
 
     var body: some View {
+        let rowOpacity = Self.rowOpacity(reconciled: transaction.reconciled, contrast: contrast)
         HStack(spacing: 10) {
             if isSelectionMode {
                 // In the status dot's slot, not a column of its own: an extra
@@ -646,6 +658,7 @@ struct TransactionRow: View {
                         // changing the row's layout.
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
+                        .opacity(rowOpacity)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("transaction.status.\(transaction.id)")
@@ -662,6 +675,7 @@ struct TransactionRow: View {
                 // (split children under parents) keep their columns aligned.
                 ClearedIndicator(cleared: transaction.cleared, reconciled: transaction.reconciled)
                     .frame(width: 28, height: 28)
+                    .opacity(rowOpacity)
             }
             // Payee and amount share a line however tall either column gets:
             // centered, a wrapped account name pushed the payee down the row.
@@ -705,6 +719,7 @@ struct TransactionRow: View {
                     }
                 }
             }
+            .opacity(rowOpacity)
         }
         .padding(.vertical, 2)
         .onChange(of: isSelectionMode) { _, active in

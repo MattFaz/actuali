@@ -142,10 +142,16 @@ final class ReconciliationUITests: XCTestCase {
             )
         ).count, 0, "demo data starts with nothing reconciled")
 
-        // Submitting the prefilled cleared balance leaves the status above the register.
+        // Submitting the prefilled cleared balance pins the banner above the register.
         _ = reconcileAtCurrentBalance(in: app)
 
-        app.buttons["reconciliationBanner.lock"].tap()
+        let lock = app.buttons["reconciliationBanner.lock"]
+        let pinnedFrame = lock.frame
+        app.swipeUp()
+        XCTAssertEqual(lock.frame, pinnedFrame, "the banner should stay pinned while the register scrolls")
+        // Tap by coordinate: on iOS 27 `isHittable` is false for this button
+        // once a row is beneath the bar, though taps still land.
+        lock.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
         // Locking marks every cleared transaction reconciled (blue dot).
         let reconciled = app.buttons.matching(
