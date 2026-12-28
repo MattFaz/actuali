@@ -184,7 +184,8 @@ extension WidgetSnapshot {
         }
         snapshot.amountFormat = amountFormat
         snapshot.payday = Self.nextPayday(
-            schedules: schedules, statuses: scheduleStatuses, activeAccountIds: activeAccountIds, onOrAfter: todayKey
+            schedules: schedules, statuses: scheduleStatuses, activeAccountIds: activeAccountIds,
+            transferPayeeIds: Set(payees.filter { $0.transferAccountId != nil }.map(\.id)), onOrAfter: todayKey
         )
         snapshot.netWorthChangeThisMonth = Self.netWorthChange(
             transactions, accountIds: activeAccountIds, month: month
@@ -372,14 +373,19 @@ extension WidgetSnapshot {
     /// The earliest income schedule (a positive amount) due on or after
     /// `onOrAfter` (YYYYMMDD), from the same schedules the bill list uses.
     /// A missed paycheck dated earlier is not a payday still to come.
+    /// Transfer schedules (payee in `transferPayeeIds`) are excluded: a
+    /// transfer's positive leg, such as a card payment seen from the card,
+    /// is money moving between accounts, not income.
     private static func nextPayday(
         schedules: [ScheduleSummary],
         statuses: [String: ScheduleStatus],
         activeAccountIds: Set<String>,
+        transferPayeeIds: Set<String>,
         onOrAfter: Int
     ) -> WidgetPayday? {
         schedules
             .filter { $0.postAmount > 0 && isListed($0, statuses: statuses, activeAccountIds: activeAccountIds) }
+            .filter { $0.payeeId.map(transferPayeeIds.contains) != true }
             .compactMap { schedule -> WidgetPayday? in
                 guard let date = schedule.nextDate, let accountId = schedule.accountId else { return nil }
                 return WidgetPayday(day: date.day, month: date.month, year: date.year, accountId: accountId)
