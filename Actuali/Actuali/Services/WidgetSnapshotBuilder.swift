@@ -184,7 +184,13 @@ extension WidgetSnapshot {
         }
         snapshot.amountFormat = amountFormat
         snapshot.payday = Self.nextPayday(
-            schedules: schedules, statuses: scheduleStatuses, activeAccountIds: activeAccountIds, onOrAfter: todayKey
+            schedules: schedules, statuses: scheduleStatuses, activeAccountIds: activeAccountIds,
+            transferPartners: Dictionary(
+                payees.compactMap { payee in payee.transferAccountId.map { (payee.id, $0) } },
+                uniquingKeysWith: { first, _ in first }
+            ),
+            offBudgetAccountIds: Set(accounts.filter(\.offBudget).map(\.id)),
+            onOrAfter: todayKey
         )
         snapshot.netWorthChangeThisMonth = Self.netWorthChange(
             transactions, accountIds: activeAccountIds, month: month
@@ -372,14 +378,25 @@ extension WidgetSnapshot {
     /// The earliest income schedule (a positive amount) due on or after
     /// `onOrAfter` (YYYYMMDD), from the same schedules the bill list uses.
     /// A missed paycheck dated earlier is not a payday still to come.
+    /// A transfer's positive leg, such as a card payment seen from the card,
+    /// is income only when it brings money into the budget from an off-budget
+    /// account. `transferPartners` maps a transfer payee to its account.
     private static func nextPayday(
         schedules: [ScheduleSummary],
         statuses: [String: ScheduleStatus],
         activeAccountIds: Set<String>,
+        transferPartners: [String: String],
+        offBudgetAccountIds: Set<String>,
         onOrAfter: Int
     ) -> WidgetPayday? {
         schedules
             .filter { $0.postAmount > 0 && isListed($0, statuses: statuses, activeAccountIds: activeAccountIds) }
+            .filter { schedule in
+                guard let partner = schedule.payeeId.flatMap({ transferPartners[$0] }) else { return true }
+                return BudgetStore.transferLegTakesCategory(
+                    leg: schedule.accountId, partner: partner, offBudgetAccountIds: offBudgetAccountIds
+                )
+            }
             .compactMap { schedule -> WidgetPayday? in
                 guard let date = schedule.nextDate, let accountId = schedule.accountId else { return nil }
                 return WidgetPayday(day: date.day, month: date.month, year: date.year, accountId: accountId)
