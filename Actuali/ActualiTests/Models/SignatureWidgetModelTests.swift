@@ -410,6 +410,9 @@ struct SignatureWidgetModelTests {
     private let card = Account(id: "card", name: "Card", type: .credit, offBudget: false, closed: false, sortOrder: 3, balance: 0)
     /// Checking's transfer payee, as a card payment scheduled from the card sees it.
     private let checkingTransfer = Payee(id: "transfer-a1", name: "Checking", transferAccountId: "a1")
+    private let holding = Account(id: "holding", name: "Holding", type: .savings, offBudget: true, closed: false, sortOrder: 4, balance: 0)
+    private let loan = Account(id: "loan", name: "Loan", type: .debt, offBudget: true, closed: false, sortOrder: 5, balance: 0)
+    private let holdingTransfer = Payee(id: "transfer-holding", name: "Holding", transferAccountId: "holding")
     private let employer = Payee(id: "employer", name: "Employer", transferAccountId: nil)
 
     private func made(
@@ -417,8 +420,8 @@ struct SignatureWidgetModelTests {
     ) -> WidgetSnapshot {
         WidgetSnapshot.make(
             from: [], month: "2026-12", balancesHidden: false, generatedAt: date(2026, 12, 7),
-            format: { "$\($0)" }, accounts: [checking, closed, card], schedules: schedules, scheduleStatuses: statuses,
-            payees: [checkingTransfer, employer], transactions: transactions,
+            format: { "$\($0)" }, accounts: [checking, closed, card, holding, loan], schedules: schedules, scheduleStatuses: statuses,
+            payees: [checkingTransfer, holdingTransfer, employer], transactions: transactions,
             amountFormat: WidgetAmountFormat(currencyCode: "USD", numberFormat: "comma-dot", hideDecimalPlaces: false)
         )
     }
@@ -465,6 +468,19 @@ struct SignatureWidgetModelTests {
     @Test func onlyATransferIntoAnAccountMeansNoPayday() {
         let snapshot = made(schedules: [
             schedule("card-payment", amount: 12853, day: 8, accountId: "card", payeeId: "transfer-a1"),
+        ])
+        #expect(snapshot.payday == nil)
+    }
+
+    @Test func aTransferFromAnOffBudgetAccountIntoTheBudgetIsAPayday() {
+        let snapshot = made(schedules: [schedule("pay", amount: 5000, day: 8, payeeId: "transfer-holding")])
+        #expect(snapshot.payday == WidgetPayday(day: 8, month: 12, year: 2026, accountId: "a1"))
+    }
+
+    @Test(arguments: ["transfer-a1", "transfer-holding"])
+    func aTransferIntoAnOffBudgetAccountIsNotAPayday(payeeId: String) {
+        let snapshot = made(schedules: [
+            schedule("loan-payment", amount: 5000, day: 8, accountId: "loan", payeeId: payeeId),
         ])
         #expect(snapshot.payday == nil)
     }
