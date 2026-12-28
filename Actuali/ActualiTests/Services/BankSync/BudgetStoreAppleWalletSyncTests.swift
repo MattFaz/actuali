@@ -4,67 +4,6 @@ import Synchronization
 import Testing
 @testable import Actuali
 
-/// Holds a bank-link mutation at the migration await so a budget switch can
-/// be tested deterministically.
-private actor BankSyncMigrationGate {
-    private var hasStarted = false
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
-    private var resumeContinuation: CheckedContinuation<Void, Never>?
-
-    func pause() async {
-        hasStarted = true
-        let waiters = startWaiters
-        startWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-        await withCheckedContinuation { resumeContinuation = $0 }
-    }
-
-    func waitUntilStarted() async {
-        guard !hasStarted else { return }
-        await withCheckedContinuation { startWaiters.append($0) }
-    }
-
-    func resume() {
-        resumeContinuation?.resume()
-        resumeContinuation = nil
-    }
-}
-
-/// Counts how often a sync asks Wallet for its accounts.
-private final class CountingWalletStore: AppleWalletReading {
-    let base: StubWalletStore
-    private let calls = Mutex(0)
-
-    init(base: StubWalletStore) {
-        self.base = base
-    }
-
-    var accountCalls: Int {
-        calls.withLock { $0 }
-    }
-
-    func availability() async -> AppleWalletAvailability {
-        await base.availability()
-    }
-
-    func requestAccess() async throws -> Bool {
-        try await base.requestAccess()
-    }
-
-    func accounts() async throws -> [AppleWalletAccount] {
-        calls.withLock { $0 += 1 }
-        return try await base.accounts()
-    }
-
-    func transactions(accountId: String, sinceDay: Int) async throws -> [AppleWalletTransaction] {
-        try await base.transactions(accountId: accountId, sinceDay: sinceDay)
-    }
-
-    func setBackgroundDelivery(enabled: Bool) -> Bool {
-        base.setBackgroundDelivery(enabled: enabled)
-    }
-}
-
 @MainActor
 struct BudgetStoreAppleWalletSyncTests {
     private static let accountId = "acct-card"
@@ -741,7 +680,7 @@ struct BudgetStoreAppleWalletSyncTests {
             """, arguments: [externalAccountId, accountId])
         }
         let markerData = try JSONEncoder().encode([
-            DeviceBankSyncLink(budgetFileId: "wallet-cloud-tests", link: expectedLink),
+            expectedLink,
         ])
         defaults.set(markerData, forKey: "deviceBankSyncUnlinks_wallet-cloud-tests")
 
@@ -782,7 +721,7 @@ struct BudgetStoreAppleWalletSyncTests {
             """)
         }
         let markerData = try JSONEncoder().encode([
-            DeviceBankSyncLink(budgetFileId: "wallet-cloud-tests", link: expectedLink),
+            expectedLink,
         ])
         defaults.set(markerData, forKey: "deviceBankSyncUnlinks_wallet-cloud-tests")
 
@@ -1126,14 +1065,11 @@ struct BudgetStoreAppleWalletSyncTests {
             == Self.externalAccountId)
         #expect(defaults.object(forKey: "appleWalletLinks_wallet-tests") == nil)
         let savedData = try #require(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests"))
-        #expect(try JSONDecoder().decode([DeviceBankSyncLink].self, from: savedData) == [
-            DeviceBankSyncLink(
-                budgetFileId: "wallet-cloud-tests",
-                link: ExpectedBankSyncLink(
-                    accountId: Self.accountId,
-                    externalAccountId: Self.externalAccountId,
-                    source: BankSyncSource.financeKit.rawValue
-                )
+        #expect(try JSONDecoder().decode([ExpectedBankSyncLink].self, from: savedData) == [
+            ExpectedBankSyncLink(
+                accountId: Self.accountId,
+                externalAccountId: Self.externalAccountId,
+                source: BankSyncSource.financeKit.rawValue
             ),
         ])
         #expect(try await database.fetchBankSyncLocalLinks() == [ExpectedBankSyncLink(
@@ -1174,7 +1110,7 @@ struct BudgetStoreAppleWalletSyncTests {
         )])
         #expect(defaults.object(forKey: "appleWalletLinks_wallet-tests") == nil)
         let durableData = try #require(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests"))
-        let durableLinks = try JSONDecoder().decode([DeviceBankSyncLink].self, from: durableData)
+        let durableLinks = try JSONDecoder().decode([ExpectedBankSyncLink].self, from: durableData)
         #expect(Set(durableLinks.map(\.accountId)) == [Self.accountId, missingAccountId])
         #expect(!durableLinks.contains { $0.accountId == tombstonedAccountId })
 
@@ -1225,8 +1161,8 @@ struct BudgetStoreAppleWalletSyncTests {
         #expect(try await database.fetchBankSyncLocalLinks() == [sqliteLink])
         #expect(defaults.object(forKey: "appleWalletLinks_wallet-tests") == nil)
         let saved = try #require(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests"))
-        let durable = try JSONDecoder().decode([DeviceBankSyncLink].self, from: saved)
-        #expect(durable.map(\.expectedLink) == [sqliteLink])
+        let durable = try JSONDecoder().decode([ExpectedBankSyncLink].self, from: saved)
+        #expect(durable == [sqliteLink])
     }
 
     @Test func tombstonedAccountDropsItsSavedWalletLink() async throws {
@@ -1234,16 +1170,17 @@ struct BudgetStoreAppleWalletSyncTests {
         defer { cleanup(url) }
         let store = try await makeStore(database: database, walletStore: appleCard())
         let defaults = try walletDefaults(for: url)
+        let accountId = Self.accountId
         #expect(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests") != nil)
 
         try await database.dbQueueForTesting.write { db in
             try db.execute(
                 sql: "UPDATE accounts SET tombstone = 1 WHERE id = ?",
-                arguments: [Self.accountId]
+                arguments: [accountId]
             )
             try db.execute(
                 sql: "DELETE FROM bank_sync_local_links WHERE account_id = ?",
-                arguments: [Self.accountId]
+                arguments: [accountId]
             )
         }
 
@@ -1356,7 +1293,7 @@ struct BudgetStoreAppleWalletSyncTests {
             """, arguments: [externalAccountId, accountId])
         }
         let unlinkMarker = try JSONEncoder().encode([
-            DeviceBankSyncLink(budgetFileId: "wallet-cloud-tests", link: previousLink),
+            previousLink,
         ])
         defaults.set(unlinkMarker, forKey: "deviceBankSyncUnlinks_wallet-cloud-tests")
 
@@ -1416,15 +1353,21 @@ struct BudgetStoreAppleWalletSyncTests {
         defer { cleanup(url) }
         let store = try await makeStore(database: database, walletStore: appleCard())
         let defaults = try walletDefaults(for: url)
-        let gate = BankSyncMigrationGate()
-        store.bankSyncMigrationForTesting = { await gate.pause() }
+        // Only a migration with something to move suspends.
+        defaults.set([Self.accountId: Self.externalAccountId], forKey: "appleWalletLinks_wallet-tests")
+        let migrationStarted = Gate()
+        let resume = Gate()
+        store.bankSyncMigrationForTesting = {
+            migrationStarted.open()
+            await resume.wait()
+        }
 
         let unlink = Task {
             try await store.unlinkBankAccount(accountId: Self.accountId)
         }
-        await gate.waitUntilStarted()
+        await migrationStarted.wait()
         store.openBudgetIdForTesting("another-budget")
-        await gate.resume()
+        resume.open()
 
         await #expect(throws: CancellationError.self) {
             try await unlink.value
@@ -1442,8 +1385,21 @@ struct BudgetStoreAppleWalletSyncTests {
         defer { cleanup(url) }
         let store = try await makeStore(database: database, walletStore: appleCard(), linked: false)
         let defaults = try walletDefaults(for: url)
-        let gate = BankSyncMigrationGate()
-        store.bankSyncMigrationForTesting = { await gate.pause() }
+        // Only a migration with something to move suspends. A deleted
+        // account's link does that without saving anything.
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: """
+            INSERT INTO accounts (id, name, type, offbudget, closed, tombstone, sort_order)
+            VALUES ('acct-deleted', 'Deleted Card', 'credit', 0, 0, 1, 2)
+            """)
+        }
+        defaults.set(["acct-deleted": "deleted-wallet-id"], forKey: "appleWalletLinks_wallet-tests")
+        let migrationStarted = Gate()
+        let resume = Gate()
+        store.bankSyncMigrationForTesting = {
+            migrationStarted.open()
+            await resume.wait()
+        }
         let remote = AppleWalletAccount(
             id: Self.externalAccountId,
             name: "Apple Card",
@@ -1454,9 +1410,9 @@ struct BudgetStoreAppleWalletSyncTests {
         let link = Task {
             try await store.linkBankAccount(accountId: Self.accountId, to: remote)
         }
-        await gate.waitUntilStarted()
+        await migrationStarted.wait()
         store.openBudgetIdForTesting("another-budget")
-        await gate.resume()
+        resume.open()
 
         await #expect(throws: CancellationError.self) {
             try await link.value
@@ -1470,13 +1426,17 @@ struct BudgetStoreAppleWalletSyncTests {
         defer { cleanup(url) }
         let store = try await makeStore(database: database, walletStore: appleCard())
         let defaults = try walletDefaults(for: url)
-        let gate = BankSyncMigrationGate()
-        store.bankSyncUnlinkMarkerWrittenForTesting = { await gate.pause() }
+        let markerWritten = Gate()
+        let resume = Gate()
+        store.bankSyncUnlinkMarkerWrittenForTesting = {
+            markerWritten.open()
+            await resume.wait()
+        }
 
         let unlink = Task {
             try await store.unlinkBankAccount(accountId: Self.accountId)
         }
-        await gate.waitUntilStarted()
+        await markerWritten.wait()
 
         // A fresh store models launch after the unlink marker landed but before
         // the SQLite mirror could be deleted.
@@ -1492,7 +1452,7 @@ struct BudgetStoreAppleWalletSyncTests {
         #expect(recoveredStore.bankSyncAccount(forAccountId: Self.accountId) == nil)
         #expect(defaults.data(forKey: "deviceBankSyncLinks_wallet-cloud-tests") == nil)
 
-        await gate.resume()
+        resume.open()
         try await unlink.value
         #expect(store.bankSyncAccount(forAccountId: Self.accountId) == nil)
         #expect(defaults.data(forKey: "deviceBankSyncUnlinks_wallet-cloud-tests") != nil)
@@ -1547,7 +1507,7 @@ struct BudgetStoreAppleWalletSyncTests {
             source: BankSyncSource.financeKit.rawValue
         )
         let savedLinkData = try JSONEncoder().encode([
-            DeviceBankSyncLink(budgetFileId: "wallet-cloud-tests", link: expectedLink),
+            expectedLink,
         ])
         defaults.set(savedLinkData, forKey: "deviceBankSyncLinks_wallet-cloud-tests")
 

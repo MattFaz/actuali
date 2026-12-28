@@ -52,3 +52,38 @@ struct StubWalletStore: AppleWalletReading {
         return true
     }
 }
+
+/// Counts how often a sync asks Wallet for its accounts.
+final class CountingWalletStore: AppleWalletReading {
+    let base: StubWalletStore
+    private let calls = Mutex(0)
+
+    init(base: StubWalletStore) {
+        self.base = base
+    }
+
+    var accountCalls: Int {
+        calls.withLock { $0 }
+    }
+
+    func availability() async -> AppleWalletAvailability {
+        await base.availability()
+    }
+
+    func requestAccess() async throws -> Bool {
+        try await base.requestAccess()
+    }
+
+    func accounts() async throws -> [AppleWalletAccount] {
+        calls.withLock { $0 += 1 }
+        return try await base.accounts()
+    }
+
+    func transactions(accountId: String, sinceDay: Int) async throws -> [AppleWalletTransaction] {
+        try await base.transactions(accountId: accountId, sinceDay: sinceDay)
+    }
+
+    func setBackgroundDelivery(enabled: Bool) -> Bool {
+        base.setBackgroundDelivery(enabled: enabled)
+    }
+}

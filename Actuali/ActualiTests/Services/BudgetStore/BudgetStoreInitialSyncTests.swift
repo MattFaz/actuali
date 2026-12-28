@@ -6,41 +6,6 @@ import Synchronization
 import Testing
 @testable import Actuali
 
-/// Counts how often initial download enumerates Wallet accounts.
-private final class CountingInitialSyncWalletStore: AppleWalletReading {
-    private let base: StubWalletStore
-    private let calls = Mutex(0)
-
-    init(base: StubWalletStore) {
-        self.base = base
-    }
-
-    var accountReadCount: Int {
-        calls.withLock { $0 }
-    }
-
-    func availability() async -> AppleWalletAvailability {
-        await base.availability()
-    }
-
-    func requestAccess() async throws -> Bool {
-        try await base.requestAccess()
-    }
-
-    func accounts() async throws -> [AppleWalletAccount] {
-        calls.withLock { $0 += 1 }
-        return try await base.accounts()
-    }
-
-    func transactions(accountId: String, sinceDay: Int) async throws -> [AppleWalletTransaction] {
-        try await base.transactions(accountId: accountId, sinceDay: sinceDay)
-    }
-
-    func setBackgroundDelivery(enabled: Bool) -> Bool {
-        base.setBackgroundDelivery(enabled: enabled)
-    }
-}
-
 /// GH #126: a first-time setup downloaded the budget, showed the snapshot's
 /// balances, and then just sat there — nothing synced until the user
 /// pull-to-refreshed or backgrounded and reopened the app, and nothing on
@@ -201,7 +166,7 @@ struct BudgetStoreInitialSyncTests {
             institutionName: "Apple",
             balanceCents: nil
         )
-        let walletStore = CountingInitialSyncWalletStore(
+        let walletStore = CountingWalletStore(
             base: StubWalletStore(
                 accountsValue: [walletAccount],
                 transactionsByAccount: [:]
@@ -222,7 +187,7 @@ struct BudgetStoreInitialSyncTests {
 
         #expect(store.error == nil)
         #expect(store.bankSyncAccount(forAccountId: accountId)?.externalAccountId == externalAccountId)
-        #expect(walletStore.accountReadCount == 1)
+        #expect(walletStore.accountCalls == 1)
 
         let importedDatabase = try BudgetDatabase(path: manager.databasePath(for: budgetId))
         #expect(try await importedDatabase.fetchBankSyncLocalLinks() == [ExpectedBankSyncLink(
@@ -231,7 +196,7 @@ struct BudgetStoreInitialSyncTests {
             source: BankSyncSource.financeKit.rawValue
         )])
         let saved = try #require(defaults.data(forKey: "deviceBankSyncLinks_\(remoteBudget.id)"))
-        #expect(try JSONDecoder().decode([DeviceBankSyncLink].self, from: saved).count == 1)
+        #expect(try JSONDecoder().decode([ExpectedBankSyncLink].self, from: saved).count == 1)
     }
 
     @Test func walletLinkRestoredDuringCatchUpIsRefreshedOnlyOnce() async throws {
@@ -287,7 +252,7 @@ struct BudgetStoreInitialSyncTests {
             ))
         }
 
-        let walletStore = CountingInitialSyncWalletStore(
+        let walletStore = CountingWalletStore(
             base: StubWalletStore(
                 accountsValue: [AppleWalletAccount(
                     id: externalAccountId,
@@ -333,7 +298,7 @@ struct BudgetStoreInitialSyncTests {
 
         #expect(store.error == nil)
         #expect(store.bankSyncAccount(forAccountId: accountId)?.externalAccountId == externalAccountId)
-        #expect(walletStore.accountReadCount == 1)
+        #expect(walletStore.accountCalls == 1)
         await store.closeBudgetConnectionsForTesting()
     }
 
@@ -376,7 +341,7 @@ struct BudgetStoreInitialSyncTests {
             budgetId: firstBudgetId,
             cloudFileId: firstCloudFileId
         )
-        let walletStore = CountingInitialSyncWalletStore(
+        let walletStore = CountingWalletStore(
             base: StubWalletStore(
                 accountsValue: [AppleWalletAccount(
                     id: externalAccountId,
@@ -414,7 +379,7 @@ struct BudgetStoreInitialSyncTests {
         resumeFetch.open()
         await syncing.value
 
-        #expect(walletStore.accountReadCount == 0)
+        #expect(walletStore.accountCalls == 0)
         await store.closeBudgetConnectionsForTesting()
     }
 

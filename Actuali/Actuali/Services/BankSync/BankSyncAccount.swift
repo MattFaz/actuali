@@ -12,34 +12,12 @@ enum BankSyncSource: String, Sendable, Equatable {
     case financeKit
 }
 
-struct ExpectedBankSyncLink: Sendable, Equatable {
+/// `Codable` because Wallet links are also saved in UserDefaults, which
+/// outlives a replaced budget file.
+struct ExpectedBankSyncLink: Codable, Sendable, Equatable {
     let accountId: String
     let externalAccountId: String
     let source: String
-}
-
-/// FinanceKit's device-only identity, scoped to the stable Actual cloud file
-/// rather than the replaceable local SQLite file.
-struct DeviceBankSyncLink: Codable, Sendable, Equatable {
-    let budgetFileId: String
-    let accountId: String
-    let externalAccountId: String
-    let source: String
-
-    init(budgetFileId: String, link: ExpectedBankSyncLink) {
-        self.budgetFileId = budgetFileId
-        accountId = link.accountId
-        externalAccountId = link.externalAccountId
-        source = link.source
-    }
-
-    var expectedLink: ExpectedBankSyncLink {
-        ExpectedBankSyncLink(
-            accountId: accountId,
-            externalAccountId: externalAccountId,
-            source: source
-        )
-    }
 }
 
 /// An account wired up to a bank feed: the budget's account plus the
