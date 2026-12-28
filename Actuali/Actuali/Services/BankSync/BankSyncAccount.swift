@@ -12,7 +12,9 @@ enum BankSyncSource: String, Sendable, Equatable {
     case financeKit
 }
 
-struct ExpectedBankSyncLink: Sendable, Equatable {
+/// `Codable` because Wallet links are also saved in UserDefaults, which
+/// outlives a replaced budget file.
+struct ExpectedBankSyncLink: Codable, Sendable, Equatable {
     let accountId: String
     let externalAccountId: String
     let source: String
