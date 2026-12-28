@@ -27,6 +27,7 @@ enum StatementReader {
         var totalOutput = 0
         var totalCost: Double?
         var pagesProcessed = 0
+        var pagesSkipped = 0
 
         func accumulate(_ usage: LLMUsage) {
             totalInput += usage.inputTokens
@@ -38,6 +39,7 @@ enum StatementReader {
 
         if !context.statementPageTexts.isEmpty {
             let pages = Array(context.statementPageTexts.prefix(maxTextPages))
+            pagesSkipped = context.statementPageTexts.count - pages.count
             let chunks = textChunks(from: pages, maxLines: maxLinesPerTextChunk)
             for (index, chunk) in chunks.enumerated() {
                 try Task.checkCancellation()
@@ -97,6 +99,12 @@ enum StatementReader {
            ) {
             validation = openCloseCheck
         }
+        if pagesSkipped > 0 {
+            validation.issues.insert(
+                String(format: String(localized: "statement.issue.pagesSkipped"), Int64(pagesSkipped)),
+                at: 0
+            )
+        }
 
         let periodStart = allLines.map(\.date).min() ?? 0
         let periodEnd = allLines.map(\.date).max() ?? periodStart
@@ -125,10 +133,14 @@ enum StatementReader {
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
             guard !lines.isEmpty else { continue }
+            // Column names are printed once at the top of the page. Repeat them
+            // in every later chunk so the sign of an amount follows its column.
+            let header = Array(lines.prefix(3))
             var index = 0
             while index < lines.count {
                 let end = min(index + maxLines, lines.count)
-                chunks.append(lines[index..<end].joined(separator: "\n"))
+                let body = Array(lines[index..<end])
+                chunks.append((index == 0 ? body : header + body).joined(separator: "\n"))
                 index = end
             }
         }

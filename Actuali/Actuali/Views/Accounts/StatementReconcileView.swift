@@ -613,7 +613,7 @@ struct StatementReconcileView: View {
                     pageTexts: pageTexts,
                     numberFormat: budgetStore.numberFormat
                 ) {
-                    await prepareDraft(with: doc)
+                    try await prepareDraft(with: doc)
                     if doc.validation.status == .failed {
                         phase = .needsAI(
                             reason: doc.validation.issues.joined(separator: "\n"),
@@ -644,11 +644,13 @@ struct StatementReconcileView: View {
             let client = try llmSettings.makeClient(for: .statementReconcile, provider: provider)
             let hasText = cachedPageTexts.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             let provided: AIProvided
+            var skippedImagePages = 0
             if hasText {
                 provided = AIProvided(statementPageTexts: cachedPageTexts)
             } else {
-                let images = try await StatementPDFParser.renderPages(url: url, password: password.isEmpty ? nil : password)
-                provided = AIProvided(statementImages: images)
+                let rendered = try await StatementPDFParser.renderPages(url: url, password: password.isEmpty ? nil : password)
+                skippedImagePages = max(0, rendered.totalPages - rendered.images.count)
+                provided = AIProvided(statementImages: rendered.images)
             }
             try Task.checkCancellation()
             let context = AIContext(
@@ -656,11 +658,17 @@ struct StatementReconcileView: View {
                 provided: provided,
                 budget: budgetStore
             )
-            let readResult = try await StatementReader.read(context, with: client)
+            var readResult = try await StatementReader.read(context, with: client)
+            if skippedImagePages > 0 {
+                readResult.document.validation.issues.insert(
+                    String(format: String(localized: "statement.issue.pagesSkipped"), Int64(skippedImagePages)),
+                    at: 0
+                )
+            }
             try Task.checkCancellation()
             LLMUsageLog(feature: .statementReconcile, provider: provider)
                 .record(readResult.usage, uses: readResult.pagesProcessed)
-            await prepareDraft(with: readResult.document)
+            try await prepareDraft(with: readResult.document)
             phase = .reviewing
         } catch is CancellationError {
             return
@@ -670,8 +678,8 @@ struct StatementReconcileView: View {
         }
     }
 
-    private func prepareDraft(with document: StatementDocument) async {
-        let window = await budgetStore.fetchStatementReconcileWindow(accountId: account.id, statement: document)
+    private func prepareDraft(with document: StatementDocument) async throws {
+        let window = try await budgetStore.fetchStatementReconcileWindow(accountId: account.id, statement: document)
         currentClearedBalance = await budgetStore.clearedBalance(accountId: account.id) ?? 0
         var newDraft = StatementReconcileDraft(
             statement: document,
@@ -683,8 +691,7 @@ struct StatementReconcileView: View {
     }
 
     private func refreshWindowAfterEdit() async {
-        guard var current = draft else { return }
-        let window = await budgetStore.fetchStatementReconcileWindow(accountId: account.id, statement: current.statement)
+        guard var current = draft, let window = try? await budgetStore.fetchStatementReconcileWindow(accountId: account.id, statement: current.statement) else { return }
         currentClearedBalance = await budgetStore.clearedBalance(accountId: account.id) ?? currentClearedBalance
         current.existingTransactions = window.transactions
         current.existingFinancialIds = window.financialIds

@@ -130,8 +130,9 @@ struct StatementReconcileDraft: Sendable, Equatable {
 }
 
 enum StatementReconciler {
-    /// Exact-match date window: within ±3 days with identical amount.
-    static let matchDayRadius = 3
+    /// Same window the app's bank-sync matcher uses: a charge often posts
+    /// to the statement several days after the date Actuali holds.
+    static let matchDayRadius = BankSyncReconciler.fuzzyMatchDayRadius
 
     struct MatchResult: Sendable, Equatable {
         var matched: [StatementReconcileDraft.MatchedPair]

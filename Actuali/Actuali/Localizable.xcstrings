@@ -124121,6 +124121,52 @@
         }
       }
     },
+    "statement.issue.pagesSkipped" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die letzten %lld Seiten wurden vom KI-Import übersprungen (Limit: 6 Seiten)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped the last %lld pages during AI extraction (6-page limit)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se omitieron las últimas %lld páginas en la extracción con IA (límite de 6 páginas)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les %lld dernières pages ont été ignorées lors de l'extraction IA (limite de 6 pages)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ultime %lld pagine saltate durante l'estrazione IA (limite di 6 pagine)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laatste %lld pagina's overgeslagen bij AI-extractie (limiet van 6 pagina's)."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As últimas %lld páginas foram ignoradas na extração por IA (limite de 6 páginas)."
+          }
+        }
+      }
+    },
     "statement.needsAI.noProvider" : {
       "localizations" : {
         "de" : {

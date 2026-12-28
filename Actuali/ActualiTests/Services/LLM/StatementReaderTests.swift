@@ -30,12 +30,14 @@ struct StatementReaderTests {
         }
     }
 
-    @Test func chunksLongPagesRespectingLineLimit() {
+    @Test func chunksLongPagesRespectingLineLimitAndRepeatingHeader() {
         let page = (1...60).map { "line \($0)" }.joined(separator: "\n")
         let chunks = StatementReader.textChunks(from: [page], maxLines: 25)
         #expect(chunks.count == 3)
         #expect(chunks[0].components(separatedBy: "\n").count == 25)
-        #expect(chunks[2].components(separatedBy: "\n").count == 10)
+        let lastLines = chunks[2].components(separatedBy: "\n")
+        #expect(lastLines.prefix(3) == ["line 1", "line 2", "line 3"])
+        #expect(lastLines.count == 13)
     }
 
     @Test @MainActor func capsTextPagesSentToAI() async throws {
@@ -70,6 +72,7 @@ struct StatementReaderTests {
         let result = try await StatementReader.read(context, with: client)
         #expect(callCount == StatementReader.maxTextPages)
         #expect(result.pagesProcessed == StatementReader.maxTextPages)
+        #expect(result.document.validation.issues.first?.contains("4") == true)
     }
 
     @Test @MainActor func neverSendsBudgetDataInStatementPrompt() async throws {

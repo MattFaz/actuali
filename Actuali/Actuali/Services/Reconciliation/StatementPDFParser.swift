@@ -2,11 +2,6 @@ import Foundation
 import PDFKit
 import UIKit
 
-enum StatementParseSource: String, Sendable, Equatable {
-    case localParser
-    case ai
-}
-
 enum StatementDateOrder: String, CaseIterable, Sendable {
     case dmy
     case mdy
@@ -190,7 +185,7 @@ enum StatementPDFParser {
         password: String?,
         maxPages: Int = 6,
         maxDimension: CGFloat = 1800
-    ) async throws -> [AIImage] {
+    ) async throws -> (images: [AIImage], totalPages: Int) {
         guard let document = PDFDocument(url: url) else {
             throw StatementPDFError.unreadable
         }
@@ -212,7 +207,7 @@ enum StatementPDFParser {
             guard let jpeg = thumbnail.jpegData(compressionQuality: 0.78) else { continue }
             images.append(AIImage(data: jpeg, mediaType: "image/jpeg"))
         }
-        return images
+        return (images, document.pageCount)
     }
 
     /// Picks the date order from unambiguous dates on the page: a first part
@@ -247,7 +242,6 @@ enum StatementPDFParser {
     static func parse(
         lines: [PositionedLine],
         pageTexts: [String],
-        forceCreditCard: Bool? = nil,
         dateOrder: StatementDateOrder? = nil,
         numberFormat: ActualNumberFormat = .commaDot,
         locale: Locale = .current
@@ -277,7 +271,7 @@ enum StatementPDFParser {
         let aboveLines = Array(lines[..<headerIndex])
         let preamble = aboveLines.map { $0.items.map(\.text).joined(separator: " ") }
         let figures = readFigures(from: aboveLines)
-        let isCard = forceCreditCard ?? detectCreditCard(in: preamble)
+        let isCard = detectCreditCard(in: preamble)
 
         // Build column bands strictly from header + dated transaction anchor lines
         // so prose or footers cannot bridge column gutters.

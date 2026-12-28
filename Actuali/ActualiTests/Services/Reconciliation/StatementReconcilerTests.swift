@@ -51,20 +51,20 @@ struct StatementReconcilerTests {
         )
     }
 
-    @Test func matchesWithinThreeDaysAndRejectsFourDays() {
+    @Test func matchesWithinSevenDaysAndRejectsEightDays() {
         let doc = makeDoc([
             StatementLine(id: "s1", date: 20_260_410, amountCents: -1000, payee: "Coffee", rawDescription: "Coffee"),
             StatementLine(id: "s2", date: 20_260_420, amountCents: -2000, payee: "Gym", rawDescription: "Gym"),
         ])
         let existing = [
-            makeTx(id: "t1", date: 20_260_407, amount: -1000, payee: "Coffee"), // -3 days -> match
-            makeTx(id: "t2", date: 20_260_416, amount: -2000, payee: "Gym"), // -4 days -> no match
+            makeTx(id: "t1", date: 20_260_403, amount: -1000, payee: "Coffee"), // -7 days -> match
+            makeTx(id: "t2", date: 20_260_412, amount: -2000, payee: "Gym"), // -8 days -> no match
         ]
 
         let result = StatementReconciler.build(statement: doc, existing: existing)
         #expect(result.matched.count == 1)
         #expect(result.matched[0].existing.id == "t1")
-        #expect(result.matched[0].dayDifference == 3)
+        #expect(result.matched[0].dayDifference == 7)
         #expect(result.missingInActuali.map(\.id) == ["s2"])
         #expect(result.missingOnStatement.map(\.id) == ["t2"])
     }

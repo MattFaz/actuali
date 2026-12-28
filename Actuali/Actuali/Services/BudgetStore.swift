@@ -8692,23 +8692,23 @@ final class BudgetStore: ObservableObject {
         var deleted: Int
     }
 
-    /// Fetches non-tombstone transactions within `[periodStart - 3d, periodEnd + 3d]`
+    /// Fetches non-tombstone transactions within `[periodStart - matchDayRadius, periodEnd + matchDayRadius]`
     /// and any known `financial_id` values for exact UTR matching.
     func fetchStatementReconcileWindow(
         accountId: String,
         statement: StatementDocument
-    ) async -> (transactions: [Transaction], financialIds: [String: String]) {
-        guard let database else { return ([], [:]) }
+    ) async throws -> (transactions: [Transaction], financialIds: [String: String]) {
+        guard let database else { throw BudgetStoreError.syncNotConfigured }
         let radius = StatementReconciler.matchDayRadius
         let fromDate = DayDate(yyyymmdd: statement.periodStart)?.adding(days: -radius).yyyymmdd ?? statement.periodStart
         let toDate = DayDate(yyyymmdd: statement.periodEnd)?.adding(days: radius).yyyymmdd ?? statement.periodEnd
 
-        let rows = await (try? database.fetchTransactions(
+        let rows = try await database.fetchTransactions(
             accountId: accountId,
             startDate: fromDate,
             endDate: toDate,
             limit: .max
-        )) ?? []
+        )
 
         let refs = Set(statement.lines.compactMap(\.reference).filter { !$0.isEmpty })
         var financialIds: [String: String] = [:]

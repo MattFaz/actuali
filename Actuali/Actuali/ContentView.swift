@@ -51,6 +51,12 @@ struct ContentView: View {
     nonisolated static func isStatementPDF(url: URL) -> Bool {
         guard url.isFileURL else { return false }
         if url.pathExtension.lowercased() == "pdf" { return true }
+        guard url.isFileURL else {
+            return false
+        }
+        if url.pathExtension.lowercased() == "pdf" {
+            return true
+        }
         return (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType?.conforms(to: .pdf)) == true
     }
 
