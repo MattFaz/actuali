@@ -20,7 +20,7 @@ struct ExpectedBankSyncLink: Sendable, Equatable {
 
 /// An account wired up to a bank feed: the budget's account plus the
 /// provider-side id its transactions come from.
-struct BankSyncAccount: Sendable, Equatable, Identifiable {
+struct BankSyncAccount: Sendable, Hashable, Identifiable {
     /// The budget's account id.
     let id: String
     let name: String

@@ -319,6 +319,7 @@ struct AppleWalletSyncView: View {
     @State private var errorMessage: String?
     @State private var linkTarget: BankSyncRemoteAccount?
     @State private var unlinkTarget: BankSyncAccount?
+    @State private var settingsAccount: BankSyncAccount?
 
     var body: some View {
         List {
@@ -340,6 +341,7 @@ struct AppleWalletSyncView: View {
             BankAccountLinkView(remote: remote, staleWalletLinkIds: staleWalletLinkIds)
                 .environmentObject(budgetStore)
         }
+        .navigationDestination(item: $settingsAccount) { BankSyncAccountSettingsView(account: $0) }
         .confirmationDialog(
             "Unlink \(unlinkTarget?.name ?? "")?",
             isPresented: unlinkDialogBinding,
@@ -408,12 +410,17 @@ struct AppleWalletSyncView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("bankSync.wallet.linked.\(account.id)")
                     Spacer()
-                    NavigationLink {
-                        BankSyncAccountSettingsView(account: account)
+                    // Not a NavigationLink: inside a row it takes over the
+                    // whole row and puts its chevron before Unlink.
+                    Button {
+                        settingsAccount = account
                     } label: {
                         Label("Settings", systemImage: "gearshape")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .font(.subheadline)
+                    .buttonStyle(.borderless)
                     .accessibilityIdentifier("bankSync.wallet.settings.\(account.id)")
                     Button("Unlink", role: .destructive) {
                         unlinkTarget = account
@@ -1136,27 +1143,21 @@ struct BankSyncAccountSettingsView: View {
 
     let account: BankSyncAccount
 
-    @State private var importNotesEnabled = true
-    /// The last value confirmed by the budget database. Keeping it separate
-    /// lets the Toggle use its native State binding without a custom setter.
-    @State private var savedImportNotesEnabled: Bool?
+    /// Nil until the first read, so the switch can't write a value the person
+    /// never saw.
+    @State private var importNotes: Bool?
     @State private var isSaving = false
     @State private var errorMessage: String?
-    @State private var isErrorPresented = false
 
     var body: some View {
         List {
             Section {
-                Toggle("Import transaction notes", isOn: $importNotesEnabled)
-                    .disabled(savedImportNotesEnabled == nil || isSaving)
-                    .accessibilityIdentifier("bankSync.accountSettings.importNotes")
-                    .onChange(of: importNotesEnabled) { oldValue, newValue in
-                        guard let saved = savedImportNotesEnabled,
-                              oldValue == saved,
-                              newValue != saved
-                        else { return }
-                        saveImportNotes(newValue, previous: saved)
-                    }
+                Toggle("Import transaction notes", isOn: Binding(
+                    get: { importNotes ?? true },
+                    set: { saveImportNotes($0) }
+                ))
+                .disabled(importNotes == nil || isSaving)
+                .accessibilityIdentifier("bankSync.accountSettings.importNotes")
             } footer: {
                 Text("This setting is shared with Actual. When off, notes supplied by the bank are not imported. Existing transaction notes are left unchanged.")
             }
@@ -1166,50 +1167,46 @@ struct BankSyncAccountSettingsView: View {
         .task(id: budgetStore.dataVersion) {
             await loadSettings()
         }
-        .alert("Bank Sync", isPresented: $isErrorPresented) {
+        .alert("Bank Sync", isPresented: errorAlertBinding) {
             Button("OK", role: .cancel) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
         }
     }
 
+    private var errorAlertBinding: Binding<Bool> {
+        Binding(get: { errorMessage != nil }, set: {
+            if !$0 {
+                errorMessage = nil
+            }
+        })
+    }
+
     private func loadSettings() async {
-        // A refresh may finish while a local write is waiting on SyncClient.
-        // The optimistic value stays visible until that write resolves.
-        guard !isSaving else { return }
         do {
             let enabled = try await budgetStore.bankSyncImportNotesEnabled(for: account.id)
-            // A cancelled task may still finish its database read. Don't let
-            // an older snapshot overwrite a newer refresh.
+            // A newer refresh superseded this read, or a save in progress
+            // owns the switch.
             guard !Task.isCancelled, !isSaving else { return }
-            importNotesEnabled = enabled
-            savedImportNotesEnabled = enabled
-        } catch is CancellationError {
-            // A budget refresh superseded this read.
+            importNotes = enabled
         } catch {
             guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
-            isErrorPresented = true
         }
     }
 
-    private func saveImportNotes(_ enabled: Bool, previous: Bool) {
-        guard previous != enabled, !isSaving else { return }
+    private func saveImportNotes(_ enabled: Bool) {
+        importNotes = enabled
         isSaving = true
         Task {
             defer { isSaving = false }
             do {
                 try await budgetStore.setBankSyncImportNotesEnabled(enabled, for: account.id)
-                savedImportNotesEnabled = enabled
             } catch {
                 // The preference can be committed before SyncClient reports a
                 // later clock-save error. Show the database's actual value.
-                let actual = try? await budgetStore.bankSyncImportNotesEnabled(for: account.id)
-                let resolved = actual ?? previous
-                importNotesEnabled = resolved
-                savedImportNotesEnabled = resolved
+                importNotes = await (try? budgetStore.bankSyncImportNotesEnabled(for: account.id)) ?? !enabled
                 errorMessage = error.localizedDescription
-                isErrorPresented = true
             }
         }
     }

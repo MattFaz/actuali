@@ -47,17 +47,7 @@ struct EnableBankingSyncView: View {
         .navigationDestination(item: $reauthorizingAccountId) { accountId in
             EnableBankingConnectView(reauthorizingAccountId: accountId)
         }
-        .sheet(item: $settingsAccount) { account in
-            NavigationStack {
-                BankSyncAccountSettingsView(account: account)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { settingsAccount = nil }
-                        }
-                    }
-            }
-            .environmentObject(budgetStore)
-        }
+        .navigationDestination(item: $settingsAccount) { BankSyncAccountSettingsView(account: $0) }
         .confirmationDialog(
             "Unlink \(unlinkTarget?.name ?? "")?",
             isPresented: unlinkDialogBinding,

@@ -2275,6 +2275,28 @@ struct BudgetStoreBankSyncTests {
         try rows(path: url, where: "acct = '\(Self.accountId)' AND financial_id IS NOT NULL AND tombstone = 0")
     }
 
+    /// The queue keeps the bank's notes from when a transaction was held, so
+    /// the setting has to apply again when it is approved.
+    @Test func turningNotesOffAppliesToTransactionsAlreadyHeld() async throws {
+        let (database, url) = try await makeDatabase(seedTransactions: true)
+        defer { cleanup(url) }
+        let (store, cleanUp) = try await makeStagingStore(database: database, transactions: """
+        {"id": "sf-held", "posted": \(Self.daysAgo(2)), "amount": "-12.00", "payee": "Held",
+         "description": "HELD 1234"}
+        """)
+        defer { cleanUp() }
+        _ = try await store.syncBankAccounts(stageNew: true)
+        let held = try #require(store.stagedBankTransactions.first)
+        #expect(held.candidate.notes == "HELD 1234")
+
+        try disableTransactionNotes(at: url)
+        try await store.approveStagedBankTransactions([held])
+
+        let imported = try importedRows(url)
+        #expect(imported.count == 1)
+        #expect(imported.first?["notes"] as String? == nil)
+    }
+
     @Test func aHeldTransactionStaysOutOfTheBudgetUntilItIsApproved() async throws {
         let (database, url) = try await makeDatabase(seedTransactions: true)
         defer { cleanup(url) }
