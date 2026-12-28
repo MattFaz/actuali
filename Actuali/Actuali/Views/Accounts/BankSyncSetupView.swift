@@ -319,6 +319,7 @@ struct AppleWalletSyncView: View {
     @State private var errorMessage: String?
     @State private var linkTarget: BankSyncRemoteAccount?
     @State private var unlinkTarget: BankSyncAccount?
+    @State private var settingsAccount: BankSyncAccount?
 
     var body: some View {
         List {
@@ -340,6 +341,7 @@ struct AppleWalletSyncView: View {
             BankAccountLinkView(remote: remote, staleWalletLinkIds: staleWalletLinkIds)
                 .environmentObject(budgetStore)
         }
+        .navigationDestination(item: $settingsAccount) { BankSyncAccountSettingsView(account: $0) }
         .confirmationDialog(
             "Unlink \(unlinkTarget?.name ?? "")?",
             isPresented: unlinkDialogBinding,
@@ -408,6 +410,18 @@ struct AppleWalletSyncView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("bankSync.wallet.linked.\(account.id)")
                     Spacer()
+                    // Not a NavigationLink: inside a row it takes over the
+                    // whole row and puts its chevron before Unlink.
+                    Button {
+                        settingsAccount = account
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("bankSync.wallet.settings.\(account.id)")
                     Button("Unlink", role: .destructive) {
                         unlinkTarget = account
                     }
@@ -1027,6 +1041,12 @@ struct BankAccountLinkView: View {
 
                 if let linked = remote.link(in: budgetStore.bankSyncAccounts) {
                     Section {
+                        NavigationLink {
+                            BankSyncAccountSettingsView(account: linked)
+                        } label: {
+                            Label("Settings", systemImage: "gearshape")
+                        }
+                        .accessibilityIdentifier("bankSync.accountSettings.\(linked.id)")
                         Button(role: .destructive) {
                             unlink(linked)
                         } label: {
@@ -1110,6 +1130,82 @@ struct BankAccountLinkView: View {
                 try await budgetStore.unlinkBankAccount(accountId: linked.id)
                 dismiss()
             } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// The per-account bank-sync settings that Actual stores in the synced
+/// preferences table. Read on entry so changes made in Actual are shown here.
+struct BankSyncAccountSettingsView: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
+
+    let account: BankSyncAccount
+
+    /// Nil until the first read, so the switch can't write a value the person
+    /// never saw.
+    @State private var importNotes: Bool?
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("Import transaction notes", isOn: Binding(
+                    get: { importNotes ?? true },
+                    set: { saveImportNotes($0) }
+                ))
+                .disabled(importNotes == nil || isSaving)
+                .accessibilityIdentifier("bankSync.accountSettings.importNotes")
+            } footer: {
+                Text("This setting is shared with Actual. When off, notes supplied by the bank are not imported. Existing transaction notes are left unchanged.")
+            }
+        }
+        .navigationTitle(account.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: budgetStore.dataVersion) {
+            await loadSettings()
+        }
+        .alert("Bank Sync", isPresented: errorAlertBinding) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private var errorAlertBinding: Binding<Bool> {
+        Binding(get: { errorMessage != nil }, set: {
+            if !$0 {
+                errorMessage = nil
+            }
+        })
+    }
+
+    private func loadSettings() async {
+        do {
+            let enabled = try await budgetStore.bankSyncImportNotesEnabled(for: account.id)
+            // A newer refresh superseded this read, or a save in progress
+            // owns the switch.
+            guard !Task.isCancelled, !isSaving else { return }
+            importNotes = enabled
+        } catch {
+            guard !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func saveImportNotes(_ enabled: Bool) {
+        importNotes = enabled
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            do {
+                try await budgetStore.setBankSyncImportNotesEnabled(enabled, for: account.id)
+            } catch {
+                // The preference can be committed before SyncClient reports a
+                // later clock-save error. Show the database's actual value.
+                importNotes = await (try? budgetStore.bankSyncImportNotesEnabled(for: account.id)) ?? !enabled
                 errorMessage = error.localizedDescription
             }
         }

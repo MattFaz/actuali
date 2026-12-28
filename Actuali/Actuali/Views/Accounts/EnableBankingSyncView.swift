@@ -19,6 +19,7 @@ struct EnableBankingSyncView: View {
     /// A clean sync's outcome, shown in the footer where Sync Now was tapped.
     @State private var syncSummary: String?
     @State private var unlinkTarget: BankSyncAccount?
+    @State private var settingsAccount: BankSyncAccount?
     /// Set by "Reauthorize", which pushes the connect screen to renew this
     /// account's link.
     @State private var reauthorizingAccountId: String?
@@ -46,6 +47,7 @@ struct EnableBankingSyncView: View {
         .navigationDestination(item: $reauthorizingAccountId) { accountId in
             EnableBankingConnectView(reauthorizingAccountId: accountId)
         }
+        .navigationDestination(item: $settingsAccount) { BankSyncAccountSettingsView(account: $0) }
         .confirmationDialog(
             "Unlink \(unlinkTarget?.name ?? "")?",
             isPresented: unlinkDialogBinding,
@@ -129,6 +131,10 @@ struct EnableBankingSyncView: View {
                     // Only the dots open the menu: a menu on the whole row tints
                     // it and hides the account while the menu is up.
                     Menu {
+                        Button("Settings", systemImage: "gearshape") {
+                            settingsAccount = account
+                        }
+                        .accessibilityIdentifier("enableBanking.settings.\(account.id)")
                         Button("Reauthorize") {
                             reauthorizingAccountId = account.id
                         }
