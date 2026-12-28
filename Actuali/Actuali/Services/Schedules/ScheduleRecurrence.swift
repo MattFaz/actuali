@@ -79,6 +79,14 @@ enum ScheduleRecurrence {
         return date
     }
 
+    /// Port of loot-core getNextDateFrom: like `nextOccurrence`, but a weekend
+    /// occurrence that was moved onto `today` or later still counts. The move
+    /// is two days at most, so that is how far back to look.
+    static func nextDate(config: RecurConfig, from today: DayDate) -> DayDate? {
+        let dates = (-2...0).compactMap { nextOccurrence(config: config, onOrAfter: today.adding(days: $0)) }
+        return dates.filter { $0 >= today }.min() ?? dates.last
+    }
+
     /// Monthly day-patterns and weekday-patterns are SEPARATE unioned rrules,
     /// each carrying the full count/endDate independently (matches recurConfigToRSchedule).
     private struct SubRule {

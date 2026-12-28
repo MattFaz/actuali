@@ -9981,6 +9981,7 @@ final class BudgetStore: ObservableObject {
                 clearShortcutInitialSyncAfterSuccessfulSync(for: syncBudgetId)
             }
             await postDueSchedulesIfNeeded()
+            await advancePaidSchedules()
         }
         await refreshDataOnly()
         // Coming to the foreground is when Wallet has new purchases to hand
@@ -10116,27 +10117,36 @@ final class BudgetStore: ObservableObject {
     /// Sink-triggered posting for syncs that finish outside
     /// syncOnForeground() — that path refreshes after posting itself; here
     /// nothing else would republish the register, so refresh when anything
-    /// posted.
+    /// posted or advanced.
     private func postDueSchedulesAfterSync() async {
-        if await postDueSchedulesIfNeeded() > 0 {
+        let posted = await postDueSchedulesIfNeeded()
+        let advanced = await advancePaidSchedules()
+        if posted > 0 || advanced > 0 {
             await refreshDataOnly()
         }
     }
 
     @discardableResult
-    private func postDueSchedulesIfNeeded() async -> Int {
-        guard let client = syncClient,
-              let database,
-              let budgetId = currentBudgetId else { return 0 }
+    private func advancePaidSchedules() async -> Int {
+        await activeSchedulePoster()?.advancePaidSchedules() ?? 0
+    }
+
+    private func activeSchedulePoster() -> SchedulePoster? {
+        guard let client = syncClient, let database else { return nil }
         // Lazy-create; no suspension between this check and the cache write,
         // so two MainActor-interleaved calls still share one instance.
-        let poster: SchedulePoster
-        if let cached = schedulePoster {
-            poster = cached
-        } else {
-            poster = SchedulePoster(database: database, actions: client)
-            schedulePoster = poster
+        if let schedulePoster {
+            return schedulePoster
         }
+        let poster = SchedulePoster(database: database, actions: client)
+        schedulePoster = poster
+        return poster
+    }
+
+    @discardableResult
+    private func postDueSchedulesIfNeeded() async -> Int {
+        guard let budgetId = currentBudgetId,
+              let poster = activeSchedulePoster() else { return 0 }
         let count = await poster.runIfNeeded(budgetId: budgetId)
         guard count > 0 else { return 0 }
         showNotice(Self.schedulePostNoticeText(count: count))
@@ -10336,6 +10346,8 @@ final class BudgetStore: ObservableObject {
     func postScheduleTransaction(_ schedule: ScheduleSummary, today: Bool) async throws {
         guard let syncClient else { throw BudgetStoreError.syncNotConfigured }
         try await syncClient.postScheduleTransaction(schedule, today: today)
+        // Right away rather than after the next sync, so this works offline.
+        await advancePaidSchedules()
         await refreshDataOnly()
     }
 

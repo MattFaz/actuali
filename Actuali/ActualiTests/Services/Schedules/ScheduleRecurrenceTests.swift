@@ -126,6 +126,33 @@ struct ScheduleRecurrenceTests {
         ]
         #expect(RecurConfig(json: onDate) != nil)
     }
+
+    /// loot-core getNextDateFrom: an occurrence the weekend rule moved onto
+    /// `today` or later is still ahead, even once its own day has passed.
+    @Test(arguments: [
+        ("after", nil, "2026-07-18", "2026-07-20"),
+        ("after", nil, "2026-07-19", "2026-07-20"), // Sunday: Saturday's is due tomorrow
+        ("after", nil, "2026-07-20", "2026-07-20"),
+        ("after", nil, "2026-07-21", "2026-07-27"),
+        ("after", "2026-07-18", "2026-07-19", "2026-07-20"),
+        ("after", "2026-07-18", "2026-07-21", "2026-07-20"), // ended: the last one
+        ("before", nil, "2026-07-18", "2026-07-17"),
+        ("before", nil, "2026-07-19", "2026-07-24"),
+    ] as [(String, String?, String, String)])
+    func nextDateKeepsWeekendOccurrencesStillAhead(
+        mode: String, end: String?, today: String, expected: String
+    ) throws {
+        let config = try RecurConfig(
+            frequency: .weekly,
+            start: #require(DayDate(iso: "2026-07-04")), // a Saturday
+            skipWeekend: true,
+            weekendSolveMode: mode,
+            endMode: end == nil ? "never" : "on_date",
+            endDate: end.flatMap { DayDate(iso: $0) }
+        )
+        let from = try #require(DayDate(iso: today))
+        #expect(ScheduleRecurrence.nextDate(config: config, from: from)?.iso == expected)
+    }
 }
 
 struct DayDateTests {

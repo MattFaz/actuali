@@ -17,7 +17,7 @@ struct BudgetStoreSchedulePostingTriggerTests {
     /// calendar day: with a fixed start (e.g. the 15th) the catch-up loop
     /// posts `dueOn`, advances onto today when today IS that day, and posts
     /// again — the test failed on the 15th of every month (posted == 2).
-    private func insertDueSchedule(_ db: BudgetDatabase, dueOn: Int) throws {
+    private func insertDueSchedule(_ db: BudgetDatabase, dueOn: Int, postsTransaction: Bool = true) throws {
         let startISO = DayDate(yyyymmdd: dueOn)!.iso
         let conditionsJSON = """
         [{"op":"is","field":"acct","value":"acct-1"},
@@ -32,8 +32,8 @@ struct BudgetStoreSchedulePostingTriggerTests {
             """, arguments: [conditionsJSON])
             try conn.execute(sql: """
             INSERT INTO schedules (id, rule, completed, posts_transaction, tombstone, name)
-            VALUES ('sched-1', 'rule-1', 0, 1, 0, 'Rent')
-            """)
+            VALUES ('sched-1', 'rule-1', 0, ?, 0, 'Rent')
+            """, arguments: [postsTransaction])
             try conn.execute(sql: """
             INSERT INTO schedules_next_date
                 (id, schedule_id, local_next_date, local_next_date_ts, base_next_date, base_next_date_ts)
@@ -97,5 +97,59 @@ struct BudgetStoreSchedulePostingTriggerTests {
             try await Task.sleep(for: .milliseconds(25))
         }
         #expect(posted == 1)
+    }
+
+    /// GH #1007: posting a missed occurrence by hand has to bring the next one
+    /// back as upcoming, without another client moving the schedule on.
+    @Test func postingAMissedManualScheduleMovesItOn() async throws {
+        let (database, url) = try await makeTestDatabase(
+            TestSchema.core + [TestSchema.rules, TestSchema.schedules, TestSchema.schedulesNextDate]
+        )
+        defer { cleanup(url) }
+        let missed = DayDate.today().adding(days: -2)
+        try insertDueSchedule(database, dueOn: missed.yyyymmdd, postsTransaction: false)
+        let store = try await makeTestStore(database: database)
+        let schedule = try #require(await database.fetchSchedules().first)
+
+        try await store.postScheduleTransaction(schedule, today: false)
+
+        #expect(try postedTransactionCount(database) == 1)
+        let nextDate = try #require(await database.fetchSchedules().first?.nextDate)
+        #expect(nextDate > DayDate.today())
+        #expect(store.schedules.first?.nextDate == nextDate)
+        #expect(store.scheduleStatuses["sched-1"] != .paid)
+    }
+
+    /// A schedule paid on another client, or by linking a transaction, moves
+    /// on after the sync, without anything being posted here.
+    @Test func syncSuccessStateTransitionAdvancesPaidManualSchedules() async throws {
+        let (database, url) = try await makeTestDatabase(
+            TestSchema.core + [TestSchema.rules, TestSchema.schedules, TestSchema.schedulesNextDate]
+        )
+        defer { cleanup(url) }
+        let missed = DayDate.today().adding(days: -2)
+        try insertDueSchedule(database, dueOn: missed.yyyymmdd, postsTransaction: false)
+        try await database.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+            INSERT INTO transactions (id, acct, date, amount, schedule, tombstone)
+            VALUES ('t-1', 'acct-1', ?, -1500, 'sched-1', 0)
+            """, arguments: [missed.yyyymmdd])
+        }
+        let store = BudgetStore.previewInstance()
+        let syncClient = try await makeTestSyncClient(database: database)
+        store.configureForTesting(database: database, syncClient: syncClient)
+
+        syncClient.stateSubject.send(.syncing)
+        syncClient.stateSubject.send(.idle)
+
+        // The refresh that follows the advance is what the screens see.
+        for _ in 0..<200 {
+            if let nextDate = store.schedules.first?.nextDate, nextDate > DayDate.today() {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(try #require(store.schedules.first?.nextDate) > DayDate.today())
+        #expect(try postedTransactionCount(database) == 1)
     }
 }
