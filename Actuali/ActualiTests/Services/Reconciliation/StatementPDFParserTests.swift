@@ -211,13 +211,15 @@ struct StatementPDFParserTests {
 
     /// Draws a one-page PDF so the test goes through PDFKit's own text
     /// extraction, not hand-placed cells.
-    private func pdf(_ rows: [[(CGFloat, String)]]) -> Data {
+    private func pdf(_ rows: [[(CGFloat, String)]], halfSteps: Set<Int> = []) -> Data {
         UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData { context in
             context.beginPage()
             for (index, row) in rows.enumerated() {
+                // A wrapped cell sits half a row below its anchor, inside maxLineGap.
+                let y = 40 + CGFloat(index) * 22 - (halfSteps.contains(index) ? 11 : 0)
                 for (x, text) in row {
                     (text as NSString).draw(
-                        at: CGPoint(x: x, y: 40 + CGFloat(index) * 22),
+                        at: CGPoint(x: x, y: y),
                         withAttributes: [.font: UIFont.systemFont(ofSize: 9)]
                     )
                 }
@@ -271,6 +273,9 @@ struct StatementPDFParserTests {
         #expect(StatementPDFParser.roleForHeader("Credit Card Number") == nil)
         #expect(StatementPDFParser.roleForHeader("Credit Limit") == nil)
         #expect(StatementPDFParser.roleForHeader("Debit Card Number") == nil)
+        #expect(StatementPDFParser.roleForHeader("Withdrawal Amount (Dr)") == .debit)
+        #expect(StatementPDFParser.roleForHeader("Deposit Amount (Cr)") == .credit)
+        #expect(StatementPDFParser.roleForHeader("Debit Amt (Dr)") == .debit)
 
         let doc = try parse(pdf([
             [(260, "Sample Bank Credit Card Statement")],
@@ -292,13 +297,13 @@ struct StatementPDFParserTests {
     @Test func readsStackedSummaryFiguresAndLeftAlignedWrappedNarration() throws {
         let doc = try parse(pdf([
             [(260, "Credit Card Statement")],
-            [(40, "Previous Balance"), (170, "Purchases"), (280, "Payments"), (390, "Total Payment Due")],
-            [(50, "1,000.00"), (180, "250.00"), (290, "1,000.00"), (400, "250.00 Dr")],
+            [(40, "Previous Balance"), (150, "Purchases"), (230, "Payments"), (310, "Total Payment Due"), (440, "Cash Advance Limit")],
+            [(50, "1,000.00"), (160, "250.00"), (240, "1,000.00"), (320, "250.00 Dr"), (450, "50,000.00")],
             [(40, "Date"), (130, "Cheque"), (247, "Description"), (420, "Amount")],
             [(40, "15/04/2026"), (130, "000123"), (192, "UPI/DR/412345678901/SWIGGY"), (420, "250.00")],
             [(192, "9f03689dd")],
             [(40, "16/04/2026"), (247, "PAYMENT THANK YOU"), (420, "1,000.00CR")],
-        ]))
+        ], halfSteps: [5]))
         #expect(doc.isCreditCard)
         #expect(doc.validation.status == .passed)
         #expect(doc.openingBalanceCents == -100_000)
