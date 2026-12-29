@@ -51,7 +51,8 @@ enum StatementReader {
                 if openingBalanceCents == nil {
                     openingBalanceCents = decoded.openingBalanceCents
                 }
-                if let closing = decoded.closingBalanceCents {
+                // Text without transactions (a fee example) must not replace a balance already read.
+                if let closing = decoded.closingBalanceCents, closingBalanceCents == nil || !decoded.lines.isEmpty {
                     closingBalanceCents = closing
                 }
                 isCreditCard = isCreditCard || decoded.isCreditCard
@@ -73,7 +74,8 @@ enum StatementReader {
                 if openingBalanceCents == nil {
                     openingBalanceCents = decoded.openingBalanceCents
                 }
-                if let closing = decoded.closingBalanceCents {
+                // Text without transactions (a fee example) must not replace a balance already read.
+                if let closing = decoded.closingBalanceCents, closingBalanceCents == nil || !decoded.lines.isEmpty {
                     closingBalanceCents = closing
                 }
                 isCreditCard = isCreditCard || decoded.isCreditCard
@@ -135,28 +137,63 @@ enum StatementReader {
         )
     }
 
+    private static let monthName = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+
     /// Looser than the offline parser, which needs a year: statements that print
-    /// "03/14" or "14 Mar" are the ones that end up here.
+    /// "03/14", "14.03." or "14 March" are the ones that end up here, without
+    /// matching decimal numbers like "123.29" or "3.75%".
     private static func startsWithDate(_ line: String) -> Bool {
         line.range(
-            of: #"^(\d{1,4}[-/.]\d{1,2}\b|\d{1,2}[-/.\s]+(MONTH)|(MONTH)[a-z]*\.?\s+\d{1,2}\b)"#
-                .replacingOccurrences(of: "MONTH", with: "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"),
+            of: #"^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b|\d{1,2}[-/]\d{1,2}(?![\d.])|\d{2}\.\d{2}\.(?!\d)|\d{1,2}[-/.\s]+MONTH\b|MONTH\.?\s+\d{1,2}\b)"#
+                .replacingOccurrences(of: "MONTH", with: monthName),
             options: [.regularExpression, .caseInsensitive]
         ) != nil
+    }
+
+    /// A row can print a serial or card number before its date. Dropping a page
+    /// loses its transactions, so any numeric date or date with a year counts.
+    private static func mayHoldTransaction(_ line: String) -> Bool {
+        startsWithDate(line) || line.range(
+            of: #"\b(\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\d{1,2}[-/]\d{1,2}\b|\d{1,2}\.\d{1,2}\.\d{2,4}\b|\d{1,2}[-/.\s]+MONTH[-/.,\s]+\d{2,4}\b|MONTH\.?\s+\d{1,2},?\s+\d{4}\b)|^\d+[.)]?\s+\d{1,2}[-/.\s]+MONTH\b"#
+                .replacingOccurrences(of: "MONTH", with: monthName),
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
+    }
+
+    /// Needs all three roles: "Payment Due Date  Total Amount Due" has two of them.
+    private static func looksLikeColumnHeader(_ line: String) -> Bool {
+        guard !startsWithDate(line) else { return false }
+        let roles = Set(line.split(whereSeparator: \.isWhitespace).compactMap { StatementPDFParser.roleForHeader(String($0)) })
+        return !roles.isDisjoint(with: [.date, .valueDate])
+            && roles.contains(.description)
+            && !roles.isDisjoint(with: [.amount, .debit, .credit])
     }
 
     static func textChunks(from pages: [String], maxLines: Int = maxLinesPerTextChunk) -> [String] {
         var chunks: [String] = []
         var header: [String] = []
+        var seenDatedPage = false
         for page in pages {
             let lines = page.components(separatedBy: .newlines)
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
             guard !lines.isEmpty else { continue }
+            // Skip undated pages (e.g. fee schedules, T&Cs) once a dated page was seen.
+            if lines.contains(where: mayHoldTransaction) {
+                seenDatedPage = true
+            } else if seenDatedPage {
+                continue
+            }
             // Column names are printed once, above the first row. Repeat them in
             // later chunks so the sign of an amount follows its column, but never
             // repeat a row: the model would extract it twice.
-            let columns = lines.firstIndex(where: startsWithDate).map { lines[..<$0].suffix(3) } ?? lines.prefix(3)
+            let columns: ArraySlice<String> = if let headerIdx = lines.firstIndex(where: looksLikeColumnHeader) {
+                lines[headerIdx...headerIdx]
+            } else if let dateIdx = lines.firstIndex(where: startsWithDate) {
+                lines[..<dateIdx].suffix(3)
+            } else {
+                lines.prefix(3)
+            }
             if !columns.isEmpty {
                 header = Array(columns)
             }
@@ -183,9 +220,12 @@ enum StatementPrompt {
     - reference: 12-digit UTR/RRN or bank ref if unique on that row, else empty string.
     - balance: running balance on that row if printed, else 0.
 
+    Sections with no real ledger rows (payment or cashback summaries, fee/charge schedules, worked \
+    interest or minimum-due examples, terms & conditions, or contact info) are common — return an empty \
+    transactions array for them rather than inventing rows from summary totals, examples, or phone/card numbers. \
     Skip headers, footers, page numbers, reward point lines, and subtotal/grand-total rows. \
-    Report opening_balance and closing_balance when clearly printed on the page (0 if absent), \
-    and has_opening_balance / has_closing_balance booleans accordingly. \
+    Report opening_balance and closing_balance only from the statement's own account summary (0 if absent), \
+    never from worked examples, and set has_opening_balance / has_closing_balance accordingly. \
     On a credit card, give balances as the amount owed: positive when money is owed, negative when the card is in credit.
     """
 
