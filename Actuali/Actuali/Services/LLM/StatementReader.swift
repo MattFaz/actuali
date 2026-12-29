@@ -48,13 +48,12 @@ enum StatementReader {
                 accumulate(reply.usage)
                 let decoded = try StatementPrompt.decode(reply.text, lineIdPrefix: "ai-t\(index)")
                 allLines.append(contentsOf: decoded.lines)
-                if !decoded.lines.isEmpty || closingBalanceCents == nil {
-                    if openingBalanceCents == nil {
-                        openingBalanceCents = decoded.openingBalanceCents
-                    }
-                    if let closing = decoded.closingBalanceCents {
-                        closingBalanceCents = closing
-                    }
+                if openingBalanceCents == nil {
+                    openingBalanceCents = decoded.openingBalanceCents
+                }
+                // Text without transactions (a fee example) must not replace a balance already read.
+                if let closing = decoded.closingBalanceCents, closingBalanceCents == nil || !decoded.lines.isEmpty {
+                    closingBalanceCents = closing
                 }
                 isCreditCard = isCreditCard || decoded.isCreditCard
             }
@@ -72,13 +71,12 @@ enum StatementReader {
                 accumulate(reply.usage)
                 let decoded = try StatementPrompt.decode(reply.text, lineIdPrefix: "ai-p\(offset)")
                 allLines.append(contentsOf: decoded.lines)
-                if !decoded.lines.isEmpty || closingBalanceCents == nil {
-                    if openingBalanceCents == nil {
-                        openingBalanceCents = decoded.openingBalanceCents
-                    }
-                    if let closing = decoded.closingBalanceCents {
-                        closingBalanceCents = closing
-                    }
+                if openingBalanceCents == nil {
+                    openingBalanceCents = decoded.openingBalanceCents
+                }
+                // Text without transactions (a fee example) must not replace a balance already read.
+                if let closing = decoded.closingBalanceCents, closingBalanceCents == nil || !decoded.lines.isEmpty {
+                    closingBalanceCents = closing
                 }
                 isCreditCard = isCreditCard || decoded.isCreditCard
                 offset = end
@@ -139,29 +137,36 @@ enum StatementReader {
         )
     }
 
+    private static let monthName = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+
     /// Looser than the offline parser, which needs a year: statements that print
-    /// "03/14" or "14 Mar" are the ones that end up here, without matching
-    /// decimal numbers like "123.29" or "3.75%".
+    /// "03/14", "14.03." or "14 March" are the ones that end up here, without
+    /// matching decimal numbers like "123.29" or "3.75%".
     private static func startsWithDate(_ line: String) -> Bool {
         line.range(
-            of: #"^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b|\d{1,2}[-/]\d{1,2}(?![\d.])|\d{1,2}[-/.\s]+(MONTH)\b|(MONTH)[a-z]*\.?\s+\d{1,2}\b)"#
-                .replacingOccurrences(of: "MONTH", with: "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"),
+            of: #"^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b|\d{1,2}[-/]\d{1,2}(?![\d.])|\d{2}\.\d{2}\.(?!\d)|\d{1,2}[-/.\s]+MONTH\b|MONTH\.?\s+\d{1,2}\b)"#
+                .replacingOccurrences(of: "MONTH", with: monthName),
             options: [.regularExpression, .caseInsensitive]
         ) != nil
     }
 
+    /// A row can print a serial or card number before its date. Dropping a page
+    /// loses its transactions, so any numeric date or date with a year counts.
+    private static func mayHoldTransaction(_ line: String) -> Bool {
+        startsWithDate(line) || line.range(
+            of: #"\b(\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\d{1,2}[-/]\d{1,2}\b|\d{1,2}\.\d{1,2}\.\d{2,4}\b|\d{1,2}[-/.\s]+MONTH[-/.,\s]+\d{2,4}\b|MONTH\.?\s+\d{1,2},?\s+\d{4}\b)|^\d+[.)]?\s+\d{1,2}[-/.\s]+MONTH\b"#
+                .replacingOccurrences(of: "MONTH", with: monthName),
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
+    }
+
+    /// Needs all three roles: "Payment Due Date  Total Amount Due" has two of them.
     private static func looksLikeColumnHeader(_ line: String) -> Bool {
         guard !startsWithDate(line) else { return false }
-        var roles: Set<StatementPDFParser.ColumnRole> = []
-        for token in line.split(whereSeparator: \.isWhitespace) {
-            if let role = StatementPDFParser.roleForHeader(String(token)) {
-                roles.insert(role)
-            }
-        }
-        let hasDate = roles.contains(.date) || roles.contains(.valueDate)
-        let hasBody = roles.contains(.description) || roles.contains(.amount)
-            || roles.contains(.debit) || roles.contains(.credit)
-        return roles.count >= 2 && hasDate && hasBody
+        let roles = Set(line.split(whereSeparator: \.isWhitespace).compactMap { StatementPDFParser.roleForHeader(String($0)) })
+        return !roles.isDisjoint(with: [.date, .valueDate])
+            && roles.contains(.description)
+            && !roles.isDisjoint(with: [.amount, .debit, .credit])
     }
 
     static func textChunks(from pages: [String], maxLines: Int = maxLinesPerTextChunk) -> [String] {
@@ -173,14 +178,11 @@ enum StatementReader {
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
             guard !lines.isEmpty else { continue }
-            let hasDatedLine = lines.contains(where: startsWithDate)
-            // Skip trailing undated pages (e.g. fee schedules, T&Cs) once transactions
-            // have already appeared on earlier pages.
-            if seenDatedPage, !hasDatedLine {
-                continue
-            }
-            if hasDatedLine {
+            // Skip undated pages (e.g. fee schedules, T&Cs) once a dated page was seen.
+            if lines.contains(where: mayHoldTransaction) {
                 seenDatedPage = true
+            } else if seenDatedPage {
+                continue
             }
             // Column names are printed once, above the first row. Repeat them in
             // later chunks so the sign of an amount follows its column, but never

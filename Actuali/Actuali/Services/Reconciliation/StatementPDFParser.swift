@@ -259,34 +259,24 @@ enum StatementPDFParser {
         let order = dateOrder ?? inferDateOrder(from: lines, locale: locale)
         guard hasTextLayer,
               !lines.isEmpty,
-              let headerIndex = lines.firstIndex(where: { isHeaderLine($0, dateOrder: order) })
+              // A summary strip ("Debits", "Credits", "New Balance") reads like a header
+              // but has no date column, so the table is further down.
+              let headerIndex = lines.indices.first(where: { index in
+                  isHeaderLine(lines[index], dateOrder: order)
+                      && headerGroup(at: index, in: lines, dateOrder: order).contains { !dateLabels(in: $0).isEmpty }
+              })
         else { return nil }
 
-        // Gather consecutive header lines (some banks wrap headers onto 2 lines).
-        var headerLines = [lines[headerIndex]]
-        var lastHeaderIndex = headerIndex
-        for idx in (headerIndex + 1)..<lines.count {
-            let candidate = lines[idx]
-            guard candidate.page == lines[headerIndex].page,
-                  !isAnchorLine(candidate, dateOrder: order),
-                  !isSummaryLine(candidate),
-                  lines[lastHeaderIndex].y - candidate.y <= maxHeaderGap,
-                  candidate.items.contains(where: { roleForHeader($0.text) != nil })
-            else { break }
-            headerLines.append(candidate)
-            lastHeaderIndex = idx
-        }
+        let headerLines = headerGroup(at: headerIndex, in: lines, dateOrder: order)
+        let lastHeaderIndex = headerIndex + headerLines.count - 1
 
         let allAnchors = lines[(lastHeaderIndex + 1)...].filter { isAnchorLine($0, dateOrder: order) }
         guard !allAnchors.isEmpty else { return nil }
 
         // Match india2actual's `isAligned`: keep anchors sitting under the header's
         // date label so dated prose on later T&C pages cannot bridge column gutters.
-        let headerDateXs = headerLines.flatMap(\.items).compactMap { item -> CGFloat? in
-            let role = roleForHeader(item.text)
-            return role == .date || role == .valueDate ? item.x : nil
-        }
-        let alignedAnchors = headerDateXs.isEmpty ? allAnchors : allAnchors.filter { line in
+        let headerDateXs = headerLines.flatMap(dateLabels).map(\.x)
+        let alignedAnchors = allAnchors.filter { line in
             line.items.contains { item in
                 startsWithDate(item.text)
                     && parseDate(item.text, order: order) != nil
@@ -488,13 +478,26 @@ enum StatementPDFParser {
 
     static func isHeaderLine(_ line: PositionedLine, dateOrder: StatementDateOrder = .dmy) -> Bool {
         guard !isAnchorLine(line, dateOrder: dateOrder), !isSummaryLine(line) else { return false }
-        var roles: Set<ColumnRole> = []
-        for item in line.items {
-            if let role = roleForHeader(item.text) {
-                roles.insert(role)
-            }
+        return Set(line.items.compactMap { roleForHeader($0.text) }).count >= 2
+    }
+
+    /// The header line at `index` and the lines it wraps onto (some banks use two).
+    private static func headerGroup(at index: Int, in lines: [PositionedLine], dateOrder: StatementDateOrder) -> [PositionedLine] {
+        var group = [lines[index]]
+        for candidate in lines[(index + 1)...] {
+            guard candidate.page == group[0].page,
+                  !isAnchorLine(candidate, dateOrder: dateOrder),
+                  !isSummaryLine(candidate),
+                  group[group.count - 1].y - candidate.y <= maxHeaderGap,
+                  candidate.items.contains(where: { roleForHeader($0.text) != nil })
+            else { break }
+            group.append(candidate)
         }
-        return roles.count >= 2
+        return group
+    }
+
+    private static func dateLabels(in line: PositionedLine) -> [PositionedItem] {
+        line.items.filter { [.date, .valueDate].contains(roleForHeader($0.text)) }
     }
 
     static func inferColumnBands(from lines: [PositionedLine]) -> [Band] {
@@ -516,7 +519,6 @@ enum StatementPDFParser {
     }
 
     private static func bandIndex(for item: PositionedItem, in bands: [Band]) -> Int? {
-        guard !bands.isEmpty else { return nil }
         var bestIndex: Int?
         var bestOverlap: CGFloat = 0
         for (index, band) in bands.enumerated() {
@@ -530,7 +532,7 @@ enum StatementPDFParser {
             return bestIndex
         }
         // Cell text begins at the column's left edge, often left of the header label.
-        return bands.firstIndex { $0.left >= item.x } ?? (bands.count - 1)
+        return bands.firstIndex { $0.left >= item.x } ?? bands.indices.last
     }
 
     private static func assignCells(for group: [PositionedLine], into bands: [Band]) -> [String] {
@@ -616,10 +618,9 @@ enum StatementPDFParser {
         (.date, #"^dateoftransaction$"#),
         (.date, #"^date(and)?time$"#),
         (.description, #"(narration|particular|description|remark|detail|narrative)"#),
-        // A short tail keeps currency and Dr/Cr qualifiers while rejecting
-        // "creditcardnumber" and "creditlimit".
-        (.debit, #"^(withdrawals?|debits?|dr)(amt|amount)?(in)?[a-z]{0,3}$"#),
-        (.credit, #"^(deposits?|credits?|cr)(amt|amount)?(in)?[a-z]{0,3}$"#),
+        // "Credit Card Number" and "Credit Limit" label a card summary, not a column.
+        (.debit, #"^(withdrawal|debit|dr)(?!.*(card|limit))"#),
+        (.credit, #"^(deposit|credit|cr)(?!.*(card|limit))"#),
         (.balance, #"(balance|^bal$)"#),
         (.amount, #"^(txn|transaction)?(amount|amt)(?!due|payable|outstanding)"#),
         (.ref, #"(chq|cheque|refno|reference|utr|rrn|transactionid)"#),
@@ -760,12 +761,7 @@ enum StatementPDFParser {
                     else { break }
 
                     let label = candidate.items
-                        .filter { other in
-                            let trimmed = other.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                            return trimmed.contains(where: \.isLetter)
-                                && !trimmed.contains(where: \.isNumber)
-                                && min(other.right, item.right) - max(other.x, item.x) > 0
-                        }
+                        .filter { min($0.right, item.right) - max($0.x, item.x) > 0 }
                         .max {
                             (min($0.right, item.right) - max($0.x, item.x))
                                 < (min($1.right, item.right) - max($1.x, item.x))
@@ -773,6 +769,8 @@ enum StatementPDFParser {
 
                     if let label {
                         let text = label.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        // A second figure under the same label (a year to date) is not its value.
+                        guard text.contains(where: \.isLetter), !text.contains(where: \.isNumber) else { break }
                         // A limits box is not a statement total; it must not reach validateCardTotals.
                         let isLimit = limitLabelRegex.firstMatch(
                             in: text,
@@ -1085,7 +1083,7 @@ enum StatementPDFParser {
         figures: [StatementFigure]
     ) -> StatementValidation {
         let spentPatterns = [#"^purchases?"#, #"^cash\s*advances?"#, #"^finance\s*charges?"#, #"^fees?"#]
-        let paidPatterns = [#"^payments?"#]
+        let paidPatterns = [#"^payments?(?!\s*due)"#]
 
         var checks: [(name: String, statedCents: Int, parsedCents: Int)] = []
         var parseIssues: [String] = []

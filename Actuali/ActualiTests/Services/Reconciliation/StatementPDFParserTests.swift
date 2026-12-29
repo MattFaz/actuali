@@ -312,6 +312,66 @@ struct StatementPDFParserTests {
         #expect(doc.lines.first?.reference == "412345678901")
     }
 
+    @Test(arguments: [
+        ("Withdrawals/Subtractions", StatementPDFParser.ColumnRole.debit),
+        ("Debits/Withdrawals", .debit),
+        ("Deposits/Additions", .credit),
+        ("Deposits and Other Credits", .credit),
+    ])
+    func readsCompoundDebitAndCreditHeaders(label: String, role: StatementPDFParser.ColumnRole) {
+        #expect(StatementPDFParser.roleForHeader(label) == role)
+    }
+
+    @Test func skipsASummaryStripThatNamesDebitsAndCredits() throws {
+        let doc = try parse(pdf([
+            [(40, "Credit Card Statement")],
+            [(40, "Previous Balance"), (160, "Debits"), (260, "Credits"), (360, "New Balance")],
+            [(40, "1,000.00"), (160, "250.00"), (260, "1,000.00"), (360, "250.00")],
+            [(40, "Date"), (140, "Description"), (420, "Amount")],
+            [(40, "15/04/2026"), (140, "BOOK SHOP"), (420, "250.00")],
+            [(40, "16/04/2026"), (140, "THANK YOU"), (420, "1,000.00CR")],
+        ]))
+        #expect(doc.lines.map(\.amountCents) == [-25000, 100_000])
+        #expect(doc.openingBalanceCents == -100_000)
+        #expect(doc.closingBalanceCents == -25000)
+    }
+
+    @Test func aPaymentDueBoxIsNotAPaymentMade() throws {
+        let doc = try parse(pdf([
+            [(40, "Credit Card Statement")],
+            [(40, "Purchases"), (160, "Payment Due")],
+            [(40, "250.00"), (160, "25.00")],
+            [(40, "Date"), (140, "Description"), (420, "Amount")],
+            [(40, "15/04/2026"), (140, "BOOK SHOP"), (420, "250.00")],
+        ]))
+        #expect(doc.validation.status == .passed)
+    }
+
+    @Test func aStackedLabelNamesOnlyTheFigureDirectlyBelowIt() {
+        let lines = [
+            line(y: 760, [(40, 140, "Credit Card Statement")]),
+            line(y: 740, [(100, 150, "Purchases"), (200, 250, "Payments")]),
+            line(y: 728, [(100, 150, "250.00"), (200, 250, "0.00")]),
+            line(y: 716, [(100, 150, "900.00"), (200, 250, "700.00")]),
+            line(y: 690, [(40, 80, "Date"), (120, 190, "Description"), (420, 460, "Amount")]),
+            line(y: 670, [(40, 95, "15/04/2026"), (120, 190, "BOOK SHOP"), (420, 460, "250.00")]),
+        ]
+        #expect(StatementPDFParser.parse(lines: lines, pageTexts: ["mock"])?.validation.status == .passed)
+    }
+
+    /// The label is centered over its column, so a wrapped cell can start left of the
+    /// whole band and touch nothing.
+    @Test func aWrappedCellInTheGutterJoinsTheColumnOnItsRight() {
+        let lines = [
+            line(y: 700, [(40, 95, "Date"), (110, 230, "Reference No"), (300, 420, "Description"), (450, 500, "Amount"), (520, 570, "Balance")]),
+            line(y: 680, [(40, 95, "15/04/2026"), (110, 230, "ABC123456"), (300, 420, "BOOK SHOP"), (450, 500, "-5.00"), (520, 570, "95.00")]),
+            line(y: 670, [(240, 262, "CITY")]),
+        ]
+        let doc = StatementPDFParser.parse(lines: lines, pageTexts: ["mock"])
+        #expect(doc?.lines.first?.rawDescription == "BOOK SHOP CITY")
+        #expect(doc?.lines.first?.reference == "ABC123456")
+    }
+
     @Test func formatsPositionedLinesByVisualRowForAIFallback() {
         let lines = [
             line(page: 1, y: 700, [(40, 75, "01/04/2026"), (120, 200, "ACME MART"), (420, 460, "50.00 Dr")]),
