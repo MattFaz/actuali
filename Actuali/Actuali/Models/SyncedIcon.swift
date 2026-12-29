@@ -1,12 +1,14 @@
 import Foundation
 
-/// Category and account icons stored in the budget's synced `preferences` table and shared
-/// with Actua: one row `actuali:icon:category:<id>` or `actuali:icon:account:<id>`, value
+/// Category, account and schedule icons stored in the budget's synced `preferences` table and
+/// shared with Actua: one row `actuali:icon:category:<id>`, `actuali:icon:account:<id>` or
+/// `actuali:icon:schedule:<id>` (the Bills Calendar tile, emoji only), value
 /// `{"icon":"emoji:🏠","color":"3478F6"}`. Local icon names are a bare emoji, `lucide:<name>`
 /// or a bare SF Symbol name; the synced form names the source.
 enum SyncedIcon {
     static let categoryPrefix = "actuali:icon:category:"
     static let accountPrefix = "actuali:icon:account:"
+    static let schedulePrefix = "actuali:icon:schedule:"
     static let logoPrefix = "logo:"
 
     struct Value: Equatable {

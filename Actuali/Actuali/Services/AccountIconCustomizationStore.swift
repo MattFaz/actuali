@@ -21,9 +21,10 @@ final class AccountIconCustomizationStore: ObservableObject {
 
     /// A change the user made, for syncing to the budget (see `SyncedIcon`). Changes applied
     /// from the budget don't report.
-    enum Change {
+    enum Change: Equatable {
         case category(budgetID: String, id: String, icon: String?)
         case account(budgetID: String, id: String, icon: String?, color: String?, logoURL: String? = nil)
+        case schedule(budgetID: String, id: String, icon: String?)
     }
 
     var onChange: ((Change) -> Void)?
@@ -250,12 +251,47 @@ final class AccountIconCustomizationStore: ObservableObject {
         onChange?(.category(budgetID: budgetID, id: categoryID, icon: name))
     }
 
+    /// Schedule tile emoji, in their own namespace like category icons. Reads drop anything that
+    /// isn't a single emoji, since synced rows are not trusted input.
+    func scheduleEmojis(for budgetID: String?) -> [String: String] {
+        guard let budgetID else { return [:] }
+        let stored = defaults.dictionary(forKey: scheduleKey(budgetID)) as? [String: String] ?? [:]
+        return stored.filter { IconChoice.isEmoji($0.value) }
+    }
+
+    /// A nil emoji clears the tile back to its monogram. An unchanged value reports nothing, so
+    /// removing the emoji of a deleted schedule that never had one writes no row.
+    func setScheduleEmoji(_ emoji: String?, budgetID: String?, scheduleID: String) {
+        guard let budgetID, emoji.map(IconChoice.isEmoji) ?? true else { return }
+        var emojis = scheduleEmojis(for: budgetID)
+        guard emojis[scheduleID] != emoji else { return }
+        emojis[scheduleID] = emoji
+        defaults.set(emojis.isEmpty ? nil : emojis, forKey: scheduleKey(budgetID))
+        revision &+= 1
+        onChange?(.schedule(budgetID: budgetID, id: scheduleID, icon: emoji))
+    }
+
     /// Takes the icons synced with the budget over the local ones. A cleared row removes the icon but
     /// keeps a color it still has; an icon this device can't draw is skipped, and an account that has
     /// a photo keeps it. Doesn't report a change, so nothing is written back.
     func applySynced(
-        categories: [String: SyncedIcon.Value], accounts: [String: SyncedIcon.Value], budgetID: String
+        categories: [String: SyncedIcon.Value], accounts: [String: SyncedIcon.Value],
+        schedules: [String: SyncedIcon.Value] = [:], budgetID: String
     ) {
+        var emojis = scheduleEmojis(for: budgetID)
+        for (id, value) in schedules {
+            if let key = value.icon {
+                if let name = SyncedIcon.localName(forSynced: key), IconChoice.isEmoji(name) {
+                    emojis[id] = name
+                }
+            } else {
+                emojis[id] = nil
+            }
+        }
+        if emojis != scheduleEmojis(for: budgetID) {
+            defaults.set(emojis.isEmpty ? nil : emojis, forKey: scheduleKey(budgetID))
+            revision &+= 1
+        }
         var icons = categoryIcons(for: budgetID)
         for (id, value) in categories {
             if let key = value.icon {
@@ -304,6 +340,7 @@ final class AccountIconCustomizationStore: ObservableObject {
 
     func clear(budgetID: String) {
         defaults.removeObject(forKey: "categoryIcons.\(budgetID)")
+        defaults.removeObject(forKey: scheduleKey(budgetID))
         defaults.removeObject(forKey: enabledKey(budgetID))
         try? fileManager.removeItem(at: folder(for: budgetID))
         clearCachedImages(budgetID: budgetID)
@@ -379,6 +416,10 @@ final class AccountIconCustomizationStore: ObservableObject {
     private func safeComponent(_ value: String) -> String {
         Data(value.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "=", with: "")
+    }
+
+    private func scheduleKey(_ budgetID: String) -> String {
+        "scheduleEmojis.\(budgetID)"
     }
 
     private func enabledKey(_ budgetID: String) -> String {

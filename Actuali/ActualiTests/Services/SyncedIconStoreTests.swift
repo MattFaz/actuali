@@ -87,4 +87,75 @@ struct SyncedIconStoreTests {
         #expect(store.categoryIcons(for: "a").isEmpty)
         #expect(store.customization(for: "a", accountID: "acct") == nil)
     }
+
+    @Test func aScheduleEmojiIsSetReadAndClearedBackToTheMonogram() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        var changes: [AccountIconCustomizationStore.Change] = []
+        store.onChange = { changes.append($0) }
+        let revision = store.revision
+        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "rent")
+        #expect(store.scheduleEmojis(for: "a") == ["rent": "🏠"])
+        #expect(store.scheduleEmojis(for: "b").isEmpty)
+        #expect(store.revision != revision)
+        store.setScheduleEmoji(nil, budgetID: "a", scheduleID: "rent")
+        #expect(store.scheduleEmojis(for: "a").isEmpty)
+        #expect(changes == [.schedule(budgetID: "a", id: "rent", icon: "🏠"), .schedule(budgetID: "a", id: "rent", icon: nil)])
+    }
+
+    @Test func settingOrClearingTheSameScheduleEmojiAgainReportsNothing() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        var changes = 0
+        store.onChange = { _ in changes += 1 }
+        store.setScheduleEmoji(nil, budgetID: "a", scheduleID: "rent")
+        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "rent")
+        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "rent")
+        #expect(changes == 1)
+    }
+
+    @Test(arguments: ["house", "ab", "7", "🏠🏠", "lucide:house", ""])
+    func aScheduleTileOnlyTakesAnEmoji(invalid: String) {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        store.setScheduleEmoji(invalid, budgetID: "a", scheduleID: "rent")
+        #expect(store.scheduleEmojis(for: "a").isEmpty)
+        UserDefaults(suiteName: suite)!.set(["rent": invalid, "gym": "💪"], forKey: "scheduleEmojis.a")
+        #expect(store.scheduleEmojis(for: "a") == ["gym": "💪"])
+    }
+
+    @Test func syncedScheduleRowsSetAndClearEmojiAndIgnoreAnythingElse() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        var changes = 0
+        store.onChange = { _ in changes += 1 }
+        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "kept")
+        store.setScheduleEmoji("💪", budgetID: "a", scheduleID: "cleared")
+        store.setScheduleEmoji("💰", budgetID: "a", scheduleID: "replaced")
+        changes = 0
+        store.applySynced(
+            categories: [:], accounts: [:],
+            schedules: [
+                "cleared": .init(icon: nil, color: nil),
+                "replaced": .init(icon: "emoji:🎧", color: nil),
+                "added": .init(icon: "emoji:📺", color: nil),
+                "kept": .init(icon: "symbol:house.fill", color: nil),
+                "lucide": .init(icon: "lucide:house", color: nil),
+                "word": .init(icon: "emoji:house", color: nil),
+            ],
+            budgetID: "a"
+        )
+        #expect(store.scheduleEmojis(for: "a") == ["kept": "🏠", "replaced": "🎧", "added": "📺"])
+        #expect(changes == 0)
+    }
+
+    @Test func clearingABudgetDropsItsScheduleEmoji() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "rent")
+        store.setScheduleEmoji("💪", budgetID: "b", scheduleID: "gym")
+        store.clear(budgetID: "a")
+        #expect(store.scheduleEmojis(for: "a").isEmpty)
+        #expect(store.scheduleEmojis(for: "b") == ["gym": "💪"])
+    }
 }

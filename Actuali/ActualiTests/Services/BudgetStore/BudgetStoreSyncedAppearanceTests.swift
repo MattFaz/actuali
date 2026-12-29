@@ -164,4 +164,44 @@ struct BudgetStoreSyncedAppearanceTests {
             #expect(unchanged == ["cat": #"{"icon":"emoji:🎁","other":"x"}"#])
         }
     }
+
+    @Test func aScheduleEmojiIsWrittenToItsOwnRowAndKeepsOtherFields() async throws {
+        try await withStore(rows: ["actuali:icon:schedule:rent": #"{"icon":"emoji:🏠","other":"x"}"#]) { store, budgetId, queue in
+            await store.pushIconChange(.schedule(budgetID: budgetId, id: "rent", icon: "🎧"))
+            await store.pushIconChange(.schedule(budgetID: budgetId, id: "gym", icon: "💪"))
+            await store.pushIconChange(.schedule(budgetID: "another", id: "gym", icon: "🏦"))
+            let written = try await rows(queue, SyncedIcon.schedulePrefix)
+            #expect(written == ["rent": #"{"icon":"emoji:🎧","other":"x"}"#, "gym": #"{"icon":"emoji:💪"}"#])
+            #expect(try await rows(queue, SyncedIcon.categoryPrefix).isEmpty)
+        }
+    }
+
+    @Test func aSyncedScheduleEmojiIsAppliedWhenTheBudgetOpens() async throws {
+        try await withStore(rows: [
+            "actuali:icon:schedule:rent": #"{"icon":"emoji:🏠"}"#,
+            "actuali:icon:schedule:gym": #"{"icon":"lucide:dumbbell"}"#,
+        ]) { _, budgetId, _ in
+            #expect(icons.scheduleEmojis(for: budgetId) == ["rent": "🏠"])
+        }
+    }
+
+    @Test func deletingAScheduleRemovesItsEmojiAndClearsItsRow() async throws {
+        try await withStore(rows: ["actuali:icon:schedule:rent": #"{"icon":"emoji:🏠"}"#]) { store, budgetId, queue in
+            let schedule = ScheduleSummary(
+                id: "rent", name: "Rent", ruleId: nil, nextDate: nil, nextDateRowId: nil, baseNextDateTs: nil,
+                accountId: nil, payeeId: nil, amount: nil, amountOp: .isExactly, dateOp: nil,
+                dateCondition: nil, postsTransaction: false, completed: false,
+                customUpcomingLength: nil, sortOrder: nil, isCustom: false,
+                conditionsJSON: nil, actionsJSON: nil
+            )
+            #expect(icons.scheduleEmojis(for: budgetId) == ["rent": "🏠"])
+            try await store.deleteSchedule(schedule)
+            #expect(icons.scheduleEmojis(for: budgetId).isEmpty)
+            // The icon's own clear is pushed from a detached task; give it a moment.
+            for _ in 0..<50 where try await rows(queue, SyncedIcon.schedulePrefix)["rent"] != .some(nil) {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            #expect(try await rows(queue, SyncedIcon.schedulePrefix)["rent"] == .some(nil))
+        }
+    }
 }
