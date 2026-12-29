@@ -244,100 +244,118 @@ enum StatementPDFParser {
     ) -> StatementDocument? {
         let hasTextLayer = pageTexts.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let order = dateOrder ?? inferDateOrder(from: lines, locale: locale)
-        guard hasTextLayer,
-              !lines.isEmpty,
-              let headerIndex = lines.firstIndex(where: { isHeaderLine($0, dateOrder: order) })
-        else { return nil }
+        guard hasTextLayer, !lines.isEmpty else { return nil }
 
-        // Gather consecutive header lines (some banks wrap headers onto 2 lines).
-        var headerLines = [lines[headerIndex]]
-        var lastHeaderIndex = headerIndex
-        for idx in (headerIndex + 1)..<lines.count {
-            let candidate = lines[idx]
-            guard candidate.page == lines[headerIndex].page,
-                  !isAnchorLine(candidate, dateOrder: order),
-                  !isSummaryLine(candidate),
-                  lines[lastHeaderIndex].y - candidate.y <= maxHeaderGap,
-                  candidate.items.contains(where: { roleForHeader($0.text) != nil })
-            else { break }
-            headerLines.append(candidate)
-            lastHeaderIndex = idx
+        // A summary strip above the table (e.g. "Credit Card Number | Credit Limit")
+        // can occasionally look header-like; try each candidate in order until one
+        // produces a valid column map and at least one parsed row.
+        var searchIndex = lines.startIndex
+        while let headerIndex = lines[searchIndex...].firstIndex(where: { isHeaderLine($0, dateOrder: order) }) {
+            // Gather consecutive header lines (some banks wrap headers onto 2 lines).
+            var headerLines = [lines[headerIndex]]
+            var lastHeaderIndex = headerIndex
+            for idx in (headerIndex + 1)..<lines.count {
+                let candidate = lines[idx]
+                guard candidate.page == lines[headerIndex].page,
+                      !isAnchorLine(candidate, dateOrder: order),
+                      !isSummaryLine(candidate),
+                      lines[lastHeaderIndex].y - candidate.y <= maxHeaderGap,
+                      candidate.items.contains(where: { roleForHeader($0.text) != nil })
+                else { break }
+                headerLines.append(candidate)
+                lastHeaderIndex = idx
+            }
+            searchIndex = lastHeaderIndex + 1
+
+            let allAnchors = lines[(lastHeaderIndex + 1)...].filter { isAnchorLine($0, dateOrder: order) }
+            guard !allAnchors.isEmpty else { continue }
+
+            // Match india2actual's `isAligned`: keep anchors sitting under the header's
+            // date label so dated prose on later T&C pages cannot bridge column gutters.
+            let headerDateXs = headerLines.flatMap(\.items).compactMap { item -> CGFloat? in
+                let role = roleForHeader(item.text)
+                return role == .date || role == .valueDate ? item.x : nil
+            }
+            let alignedAnchors = headerDateXs.isEmpty ? allAnchors : allAnchors.filter { line in
+                line.items.contains { item in
+                    startsWithDate(item.text)
+                        && parseDate(item.text, order: order) != nil
+                        && headerDateXs.contains { abs(item.x - $0) <= dateAlignment }
+                }
+            }
+            let tableAnchorLines = alignedAnchors.isEmpty ? allAnchors : alignedAnchors
+
+            let bands = inferColumnBands(from: headerLines + tableAnchorLines)
+            guard bands.count >= 3 else { continue }
+
+            let headerRow = assignCells(for: headerLines, into: bands)
+            guard let columnMap = mapColumns(from: headerRow) else { continue }
+
+            let aboveLines = Array(lines[..<headerIndex])
+            let preamble = aboveLines.map { $0.items.map(\.text).joined(separator: " ") }
+            let figures = readFigures(from: aboveLines)
+            let isCard = detectCreditCard(in: preamble)
+            let dateBand = columnMap.date.map { bands[$0] } ?? columnMap.valueDate.map { bands[$0] }
+
+            // Assemble multi-line rows anchored on lines that carry a date in the date column.
+            let assembledRows = assembleRows(
+                lines: Array(lines[(lastHeaderIndex + 1)...]),
+                bands: bands,
+                dateBand: dateBand,
+                dateOrder: order
+            )
+
+            var parsedLines: [StatementLine] = []
+            for (idx, row) in assembledRows.enumerated() {
+                let dateCell = cell(row, index: columnMap.date).nonEmpty ?? cell(row, index: columnMap.valueDate)
+                guard let date = parseDate(dateCell, order: order),
+                      let amountCents = resolveAmountCents(
+                          row: row,
+                          map: columnMap,
+                          isCreditCard: isCard
+                      )
+                else { continue }
+
+                let rawDesc = cell(row, index: columnMap.description)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let parsedNarration = parseNarration(rawDesc)
+                let explicitRef = columnMap.ref.flatMap { usableColumnRef(cell(row, index: $0)) }
+                let balanceCents = columnMap.balance.flatMap { parseBalanceCents(cell(row, index: $0), isCreditCard: isCard) }
+
+                parsedLines.append(StatementLine(
+                    id: "stmt-\(idx)-\(date)-\(amountCents)",
+                    date: date,
+                    amountCents: amountCents,
+                    payee: parsedNarration.payee,
+                    rawDescription: rawDesc,
+                    reference: parsedNarration.utr ?? explicitRef,
+                    runningBalanceCents: balanceCents
+                ))
+            }
+
+            guard !parsedLines.isEmpty else { continue }
+
+            dropRepeatedReferences(&parsedLines)
+            let validation: StatementValidation = isCard
+                ? validateCardTotals(parsedLines, figures: figures)
+                : validateBalances(parsedLines)
+
+            let openingCents = findOpeningBalance(in: figures, isCreditCard: isCard)
+            let closingCents = findClosingBalance(in: figures, lines: parsedLines, order: validation.order, isCreditCard: isCard)
+            let periodStart = parsedLines.map(\.date).min() ?? 0
+            let periodEnd = parsedLines.map(\.date).max() ?? periodStart
+
+            return StatementDocument(
+                periodStart: periodStart,
+                periodEnd: periodEnd,
+                openingBalanceCents: openingCents,
+                closingBalanceCents: closingCents,
+                isCreditCard: isCard,
+                lines: parsedLines,
+                validation: validation
+            )
         }
-
-        let aboveLines = Array(lines[..<headerIndex])
-        let preamble = aboveLines.map { $0.items.map(\.text).joined(separator: " ") }
-        let figures = readFigures(from: aboveLines)
-        let isCard = detectCreditCard(in: preamble)
-
-        // Build column bands strictly from header + dated transaction anchor lines
-        // so prose or footers cannot bridge column gutters.
-        let tableAnchorLines = lines[(lastHeaderIndex + 1)...].filter { isAnchorLine($0, dateOrder: order) }
-        guard !tableAnchorLines.isEmpty else { return nil }
-
-        let bands = inferColumnBands(from: headerLines + tableAnchorLines)
-        guard bands.count >= 3 else { return nil }
-
-        let headerRow = assignCells(for: headerLines, into: bands)
-        guard let columnMap = mapColumns(from: headerRow) else { return nil }
-        let dateBand = columnMap.date.map { bands[$0] } ?? columnMap.valueDate.map { bands[$0] }
-
-        // Assemble multi-line rows anchored on lines that carry a date in the date column.
-        let assembledRows = assembleRows(
-            lines: Array(lines[(lastHeaderIndex + 1)...]),
-            bands: bands,
-            dateBand: dateBand,
-            dateOrder: order
-        )
-
-        var parsedLines: [StatementLine] = []
-        for (idx, row) in assembledRows.enumerated() {
-            let dateCell = cell(row, index: columnMap.date).nonEmpty ?? cell(row, index: columnMap.valueDate)
-            guard let date = parseDate(dateCell, order: order),
-                  let amountCents = resolveAmountCents(
-                      row: row,
-                      map: columnMap,
-                      isCreditCard: isCard
-                  )
-            else { continue }
-
-            let rawDesc = cell(row, index: columnMap.description)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let parsedNarration = parseNarration(rawDesc)
-            let explicitRef = columnMap.ref.flatMap { usableColumnRef(cell(row, index: $0)) }
-            let balanceCents = columnMap.balance.flatMap { parseBalanceCents(cell(row, index: $0), isCreditCard: isCard) }
-
-            parsedLines.append(StatementLine(
-                id: "stmt-\(idx)-\(date)-\(amountCents)",
-                date: date,
-                amountCents: amountCents,
-                payee: parsedNarration.payee,
-                rawDescription: rawDesc,
-                reference: parsedNarration.utr ?? explicitRef,
-                runningBalanceCents: balanceCents
-            ))
-        }
-
-        guard !parsedLines.isEmpty else { return nil }
-
-        dropRepeatedReferences(&parsedLines)
-        let validation: StatementValidation = isCard
-            ? validateCardTotals(parsedLines, figures: figures)
-            : validateBalances(parsedLines)
-
-        let openingCents = findOpeningBalance(in: figures, isCreditCard: isCard)
-        let closingCents = findClosingBalance(in: figures, lines: parsedLines, order: validation.order, isCreditCard: isCard)
-        let periodStart = parsedLines.map(\.date).min() ?? 0
-        let periodEnd = parsedLines.map(\.date).max() ?? periodStart
-
-        return StatementDocument(
-            periodStart: periodStart,
-            periodEnd: periodEnd,
-            openingBalanceCents: openingCents,
-            closingBalanceCents: closingCents,
-            isCreditCard: isCard,
-            lines: parsedLines,
-            validation: validation
-        )
+        return nil
     }
 
     // MARK: - Line Clustering & PDFKit Tokenization
@@ -462,8 +480,13 @@ enum StatementPDFParser {
 
     static func isHeaderLine(_ line: PositionedLine, dateOrder: StatementDateOrder = .dmy) -> Bool {
         guard !isAnchorLine(line, dateOrder: dateOrder), !isSummaryLine(line) else { return false }
-        let matched = line.items.count { roleForHeader($0.text) != nil }
-        return matched >= 2
+        var roles: Set<ColumnRole> = []
+        for item in line.items {
+            if let role = roleForHeader(item.text) {
+                roles.insert(role)
+            }
+        }
+        return roles.count >= 2
     }
 
     static func inferColumnBands(from lines: [PositionedLine]) -> [Band] {
@@ -485,14 +508,21 @@ enum StatementPDFParser {
     }
 
     private static func bandIndex(for item: PositionedItem, in bands: [Band]) -> Int? {
-        let center = (item.x + item.right) / 2
-        if let direct = bands.firstIndex(where: { center >= $0.left - 1 && center <= $0.right + 1 }) {
-            return direct
+        guard !bands.isEmpty else { return nil }
+        var bestIndex: Int?
+        var bestOverlap: CGFloat = 0
+        for (index, band) in bands.enumerated() {
+            let overlap = min(item.right, band.right) - max(item.x, band.left)
+            if overlap > bestOverlap {
+                bestOverlap = overlap
+                bestIndex = index
+            }
         }
-        return bands.indices.min {
-            abs(((bands[$0].left + bands[$0].right) / 2) - center)
-                < abs(((bands[$1].left + bands[$1].right) / 2) - center)
+        if let bestIndex {
+            return bestIndex
         }
+        // Cell text begins at the column's left edge, often left of the header label.
+        return bands.firstIndex { $0.left >= item.x } ?? (bands.count - 1)
     }
 
     private static func assignCells(for group: [PositionedLine], into bands: [Band]) -> [String] {
@@ -572,16 +602,16 @@ enum StatementPDFParser {
 
     private static let columnPatterns: [(ColumnRole, String)] = [
         (.valueDate, #"^value(date|dt)$"#),
-        (.drcr, #"^(drcr|crdr|debitcredit|drcrindicator)$"#),
+        (.drcr, #"^(drcr|crdr|crdb|debitcredit|creditdebit|drcrindicator)$"#),
         (.drcr, #"^(transaction)?type$"#),
         (.date, #"^(txn|tran|transaction|posting|post|entry|booking|trade)?d(ate|t)$"#),
         (.date, #"^dateoftransaction$"#),
         (.date, #"^date(and)?time$"#),
         (.description, #"(narration|particular|description|remark|detail|narrative)"#),
-        (.debit, #"^(withdrawal|debit|dr)"#),
-        (.credit, #"^(deposit|credit|cr)"#),
+        (.debit, #"^(withdrawals?|debits?|dr)(amt|amount|dr)?(in)?(rs|inr|usd|eur|gbp|aud|cad|sgd|jpy|chf|aed)?$"#),
+        (.credit, #"^(deposits?|credits?|cr)(amt|amount|cr)?(in)?(rs|inr|usd|eur|gbp|aud|cad|sgd|jpy|chf|aed)?$"#),
         (.balance, #"(balance|^bal$)"#),
-        (.amount, #"^(amount|amt|txnamount|transactionamount)"#),
+        (.amount, #"^(txn|transaction)?(amount|amt)(?!due|payable|outstanding)"#),
         (.ref, #"(chq|cheque|refno|reference|utr|rrn|transactionid)"#),
     ]
 
@@ -667,9 +697,16 @@ enum StatementPDFParser {
         options: [.caseInsensitive]
     )
 
+    private static let standaloneFigureRegex = try! NSRegularExpression(
+        pattern: #"^(?:(?:INR|Rs\.?)\s*)?[₹$€£]?\s*\(?-?\d[\d.,]*[.,]\d{2}\)?(?:\s*(?:Dr|Cr)\.?)?$"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let maxFigureBelow: CGFloat = 30
+
     private static func readFigures(from lines: [PositionedLine]) -> [StatementFigure] {
         var figures: [StatementFigure] = []
-        for line in lines {
+        for (index, line) in lines.enumerated() {
             let joined = line.items.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
             let range = NSRange(joined.startIndex..., in: joined)
             if let match = figureRegex.firstMatch(in: joined, range: range),
@@ -679,6 +716,60 @@ enum StatementPDFParser {
                     label: joined[labelRange].trimmingCharacters(in: .whitespacesAndNewlines),
                     value: String(joined[valueRange]).trimmingCharacters(in: .whitespacesAndNewlines)
                 ))
+                continue
+            }
+
+            // Stacked summary boxes put the label on one line and the amount directly beneath it.
+            var valueItems: [(item: PositionedItem, value: String)] = []
+            for (itemIndex, item) in line.items.enumerated() {
+                let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard standaloneFigureRegex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil else {
+                    continue
+                }
+                if itemIndex + 1 < line.items.count {
+                    let next = line.items[itemIndex + 1].text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if next.range(of: #"^(dr|cr)\.?$"#, options: [.regularExpression, .caseInsensitive]) != nil {
+                        valueItems.append((item, "\(text) \(next)"))
+                        continue
+                    }
+                }
+                valueItems.append((item, text))
+            }
+            guard !valueItems.isEmpty else { continue }
+
+            for (item, value) in valueItems {
+                for aboveIndex in stride(from: index - 1, through: 0, by: -1) {
+                    let candidate = lines[aboveIndex]
+                    guard candidate.page == line.page,
+                          candidate.y - line.y <= maxFigureBelow
+                    else { break }
+
+                    let label = candidate.items
+                        .filter { other in
+                            let trimmed = other.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            return trimmed.contains(where: \.isLetter)
+                                && !trimmed.contains(where: \.isNumber)
+                                && min(other.right, item.right) - max(other.x, item.x) > 0
+                        }
+                        .max {
+                            (min($0.right, item.right) - max($0.x, item.x))
+                                < (min($1.right, item.right) - max($1.x, item.x))
+                        }
+
+                    if let label {
+                        // Skip wide merged formula rows that span multiple figure columns.
+                        let overlappedValues = valueItems.count {
+                            min(label.right, $0.item.right) - max(label.x, $0.item.x) > 0
+                        }
+                        if overlappedValues == 1 {
+                            figures.append(StatementFigure(
+                                label: label.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                                value: value
+                            ))
+                        }
+                        break
+                    }
+                }
             }
         }
         return figures
@@ -1096,7 +1187,7 @@ enum StatementPDFParser {
         isCreditCard: Bool
     ) -> Int? {
         if let printed = figures.first(where: {
-            $0.label.range(of: #"^(closing\s*balance|total\s*amount\s*due|new\s*balance|statement\s*balance)"#, options: [.regularExpression, .caseInsensitive]) != nil
+            $0.label.range(of: #"^(closing\s*balance|total\s*(amount|payment)\s*due|new\s*balance|statement\s*balance)"#, options: [.regularExpression, .caseInsensitive]) != nil
         }).flatMap({ parseBalanceCents($0.value, isCreditCard: isCreditCard) }) {
             return printed
         }

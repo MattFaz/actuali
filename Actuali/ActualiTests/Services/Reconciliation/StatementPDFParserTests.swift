@@ -266,4 +266,44 @@ struct StatementPDFParserTests {
         #expect(doc.openingBalanceCents == -100_000)
         #expect(doc.closingBalanceCents == -25000)
     }
+
+    @Test func ignoresMetadataLinesBeforeCreditCardTable() throws {
+        #expect(StatementPDFParser.roleForHeader("Credit Card Number") == nil)
+        #expect(StatementPDFParser.roleForHeader("Credit Limit") == nil)
+        #expect(StatementPDFParser.roleForHeader("Debit Card Number") == nil)
+
+        let doc = try parse(pdf([
+            [(260, "Sample Bank Credit Card Statement")],
+            [(50, "Credit Card Number"), (170, "Credit Limit"), (265, "Available Credit Limit")],
+            [(50, "400000******0000"), (170, "100,000.00"), (280, "99,500.00")],
+            [(50, "Statement Date"), (280, "Closing Balance")],
+            [(40, "DATE"), (110, "TRANSACTION DETAILS"), (310, "MERCHANT CATEGORY"), (430, "AMOUNT (Rs.)"), (510, "CASHBACK EARNED")],
+            [(40, "01/04/2026"), (110, "ACME MART,MUMBAI"), (310, "MISC STORE"), (430, "125.00 Dr"), (510, "0.00 Cr")],
+            [(40, "01/04/2026"), (110, "ACME MART,MUMBAI"), (310, "MISC STORE"), (430, "125.00 Cr"), (510, "0.00 Dr")],
+            [(40, "02/04/2026"), (110, "BILL PAYMENT - REF000123"), (430, "500.00 Cr"), (510, "0.00 Dr")],
+            [(180, "15/03/2026 Terms and conditions revised across categories")],
+        ]))
+        #expect(doc.isCreditCard)
+        #expect(doc.lines.count == 3)
+        #expect(doc.lines.map(\.amountCents) == [-12500, 12500, 50000])
+        #expect(doc.lines.map(\.date) == [20_260_401, 20_260_401, 20_260_402])
+    }
+
+    @Test func readsStackedSummaryFiguresAndLeftAlignedWrappedNarration() throws {
+        let doc = try parse(pdf([
+            [(260, "Credit Card Statement")],
+            [(40, "Previous Balance"), (170, "Purchases"), (280, "Payments"), (390, "Total Payment Due")],
+            [(50, "1,000.00"), (180, "250.00"), (290, "1,000.00"), (400, "250.00 Dr")],
+            [(40, "Date"), (130, "Cheque"), (247, "Description"), (420, "Amount")],
+            [(40, "15/04/2026"), (130, "000123"), (192, "UPI/DR/412345678901/SWIGGY"), (420, "250.00")],
+            [(192, "9f03689dd")],
+            [(40, "16/04/2026"), (247, "PAYMENT THANK YOU"), (420, "1,000.00CR")],
+        ]))
+        #expect(doc.isCreditCard)
+        #expect(doc.validation.status == .passed)
+        #expect(doc.openingBalanceCents == -100_000)
+        #expect(doc.closingBalanceCents == -25000)
+        #expect(doc.lines.first?.rawDescription.contains("9f03689dd") == true)
+        #expect(doc.lines.first?.reference == "412345678901")
+    }
 }
