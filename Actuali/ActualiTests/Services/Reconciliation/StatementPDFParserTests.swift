@@ -306,4 +306,14 @@ struct StatementPDFParserTests {
         #expect(doc.lines.first?.rawDescription.contains("9f03689dd") == true)
         #expect(doc.lines.first?.reference == "412345678901")
     }
+
+    @Test func formatsPositionedLinesByVisualRowForAIFallback() {
+        let lines = [
+            line(page: 1, y: 700, [(40, 75, "01/04/2026"), (120, 200, "ACME MART"), (420, 460, "50.00 Dr")]),
+            line(page: 1, y: 680, [(40, 75, "02/04/2026"), (120, 200, "CAFE"), (420, 460, "12.00 Dr")]),
+        ]
+        let formatted = StatementPDFParser.formattedPageTexts(from: lines, fallback: ["scrambled", ""])
+        #expect(formatted[0] == "01/04/2026  ACME MART  50.00 Dr\n02/04/2026  CAFE  12.00 Dr")
+        #expect(formatted[1] == "")
+    }
 }

@@ -152,4 +152,65 @@ struct StatementReaderTests {
         #expect(!body.contains("SECRET_ACCOUNT"))
         #expect(!body.contains("SECRET_PAYEE"))
     }
+
+    @Test func skipsTrailingUndatedBoilerplatePagesAndPrefersTableHeader() {
+        let page1 = """
+        PAYMENT SUMMARY
+        01/04/2026 - 30/04/2026
+        DATE  TRANSACTION DETAILS  AMOUNT
+        02/04/2026  ACME MART  50.00 Dr
+        """
+        let page2 = """
+        05/04/2026  CAFE  12.00 Dr
+        """
+        let page3 = """
+        Schedule of charges
+        3.75% from 11 July to 20th July (10 days) 123.29
+        123.29
+        25th Sep  Purchase  5000
+        1st Oct  Joining Fees  1000
+        """
+        let chunks = StatementReader.textChunks(from: [page1, page2, page3], maxLines: 2)
+        #expect(!chunks.isEmpty)
+        #expect(chunks.allSatisfy { !$0.contains("Schedule of charges") && !$0.contains("Joining Fees") })
+        #expect(chunks.last?.contains("DATE  TRANSACTION DETAILS  AMOUNT") == true)
+        #expect(chunks.last?.contains("PAYMENT SUMMARY") == false)
+    }
+
+    @Test @MainActor func emptyTrailingChunkDoesNotOverwriteClosingBalance() async throws {
+        let firstReply = """
+        {
+          "is_credit_card": true,
+          "opening_balance": 0, "has_opening_balance": false,
+          "closing_balance": 60.00, "has_closing_balance": true,
+          "transactions": [
+            {"date": "2026-04-01", "payee": "Shop", "description": "Shop", "amount": -50.00,
+             "reference": "", "balance": 0, "has_balance": false}
+          ]
+        }
+        """
+        let secondReply = """
+        {
+          "is_credit_card": true,
+          "opening_balance": 0, "has_opening_balance": false,
+          "closing_balance": 8813.65, "has_closing_balance": true,
+          "transactions": []
+        }
+        """
+        actor SequenceClient: LLMClient {
+            private var replies: [String]
+            init(_ replies: [String]) { self.replies = replies }
+            func checkAccess() async throws {}
+            func complete(_ prompt: AIPrompt) async throws -> AIReply {
+                AIReply(text: replies.removeFirst(), usage: LLMUsage(inputTokens: 10, outputTokens: 10))
+            }
+        }
+        let twoPageContext = AIContext(
+            access: AIDataAccess(feature: .statementReconcile),
+            provided: AIProvided(statementPageTexts: ["01/04/2026 Shop 50.00", "02/04/2026 Cafe 10.00"]),
+            budget: StubBudgetData()
+        )
+        let doc = try await StatementReader.read(twoPageContext, with: SequenceClient([firstReply, secondReply])).document
+        #expect(doc.closingBalanceCents == -6000)
+    }
 }

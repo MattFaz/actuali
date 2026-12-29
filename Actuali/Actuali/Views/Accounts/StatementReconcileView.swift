@@ -615,7 +615,7 @@ struct StatementReconcileView: View {
                 password = ""
                 phase = .passwordRequired(wrongPassword: true)
             case .opened(let pageTexts, let lines):
-                cachedPageTexts = pageTexts
+                cachedPageTexts = StatementPDFParser.formattedPageTexts(from: lines, fallback: pageTexts)
                 guard hasTextLayer else {
                     phase = .needsAI(reason: String(localized: "statement.error.noTextLayer"), hasTextLayer: false)
                     return

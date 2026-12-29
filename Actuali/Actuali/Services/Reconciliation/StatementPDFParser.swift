@@ -208,6 +208,19 @@ enum StatementPDFParser {
         return (images, document.pageCount)
     }
 
+    /// Formats y-clustered lines into row-aligned text per page so AI extraction
+    /// receives intact rows instead of PDFKit's column-ordered `page.string`.
+    static func formattedPageTexts(from lines: [PositionedLine], fallback: [String]) -> [String] {
+        let grouped = Dictionary(grouping: lines, by: \.page)
+        return fallback.indices.map { index in
+            let pageLines = grouped[index + 1] ?? []
+            guard !pageLines.isEmpty else { return fallback[index] }
+            return pageLines
+                .map { $0.items.map(\.text).joined(separator: "  ") }
+                .joined(separator: "\n")
+        }
+    }
+
     /// Picks the date order from unambiguous dates on the page: a first part
     /// above 12 can only be a day, a second part above 12 can only be a month.
     /// Falls back to the user's locale when every date is ambiguous.
