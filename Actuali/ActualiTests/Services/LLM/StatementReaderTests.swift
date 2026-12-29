@@ -199,8 +199,14 @@ struct StatementReaderTests {
         """
         actor SequenceClient: LLMClient {
             private var replies: [String]
-            init(_ replies: [String]) { self.replies = replies }
-            func checkAccess() async throws {}
+            init(_ replies: [String]) {
+                self.replies = replies
+            }
+
+            func checkAccess() async throws {
+                // No-op for test stub.
+            }
+
             func complete(_ prompt: AIPrompt) async throws -> AIReply {
                 AIReply(text: replies.removeFirst(), usage: LLMUsage(inputTokens: 10, outputTokens: 10))
             }
