@@ -1221,6 +1221,98 @@
           }
         }
       }
+    },
+    "Import transaction from message in \\(.applicationName)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transaktion aus Nachricht in \\(.applicationName) importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import transaction from message in \\(.applicationName)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar una transacción desde un mensaje en \\(.applicationName)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer une transaction depuis un message dans l’app \\(.applicationName)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa una transazione da un messaggio in \\(.applicationName)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transactie uit bericht importeren in \\(.applicationName)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar uma transação de mensagem no \\(.applicationName)"
+          }
+        }
+      }
+    },
+    "Import message in \\(.applicationName)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachricht in \\(.applicationName) importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import message in \\(.applicationName)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar un mensaje en \\(.applicationName)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer un message dans l’app \\(.applicationName)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa un messaggio in \\(.applicationName)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bericht importeren in \\(.applicationName)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar uma mensagem no \\(.applicationName)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

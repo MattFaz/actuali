@@ -152,6 +152,13 @@ struct TransactionAutomationSettingsView: View {
                     Label(String(localized: "Log Wallet Payments Automatically"), systemImage: "wallet.pass")
                 }
 
+                NavigationLink {
+                    MessageImportSettingsView()
+                } label: {
+                    Label(String(localized: "Message Import"), systemImage: "message")
+                }
+                .accessibilityIdentifier("transactionAutomation.messageImport")
+
                 if WalletImportView.isSupported {
                     Button {
                         showingWalletImport = true
