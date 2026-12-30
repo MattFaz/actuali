@@ -20,7 +20,7 @@ struct ImportTransactionMessageIntent: AppIntent {
         Summary("Import transaction from message \(\.$text)")
     }
 
-    enum Outcome: Equatable {
+    enum Outcome {
         case queued(PendingImport)
         case skipped(MessageImportFilter.SkipReason)
     }

@@ -131,7 +131,10 @@ struct ParseAndQueueTransactionIntentTests {
             store: budgetStore,
             pendingImportStore: pendingStore
         )
-        #expect(noiseOutcome == .skipped(.notTransaction))
+        guard case .skipped(.notTransaction) = noiseOutcome else {
+            Issue.record("Expected noise message to be skipped as notTransaction")
+            return
+        }
 
         let excludedOutcome = try await ImportTransactionMessageIntent.queueIfTransaction(
             text: "INR 500 promo cashback offer",
@@ -139,7 +142,10 @@ struct ParseAndQueueTransactionIntentTests {
             store: budgetStore,
             pendingImportStore: pendingStore
         )
-        #expect(excludedOutcome == .skipped(.excludedTerm))
+        guard case .skipped(.excludedTerm) = excludedOutcome else {
+            Issue.record("Expected excluded message to be skipped as excludedTerm")
+            return
+        }
         #expect(pendingStore.imports.isEmpty)
     }
 
