@@ -158,4 +158,84 @@ struct SyncedIconStoreTests {
         #expect(store.scheduleEmojis(for: "a").isEmpty)
         #expect(store.scheduleEmojis(for: "b") == ["gym": "💪"])
     }
+
+    @Test func aScheduleTintIsSetReadAndClearedBackToAutomatic() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        var changes: [AccountIconCustomizationStore.Change] = []
+        store.onChange = { changes.append($0) }
+        #expect(store.scheduleTints(for: "a").isEmpty)
+        store.setScheduleTile(emoji: "🏠", tint: .blue, budgetID: "a", scheduleID: "rent")
+        #expect(store.scheduleTints(for: "a") == ["rent": .blue])
+        #expect(store.scheduleTints(for: "b").isEmpty)
+        store.setScheduleTile(emoji: "🏠", tint: nil, budgetID: "a", scheduleID: "rent")
+        #expect(store.scheduleTints(for: "a").isEmpty)
+        #expect(store.scheduleEmojis(for: "a") == ["rent": "🏠"])
+        #expect(changes == [
+            .schedule(budgetID: "a", id: "rent", icon: "🏠", tint: .blue),
+            .schedule(budgetID: "a", id: "rent", icon: "🏠", tint: nil),
+        ])
+    }
+
+    @Test func changingOnlyTheEmojiKeepsTheTintAndReportsBoth() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        store.setScheduleTile(emoji: nil, tint: .red, budgetID: "a", scheduleID: "rent")
+        var changes: [AccountIconCustomizationStore.Change] = []
+        store.onChange = { changes.append($0) }
+        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "rent")
+        store.setScheduleTile(emoji: "🏠", tint: .red, budgetID: "a", scheduleID: "rent")
+        #expect(changes == [.schedule(budgetID: "a", id: "rent", icon: "🏠", tint: .red)])
+    }
+
+    @Test func anUnknownStoredTintNameReadsAsAutomatic() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        UserDefaults(suiteName: suite)!.set(["rent": "chartreuse", "gym": "teal"], forKey: "scheduleTints.a")
+        #expect(store.scheduleTints(for: "a") == ["gym": .teal])
+    }
+
+    @Test func syncedScheduleRowsSetAndClearTheTint() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        store.setScheduleTile(emoji: nil, tint: .blue, budgetID: "a", scheduleID: "cleared")
+        store.setScheduleTile(emoji: nil, tint: .teal, budgetID: "a", scheduleID: "replaced")
+        store.setScheduleTile(emoji: nil, tint: .pink, budgetID: "a", scheduleID: "unknown")
+        var changes = 0
+        store.onChange = { _ in changes += 1 }
+        store.applySynced(
+            categories: [:], accounts: [:],
+            schedules: [
+                "cleared": .init(icon: "emoji:🏠", color: nil, tint: nil),
+                "replaced": .init(icon: nil, color: nil, tint: "mauve"),
+                "unknown": .init(icon: nil, color: nil, tint: "chartreuse"),
+                "added": .init(icon: "emoji:📺", color: nil, tint: "red"),
+            ],
+            budgetID: "a"
+        )
+        #expect(store.scheduleTints(for: "a") == ["replaced": .mauve, "added": .red])
+        #expect(store.scheduleEmojis(for: "a") == ["cleared": "🏠", "added": "📺"])
+        #expect(changes == 0)
+    }
+
+    @Test func clearingABudgetDropsItsScheduleTints() {
+        let (store, suite) = makeStore()
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        store.setScheduleTile(emoji: nil, tint: .blue, budgetID: "a", scheduleID: "rent")
+        store.setScheduleTile(emoji: nil, tint: .teal, budgetID: "b", scheduleID: "gym")
+        store.clear(budgetID: "a")
+        #expect(store.scheduleTints(for: "a").isEmpty)
+        #expect(store.scheduleTints(for: "b") == ["gym": .teal])
+    }
+
+    @Test func aRowValueCarriesTheTintAndEntriesWithoutOneReadAsBefore() {
+        let value = SyncedIcon.encode(existing: nil, icon: "emoji:🏠", color: nil, tint: "blue")
+        #expect(value == #"{"icon":"emoji:🏠","tint":"blue"}"#)
+        #expect(SyncedIcon.decode(value) == .init(icon: "emoji:🏠", color: nil, tint: "blue"))
+        #expect(SyncedIcon.decode(#"{"icon":"emoji:🏠"}"#) == .init(icon: "emoji:🏠", color: nil, tint: nil))
+        #expect(SyncedIcon.encode(existing: nil, icon: "emoji:🏠", color: nil) == #"{"icon":"emoji:🏠"}"#)
+        #expect(SyncedIcon.encode(existing: value, icon: "emoji:🏠", color: nil) == #"{"icon":"emoji:🏠"}"#)
+        #expect(SyncedIcon.encode(existing: value, icon: nil, color: nil) == nil)
+        #expect(SyncedIcon.decode(#"{"tint":"teal"}"#) == .init(icon: nil, color: nil, tint: "teal"))
+    }
 }

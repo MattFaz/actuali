@@ -204,4 +204,50 @@ struct BudgetStoreSyncedAppearanceTests {
             #expect(try await rows(queue, SyncedIcon.schedulePrefix)["rent"] == .some(nil))
         }
     }
+
+    @Test func aScheduleTintIsWrittenWithTheEmojiAndClearedBackToAutomatic() async throws {
+        try await withStore(rows: ["actuali:icon:schedule:rent": #"{"icon":"emoji:🏠","other":"x"}"#]) { store, budgetId, queue in
+            await store.pushIconChange(.schedule(budgetID: budgetId, id: "rent", icon: "🏠", tint: .blue))
+            await store.pushIconChange(.schedule(budgetID: budgetId, id: "gym", icon: nil, tint: .teal))
+            var written = try await rows(queue, SyncedIcon.schedulePrefix)
+            #expect(written == [
+                "rent": #"{"icon":"emoji:🏠","other":"x","tint":"blue"}"#, "gym": #"{"tint":"teal"}"#,
+            ])
+            await store.pushIconChange(.schedule(budgetID: budgetId, id: "rent", icon: "🏠", tint: nil))
+            await store.pushIconChange(.schedule(budgetID: budgetId, id: "gym", icon: nil, tint: nil))
+            written = try await rows(queue, SyncedIcon.schedulePrefix)
+            #expect(written["rent"] == #"{"icon":"emoji:🏠","other":"x"}"#)
+            #expect(written["gym"] == .some(nil))
+        }
+    }
+
+    @Test func syncedScheduleTintsAreAppliedAndOlderEntriesStillRead() async throws {
+        try await withStore(rows: [
+            "actuali:icon:schedule:rent": #"{"icon":"emoji:🏠","tint":"blue"}"#,
+            "actuali:icon:schedule:gym": #"{"icon":"emoji:💪"}"#,
+            "actuali:icon:schedule:odd": #"{"icon":"emoji:🎧","tint":"chartreuse"}"#,
+        ]) { _, budgetId, _ in
+            #expect(icons.scheduleTints(for: budgetId) == ["rent": .blue])
+            #expect(icons.scheduleEmojis(for: budgetId) == ["rent": "🏠", "gym": "💪", "odd": "🎧"])
+        }
+    }
+
+    @Test func deletingAScheduleAlsoRemovesItsTintAndClearsItsRow() async throws {
+        try await withStore(rows: ["actuali:icon:schedule:rent": #"{"tint":"blue"}"#]) { store, budgetId, queue in
+            let schedule = ScheduleSummary(
+                id: "rent", name: "Rent", ruleId: nil, nextDate: nil, nextDateRowId: nil, baseNextDateTs: nil,
+                accountId: nil, payeeId: nil, amount: nil, amountOp: .isExactly, dateOp: nil,
+                dateCondition: nil, postsTransaction: false, completed: false,
+                customUpcomingLength: nil, sortOrder: nil, isCustom: false,
+                conditionsJSON: nil, actionsJSON: nil
+            )
+            #expect(icons.scheduleTints(for: budgetId) == ["rent": .blue])
+            try await store.deleteSchedule(schedule)
+            #expect(icons.scheduleTints(for: budgetId).isEmpty)
+            for _ in 0..<50 where try await rows(queue, SyncedIcon.schedulePrefix)["rent"] != .some(nil) {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            #expect(try await rows(queue, SyncedIcon.schedulePrefix)["rent"] == .some(nil))
+        }
+    }
 }

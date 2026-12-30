@@ -10873,7 +10873,9 @@ final class BudgetStore: ObservableObject {
         guard let syncClient else { throw BudgetStoreError.syncNotConfigured }
         try await syncClient.deleteSchedule(schedule)
         // Removed here rather than pruned on load, so a schedule that merely hasn't loaded keeps its tile.
-        AccountIconCustomizationStore.shared.setScheduleEmoji(nil, budgetID: currentBudgetId, scheduleID: schedule.id)
+        AccountIconCustomizationStore.shared.setScheduleTile(
+            emoji: nil, tint: nil, budgetID: currentBudgetId, scheduleID: schedule.id
+        )
         await refreshDataOnly()
     }
 
@@ -12065,11 +12067,16 @@ extension BudgetStore {
                 )
             }
             let scheduleIds = Set(schedules.map(\.id))
-            for (id, emoji) in iconStore.scheduleEmojis(for: budgetId)
+            let scheduleEmojis = iconStore.scheduleEmojis(for: budgetId)
+            let scheduleTints = iconStore.scheduleTints(for: budgetId)
+            for id in Set(scheduleEmojis.keys).union(scheduleTints.keys)
                 where scheduleRows[id] == nil && scheduleIds.contains(id) {
                 try await syncClient.setPreference(
                     key: SyncedIcon.schedulePrefix + id,
-                    value: SyncedIcon.encode(existing: nil, icon: SyncedIcon.syncedKey(forLocal: emoji), color: nil)
+                    value: SyncedIcon.encode(
+                        existing: nil, icon: scheduleEmojis[id].map(SyncedIcon.syncedKey(forLocal:)), color: nil,
+                        tint: scheduleTints[id]?.rawValue
+                    )
                 )
             }
             for account in accounts where accountRows[account.id] == nil {
@@ -12095,6 +12102,7 @@ extension BudgetStore {
         let id: String
         let icon: String?
         let color: String?
+        var tint: String?
         switch change {
         case .category(let budget, let categoryId, let name):
             guard budget == budgetId else { return }
@@ -12104,13 +12112,14 @@ extension BudgetStore {
             let syncedIcon = logoURL.map(SyncedIcon.syncedLogoKey(forURL:))
                 ?? name.map(SyncedIcon.syncedKey(forLocal:))
             (prefix, id, icon, color) = (SyncedIcon.accountPrefix, accountId, syncedIcon, tint)
-        case .schedule(let budget, let scheduleId, let emoji):
+        case .schedule(let budget, let scheduleId, let emoji, let accent):
             guard budget == budgetId else { return }
             (prefix, id, icon, color) = (SyncedIcon.schedulePrefix, scheduleId, emoji.map(SyncedIcon.syncedKey(forLocal:)), nil)
+            tint = accent?.rawValue
         }
         do {
             let existing = try await database.fetchPreference(id: prefix + id)
-            let value = SyncedIcon.encode(existing: existing, icon: icon, color: color)
+            let value = SyncedIcon.encode(existing: existing, icon: icon, color: color, tint: tint)
             guard value != existing else { return }
             try await syncClient.setPreference(key: prefix + id, value: value)
         } catch {

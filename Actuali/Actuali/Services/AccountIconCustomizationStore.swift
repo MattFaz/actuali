@@ -24,7 +24,7 @@ final class AccountIconCustomizationStore: ObservableObject {
     enum Change: Equatable {
         case category(budgetID: String, id: String, icon: String?)
         case account(budgetID: String, id: String, icon: String?, color: String?, logoURL: String? = nil)
-        case schedule(budgetID: String, id: String, icon: String?)
+        case schedule(budgetID: String, id: String, icon: String?, tint: CatppuccinAccent? = nil)
     }
 
     var onChange: ((Change) -> Void)?
@@ -259,16 +259,35 @@ final class AccountIconCustomizationStore: ObservableObject {
         return stored.filter { IconChoice.isEmoji($0.value) }
     }
 
+    /// The tint a user chose for a schedule's tile; schedules without one are Automatic. A name this
+    /// app doesn't know is dropped, since synced rows are not trusted input.
+    func scheduleTints(for budgetID: String?) -> [String: CatppuccinAccent] {
+        guard let budgetID else { return [:] }
+        let stored = defaults.dictionary(forKey: scheduleTintKey(budgetID)) as? [String: String] ?? [:]
+        return stored.compactMapValues(CatppuccinAccent.init(rawValue:))
+    }
+
     /// A nil emoji clears the tile back to its monogram. An unchanged value reports nothing, so
     /// removing the emoji of a deleted schedule that never had one writes no row.
     func setScheduleEmoji(_ emoji: String?, budgetID: String?, scheduleID: String) {
+        setScheduleTile(
+            emoji: emoji, tint: scheduleTints(for: budgetID)[scheduleID], budgetID: budgetID, scheduleID: scheduleID
+        )
+    }
+
+    /// Sets a schedule's emoji and tint together, so they sync as one write to the one row. A nil
+    /// tint is Automatic.
+    func setScheduleTile(emoji: String?, tint: CatppuccinAccent?, budgetID: String?, scheduleID: String) {
         guard let budgetID, emoji.map(IconChoice.isEmoji) ?? true else { return }
         var emojis = scheduleEmojis(for: budgetID)
-        guard emojis[scheduleID] != emoji else { return }
+        var tints = scheduleTints(for: budgetID)
+        guard emojis[scheduleID] != emoji || tints[scheduleID] != tint else { return }
         emojis[scheduleID] = emoji
+        tints[scheduleID] = tint
         defaults.set(emojis.isEmpty ? nil : emojis, forKey: scheduleKey(budgetID))
+        defaults.set(tints.isEmpty ? nil : tints.mapValues(\.rawValue), forKey: scheduleTintKey(budgetID))
         revision &+= 1
-        onChange?(.schedule(budgetID: budgetID, id: scheduleID, icon: emoji))
+        onChange?(.schedule(budgetID: budgetID, id: scheduleID, icon: emoji, tint: tint))
     }
 
     /// Takes the icons synced with the budget over the local ones. A cleared row removes the icon but
@@ -279,6 +298,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         schedules: [String: SyncedIcon.Value] = [:], budgetID: String
     ) {
         var emojis = scheduleEmojis(for: budgetID)
+        var tints = scheduleTints(for: budgetID)
         for (id, value) in schedules {
             if let key = value.icon {
                 if let name = SyncedIcon.localName(forSynced: key), IconChoice.isEmoji(name) {
@@ -287,9 +307,15 @@ final class AccountIconCustomizationStore: ObservableObject {
             } else {
                 emojis[id] = nil
             }
+            // A row without a tint this app knows is Automatic, whichever device wrote it.
+            tints[id] = value.tint.flatMap(CatppuccinAccent.init(rawValue:))
         }
         if emojis != scheduleEmojis(for: budgetID) {
             defaults.set(emojis.isEmpty ? nil : emojis, forKey: scheduleKey(budgetID))
+            revision &+= 1
+        }
+        if tints != scheduleTints(for: budgetID) {
+            defaults.set(tints.isEmpty ? nil : tints.mapValues(\.rawValue), forKey: scheduleTintKey(budgetID))
             revision &+= 1
         }
         var icons = categoryIcons(for: budgetID)
@@ -341,6 +367,7 @@ final class AccountIconCustomizationStore: ObservableObject {
     func clear(budgetID: String) {
         defaults.removeObject(forKey: "categoryIcons.\(budgetID)")
         defaults.removeObject(forKey: scheduleKey(budgetID))
+        defaults.removeObject(forKey: scheduleTintKey(budgetID))
         defaults.removeObject(forKey: enabledKey(budgetID))
         try? fileManager.removeItem(at: folder(for: budgetID))
         clearCachedImages(budgetID: budgetID)
@@ -420,6 +447,10 @@ final class AccountIconCustomizationStore: ObservableObject {
 
     private func scheduleKey(_ budgetID: String) -> String {
         "scheduleEmojis.\(budgetID)"
+    }
+
+    private func scheduleTintKey(_ budgetID: String) -> String {
+        "scheduleTints.\(budgetID)"
     }
 
     private func enabledKey(_ budgetID: String) -> String {
