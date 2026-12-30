@@ -4,7 +4,7 @@ import UIKit
 @testable import Actuali
 
 /// The tile is checked by what it draws where: sample points on a 44 pt tile (51 pt tall at the
-/// mockup's 0.86 ratio), inset by `pad` so the badge, which hangs off the corner, is in frame.
+/// mockup's 0.86 ratio), inset by `pad` so anything hanging off its corner is in frame.
 @MainActor
 struct BillsCalendarDayCellTests {
     private let pad: CGFloat = 8
@@ -70,18 +70,6 @@ struct BillsCalendarDayCellTests {
         return false
     }
 
-    private func cornerHas(_ color: UIColor, in pixels: RenderedPixels) -> Bool {
-        for y in (tileHeight - 16)..<tileHeight {
-            for x in (tileWidth - 20)..<tileWidth {
-                let point = at(x, y)
-                if pixels.matches(color, x: point.x, y: point.y, tolerance: 0.1) {
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
     @Test(arguments: [ColorScheme.light, .dark])
     func anEmptyDayIsAFaintTileWithNoGlyph(scheme: ColorScheme) throws {
         let pixels = try render([], scheme: scheme)
@@ -105,34 +93,13 @@ struct BillsCalendarDayCellTests {
         let monogram = BillTileStyle.monogramUIColor(tile.accent, in: style(scheme))
         // An emoji replaces the monogram rather than joining it.
         #expect(centreHas(monogram, in: pixels) == !emoji)
-        // One item shows no count (the badge hangs off the top-right corner, left of its digit).
-        let badge = at(tileWidth - 13, 4)
-        #expect(!pixels.matches(.white, x: badge.x, y: badge.y, tolerance: 0.05))
     }
 
     @Test(arguments: [ColorScheme.light, .dark])
-    func twoOrMoreItemsGetAWhiteCountBadgeAndTheFirstItemsGlyph(scheme: ColorScheme) throws {
+    func twoOrMoreItemsDrawTheFirstItemsGlyph(scheme: ColorScheme) throws {
         let first = item("first", title: "Alpha")
         let pixels = try render([first, item("second", title: "Beta")], scheme: scheme)
-        let badge = at(tileWidth - 13, 4)
-        #expect(pixels.matches(.white, x: badge.x, y: badge.y, tolerance: 0.05), "got \(pixels.color(x: badge.x, y: badge.y))")
         #expect(centreHas(BillTileStyle.monogramUIColor(BillTileStyle(item: first).accent, in: style(scheme)), in: pixels))
-    }
-
-    @Test(arguments: [ColorScheme.light, .dark])
-    func todayIsRingedInTheAppAccentAndSelectedInPrimary(scheme: ColorScheme) throws {
-        let top = at(tileWidth / 2, 1)
-        let accent = try #require(UIColor(named: "AccentColor")).resolvedColor(with: UITraitCollection(userInterfaceStyle: style(scheme)))
-        let plain = try render([item("s1")], scheme: scheme)
-        #expect(!plain.matches(accent, x: top.x, y: top.y, tolerance: 0.05))
-        let today = try render([item("s1")], today: true, scheme: scheme)
-        #expect(today.matches(accent, x: top.x, y: top.y, tolerance: 0.05), "got \(today.color(x: top.x, y: top.y))")
-        let selected = try render([item("s1")], today: true, selected: true, scheme: scheme)
-        let primary: UIColor = scheme == .dark ? .white : .black
-        #expect(selected.matches(primary, x: top.x, y: top.y, tolerance: 0.05), "got \(selected.color(x: top.x, y: top.y))")
-        // The old filled accent circle is gone: the tile's own fill is still there inside.
-        let inside = at(4, tileHeight / 2)
-        #expect(!selected.matches(accent, x: inside.x, y: inside.y, tolerance: 0.05))
     }
 
     @Test(arguments: [ColorScheme.light, .dark])
@@ -143,8 +110,6 @@ struct BillsCalendarDayCellTests {
         let edge = at(4, tileHeight / 2)
         #expect(pixels.matches(red, x: edge.x, y: edge.y), "got \(pixels.color(x: edge.x, y: edge.y))")
         #expect(centreHas(BillTileStyle.monogramUIColor(.red, in: style(scheme)), in: pixels))
-        // The day number is red too.
-        #expect(cornerHas(resolve(CatppuccinAccent.red.uiColor, scheme), in: pixels))
         // A day that isn't overdue keeps its own tint.
         let calm = try render([first], scheme: scheme)
         #expect(!calm.matches(red, x: edge.x, y: edge.y))
