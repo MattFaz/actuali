@@ -371,13 +371,16 @@ struct BudgetStoreConnectTests {
         let release = DispatchSemaphore(value: 0)
         let store = try await makeUnreachableStore(listRequests: listRequests, release: release)
 
+        // Each gate opens as its call starts. From there the call reaches the
+        // shared request without suspending, so the refresh always joins it.
+        let backgroundStarted = Gate()
+        store.savedSessionWaitStartedForTesting = { backgroundStarted.open() }
         let background = Task { await store.fetchRemoteBudgets(inBackground: true) }
-        while listRequests.value == 0 {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        await backgroundStarted.wait()
+        let refreshStarted = Gate()
+        store.savedSessionWaitStartedForTesting = { refreshStarted.open() }
         let refresh = Task { await store.fetchRemoteBudgets() }
-        // Lets the refresh join before the request fails.
-        try await Task.sleep(for: .milliseconds(50))
+        await refreshStarted.wait()
         release.signal()
         // Spare one, so a second request fails the count below, not hangs.
         release.signal()
