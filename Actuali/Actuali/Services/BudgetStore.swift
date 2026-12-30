@@ -3970,7 +3970,9 @@ final class BudgetStore: ObservableObject {
 
     // MARK: - Budget Management
 
-    func fetchRemoteBudgets() async {
+    /// `inBackground` is for a request nobody asked for: its failure only sets
+    /// `remoteBudgetsLoadFailed`, so working offline isn't met with an alert.
+    func fetchRemoteBudgets(inBackground: Bool = false) async {
         await ensureSavedSessionReady()
         #if DEBUG
         // This UI test seeds a connected session without a server behind it.
@@ -3984,8 +3986,13 @@ final class BudgetStore: ObservableObject {
         // at the same moment. Share one request, so the first to finish can't
         // clear the spinner or the error out from under the other.
         if let remoteBudgetsFetch {
+            // Someone is now waiting on what started in the background.
+            if !inBackground {
+                remoteBudgetsFetchReportsError = true
+            }
             return await remoteBudgetsFetch.value
         }
+        remoteBudgetsFetchReportsError = !inBackground
         let fetch = Task {
             await loadRemoteBudgets()
             // Cleared here, not by the caller: a refresh arriving before the
@@ -4001,6 +4008,9 @@ final class BudgetStore: ObservableObject {
 
     private var remoteBudgetsFetch: Task<Void, Never>?
 
+    /// Whether the running budget list request shows its failure to the user.
+    private var remoteBudgetsFetchReportsError = true
+
     /// Set while `loadDemoData` swaps an open budget for the demo, when no
     /// budget is open only in passing.
     @Published private(set) var isReplacingBudgetWithDemo = false
@@ -4011,7 +4021,9 @@ final class BudgetStore: ObservableObject {
 
     private func loadRemoteBudgets() async {
         isLoading = true
-        error = nil
+        if remoteBudgetsFetchReportsError {
+            error = nil
+        }
 
         do {
             let files = try await serverClient.listFiles()
@@ -4028,7 +4040,9 @@ final class BudgetStore: ObservableObject {
         } catch {
             // Cancelled by logout: this answer belongs to the old session.
             if !Task.isCancelled {
-                self.error = error.localizedDescription
+                if remoteBudgetsFetchReportsError {
+                    self.error = error.localizedDescription
+                }
                 remoteBudgetsLoadFailed = true
             }
         }

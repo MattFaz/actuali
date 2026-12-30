@@ -327,4 +327,64 @@ struct BudgetStoreConnectTests {
         #expect(!store.remoteBudgetsLoadFailed)
         #expect(store.remoteBudgets.count == 1)
     }
+
+    /// Store with a session on a server that can't be reached. Requests wait
+    /// for `release` first, when there is one.
+    private func makeUnreachableStore(
+        listRequests: RequestCounter = RequestCounter(),
+        release: DispatchSemaphore? = nil
+    ) async throws -> BudgetStore {
+        let serverClient = ActualServerClient(session: StubTransport.session { _ in
+            listRequests.increment()
+            release?.wait()
+            throw URLError(.cannotConnectToHost)
+        })
+        try await serverClient.configure(serverURL: "https://budget.example.com")
+        await serverClient.setToken("test-token")
+        let store = BudgetStore.previewInstance()
+        store.setServerClientForTesting(serverClient)
+        return store
+    }
+
+    /// The Budget tab asks for the list each time it appears, so working
+    /// offline raised the same alert on every visit (GH #1010).
+    @Test func failedBackgroundBudgetListFetchRaisesNoAlert() async throws {
+        let store = try await makeUnreachableStore()
+
+        await store.fetchRemoteBudgets(inBackground: true)
+
+        #expect(store.error == nil)
+        #expect(store.remoteBudgetsLoadFailed)
+        #expect(store.isLoading == false)
+
+        // Refresh Budgets in the menu still says why there is no list.
+        await store.fetchRemoteBudgets()
+        let shown = try #require(store.error)
+
+        // An alert that is already up stays until it is dismissed.
+        await store.fetchRemoteBudgets(inBackground: true)
+        #expect(store.error == shown)
+    }
+
+    @Test func refreshJoiningABackgroundBudgetListFetchShowsItsError() async throws {
+        let listRequests = RequestCounter()
+        let release = DispatchSemaphore(value: 0)
+        let store = try await makeUnreachableStore(listRequests: listRequests, release: release)
+
+        let background = Task { await store.fetchRemoteBudgets(inBackground: true) }
+        while listRequests.value == 0 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let refresh = Task { await store.fetchRemoteBudgets() }
+        // Lets the refresh join before the request fails.
+        try await Task.sleep(for: .milliseconds(50))
+        release.signal()
+        // Spare one, so a second request fails the count below, not hangs.
+        release.signal()
+        await background.value
+        await refresh.value
+
+        #expect(listRequests.value == 1)
+        #expect(store.error != nil)
+    }
 }
