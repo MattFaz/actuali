@@ -104,17 +104,16 @@ enum TransactionTextParser {
             generating: ExtractedTransaction.self
         )
         let extracted = response.content
-        guard extracted.isTransaction, let amount = extracted.amount, amount > 0 else {
-            return ParsedMessage(
-                amount: nil,
-                sourceCurrencyCode: nil,
-                payee: nil,
-                cardHint: nil,
-                date: nil,
-                isIncome: false,
-                isTransaction: false,
-                rawText: text
-            )
+        guard extracted.isTransaction else {
+            // Keep deterministic fields so callers that queue anyway (like
+            // Share Sheet imports) still get an amount and payee.
+            var parsed = parseWithFallback(text)
+            parsed.isTransaction = false
+            return parsed
+        }
+        guard let amount = extracted.amount, amount > 0 else {
+            // Classified as a transaction but missing an amount: fall back to regex.
+            return parseWithFallback(text)
         }
         let date = dateMatch(in: text)?.date
         let payee = resolvePayee(extracted.payee, in: text, isIncome: extracted.isIncome)

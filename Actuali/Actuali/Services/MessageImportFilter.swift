@@ -9,19 +9,17 @@ struct MessageImportFilterSettings: Sendable {
     static let excludeTermsKey = "messageImportExcludeTerms"
 
     /// Default exclude terms returned only before the user has saved a custom
-    /// list (so clearing the list to `[]` stays empty).
+    /// list (so clearing the list to `[]` stays empty). Avoids broad phrases
+    /// like "payment due", "due on", "minimum due", and "reminder" that also
+    /// appear in completed card payment confirmations.
     static let defaultExcludeTerms: [String] = [
         "declined",
         "failed",
         "unsuccessful",
-        "payment due",
         "bill is due",
-        "due on",
-        "minimum due",
         "statement is ready",
         "statement generated",
         "auto-debit reminder",
-        "reminder",
         "credit limit increased",
         "pre-approved loan",
         "cashback offer",
