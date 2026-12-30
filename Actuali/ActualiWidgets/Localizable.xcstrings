@@ -724,7 +724,6 @@
       }
     },
     "Accounts" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -772,7 +771,6 @@
     },
     "Actuali" : {
       "comment" : "Widget gallery name of the Home Screen widget",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1243,7 +1241,6 @@
     },
     "Budget Progress Bars" : {
       "comment" : "Edit Widget option: each category's Budget tab progress bar under its row",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1854,7 +1851,6 @@
       }
     },
     "Largest" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3124,7 +3120,6 @@
     },
     "Old Money" : {
       "comment" : "Edit Widget Theme option for Signature (a design name, kept in English)",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3830,7 +3825,6 @@
     },
     "Purple Automatic" : {
       "comment" : "Edit Widget Theme option for Signature: purple, light or dark with the system appearance",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3878,7 +3872,6 @@
     },
     "Purple Dark" : {
       "comment" : "Edit Widget Theme option for Signature: purple, dark in both appearances",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3972,7 +3965,6 @@
       }
     },
     "Recent" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4349,7 +4341,6 @@
     },
     "Signature" : {
       "comment" : "Edit Widget Type option: the Signature design (a name, kept in English)",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4821,7 +4812,6 @@
     },
     "Theme" : {
       "comment" : "Edit Widget option: the Signature widget's colour theme",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5339,7 +5329,6 @@
     },
     "Type" : {
       "comment" : "Edit Widget option: what the widget shows (Signature, Account Balances, …)",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5668,7 +5657,6 @@
       }
     },
     "vs Last Month" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5763,7 +5751,6 @@
     },
     "Your month at a glance. More styles are available when you edit this widget." : {
       "comment" : "Widget gallery description of the Home Screen widget",
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
