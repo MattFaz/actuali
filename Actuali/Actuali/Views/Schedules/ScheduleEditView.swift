@@ -28,6 +28,7 @@ struct ScheduleEditView: View {
     // store only after the schedule saves.
     @State private var tileUsesEmoji: Bool
     @State private var tileEmoji: String
+    @State private var tileTint: CatppuccinAccent?
 
     @State private var isScanning = false
     @State private var isSaving = false
@@ -61,6 +62,9 @@ struct ScheduleEditView: View {
         let storedEmoji = editing.flatMap {
             AccountIconCustomizationStore.shared.scheduleEmojis(for: budgetStore.currentBudgetId)[$0.id]
         }
+        _tileTint = State(initialValue: editing.flatMap {
+            AccountIconCustomizationStore.shared.scheduleTints(for: budgetStore.currentBudgetId)[$0.id]
+        })
         _tileUsesEmoji = State(initialValue: storedEmoji != nil)
         _tileEmoji = State(initialValue: storedEmoji ?? "")
 
@@ -283,7 +287,9 @@ struct ScheduleEditView: View {
     private func calendarTileSection(_ editing: ScheduleSummary) -> some View {
         let emoji = Self.tileEmoji(usesEmoji: tileUsesEmoji, text: tileEmoji)
         let title = name.isEmpty ? (payeeName.isEmpty ? String(localized: "Scheduled Transaction") : payeeName) : name
-        let style = BillTileStyle(scheduleId: editing.id, title: title, isIncome: txType == .income, emoji: emoji)
+        let style = BillTileStyle(
+            scheduleId: editing.id, title: title, isIncome: txType == .income, emoji: emoji, tint: tileTint
+        )
         return Section {
             HStack(spacing: 12) {
                 RoundedRectangle(cornerRadius: 9)
@@ -304,6 +310,7 @@ struct ScheduleEditView: View {
                 .labelsHidden()
                 .accessibilityIdentifier("scheduleEdit.tile.mode")
             }
+            ScheduleTileTintPicker(tint: $tileTint)
             if tileUsesEmoji {
                 TextField(String(localized: "Enter an emoji"), text: $tileEmoji)
                     .accessibilityIdentifier("scheduleEdit.tile.emoji")
@@ -489,8 +496,8 @@ struct ScheduleEditView: View {
             let fields = try await buildFields()
             if let editing {
                 try await budgetStore.updateSchedule(editing, fields: fields)
-                AccountIconCustomizationStore.shared.setScheduleEmoji(
-                    Self.tileEmoji(usesEmoji: tileUsesEmoji, text: tileEmoji),
+                AccountIconCustomizationStore.shared.setScheduleTile(
+                    emoji: Self.tileEmoji(usesEmoji: tileUsesEmoji, text: tileEmoji), tint: tileTint,
                     budgetID: budgetStore.currentBudgetId, scheduleID: editing.id
                 )
             } else {
@@ -576,5 +583,53 @@ private struct BillScanSection: View {
             return
         }
         onScan(draft)
+    }
+}
+
+/// Automatic, then every accent: the holdouts only keep red, maroon, flamingo and green out of
+/// the automatic assignment, so all 14 can be chosen.
+struct ScheduleTileTintPicker: View {
+    @Binding var tint: CatppuccinAccent?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(String(localized: "Tint"))
+            ScrollView(.horizontal, showsIndicators: false) { swatches }
+        }
+        .accessibilityIdentifier("scheduleEdit.tile.tint")
+    }
+
+    var swatches: some View {
+        HStack(spacing: 8) {
+            swatch(nil)
+            ForEach(CatppuccinAccent.allCases) { swatch($0) }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func swatch(_ accent: CatppuccinAccent?) -> some View {
+        let selected = tint == accent
+        return Button { tint = accent } label: {
+            Circle()
+                .fill(accent?.color ?? Color(.systemGray4))
+                .frame(width: 28, height: 28)
+                .overlay {
+                    if accent == nil {
+                        Image(systemName: "wand.and.stars").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(4)
+                .overlay {
+                    if selected {
+                        Circle().strokeBorder(Color.primary, lineWidth: 2)
+                    }
+                }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accent?.name ?? String(localized: "Automatic"))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("scheduleEdit.tile.tint.\(accent?.rawValue ?? "automatic")")
     }
 }

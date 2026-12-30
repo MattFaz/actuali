@@ -119,6 +119,54 @@ struct BillTileStyleTests {
         let card = BillTileStyle(item: item("cc_a1_1", card: true, accountId: "a1", accountName: "Visa"), emojis: ["cc_a1_1": "💳"])
         #expect(card.glyph == "V")
     }
+
+    // MARK: - Chosen tint
+
+    @Test func aChosenTintBeatsIncomeBlueWhichBeatsTheHash() throws {
+        let hashed = BillTileStyle.hashedAccent(key: "s1")
+        let chosen = CatppuccinAccent.allCases.first { $0 != .blue && $0 != hashed }
+        let tint = try #require(chosen)
+        #expect(BillTileStyle(item: item("s1", amount: -100), tints: ["s1": tint]).accent == tint)
+        #expect(BillTileStyle(item: item("s1", amount: 100), tints: ["s1": tint]).accent == tint)
+        #expect(BillTileStyle(item: item("s1", amount: 100), tints: ["other": tint]).accent == .blue)
+        #expect(BillTileStyle(item: item("s1", amount: -100), tints: ["other": tint]).accent == hashed)
+        #expect(BillTileStyle(scheduleId: "s1", title: "Pay", isIncome: true, emoji: nil, tint: tint).accent == tint)
+    }
+
+    @Test func everyAccentCanBeChosenIncludingTheHeldOutOnes() {
+        for accent in CatppuccinAccent.allCases {
+            #expect(BillTileStyle(item: item("s1"), tints: ["s1": accent]).accent == accent)
+        }
+    }
+
+    @Test func aChosenRedFamilyTintStillGetsTheOverdueTreatment() throws {
+        for accent in [CatppuccinAccent.red, .maroon, .flamingo, .green, .blue] {
+            let calm = try #require(BillTileStyle.day([item("s1", status: .upcoming)], tints: ["s1": accent]))
+            #expect(!calm.isOverdue)
+            #expect(calm.tint == accent)
+            #expect(calm.overdueDayColor == nil)
+            let missed = try #require(BillTileStyle.day([item("s1", status: .missed)], tints: ["s1": accent]))
+            #expect(missed.isOverdue)
+            #expect(missed.tint == .red)
+            #expect(missed.overdueDayColor != nil)
+        }
+    }
+
+    @Test func automaticMatchesTheStyleBeforeTints() {
+        for (id, amount) in [("s1", -100), ("s2", 100), ("s3", -5), ("cc_a1_1", -5)] {
+            let bill = item(id, amount: amount, card: id.hasPrefix("cc"), accountId: "a1", accountName: "Visa")
+            #expect(BillTileStyle(item: bill) == BillTileStyle(item: bill, tints: [:]))
+            #expect(BillTileStyle(item: bill) == BillTileStyle(item: bill, tints: ["unrelated": .teal]))
+        }
+        let hashed = BillTileStyle(scheduleId: "s1", title: "Rent", isIncome: false, emoji: nil)
+        #expect(hashed.accent == BillTileStyle.hashedAccent(key: "s1"))
+        #expect(BillTileStyle(scheduleId: "s1", title: "Pay", isIncome: true, emoji: nil).accent == .blue)
+    }
+
+    @Test func aTintOnACardItemsScheduleIdIsIgnored() {
+        let card = item("cc_a1_1", card: true, accountId: "a1", accountName: "Visa")
+        #expect(BillTileStyle(item: card, tints: ["cc_a1_1": .teal, "a1": .teal]).accent == BillTileStyle.hashedAccent(key: "a1"))
+    }
 }
 
 /// A monogram sits on its own tint over the grid card, so it is judged against the two

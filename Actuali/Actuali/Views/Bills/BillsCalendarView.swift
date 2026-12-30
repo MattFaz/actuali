@@ -104,6 +104,7 @@ struct BillsCalendarView: View {
         let itemsByDate = Dictionary(grouping: items, by: \.date)
         let summary = BillsCalendarEngine.summarize(items: items)
         let emojis = iconStore.scheduleEmojis(for: budgetStore.currentBudgetId)
+        let tints = iconStore.scheduleTints(for: budgetStore.currentBudgetId)
         let filtered = BillsCalendarEngine.filter(
             items: items, filter: activeFilter, selectedDate: selectedDate
         )
@@ -158,7 +159,7 @@ struct BillsCalendarView: View {
                 .padding(.horizontal)
 
                 // Calendar Grid
-                calendarGridSection(itemsByDate: itemsByDate, emojis: emojis)
+                calendarGridSection(itemsByDate: itemsByDate, emojis: emojis, tints: tints)
                     .padding(.horizontal)
 
                 // Summary Stats Strip
@@ -169,7 +170,7 @@ struct BillsCalendarView: View {
                 filterPillsSection
 
                 // Cards List Section
-                cardsListSection(items: filtered, emojis: emojis)
+                cardsListSection(items: filtered, emojis: emojis, tints: tints)
                     .padding(.horizontal)
             }
             .padding(.vertical, 8)
@@ -268,7 +269,9 @@ struct BillsCalendarView: View {
     /// growing; an iPhone is narrower and unaffected.
     private static let gridMaxWidth: CGFloat = 480
 
-    private func calendarGridSection(itemsByDate: [DayDate: [BillCalendarItem]], emojis: [String: String]) -> some View {
+    private func calendarGridSection(
+        itemsByDate: [DayDate: [BillCalendarItem]], emojis: [String: String], tints: [String: CatppuccinAccent]
+    ) -> some View {
         VStack(spacing: 8) {
             // Weekday symbols
             HStack(spacing: 0) {
@@ -303,6 +306,7 @@ struct BillsCalendarView: View {
                         isSelected: selectedDate == day,
                         items: itemsByDate[day] ?? [],
                         emojis: emojis,
+                        tints: tints,
                         onTap: {
                             if selectedDate == day {
                                 selectedDate = nil
@@ -543,7 +547,9 @@ struct BillsCalendarView: View {
     // MARK: - Cards List
 
     @ViewBuilder
-    private func cardsListSection(items: [BillCalendarItem], emojis: [String: String]) -> some View {
+    private func cardsListSection(
+        items: [BillCalendarItem], emojis: [String: String], tints: [String: CatppuccinAccent]
+    ) -> some View {
         if items.isEmpty {
             VStack(spacing: 12) {
                 Image(systemName: "calendar.badge.checkmark")
@@ -564,7 +570,7 @@ struct BillsCalendarView: View {
                 ForEach(items) { item in
                     BillCardView(
                         item: item,
-                        style: BillTileStyle(item: item, emojis: emojis),
+                        style: BillTileStyle(item: item, emojis: emojis, tints: tints),
                         budgetStore: budgetStore,
                         onEdit: {
                             if let summary = item.scheduleSummary {
@@ -611,6 +617,7 @@ struct BillsCalendarDayCell: View {
     let isSelected: Bool
     let items: [BillCalendarItem]
     var emojis: [String: String] = [:]
+    var tints: [String: CatppuccinAccent] = [:]
     let onTap: () -> Void
 
     @Environment(\.locale) private var locale
@@ -618,7 +625,7 @@ struct BillsCalendarDayCell: View {
     /// The tile shows the FIRST item in `BillsCalendarEngine`'s day order, and reads overdue when
     /// ANY item on the day is missed.
     private var style: BillTileStyle? {
-        BillTileStyle.day(items, emojis: emojis)
+        BillTileStyle.day(items, emojis: emojis, tints: tints)
     }
 
     var body: some View {

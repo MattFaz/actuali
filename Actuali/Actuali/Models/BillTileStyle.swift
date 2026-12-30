@@ -18,7 +18,7 @@ struct BillTileStyle: Equatable {
 
     let monogram: String
     let emoji: String?
-    /// The item's own tint: its hash, or blue for income.
+    /// The item's own tint: the one the user chose, else blue for income, else its hash.
     let accent: CatppuccinAccent
     /// Set on a day tile when any item on that day is missed.
     var isOverdue = false
@@ -39,18 +39,22 @@ struct BillTileStyle: Equatable {
     }
 
     /// A schedule's tile from what identifies it; the editor previews with this before it has an
-    /// item. Income (Alex, 30 Dec 2026) takes the blue accent instead of its hash.
-    init(scheduleId: String, title: String, isIncome: Bool, emoji: String?) {
+    /// item. A chosen `tint` wins; otherwise income (Alex, 30 Dec 2026) takes the blue accent
+    /// instead of its hash. Any accent can be chosen: the holdouts only govern the hash.
+    init(scheduleId: String, title: String, isIncome: Bool, emoji: String?, tint: CatppuccinAccent? = nil) {
         self.init(
             monogram: Self.monogram(for: title), emoji: emoji,
-            accent: isIncome ? .blue : Self.hashedAccent(key: scheduleId)
+            accent: tint ?? (isIncome ? .blue : Self.hashedAccent(key: scheduleId))
         )
     }
 
-    /// `emojis` are the synced tile emoji by schedule id; card items never have one.
-    init(item: BillCalendarItem, emojis: [String: String] = [:]) {
+    /// `emojis` and `tints` are the synced tile choices by schedule id; card items never have one.
+    init(item: BillCalendarItem, emojis: [String: String] = [:], tints: [String: CatppuccinAccent] = [:]) {
         if let schedule = item.scheduleSummary {
-            self.init(scheduleId: schedule.id, title: item.title, isIncome: item.amount > 0, emoji: emojis[schedule.id])
+            self.init(
+                scheduleId: schedule.id, title: item.title, isIncome: item.amount > 0,
+                emoji: emojis[schedule.id], tint: tints[schedule.id]
+            )
         } else {
             self.init(
                 monogram: Self.monogram(for: item.accountName ?? item.title), emoji: nil,
@@ -61,9 +65,11 @@ struct BillTileStyle: Equatable {
 
     /// The tile for a day: its FIRST item in `BillsCalendarEngine`'s day order, in red when ANY
     /// item on the day is missed. Nil for an empty day.
-    static func day(_ items: [BillCalendarItem], emojis: [String: String] = [:]) -> BillTileStyle? {
+    static func day(
+        _ items: [BillCalendarItem], emojis: [String: String] = [:], tints: [String: CatppuccinAccent] = [:]
+    ) -> BillTileStyle? {
         guard let first = items.first else { return nil }
-        var style = BillTileStyle(item: first, emojis: emojis)
+        var style = BillTileStyle(item: first, emojis: emojis, tints: tints)
         style.isOverdue = items.contains { $0.status == .missed }
         return style
     }
