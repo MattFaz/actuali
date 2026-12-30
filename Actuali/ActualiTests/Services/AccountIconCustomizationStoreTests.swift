@@ -136,7 +136,7 @@ struct AccountIconCustomizationStoreTests {
             try? FileManager.default.removeItem(at: root)
         }
         var changes = 0
-        store.onChange = { _ in changes += 1 }
+        store.setChangeHandler(for: "a") { _ in changes += 1 }
         try #require(await store.setPhoto(makePhotoData(), budgetID: "a", accountID: "acct"))
         store.setTint("28A879", budgetID: "a", accountID: "acct")
         let photo = try #require(store.customization(for: "a", accountID: "acct")?.photoFilename)

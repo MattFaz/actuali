@@ -27,7 +27,21 @@ final class AccountIconCustomizationStore: ObservableObject {
         case schedule(budgetID: String, id: String, icon: String?, tint: CatppuccinAccent? = nil)
     }
 
-    var onChange: ((Change) -> Void)?
+    private var changeHandlers: [String: (Change) -> Void] = [:]
+
+    /// Each budget's store hears only its own budget's changes: several stores can share this
+    /// instance, and one handler for all of them dropped whoever registered first. Registering
+    /// again for a budget replaces that budget's handler only.
+    func setChangeHandler(for budgetID: String, _ handler: @escaping (Change) -> Void) {
+        changeHandlers[budgetID] = handler
+    }
+
+    private func notify(_ change: Change) {
+        let budgetID = switch change {
+        case .category(let budgetID, _, _), .account(let budgetID, _, _, _, _), .schedule(let budgetID, _, _, _): budgetID
+        }
+        changeHandlers[budgetID]?(change)
+    }
 
     @Published private(set) var revision = 0
     @Published private(set) var photoRevision = 0
@@ -161,7 +175,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         value.photoFilename = nil
         value.logoURL = nil
         save(value, budgetID: budgetID, accountID: accountID)
-        onChange?(.account(budgetID: budgetID, id: accountID, icon: symbol, color: tintHex))
+        notify(.account(budgetID: budgetID, id: accountID, icon: symbol, color: tintHex))
     }
 
     func setTint(_ tintHex: String, budgetID: String?, accountID: String) {
@@ -171,7 +185,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         value.tintHex = tintHex
         save(value, budgetID: budgetID, accountID: accountID)
         if value.photoFilename == nil || value.logoURL != nil {
-            onChange?(.account(budgetID: budgetID, id: accountID, icon: value.symbolName, color: tintHex, logoURL: value.logoURL))
+            notify(.account(budgetID: budgetID, id: accountID, icon: value.symbolName, color: tintHex, logoURL: value.logoURL))
         }
     }
 
@@ -185,7 +199,7 @@ final class AccountIconCustomizationStore: ObservableObject {
               await storeImage(imageData, logoURL: logoURL, budgetID: budgetID, accountID: accountID) != nil
         else { return false }
         let tintHex = customization(for: budgetID, accountID: accountID)?.tintHex
-        onChange?(.account(budgetID: budgetID, id: accountID, icon: nil, color: tintHex, logoURL: logoURL))
+        notify(.account(budgetID: budgetID, id: accountID, icon: nil, color: tintHex, logoURL: logoURL))
         return true
     }
 
@@ -234,7 +248,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         cachedCustomizations.removeValue(forKey: key)
         loadedCustomizationKeys.insert(key)
         revision &+= 1
-        onChange?(.account(budgetID: budgetID, id: accountID, icon: nil, color: nil))
+        notify(.account(budgetID: budgetID, id: accountID, icon: nil, color: nil))
     }
 
     /// Category icons have their own namespace so pruning accounts never removes them.
@@ -248,7 +262,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         icons[categoryID] = name
         defaults.set(icons.isEmpty ? nil : icons, forKey: "categoryIcons.\(budgetID)")
         revision &+= 1
-        onChange?(.category(budgetID: budgetID, id: categoryID, icon: name))
+        notify(.category(budgetID: budgetID, id: categoryID, icon: name))
     }
 
     /// Schedule tile emoji, in their own namespace like category icons. Reads drop anything that
@@ -280,7 +294,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         defaults.set(emojis.isEmpty ? nil : emojis, forKey: scheduleKey(budgetID))
         defaults.set(tints.isEmpty ? nil : tints.mapValues(\.rawValue), forKey: scheduleTintKey(budgetID))
         revision &+= 1
-        onChange?(.schedule(budgetID: budgetID, id: scheduleID, icon: emoji, tint: tint))
+        notify(.schedule(budgetID: budgetID, id: scheduleID, icon: emoji, tint: tint))
     }
 
     /// Takes the icons synced with the budget over the local ones. A cleared row removes the icon but

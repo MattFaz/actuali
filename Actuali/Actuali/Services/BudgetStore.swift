@@ -12042,7 +12042,7 @@ extension BudgetStore {
     func reconcileSyncedAppearance() async {
         guard isOpenBudgetLoaded, let database, let syncClient, let budgetId = currentBudgetId else { return }
         let iconStore = AccountIconCustomizationStore.shared
-        iconStore.onChange = { [weak self] change in
+        iconStore.setChangeHandler(for: budgetId) { [weak self] change in
             Task { await self?.pushIconChange(change) }
         }
         do {

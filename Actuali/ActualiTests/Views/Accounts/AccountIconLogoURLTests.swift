@@ -103,7 +103,7 @@ struct AccountIconLogoURLTests {
         let logo = "https://t1.gstatic.com/faviconV2?client=SOCIAL&url=http://chase.com&size=128"
 
         var reportedLogos: [String?] = []
-        store.onChange = { change in
+        store.setChangeHandler(for: "budget-1") { change in
             if case .account(_, _, nil, _, let logoURL) = change {
                 reportedLogos.append(logoURL)
             }

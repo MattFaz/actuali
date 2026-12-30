@@ -242,9 +242,6 @@ struct BudgetStoreSyncedAppearanceTests {
                 conditionsJSON: nil, actionsJSON: nil
             )
             #expect(icons.scheduleEmojis(for: budgetId) == ["rent": "🏠"])
-            // onChange is one closure on the shared store, and every store that reconciles in parallel
-            // replaces it; point it back at this store so the clear is pushed here.
-            icons.onChange = { change in Task { await store.pushIconChange(change) } }
             try await store.deleteSchedule(schedule)
             #expect(icons.scheduleEmojis(for: budgetId).isEmpty)
             // The icon's own clear is pushed from a detached task; give it a moment.
@@ -292,9 +289,6 @@ struct BudgetStoreSyncedAppearanceTests {
                 conditionsJSON: nil, actionsJSON: nil
             )
             #expect(icons.scheduleTints(for: budgetId) == ["rent": .blue])
-            // onChange is one closure on the shared store, and every store that reconciles in parallel
-            // replaces it; point it back at this store so the clear is pushed here.
-            icons.onChange = { change in Task { await store.pushIconChange(change) } }
             try await store.deleteSchedule(schedule)
             #expect(icons.scheduleTints(for: budgetId).isEmpty)
             for _ in 0..<50 where try await rows(queue, SyncedIcon.schedulePrefix)["rent"] != .some(nil) {
