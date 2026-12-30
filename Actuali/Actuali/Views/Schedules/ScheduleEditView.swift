@@ -24,6 +24,10 @@ struct ScheduleEditView: View {
     @State private var recurrence: RecurrenceDraft
     @State private var postsTransaction: Bool
     @State private var upcomingLength: String
+    // The calendar tile lives in editor state, so Cancel discards it; it is written to the synced
+    // store only after the schedule saves.
+    @State private var tileUsesEmoji: Bool
+    @State private var tileEmoji: String
 
     @State private var isScanning = false
     @State private var isSaving = false
@@ -54,6 +58,11 @@ struct ScheduleEditView: View {
         _upcomingLength = State(initialValue: editing?.customUpcomingLength
             ?? Self.defaultUpcomingLength)
         _amountOp = State(initialValue: editing?.amountOp ?? .isApprox)
+        let storedEmoji = editing.flatMap {
+            AccountIconCustomizationStore.shared.scheduleEmojis(for: budgetStore.currentBudgetId)[$0.id]
+        }
+        _tileUsesEmoji = State(initialValue: storedEmoji != nil)
+        _tileEmoji = State(initialValue: storedEmoji ?? "")
 
         // Amounts are signed cents; the form edits a magnitude plus a
         // direction, the same way the transaction form does.
@@ -184,6 +193,10 @@ struct ScheduleEditView: View {
             } footer: {
                 Text(String(localized: "Automatically added transactions are created on your server when the app opens."))
             }
+            // A new schedule has no id yet, so it starts as a monogram.
+            if let editing {
+                calendarTileSection(editing)
+            }
             if let editing {
                 Section(String(localized: "Linked Transactions")) {
                     if linkedTransactions.isEmpty {
@@ -259,6 +272,68 @@ struct ScheduleEditView: View {
     }
 
     // MARK: - Sections
+
+    /// The emoji the tile will use: the typed one when Emoji is chosen and it is a single emoji,
+    /// otherwise none, which is the monogram.
+    nonisolated static func tileEmoji(usesEmoji: Bool, text: String) -> String? {
+        let emoji = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return usesEmoji && IconChoice.isEmoji(emoji) ? emoji : nil
+    }
+
+    private func calendarTileSection(_ editing: ScheduleSummary) -> some View {
+        let emoji = Self.tileEmoji(usesEmoji: tileUsesEmoji, text: tileEmoji)
+        let title = name.isEmpty ? (payeeName.isEmpty ? String(localized: "Scheduled Transaction") : payeeName) : name
+        let style = BillTileStyle(scheduleId: editing.id, title: title, isIncome: txType == .income, emoji: emoji)
+        return Section {
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(style.fill)
+                    .frame(width: 38, height: 44)
+                    .overlay {
+                        Text(verbatim: style.glyph)
+                            .font(style.emoji == nil ? .body.weight(.bold) : .title3)
+                            .foregroundStyle(style.glyphColor)
+                    }
+                    .accessibilityHidden(true)
+                    .accessibilityIdentifier("scheduleEdit.tile.preview")
+                Picker(String(localized: "Calendar Tile"), selection: $tileUsesEmoji) {
+                    Text(String(localized: "Monogram")).tag(false)
+                    Text(String(localized: "Emoji")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityIdentifier("scheduleEdit.tile.mode")
+            }
+            if tileUsesEmoji {
+                TextField(String(localized: "Enter an emoji"), text: $tileEmoji)
+                    .accessibilityIdentifier("scheduleEdit.tile.emoji")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(IconChoice.emoji, id: \.self) { choice in
+                            Button { tileEmoji = choice } label: {
+                                Text(verbatim: choice)
+                                    .font(.title3)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .background {
+                                        if emoji == choice {
+                                            RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.25))
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(emoji == choice ? .isSelected : [])
+                            .accessibilityIdentifier("scheduleEdit.tile.quickPick.\(choice)")
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text(String(localized: "Calendar Tile"))
+        } footer: {
+            Text(String(localized: "The tile shows in the Bills Calendar for this schedule. The choice syncs with your budget."))
+        }
+    }
 
     private var amountSection: some View {
         Section(String(localized: "Amount")) {
@@ -414,6 +489,10 @@ struct ScheduleEditView: View {
             let fields = try await buildFields()
             if let editing {
                 try await budgetStore.updateSchedule(editing, fields: fields)
+                AccountIconCustomizationStore.shared.setScheduleEmoji(
+                    Self.tileEmoji(usesEmoji: tileUsesEmoji, text: tileEmoji),
+                    budgetID: budgetStore.currentBudgetId, scheduleID: editing.id
+                )
             } else {
                 try await budgetStore.createSchedule(fields: fields)
             }

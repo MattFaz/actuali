@@ -32,14 +32,31 @@ struct BillTileStyle: Equatable {
         isOverdue ? .red : accent
     }
 
+    private init(monogram: String, emoji: String?, accent: CatppuccinAccent) {
+        self.monogram = monogram
+        self.emoji = emoji.flatMap { IconChoice.isEmoji($0) ? $0 : nil }
+        self.accent = accent
+    }
+
+    /// A schedule's tile from what identifies it; the editor previews with this before it has an
+    /// item. Income (Alex, 30 Dec 2026) takes the blue accent instead of its hash.
+    init(scheduleId: String, title: String, isIncome: Bool, emoji: String?) {
+        self.init(
+            monogram: Self.monogram(for: title), emoji: emoji,
+            accent: isIncome ? .blue : Self.hashedAccent(key: scheduleId)
+        )
+    }
+
     /// `emojis` are the synced tile emoji by schedule id; card items never have one.
     init(item: BillCalendarItem, emojis: [String: String] = [:]) {
-        let schedule = item.scheduleSummary
-        // Income (Alex, 30 Dec 2026) takes the blue accent instead of its hash.
-        let isIncome = schedule != nil && item.amount > 0
-        monogram = Self.monogram(for: schedule == nil ? item.accountName ?? item.title : item.title)
-        emoji = schedule.flatMap { emojis[$0.id] }.flatMap { IconChoice.isEmoji($0) ? $0 : nil }
-        accent = isIncome ? .blue : Self.hashedAccent(key: schedule?.id ?? item.accountId ?? item.id)
+        if let schedule = item.scheduleSummary {
+            self.init(scheduleId: schedule.id, title: item.title, isIncome: item.amount > 0, emoji: emojis[schedule.id])
+        } else {
+            self.init(
+                monogram: Self.monogram(for: item.accountName ?? item.title), emoji: nil,
+                accent: Self.hashedAccent(key: item.accountId ?? item.id)
+            )
+        }
     }
 
     /// The tile for a day: its FIRST item in `BillsCalendarEngine`'s day order, in red when ANY
