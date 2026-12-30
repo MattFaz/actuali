@@ -651,12 +651,7 @@ struct BillsCalendarDayCell: View {
     @ViewBuilder
     private func glyph(_ style: BillTileStyle?) -> some View {
         if let style {
-            let font: Font = style.emoji == nil ? .body.weight(.bold) : .title3
-            Text(verbatim: style.glyph)
-                .font(font)
-                .foregroundStyle(style.glyphColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
+            style.glyphText()
         }
     }
 
@@ -730,9 +725,7 @@ struct BillCardView: View {
                     .fill(style.fill)
                     .frame(width: 40, height: 40)
                     .overlay {
-                        Text(verbatim: style.glyph)
-                            .font(.system(size: style.emoji == nil ? 17 : 19, weight: .bold))
-                            .foregroundStyle(style.glyphColor)
+                        style.glyphText(size: 17)
                     }
                     .accessibilityHidden(true)
 

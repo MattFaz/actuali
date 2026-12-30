@@ -296,9 +296,7 @@ struct ScheduleEditView: View {
                     .fill(style.fill)
                     .frame(width: 38, height: 44)
                     .overlay {
-                        Text(verbatim: style.glyph)
-                            .font(style.emoji == nil ? .body.weight(.bold) : .title3)
-                            .foregroundStyle(style.glyphColor)
+                        style.glyphText()
                     }
                     .accessibilityHidden(true)
                     .accessibilityIdentifier("scheduleEdit.tile.preview")

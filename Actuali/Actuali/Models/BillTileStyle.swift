@@ -129,6 +129,21 @@ struct BillTileStyle: Equatable {
         Self.dynamic { Self.monogramUIColor(tint, in: $0) }
     }
 
+    /// The glyph as drawn in the tile, the bill card's circle and the editor preview. A `size`
+    /// pins the card's fixed point size (an emoji draws 2 pt larger); without one it follows Dynamic Type.
+    func glyphText(size: CGFloat? = nil) -> some View {
+        let font: Font = if let size {
+            .system(size: emoji == nil ? size : size + 2, weight: .bold)
+        } else {
+            emoji == nil ? .body.weight(.bold) : .title3
+        }
+        return Text(verbatim: glyph)
+            .font(font)
+            .foregroundStyle(glyphColor)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+    }
+
     /// The tile's day number: red and bold on an overdue day, otherwise left to the caller.
     var overdueDayColor: Color? {
         isOverdue ? CatppuccinAccent.red.color : nil
