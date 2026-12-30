@@ -94,11 +94,11 @@ struct SyncedIconStoreTests {
         var changes: [AccountIconCustomizationStore.Change] = []
         store.onChange = { changes.append($0) }
         let revision = store.revision
-        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "rent")
+        store.setScheduleTile(emoji: "🏠", tint: nil, budgetID: "a", scheduleID: "rent")
         #expect(store.scheduleEmojis(for: "a") == ["rent": "🏠"])
         #expect(store.scheduleEmojis(for: "b").isEmpty)
         #expect(store.revision != revision)
-        store.setScheduleEmoji(nil, budgetID: "a", scheduleID: "rent")
+        store.setScheduleTile(emoji: nil, tint: nil, budgetID: "a", scheduleID: "rent")
         #expect(store.scheduleEmojis(for: "a").isEmpty)
         #expect(changes == [.schedule(budgetID: "a", id: "rent", icon: "🏠"), .schedule(budgetID: "a", id: "rent", icon: nil)])
     }
@@ -108,9 +108,9 @@ struct SyncedIconStoreTests {
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         var changes = 0
         store.onChange = { _ in changes += 1 }
-        store.setScheduleEmoji(nil, budgetID: "a", scheduleID: "rent")
-        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "rent")
-        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "rent")
+        store.setScheduleTile(emoji: nil, tint: nil, budgetID: "a", scheduleID: "rent")
+        store.setScheduleTile(emoji: "🏠", tint: nil, budgetID: "a", scheduleID: "rent")
+        store.setScheduleTile(emoji: "🏠", tint: nil, budgetID: "a", scheduleID: "rent")
         #expect(changes == 1)
     }
 
@@ -118,7 +118,7 @@ struct SyncedIconStoreTests {
     func aScheduleTileOnlyTakesAnEmoji(invalid: String) {
         let (store, suite) = makeStore()
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
-        store.setScheduleEmoji(invalid, budgetID: "a", scheduleID: "rent")
+        store.setScheduleTile(emoji: invalid, tint: nil, budgetID: "a", scheduleID: "rent")
         #expect(store.scheduleEmojis(for: "a").isEmpty)
         UserDefaults(suiteName: suite)!.set(["rent": invalid, "gym": "💪"], forKey: "scheduleEmojis.a")
         #expect(store.scheduleEmojis(for: "a") == ["gym": "💪"])
@@ -129,9 +129,9 @@ struct SyncedIconStoreTests {
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         var changes = 0
         store.onChange = { _ in changes += 1 }
-        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "kept")
-        store.setScheduleEmoji("💪", budgetID: "a", scheduleID: "cleared")
-        store.setScheduleEmoji("💰", budgetID: "a", scheduleID: "replaced")
+        store.setScheduleTile(emoji: "🏠", tint: nil, budgetID: "a", scheduleID: "kept")
+        store.setScheduleTile(emoji: "💪", tint: nil, budgetID: "a", scheduleID: "cleared")
+        store.setScheduleTile(emoji: "💰", tint: nil, budgetID: "a", scheduleID: "replaced")
         changes = 0
         store.applySynced(
             categories: [:], accounts: [:],
@@ -152,8 +152,8 @@ struct SyncedIconStoreTests {
     @Test func clearingABudgetDropsItsScheduleEmoji() {
         let (store, suite) = makeStore()
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
-        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "rent")
-        store.setScheduleEmoji("💪", budgetID: "b", scheduleID: "gym")
+        store.setScheduleTile(emoji: "🏠", tint: nil, budgetID: "a", scheduleID: "rent")
+        store.setScheduleTile(emoji: "💪", tint: nil, budgetID: "b", scheduleID: "gym")
         store.clear(budgetID: "a")
         #expect(store.scheduleEmojis(for: "a").isEmpty)
         #expect(store.scheduleEmojis(for: "b") == ["gym": "💪"])
@@ -183,7 +183,6 @@ struct SyncedIconStoreTests {
         store.setScheduleTile(emoji: nil, tint: .red, budgetID: "a", scheduleID: "rent")
         var changes: [AccountIconCustomizationStore.Change] = []
         store.onChange = { changes.append($0) }
-        store.setScheduleEmoji("🏠", budgetID: "a", scheduleID: "rent")
         store.setScheduleTile(emoji: "🏠", tint: .red, budgetID: "a", scheduleID: "rent")
         #expect(changes == [.schedule(budgetID: "a", id: "rent", icon: "🏠", tint: .red)])
     }

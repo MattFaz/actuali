@@ -9,7 +9,9 @@ struct BudgetStoreSyncedAppearanceTests {
     private let icons = AccountIconCustomizationStore.shared
 
     private func withStore(
-        rows: [String: String] = [:], localCategoryIcons: [String: String] = [:], localTint: String? = nil,
+        rows: [String: String] = [:], localCategoryIcons: [String: String] = [:],
+        localScheduleTiles: [String: (emoji: String, tint: CatppuccinAccent)] = [:], deletedScheduleIDs: Set<String> = [],
+        localTint: String? = nil,
         _ body: (BudgetStore, String, DatabaseQueue) async throws -> Void
     ) async throws {
         let (store, manager, root) = makeFileBackedStore()
@@ -25,18 +27,40 @@ struct BudgetStoreSyncedAppearanceTests {
                 UserDefaults.standard.removeObject(forKey: "\(setting.key).\(budgetId)")
             }
         }
-        try seedBudget(id: budgetId, in: manager)
+        // fetchSchedules reads sort_order and custom_upcoming_length, which the shared schema omits.
+        let scheduleTables = """
+        \(TestSchema.rules);
+        \(TestSchema.schedulesNextDate);
+        CREATE TABLE schedules (
+            id TEXT PRIMARY KEY, name TEXT, rule TEXT, active INTEGER DEFAULT 0,
+            completed INTEGER DEFAULT 0, posts_transaction INTEGER DEFAULT 0,
+            tombstone INTEGER DEFAULT 0, sort_order REAL, custom_upcoming_length TEXT
+        );
+        """
+        try seedBudget(
+            id: budgetId, in: manager,
+            sql: localScheduleTiles.isEmpty ? TestSchema.upstream : TestSchema.upstream + scheduleTables
+        )
         let queue = try DatabaseQueue(path: manager.databasePath(for: budgetId).path)
         try await queue.write { db in
             try db.execute(sql: "INSERT INTO accounts (id, name) VALUES ('acct', 'Checking')")
             try db.execute(sql: "INSERT INTO category_groups (id, name) VALUES ('group', 'Group')")
             try db.execute(sql: "INSERT INTO categories (id, name, cat_group) VALUES ('cat', 'Gifts', 'group')")
+            for id in localScheduleTiles.keys {
+                try db.execute(
+                    sql: "INSERT INTO schedules (id, name, tombstone) VALUES (?, ?, ?)",
+                    arguments: [id, id, deletedScheduleIDs.contains(id) ? 1 : 0]
+                )
+            }
             for (id, value) in rows {
                 try db.execute(sql: "INSERT INTO preferences (id, value) VALUES (?, ?)", arguments: [id, value])
             }
         }
         for (id, icon) in localCategoryIcons {
             icons.setCategoryIcon(icon, budgetID: budgetId, categoryID: id)
+        }
+        for (id, tile) in localScheduleTiles {
+            icons.setScheduleTile(emoji: tile.emoji, tint: tile.tint, budgetID: budgetId, scheduleID: id)
         }
         if let localTint {
             icons.setTint(localTint, budgetID: budgetId, accountID: "acct")
@@ -121,6 +145,15 @@ struct BudgetStoreSyncedAppearanceTests {
         try await withStore(localCategoryIcons: ["cat": "🎁", "deleted": "🏠"]) { _, _, queue in
             let written = try await rows(queue, SyncedIcon.categoryPrefix)
             #expect(written == ["cat": #"{"icon":"emoji:🎁"}"#])
+        }
+    }
+
+    @Test func onlyTilesOfLiveSchedulesWithoutARowAreCopiedIn() async throws {
+        try await withStore(
+            localScheduleTiles: ["rent": ("🏠", .blue), "gone": ("💪", .teal)], deletedScheduleIDs: ["gone"]
+        ) { _, _, queue in
+            let written = try await rows(queue, SyncedIcon.schedulePrefix)
+            #expect(written == ["rent": #"{"icon":"emoji:🏠","tint":"blue"}"#])
         }
     }
 
@@ -209,6 +242,9 @@ struct BudgetStoreSyncedAppearanceTests {
                 conditionsJSON: nil, actionsJSON: nil
             )
             #expect(icons.scheduleEmojis(for: budgetId) == ["rent": "🏠"])
+            // onChange is one closure on the shared store, and every store that reconciles in parallel
+            // replaces it; point it back at this store so the clear is pushed here.
+            icons.onChange = { change in Task { await store.pushIconChange(change) } }
             try await store.deleteSchedule(schedule)
             #expect(icons.scheduleEmojis(for: budgetId).isEmpty)
             // The icon's own clear is pushed from a detached task; give it a moment.

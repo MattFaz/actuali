@@ -267,16 +267,9 @@ final class AccountIconCustomizationStore: ObservableObject {
         return stored.compactMapValues(CatppuccinAccent.init(rawValue:))
     }
 
-    /// A nil emoji clears the tile back to its monogram. An unchanged value reports nothing, so
-    /// removing the emoji of a deleted schedule that never had one writes no row.
-    func setScheduleEmoji(_ emoji: String?, budgetID: String?, scheduleID: String) {
-        setScheduleTile(
-            emoji: emoji, tint: scheduleTints(for: budgetID)[scheduleID], budgetID: budgetID, scheduleID: scheduleID
-        )
-    }
-
     /// Sets a schedule's emoji and tint together, so they sync as one write to the one row. A nil
-    /// tint is Automatic.
+    /// emoji clears the tile back to its monogram and a nil tint is Automatic. An unchanged value
+    /// reports nothing, so clearing the tile of a deleted schedule that never had one writes no row.
     func setScheduleTile(emoji: String?, tint: CatppuccinAccent?, budgetID: String?, scheduleID: String) {
         guard let budgetID, emoji.map(IconChoice.isEmoji) ?? true else { return }
         var emojis = scheduleEmojis(for: budgetID)
