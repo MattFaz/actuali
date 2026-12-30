@@ -238,4 +238,13 @@ struct SyncedIconStoreTests {
         #expect(SyncedIcon.encode(existing: value, icon: nil, color: nil) == nil)
         #expect(SyncedIcon.decode(#"{"tint":"teal"}"#) == .init(icon: nil, color: nil, tint: "teal"))
     }
+
+    @Test func reEncodingAnEntryWithKeepingTintLeavesAForeignTintAlone() {
+        let existing = #"{"color":"3478F6","icon":"emoji:🏠","tint":"chartreuse"}"#
+        #expect(
+            SyncedIcon.encode(existing: existing, icon: "emoji:🎁", color: "E34D59", keepingTint: true)
+                == #"{"color":"E34D59","icon":"emoji:🎁","tint":"chartreuse"}"#
+        )
+        #expect(SyncedIcon.encode(existing: existing, icon: nil, color: nil, keepingTint: true) == #"{"tint":"chartreuse"}"#)
+    }
 }

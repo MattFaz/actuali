@@ -81,12 +81,17 @@ enum SyncedIcon {
     }
 
     /// The row value after setting `icon`, `color` and `tint` on `existing`. Fields this app doesn't
-    /// know are kept; a row left with no fields is nil, which clears it.
-    static func encode(existing: String?, icon: String?, color: String?, tint: String? = nil) -> String? {
+    /// know are kept; a row left with no fields is nil, which clears it. A nil `tint` removes the key
+    /// (Automatic) unless `keepingTint`, for rows whose owner never sets one (category, account).
+    static func encode(
+        existing: String?, icon: String?, color: String?, tint: String? = nil, keepingTint: Bool = false
+    ) -> String? {
         var object = existing.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
         object["icon"] = icon
         object["color"] = color
-        object["tint"] = tint
+        if !keepingTint {
+            object["tint"] = tint
+        }
         object = object.filter { !($0.value is NSNull) }
         guard !object.isEmpty,
               let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])

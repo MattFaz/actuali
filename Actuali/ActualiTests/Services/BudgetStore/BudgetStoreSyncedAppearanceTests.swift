@@ -165,6 +165,20 @@ struct BudgetStoreSyncedAppearanceTests {
         }
     }
 
+    @Test func changingACategoryOrAccountIconKeepsAForeignTintByteForByte() async throws {
+        try await withStore(rows: [
+            "actuali:icon:category:cat": #"{"icon":"emoji:🏠","tint":"chartreuse"}"#,
+            "actuali:icon:account:acct": #"{"color":"3478F6","icon":"symbol:house.fill","tint":"teal"}"#,
+        ]) { store, budgetId, queue in
+            await store.pushIconChange(.category(budgetID: budgetId, id: "cat", icon: "🎁"))
+            await store.pushIconChange(.account(budgetID: budgetId, id: "acct", icon: "star.fill", color: "E34D59", logoURL: nil))
+            let categories = try await rows(queue, SyncedIcon.categoryPrefix)
+            let accounts = try await rows(queue, SyncedIcon.accountPrefix)
+            #expect(categories == ["cat": #"{"icon":"emoji:🎁","tint":"chartreuse"}"#])
+            #expect(accounts == ["acct": #"{"color":"E34D59","icon":"symbol:star.fill","tint":"teal"}"#])
+        }
+    }
+
     @Test func aScheduleEmojiIsWrittenToItsOwnRowAndKeepsOtherFields() async throws {
         try await withStore(rows: ["actuali:icon:schedule:rent": #"{"icon":"emoji:🏠","other":"x"}"#]) { store, budgetId, queue in
             await store.pushIconChange(.schedule(budgetID: budgetId, id: "rent", icon: "🎧"))

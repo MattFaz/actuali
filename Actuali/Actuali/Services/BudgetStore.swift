@@ -12103,6 +12103,7 @@ extension BudgetStore {
         let icon: String?
         let color: String?
         var tint: String?
+        var keepingTint = true
         switch change {
         case .category(let budget, let categoryId, let name):
             guard budget == budgetId else { return }
@@ -12116,10 +12117,11 @@ extension BudgetStore {
             guard budget == budgetId else { return }
             (prefix, id, icon, color) = (SyncedIcon.schedulePrefix, scheduleId, emoji.map(SyncedIcon.syncedKey(forLocal:)), nil)
             tint = accent?.rawValue
+            keepingTint = false
         }
         do {
             let existing = try await database.fetchPreference(id: prefix + id)
-            let value = SyncedIcon.encode(existing: existing, icon: icon, color: color, tint: tint)
+            let value = SyncedIcon.encode(existing: existing, icon: icon, color: color, tint: tint, keepingTint: keepingTint)
             guard value != existing else { return }
             try await syncClient.setPreference(key: prefix + id, value: value)
         } catch {
