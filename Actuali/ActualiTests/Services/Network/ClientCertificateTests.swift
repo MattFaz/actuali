@@ -6,8 +6,8 @@ import Testing
 /// The fixtures are a test-only client certificate ("Actuali Test Client",
 /// valid to 2126) from a throwaway CA, all exported with the password
 /// "actuali": `client-certificate` as OpenSSL 3+ writes it by default (AES),
-/// `-legacy` with the older 3DES algorithms, and `-no-key` without its
-/// private key.
+/// `-legacy` with the older 3DES algorithms, `-leaf-only` without the CA
+/// (OpenSSL `-legacy`), and `-no-key` without its private key.
 enum ClientCertificateFixture {
     private final class BundleToken {}
 
@@ -40,6 +40,13 @@ struct ClientCertificateTests {
         // The chain holds only the CA: URLCredential adds the identity's own
         // certificate, and sending it twice upsets some TLS stacks.
         #expect(credential.certificates.count == 1)
+    }
+
+    @Test func credentialPresentsIdentityWithoutIntermediates() throws {
+        let credential = try ClientCertificateFixture.certificate("client-certificate-leaf-only").credential()
+
+        #expect(credential.identity != nil)
+        #expect(credential.certificates.isEmpty)
     }
 
     @Test func wrongPasswordIsReportedAsSuch() throws {

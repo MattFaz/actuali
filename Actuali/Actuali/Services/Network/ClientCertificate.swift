@@ -34,7 +34,8 @@ struct ClientCertificate: Codable, Equatable, Sendable {
         let identity = try Self.importIdentity(pkcs12, password: password)
         return URLCredential(
             identity: identity.identity,
-            certificates: identity.intermediates,
+            // URLCredential expects nil when the file only contains the leaf.
+            certificates: identity.intermediates.isEmpty ? nil : identity.intermediates,
             persistence: .none
         )
     }
