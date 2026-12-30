@@ -141,15 +141,6 @@ struct BillTileContrastTests {
         return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
     }
 
-    private func over(_ top: UIColor, _ bottom: UIColor) -> UIColor {
-        let t = channels(top)
-        let b = channels(bottom)
-        return UIColor(
-            red: t.r * t.a + b.r * (1 - t.a), green: t.g * t.a + b.g * (1 - t.a),
-            blue: t.b * t.a + b.b * (1 - t.a), alpha: 1
-        )
-    }
-
     private func ratio(_ first: UIColor, _ second: UIColor) -> Double {
         let a = luminance(first)
         let b = luminance(second)
@@ -161,7 +152,7 @@ struct BillTileContrastTests {
         let card = UIColor.secondarySystemGroupedBackground.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
         // The palette plus red, which an overdue day draws in whatever its items' own tints.
         for accent in BillTileStyle.palette + [.red] {
-            let fill = over(BillTileStyle.fillUIColor(accent, in: style), card)
+            let fill = composite(BillTileStyle.fillUIColor(accent, in: style), over: card)
             let monogram = BillTileStyle.monogramUIColor(accent, in: style)
             let value = ratio(monogram, fill)
             #expect(value >= minimumRatio, "\(accent.name) in \(style == .dark ? "dark" : "light") is \(value), needs \(minimumRatio)")

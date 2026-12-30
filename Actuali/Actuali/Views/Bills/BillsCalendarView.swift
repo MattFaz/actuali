@@ -3,6 +3,8 @@ import SwiftUI
 /// A dedicated calendar dashboard for scheduled transactions and credit card bill cycles.
 struct BillsCalendarView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
+    // Observed directly: a tile-only save changes no schedule, so nothing else republishes.
+    @ObservedObject private var iconStore = AccountIconCustomizationStore.shared
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
 
@@ -548,10 +550,12 @@ struct BillsCalendarView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 20)
         } else {
+            let emojis = iconStore.scheduleEmojis(for: budgetStore.currentBudgetId)
             LazyVStack(spacing: 10) {
                 ForEach(items) { item in
                     BillCardView(
                         item: item,
+                        style: BillTileStyle(item: item, emojis: emojis),
                         budgetStore: budgetStore,
                         onEdit: {
                             if let summary = item.scheduleSummary {
@@ -641,8 +645,9 @@ private struct BillsCalendarDayCell: View {
 
 // MARK: - Bill Card Row
 
-private struct BillCardView: View {
+struct BillCardView: View {
     let item: BillCalendarItem
+    let style: BillTileStyle
     let budgetStore: BudgetStore
     let onEdit: () -> Void
     let onPost: (_ todayOnly: Bool) -> Void
@@ -652,15 +657,16 @@ private struct BillCardView: View {
     var body: some View {
         Button(action: onEdit) {
             HStack(spacing: 12) {
-                // Leading Icon
-                ZStack {
-                    Circle()
-                        .fill(Color(uiColor: .tertiarySystemFill))
-                        .frame(width: 40, height: 40)
-                    Image(systemName: item.isCreditCard ? "creditcard.fill" : "repeat")
-                        .font(.subheadline)
-                        .foregroundStyle(item.status.tint)
-                }
+                // Leading glyph: the schedule's emoji, else its monogram, on its soft tint.
+                Circle()
+                    .fill(style.fill)
+                    .frame(width: 40, height: 40)
+                    .overlay {
+                        Text(verbatim: style.glyph)
+                            .font(.system(size: style.emoji == nil ? 17 : 19, weight: .bold))
+                            .foregroundStyle(style.glyphColor)
+                    }
+                    .accessibilityHidden(true)
 
                 // Main Info
                 VStack(alignment: .leading, spacing: 3) {
