@@ -13,5 +13,6 @@ struct ActualiWidgetsBundle: WidgetBundle {
         }
         #endif
         QuickAddTransactionWidget()
+        AddTransactionControlWidget()
     }
 }

@@ -71,6 +71,14 @@ struct NotificationRouterTests {
         #expect(route == .uncategorized)
     }
 
+    @Test func lockScreenControlRequestsTheAddTransactionSheet() {
+        let router = NotificationRouter()
+
+        router.openAddTransactionFromControl()
+
+        #expect(router.pendingAddTransaction)
+    }
+
     @Test func unrelatedNotificationCategoryIsIgnored() {
         let route = NotificationRouter.route(
             categoryIdentifier: "SOMETHING_ELSE",

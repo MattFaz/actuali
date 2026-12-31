@@ -130,6 +130,9 @@ struct ContentView: View {
                 isEnabled: budgetStore.shakeToHideBalances,
                 onShake: budgetStore.handleDeviceShake
             ))
+            .onReceive(NotificationCenter.default.publisher(for: .actualiAddTransactionControl)) { _ in
+                notificationRouter.openAddTransactionFromControl()
+            }
             .onOpenURL { url in
                 if Self.isStatementPDF(url: url) {
                     if let staged = Self.stageIncomingPDF(url) {

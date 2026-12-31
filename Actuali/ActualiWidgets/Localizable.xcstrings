@@ -1615,6 +1615,18 @@
         }
       }
     },
+    "Destination" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Ziel" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Destination" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Destino" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Destination" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Destinazione" } },
+        "nl" : { "stringUnit" : { "state" : "translated", "value" : "Bestemming" } },
+        "pt-BR" : { "stringUnit" : { "state" : "translated", "value" : "Destino" } }
+      }
+    },
     "Due" : {
       "extractionState" : "stale",
       "localizations" : {

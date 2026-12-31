@@ -91,6 +91,11 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
         pendingAddTransaction = true
     }
 
+    /// Requests Quick Add when the system's Lock Screen control is used.
+    func openAddTransactionFromControl() {
+        pendingAddTransaction = true
+    }
+
     /// From a tapped new-transaction notification.
     @Published var destination: NotificationDestination?
 

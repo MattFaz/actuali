@@ -42,9 +42,10 @@ struct QuickAddTransactionWidgetView: View {
     var body: some View {
         ZStack {
             AccessoryWidgetBackground()
-            // creditcard.badge.plus is SF Symbols 8 (iOS 27) and renders blank on iOS 18.
-            Image(systemName: "plus")
-                .font(.title3)
+            Image("actuali.add")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 20, height: 20)
         }
         .containerBackground(.fill.tertiary, for: .widget)
         .widgetURL(URL(string: "actuali://add-transaction"))
