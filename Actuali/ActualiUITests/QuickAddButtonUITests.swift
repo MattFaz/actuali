@@ -99,6 +99,7 @@ final class QuickAddButtonUITests: XCTestCase {
         // The + is a tab on iOS 27, but it must not act like one.
         app.buttons["addTransaction.close"].tap()
         XCTAssertTrue(account.waitForNonExistence(timeout: 10), "the form did not close")
+        XCTAssertTrue(app.buttons["Accounts"].firstMatch.isSelected, "adding left the Accounts tab")
         XCTAssertTrue(app.navigationBars["Ally Savings"].exists, "adding left the account's screen")
 
         openAddTransactionSheet(in: app)
