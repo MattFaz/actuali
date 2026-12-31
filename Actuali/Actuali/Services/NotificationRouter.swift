@@ -63,6 +63,28 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
     /// to zoom out of. Nil for the ways in that have no button.
     var addTransactionSourceID: UUID?
 
+    /// The account the add-transaction sheet opens for. Nil for the default one.
+    var addTransactionAccountID: String?
+
+    /// The account whose screen is showing, for the + in the tab bar.
+    private(set) var shownAccountID: String?
+
+    /// An account's screen came (`old` is nil), went (`new` is nil) or switched
+    /// to another account. A new screen can come before the old one is gone, so
+    /// one that goes only clears its own account.
+    func showAccount(from old: String?, to new: String?) {
+        if new != nil || shownAccountID == old {
+            shownAccountID = new
+        }
+    }
+
+    /// Opens the add-transaction sheet for a Quick Add button.
+    func addTransaction(accountID: String?, sourceID: UUID? = nil) {
+        addTransactionAccountID = accountID
+        addTransactionSourceID = sourceID
+        pendingAddTransaction = true
+    }
+
     /// From a tapped new-transaction notification.
     @Published var destination: NotificationDestination?
 

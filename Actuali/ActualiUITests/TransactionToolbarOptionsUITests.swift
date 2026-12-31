@@ -45,7 +45,7 @@ final class TransactionToolbarOptionsUITests: XCTestCase {
         let moreButton = app.navigationBars.buttons["More"]
         XCTAssertTrue(moreButton.waitForExistence(timeout: 10), "account menu dropped from the bar")
         XCTAssertFalse(app.navigationBars.buttons["Add Transaction"].exists)
-        XCTAssertTrue(app.buttons["quickAdd.button"].isHittable)
+        XCTAssertTrue(quickAddButton(in: app).isHittable)
         moreButton.tap()
         XCTAssertTrue(app.buttons["Reconcile"].waitForExistence(timeout: 5))
     }

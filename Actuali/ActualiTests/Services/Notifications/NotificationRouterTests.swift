@@ -4,6 +4,40 @@ import Testing
 
 @MainActor
 struct NotificationRouterTests {
+    // MARK: - Quick Add
+
+    @Test func addingOpensTheSheetForTheGivenAccount() {
+        let router = NotificationRouter()
+
+        router.addTransaction(accountID: "savings")
+
+        #expect(router.pendingAddTransaction)
+        #expect(router.addTransactionAccountID == "savings")
+    }
+
+    @Test func theShownAccountFollowsTheAccountScreen() {
+        let router = NotificationRouter()
+
+        router.showAccount(from: nil, to: "savings")
+        #expect(router.shownAccountID == "savings")
+
+        router.showAccount(from: "savings", to: "checking")
+        #expect(router.shownAccountID == "checking")
+
+        router.showAccount(from: "checking", to: nil)
+        #expect(router.shownAccountID == nil)
+    }
+
+    @Test func anAccountScreenOnItsWayOutLeavesTheNextOneAlone() {
+        let router = NotificationRouter()
+
+        router.showAccount(from: nil, to: "savings")
+        router.showAccount(from: nil, to: "checking")
+        router.showAccount(from: "savings", to: nil)
+
+        #expect(router.shownAccountID == "checking")
+    }
+
     // MARK: - Route parsing (tapped notification -> route)
 
     @Test func singleTransactionIdRoutesToEditor() {
