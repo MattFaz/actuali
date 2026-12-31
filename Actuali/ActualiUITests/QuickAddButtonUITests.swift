@@ -40,7 +40,7 @@ final class QuickAddButtonUITests: XCTestCase {
         }
 
         app.tabBars.buttons["More"].tap()
-        if #available(iOS 27.0, *) {
+        if quickAddIsInTabBar {
             XCTAssertTrue(addButton.waitForExistence(timeout: 10), "no Quick Add button on More")
             let more = app.tabBars.buttons["More"].frame
             XCTAssertGreaterThanOrEqual(addButton.frame.minX, more.maxX, "the button isn't right of the tabs")
@@ -75,7 +75,10 @@ final class QuickAddButtonUITests: XCTestCase {
 
     @MainActor
     func testOnAnAccountTheButtonOpensTheFormForThatAccount() {
-        let app = launch(initialTab: 0)
+        let app = launch(initialTab: 0, arguments: [
+            "-llm.enabled", "YES", "-llm.provider", "openAICompatible",
+            "-llm.custom.baseURL", "https://example.invalid/v1", "-llm.model.openAICompatible", "test-model",
+        ])
 
         // Demo data sets no default account, so a form that ignored the screen
         // would open on the first open account, Chase Checking.
@@ -90,6 +93,8 @@ final class QuickAddButtonUITests: XCTestCase {
         XCTAssertTrue(account.waitForExistence(timeout: 10), "the form has no account row")
         XCTAssertTrue(account.label.contains("Ally Savings"),
                       "the form should open on the account Quick Add was tapped in, not \(account.label)")
+        XCTAssertTrue(app.buttons["addTransaction.importFromPhotos"].waitForExistence(timeout: 10),
+                      "the form for an account doesn't offer Add from Photos")
 
         // The + is a tab on iOS 27, but it must not act like one.
         app.buttons["addTransaction.close"].tap()

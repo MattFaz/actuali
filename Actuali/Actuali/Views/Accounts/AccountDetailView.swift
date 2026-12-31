@@ -237,9 +237,6 @@ struct AccountDetailView: View {
         note = await budgetStore.fetchNote(id: EntityNote.accountNoteId(account.id))
     }
 
-    /// Fire the category-funding automation only for a newly-created manual
-    /// standard expense. The callback carries the exact saved row id, so
-    /// backdated entries and transactions in other accounts cannot be mixed up.
     /// The account's note (GH #198), presented exactly as a category's is (see
     /// CategoryTransactionsView): visible without digging, tap to edit. Hidden
     /// while searching — a search is about finding transactions, not reading

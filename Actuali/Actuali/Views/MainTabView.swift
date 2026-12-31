@@ -218,7 +218,7 @@ struct AddTransactionSheet: View {
             AddTransactionView(
                 accountId: account.id,
                 onSaved: handleManualTransactionSaved,
-                onImportFromPhotos: photoProvider == nil || givenAccount != nil ? nil : { showingReceiptImport = true }
+                onImportFromPhotos: photoProvider == nil ? nil : { showingReceiptImport = true }
             )
             .onAppear {
                 let settings = LLMSettings()
