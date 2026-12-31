@@ -17,22 +17,24 @@ extension XCTestCase {
         XCTFail("Control did not update after tapping \(control.label)")
     }
 
-    /// Whether the Quick Add button is a tab: on an iPhone from iOS 27. Before
-    /// that, and on an iPad, it floats over the page.
+    /// Whether the Quick Add button is a tab: from iOS 27 in a compact window,
+    /// so not on an iPad or an unfolded iPhone Duo. Elsewhere it floats over
+    /// the page.
     @MainActor
-    var quickAddIsInTabBar: Bool {
+    func quickAddIsInTabBar(in app: XCUIApplication) -> Bool {
         if #available(iOS 27.0, *) {
-            UIDevice.current.userInterfaceIdiom == .phone
+            app.windows.firstMatch.horizontalSizeClass == .compact
         } else {
             false
         }
     }
 
     /// The Quick Add button. As a tab it goes by its label, because iOS drops
-    /// a tab's identifier once a screen is pushed.
+    /// a tab's identifier once a screen is pushed, and not through `tabBars`,
+    /// which leaves out the side bar of a folded iPhone Duo.
     @MainActor
     func quickAddButton(in app: XCUIApplication) -> XCUIElement {
-        quickAddIsInTabBar ? app.tabBars.buttons["Add Transaction"] : app.buttons["quickAdd.button"]
+        app.buttons[quickAddIsInTabBar(in: app) ? "Add Transaction" : "quickAdd.button"].firstMatch
     }
 
     /// Tap the Quick Add button on the current page and wait for the entry

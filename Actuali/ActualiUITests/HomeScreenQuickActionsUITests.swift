@@ -139,7 +139,8 @@ final class HomeScreenQuickActionsUITests: XCTestCase {
         // The tab bar has buttons with the same labels as these menu items.
         let option = try XCTUnwrap(app.buttons.matching(identifier: page)
             .allElementsBoundByIndex.first { $0.isHittable })
-        XCTAssertFalse(app.buttons["Add Transaction"].exists, "the Start Page still offers Add Transaction")
+        XCTAssertFalse(app.buttons.matching(identifier: "Add Transaction").allElementsBoundByIndex.contains { $0.isHittable },
+                       "the Start Page still offers Add Transaction")
         option.tap()
         XCTAssertTrue(picker.label.contains(page))
         return original

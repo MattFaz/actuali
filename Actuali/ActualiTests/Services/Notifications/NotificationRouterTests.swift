@@ -17,25 +17,29 @@ struct NotificationRouterTests {
 
     @Test func theShownAccountFollowsTheAccountScreen() {
         let router = NotificationRouter()
+        let screen = UUID()
 
-        router.showAccount(from: nil, to: "savings")
+        router.showAccount("savings", on: screen)
         #expect(router.shownAccountID == "savings")
 
-        router.showAccount(from: "savings", to: "checking")
+        router.showAccount("checking", on: screen)
         #expect(router.shownAccountID == "checking")
 
-        router.showAccount(from: "checking", to: nil)
+        router.showAccount(nil, on: screen)
         #expect(router.shownAccountID == nil)
     }
 
-    @Test func anAccountScreenOnItsWayOutLeavesTheNextOneAlone() {
+    /// The same account too: a card's reminder replaces its open screen.
+    @Test(arguments: ["checking", "savings"])
+    func anAccountScreenOnItsWayOutLeavesTheNextOneAlone(next: String) {
         let router = NotificationRouter()
+        let old = UUID()
 
-        router.showAccount(from: nil, to: "savings")
-        router.showAccount(from: nil, to: "checking")
-        router.showAccount(from: "savings", to: nil)
+        router.showAccount("savings", on: old)
+        router.showAccount(next, on: UUID())
+        router.showAccount(nil, on: old)
 
-        #expect(router.shownAccountID == "checking")
+        #expect(router.shownAccountID == next)
     }
 
     // MARK: - Route parsing (tapped notification -> route)

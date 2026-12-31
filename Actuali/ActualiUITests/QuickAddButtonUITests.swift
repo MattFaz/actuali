@@ -40,7 +40,7 @@ final class QuickAddButtonUITests: XCTestCase {
         }
 
         app.tabBars.buttons["More"].tap()
-        if quickAddIsInTabBar {
+        if quickAddIsInTabBar(in: app) {
             XCTAssertTrue(addButton.waitForExistence(timeout: 10), "no Quick Add button on More")
             let more = app.tabBars.buttons["More"].frame
             XCTAssertGreaterThanOrEqual(addButton.frame.minX, more.maxX, "the button isn't right of the tabs")
@@ -99,11 +99,17 @@ final class QuickAddButtonUITests: XCTestCase {
         // The + is a tab on iOS 27, but it must not act like one.
         app.buttons["addTransaction.close"].tap()
         XCTAssertTrue(account.waitForNonExistence(timeout: 10), "the form did not close")
-        XCTAssertTrue(app.tabBars.buttons["Accounts"].isSelected, "adding left the Accounts tab")
         XCTAssertTrue(app.navigationBars["Ally Savings"].exists, "adding left the account's screen")
 
+        openAddTransactionSheet(in: app)
+        XCTAssertTrue(account.waitForExistence(timeout: 10), "the form has no account row")
+        XCTAssertTrue(account.label.contains("Ally Savings"),
+                      "the second time the form should open on the same account, not \(account.label)")
+        app.buttons["addTransaction.close"].tap()
+        XCTAssertTrue(account.waitForNonExistence(timeout: 10), "the form did not close")
+
         // The account's screen is still open behind Budget, but not showing.
-        app.tabBars.buttons["Budget"].tap()
+        app.buttons["Budget"].firstMatch.tap()
         openAddTransactionSheet(in: app)
         XCTAssertTrue(account.waitForExistence(timeout: 10), "the form has no account row")
         XCTAssertTrue(account.label.contains("Chase Checking"),

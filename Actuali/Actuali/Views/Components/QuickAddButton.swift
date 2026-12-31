@@ -16,8 +16,9 @@ extension View {
     }
 
     /// Zooms an add sheet out of the "+" that opened it, and back into it on
-    /// dismiss. Without a source (a Home Screen quick action, a widget link,
-    /// Command-N) the sheet keeps the system's own presentation.
+    /// dismiss. Without a source (the "+" in the tab bar, a Home Screen quick
+    /// action, a widget link, Command-N) the sheet keeps the system's own
+    /// presentation.
     @ViewBuilder
     func addTransactionZoom(from sourceID: UUID?, in namespace: Namespace.ID) -> some View {
         if let sourceID {
@@ -43,7 +44,8 @@ private struct QuickAddButtonModifier: ViewModifier {
     @Environment(\.quickAddNamespace) private var namespace
     @Environment(\.quickAddIsInTabBar) private var isInTabBar
     /// Each button is its own zoom source: TabView keeps every tab's button
-    /// alive, and a pushed page's button sits over its parent's.
+    /// alive, and a pushed page's button sits over its parent's. It also tells
+    /// the screens apart for `NotificationRouter.showAccount`.
     @State private var sourceID = UUID()
     @State private var isOnScreen = false
     let isVisible: Bool
@@ -54,9 +56,9 @@ private struct QuickAddButtonModifier: ViewModifier {
         !isInTabBar && isVisible && budgetStore.accounts.contains { !$0.closed }
     }
 
-    /// Nil behind another tab, where a sync can still close or reopen the account.
-    private var shownAccountID: String? {
-        isOnScreen && isVisible ? accountID : nil
+    /// The account the "+" adds to here, if it is this screen's.
+    private var addsToAccountID: String? {
+        isVisible ? accountID : nil
     }
 
     func body(content: Content) -> some View {
@@ -78,14 +80,19 @@ private struct QuickAddButtonModifier: ViewModifier {
                     .ignoresSafeArea(.keyboard)
                 }
             }
-            .onAppear { isOnScreen = true }
-            .onChange(of: shownAccountID) { old, new in
-                NotificationRouter.shared.showAccount(from: old, to: new)
+            .onAppear {
+                isOnScreen = true
+                NotificationRouter.shared.showAccount(addsToAccountID, on: sourceID)
             }
-            // Clears it itself: a popped screen no longer gets the change above.
+            .onChange(of: addsToAccountID) { _, id in
+                // Behind another tab a sync can still close or reopen the account.
+                if isOnScreen {
+                    NotificationRouter.shared.showAccount(id, on: sourceID)
+                }
+            }
             .onDisappear {
                 isOnScreen = false
-                NotificationRouter.shared.showAccount(from: accountID, to: nil)
+                NotificationRouter.shared.showAccount(nil, on: sourceID)
             }
     }
 }

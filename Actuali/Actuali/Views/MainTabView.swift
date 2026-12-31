@@ -113,7 +113,7 @@ struct MainTabView: View {
 
     /// The role that sets the + apart, right of a phone's tab bar. Nil leaves
     /// the button floating over the page: before iOS 27 only a search tab goes
-    /// there, and a regular-width window has its tab bar at the top.
+    /// there, and a regular-width window has no tab bar at the bottom.
     private var addTabRole: TabRole? {
         // SwiftUI 8 is the iOS 27 SDK, see `MoreToolbarMenu`.
         #if canImport(SwiftUI, _version: 8)
@@ -231,10 +231,6 @@ struct AddTransactionSheet: View {
                     ReceiptImportView(provider: photoProvider) { dismiss() }
                 }
             }
-            // A tab-root Form carries the side bar's inset itself. The same view
-            // presented as a sheet must not: a sheet stops short of the bar but
-            // would inherit it.
-            .clearOfSideBar()
             .onAppear {
                 if givenAccount == nil, configuredId != nil, validDefaultAccount == nil {
                     budgetStore.defaultAccountId = nil
