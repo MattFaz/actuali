@@ -41,7 +41,10 @@ struct BudgetStoreSyncedAppearanceTests {
             id: budgetId, in: manager,
             sql: localScheduleTiles.isEmpty ? TestSchema.upstream : TestSchema.upstream + scheduleTables
         )
-        let queue = try DatabaseQueue(path: manager.databasePath(for: budgetId).path)
+        // The store holds its own connection to this file; wait out its writes instead of failing with SQLITE_BUSY.
+        var configuration = Configuration()
+        configuration.busyMode = .timeout(10)
+        let queue = try DatabaseQueue(path: manager.databasePath(for: budgetId).path, configuration: configuration)
         try await queue.write { db in
             try db.execute(sql: "INSERT INTO accounts (id, name) VALUES ('acct', 'Checking')")
             try db.execute(sql: "INSERT INTO category_groups (id, name) VALUES ('group', 'Group')")
@@ -244,10 +247,6 @@ struct BudgetStoreSyncedAppearanceTests {
             #expect(icons.scheduleEmojis(for: budgetId) == ["rent": "🏠"])
             try await store.deleteSchedule(schedule)
             #expect(icons.scheduleEmojis(for: budgetId).isEmpty)
-            // The icon's own clear is pushed from a detached task; give it a moment.
-            for _ in 0..<50 where try await rows(queue, SyncedIcon.schedulePrefix)["rent"] != .some(nil) {
-                try await Task.sleep(for: .milliseconds(100))
-            }
             #expect(try await rows(queue, SyncedIcon.schedulePrefix)["rent"] == .some(nil))
         }
     }
@@ -291,9 +290,6 @@ struct BudgetStoreSyncedAppearanceTests {
             #expect(icons.scheduleTints(for: budgetId) == ["rent": .blue])
             try await store.deleteSchedule(schedule)
             #expect(icons.scheduleTints(for: budgetId).isEmpty)
-            for _ in 0..<50 where try await rows(queue, SyncedIcon.schedulePrefix)["rent"] != .some(nil) {
-                try await Task.sleep(for: .milliseconds(100))
-            }
             #expect(try await rows(queue, SyncedIcon.schedulePrefix)["rent"] == .some(nil))
         }
     }

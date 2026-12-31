@@ -314,6 +314,9 @@ struct CustomHeader: Codable, Identifiable, Equatable {
 @MainActor
 final class BudgetStore: ObservableObject {
     private var categoryFundingTask: Task<Void, Never>?
+    /// The latest icon push. Each push waits for the one before it, so they land in the order the user made them,
+    /// and callers can wait for the row to be written (`deleteSchedule`).
+    private(set) var iconPushTask: Task<Void, Never>?
 
     func enqueueCategoryFunding(
         savedTransactionId: String,
@@ -10876,6 +10879,9 @@ final class BudgetStore: ObservableObject {
         AccountIconCustomizationStore.shared.setScheduleTile(
             emoji: nil, tint: nil, budgetID: currentBudgetId, scheduleID: schedule.id
         )
+        // The refresh re-reads the synced rows. Without this wait it can read the row before the clear lands
+        // and apply the old tile back over the one just removed.
+        await iconPushTask?.value
         await refreshDataOnly()
     }
 
@@ -12043,7 +12049,12 @@ extension BudgetStore {
         guard isOpenBudgetLoaded, let database, let syncClient, let budgetId = currentBudgetId else { return }
         let iconStore = AccountIconCustomizationStore.shared
         iconStore.setChangeHandler(for: budgetId) { [weak self] change in
-            Task { await self?.pushIconChange(change) }
+            guard let self else { return }
+            let previous = iconPushTask
+            iconPushTask = Task {
+                await previous?.value
+                await self.pushIconChange(change)
+            }
         }
         do {
             let categoryRows = try await database.fetchPreferenceRows(prefix: SyncedIcon.categoryPrefix)
