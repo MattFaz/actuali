@@ -10,7 +10,7 @@ struct BudgetStoreSyncedAppearanceTests {
 
     private func withStore(
         rows: [String: String] = [:], localCategoryIcons: [String: String] = [:],
-        localScheduleTiles: [String: (emoji: String, tint: CatppuccinAccent)] = [:], deletedScheduleIDs: Set<String> = [],
+        localScheduleTiles: [String: (icon: String, tint: CatppuccinAccent)] = [:], deletedScheduleIDs: Set<String> = [],
         localTint: String? = nil,
         _ body: (BudgetStore, String, DatabaseQueue) async throws -> Void
     ) async throws {
@@ -63,7 +63,7 @@ struct BudgetStoreSyncedAppearanceTests {
             icons.setCategoryIcon(icon, budgetID: budgetId, categoryID: id)
         }
         for (id, tile) in localScheduleTiles {
-            icons.setScheduleTile(emoji: tile.emoji, tint: tile.tint, budgetID: budgetId, scheduleID: id)
+            icons.setScheduleTile(icon: tile.icon, tint: tile.tint, budgetID: budgetId, scheduleID: id)
         }
         if let localTint {
             icons.setTint(localTint, budgetID: budgetId, accountID: "acct")
@@ -215,7 +215,7 @@ struct BudgetStoreSyncedAppearanceTests {
         }
     }
 
-    @Test func aScheduleEmojiIsWrittenToItsOwnRowAndKeepsOtherFields() async throws {
+    @Test func aScheduleIconIsWrittenToItsOwnRowAndKeepsOtherFields() async throws {
         try await withStore(rows: ["actuali:icon:schedule:rent": #"{"icon":"emoji:🏠","other":"x"}"#]) { store, budgetId, queue in
             await store.pushIconChange(.schedule(budgetID: budgetId, id: "rent", icon: "🎧"))
             await store.pushIconChange(.schedule(budgetID: budgetId, id: "gym", icon: "💪"))
@@ -226,16 +226,44 @@ struct BudgetStoreSyncedAppearanceTests {
         }
     }
 
-    @Test func aSyncedScheduleEmojiIsAppliedWhenTheBudgetOpens() async throws {
+    @Test func aSyncedScheduleIconIsAppliedWhenTheBudgetOpens() async throws {
         try await withStore(rows: [
             "actuali:icon:schedule:rent": #"{"icon":"emoji:🏠"}"#,
             "actuali:icon:schedule:gym": #"{"icon":"lucide:dumbbell"}"#,
+            "actuali:icon:schedule:lamp": #"{"icon":"lucide:no-such-icon"}"#,
+            "actuali:icon:schedule:odd": #"{"icon":"symbol:no.such.symbol"}"#,
         ]) { _, budgetId, _ in
-            #expect(icons.scheduleEmojis(for: budgetId) == ["rent": "🏠"])
+            #expect(icons.scheduleIcons(for: budgetId) == ["rent": "🏠", "gym": "lucide:dumbbell"])
         }
     }
 
-    @Test func deletingAScheduleRemovesItsEmojiAndClearsItsRow() async throws {
+    @Test func symbolAndLucideTilesRoundTripWithTheirTint() async throws {
+        try await withStore { store, budgetId, queue in
+            await store.pushIconChange(.schedule(budgetID: budgetId, id: "rent", icon: "house.fill", tint: .teal))
+            await store.pushIconChange(.schedule(budgetID: budgetId, id: "gym", icon: "lucide:dumbbell", tint: .peach))
+            let written = try await rows(queue, SyncedIcon.schedulePrefix)
+            #expect(written == [
+                "rent": #"{"icon":"symbol:house.fill","tint":"teal"}"#,
+                "gym": #"{"icon":"lucide:dumbbell","tint":"peach"}"#,
+            ])
+            // A device reading the rows back gets the same local names and tints.
+            icons.applySynced(categories: [:], accounts: [:], schedules: SyncedIcon.values(in: written), budgetID: budgetId)
+            #expect(icons.scheduleIcons(for: budgetId) == ["rent": "house.fill", "gym": "lucide:dumbbell"])
+            #expect(icons.scheduleTints(for: budgetId) == ["rent": .teal, "gym": .peach])
+        }
+    }
+
+    @Test func localSymbolAndLucideTilesAreCopiedIntoRowsWithTheirTint() async throws {
+        try await withStore(localScheduleTiles: ["rent": ("house.fill", .teal), "gym": ("lucide:dumbbell", .peach)]) { _, _, queue in
+            let written = try await rows(queue, SyncedIcon.schedulePrefix)
+            #expect(written == [
+                "rent": #"{"icon":"symbol:house.fill","tint":"teal"}"#,
+                "gym": #"{"icon":"lucide:dumbbell","tint":"peach"}"#,
+            ])
+        }
+    }
+
+    @Test func deletingAScheduleRemovesItsIconAndClearsItsRow() async throws {
         try await withStore(rows: ["actuali:icon:schedule:rent": #"{"icon":"emoji:🏠"}"#]) { store, budgetId, queue in
             let schedule = ScheduleSummary(
                 id: "rent", name: "Rent", ruleId: nil, nextDate: nil, nextDateRowId: nil, baseNextDateTs: nil,
@@ -244,14 +272,14 @@ struct BudgetStoreSyncedAppearanceTests {
                 customUpcomingLength: nil, sortOrder: nil, isCustom: false,
                 conditionsJSON: nil, actionsJSON: nil
             )
-            #expect(icons.scheduleEmojis(for: budgetId) == ["rent": "🏠"])
+            #expect(icons.scheduleIcons(for: budgetId) == ["rent": "🏠"])
             try await store.deleteSchedule(schedule)
-            #expect(icons.scheduleEmojis(for: budgetId).isEmpty)
+            #expect(icons.scheduleIcons(for: budgetId).isEmpty)
             #expect(try await rows(queue, SyncedIcon.schedulePrefix)["rent"] == .some(nil))
         }
     }
 
-    @Test func aScheduleTintIsWrittenWithTheEmojiAndClearedBackToAutomatic() async throws {
+    @Test func aScheduleTintIsWrittenWithTheIconAndClearedBackToAutomatic() async throws {
         try await withStore(rows: ["actuali:icon:schedule:rent": #"{"icon":"emoji:🏠","other":"x"}"#]) { store, budgetId, queue in
             await store.pushIconChange(.schedule(budgetID: budgetId, id: "rent", icon: "🏠", tint: .blue))
             await store.pushIconChange(.schedule(budgetID: budgetId, id: "gym", icon: nil, tint: .teal))
@@ -274,7 +302,7 @@ struct BudgetStoreSyncedAppearanceTests {
             "actuali:icon:schedule:odd": #"{"icon":"emoji:🎧","tint":"chartreuse"}"#,
         ]) { _, budgetId, _ in
             #expect(icons.scheduleTints(for: budgetId) == ["rent": .blue])
-            #expect(icons.scheduleEmojis(for: budgetId) == ["rent": "🏠", "gym": "💪", "odd": "🎧"])
+            #expect(icons.scheduleIcons(for: budgetId) == ["rent": "🏠", "gym": "💪", "odd": "🎧"])
         }
     }
 

@@ -108,16 +108,20 @@ struct BillTileStyleTests {
         #expect(BillTileStyle.day([]) == nil)
     }
 
-    @Test func theGlyphIsTheChosenEmojiElseTheMonogram() {
-        let plain = BillTileStyle(item: item("s1", title: "Rent"))
-        #expect(plain.glyph == "R")
-        let chosen = BillTileStyle(item: item("s1", title: "Rent"), emojis: ["s1": "🏠", "other": "💪"])
-        #expect(chosen.glyph == "🏠")
-        let junk = BillTileStyle(item: item("s1", title: "Rent"), emojis: ["s1": "house"])
-        #expect(junk.glyph == "R")
-        // Card items have no emoji, even if one shares their id.
-        let card = BillTileStyle(item: item("cc_a1_1", card: true, accountId: "a1", accountName: "Visa"), emojis: ["cc_a1_1": "💳"])
-        #expect(card.glyph == "V")
+    @Test func theTileIconIsTheChosenOneElseTheMonogram() {
+        #expect(BillTileStyle(item: item("s1", title: "Rent")).icon == nil)
+        for choice in ["🏠", "house.fill", "lucide:house"] {
+            let chosen = BillTileStyle(item: item("s1", title: "Rent"), icons: ["s1": choice, "other": "💪"])
+            #expect(chosen.icon == choice)
+        }
+        // An icon this device can't draw falls back to the monogram.
+        for junk in ["not.a.real.symbol", "lucide:not-a-real-icon", "🏠🏠"] {
+            #expect(BillTileStyle(item: item("s1", title: "Rent"), icons: ["s1": junk]).icon == nil)
+        }
+        // Card items have no icon, even if one shares their id.
+        let card = BillTileStyle(item: item("cc_a1_1", card: true, accountId: "a1", accountName: "Visa"), icons: ["cc_a1_1": "💳"])
+        #expect(card.icon == nil)
+        #expect(card.monogram == "V")
     }
 
     // MARK: - Chosen tint
@@ -130,7 +134,7 @@ struct BillTileStyleTests {
         #expect(BillTileStyle(item: item("s1", amount: 100), tints: ["s1": tint]).accent == tint)
         #expect(BillTileStyle(item: item("s1", amount: 100), tints: ["other": tint]).accent == .blue)
         #expect(BillTileStyle(item: item("s1", amount: -100), tints: ["other": tint]).accent == hashed)
-        #expect(BillTileStyle(scheduleId: "s1", title: "Pay", isIncome: true, emoji: nil, tint: tint).accent == tint)
+        #expect(BillTileStyle(scheduleId: "s1", title: "Pay", isIncome: true, icon: nil, tint: tint).accent == tint)
     }
 
     @Test func everyAccentCanBeChosenIncludingTheHeldOutOnes() {
@@ -158,9 +162,9 @@ struct BillTileStyleTests {
             #expect(BillTileStyle(item: bill) == BillTileStyle(item: bill, tints: [:]))
             #expect(BillTileStyle(item: bill) == BillTileStyle(item: bill, tints: ["unrelated": .teal]))
         }
-        let hashed = BillTileStyle(scheduleId: "s1", title: "Rent", isIncome: false, emoji: nil)
+        let hashed = BillTileStyle(scheduleId: "s1", title: "Rent", isIncome: false, icon: nil)
         #expect(hashed.accent == BillTileStyle.hashedAccent(key: "s1"))
-        #expect(BillTileStyle(scheduleId: "s1", title: "Pay", isIncome: true, emoji: nil).accent == .blue)
+        #expect(BillTileStyle(scheduleId: "s1", title: "Pay", isIncome: true, icon: nil).accent == .blue)
     }
 
     @Test func aTintOnACardItemsScheduleIdIsIgnored() {

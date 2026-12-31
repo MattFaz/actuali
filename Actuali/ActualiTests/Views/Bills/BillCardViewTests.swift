@@ -15,9 +15,9 @@ struct BillCardViewTests {
         )
     }
 
-    private func card(_ item: BillCalendarItem, emojis: [String: String] = [:]) -> some View {
+    private func card(_ item: BillCalendarItem, icons: [String: String] = [:]) -> some View {
         BillCardView(
-            item: item, style: BillTileStyle(item: item, emojis: emojis), budgetStore: BudgetStore.previewInstance(),
+            item: item, style: BillTileStyle(item: item, icons: icons), budgetStore: BudgetStore.previewInstance(),
             onEdit: {}, onPost: { _ in }, onSkip: {}, onDelete: {}
         )
         .padding(.vertical, 8)
@@ -40,7 +40,7 @@ struct BillCardViewTests {
     func theCircleIsTheItemsSoftTintNotTheTertiaryFill(scheme: ColorScheme, withEmoji: Bool) throws {
         let figma = item("s1")
         let style = scheme == .dark ? UIUserInterfaceStyle.dark : .light
-        let pixels = try RenderedPixels(card(figma, emojis: withEmoji ? ["s1": "🧩"] : [:]), scheme: scheme, width: 340)
+        let pixels = try RenderedPixels(card(figma, icons: withEmoji ? ["s1": "🧩"] : [:]), scheme: scheme, width: 340)
         let cardBackground = UIColor.secondarySystemGroupedBackground.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
         let expected = composite(BillTileStyle.fillUIColor(BillTileStyle(item: figma).accent, in: style), over: cardBackground)
         let point = circleFill(pixels)

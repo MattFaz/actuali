@@ -103,7 +103,7 @@ struct BillsCalendarView: View {
         let items = BillsCalendarEngine.filter(items: rawItems, account: accountFilter, accounts: budgetStore.accounts)
         let itemsByDate = Dictionary(grouping: items, by: \.date)
         let summary = BillsCalendarEngine.summarize(items: items)
-        let emojis = iconStore.scheduleEmojis(for: budgetStore.currentBudgetId)
+        let icons = iconStore.scheduleIcons(for: budgetStore.currentBudgetId)
         let tints = iconStore.scheduleTints(for: budgetStore.currentBudgetId)
         let filtered = BillsCalendarEngine.filter(
             items: items, filter: activeFilter, selectedDate: selectedDate
@@ -159,7 +159,7 @@ struct BillsCalendarView: View {
                 .padding(.horizontal)
 
                 // Calendar Grid
-                calendarGridSection(itemsByDate: itemsByDate, emojis: emojis, tints: tints)
+                calendarGridSection(itemsByDate: itemsByDate, icons: icons, tints: tints)
                     .padding(.horizontal)
 
                 // Summary Stats Strip
@@ -170,7 +170,7 @@ struct BillsCalendarView: View {
                 filterPillsSection
 
                 // Cards List Section
-                cardsListSection(items: filtered, emojis: emojis, tints: tints)
+                cardsListSection(items: filtered, icons: icons, tints: tints)
                     .padding(.horizontal)
             }
             .padding(.vertical, 8)
@@ -270,7 +270,7 @@ struct BillsCalendarView: View {
     private static let gridMaxWidth: CGFloat = 480
 
     private func calendarGridSection(
-        itemsByDate: [DayDate: [BillCalendarItem]], emojis: [String: String], tints: [String: CatppuccinAccent]
+        itemsByDate: [DayDate: [BillCalendarItem]], icons: [String: String], tints: [String: CatppuccinAccent]
     ) -> some View {
         VStack(spacing: 8) {
             // Weekday symbols
@@ -305,7 +305,7 @@ struct BillsCalendarView: View {
                         isToday: day == today,
                         isSelected: selectedDate == day,
                         items: itemsByDate[day] ?? [],
-                        emojis: emojis,
+                        icons: icons,
                         tints: tints,
                         onTap: {
                             if selectedDate == day {
@@ -548,7 +548,7 @@ struct BillsCalendarView: View {
 
     @ViewBuilder
     private func cardsListSection(
-        items: [BillCalendarItem], emojis: [String: String], tints: [String: CatppuccinAccent]
+        items: [BillCalendarItem], icons: [String: String], tints: [String: CatppuccinAccent]
     ) -> some View {
         if items.isEmpty {
             VStack(spacing: 12) {
@@ -570,7 +570,7 @@ struct BillsCalendarView: View {
                 ForEach(items) { item in
                     BillCardView(
                         item: item,
-                        style: BillTileStyle(item: item, emojis: emojis, tints: tints),
+                        style: BillTileStyle(item: item, icons: icons, tints: tints),
                         budgetStore: budgetStore,
                         onEdit: {
                             if let summary = item.scheduleSummary {
@@ -616,7 +616,7 @@ struct BillsCalendarDayCell: View {
     let isToday: Bool
     let isSelected: Bool
     let items: [BillCalendarItem]
-    var emojis: [String: String] = [:]
+    var icons: [String: String] = [:]
     var tints: [String: CatppuccinAccent] = [:]
     let onTap: () -> Void
 
@@ -625,7 +625,7 @@ struct BillsCalendarDayCell: View {
     /// The tile shows the FIRST item in `BillsCalendarEngine`'s day order, and reads overdue when
     /// ANY item on the day is missed.
     private var style: BillTileStyle? {
-        BillTileStyle.day(items, emojis: emojis, tints: tints)
+        BillTileStyle.day(items, icons: icons, tints: tints)
     }
 
     var body: some View {
@@ -651,7 +651,7 @@ struct BillsCalendarDayCell: View {
     @ViewBuilder
     private func glyph(_ style: BillTileStyle?) -> some View {
         if let style {
-            style.glyphText()
+            style.glyphView()
         }
     }
 
@@ -725,7 +725,7 @@ struct BillCardView: View {
                     .fill(style.fill)
                     .frame(width: 40, height: 40)
                     .overlay {
-                        style.glyphText(size: 17)
+                        style.glyphView(size: 17)
                     }
                     .accessibilityHidden(true)
 

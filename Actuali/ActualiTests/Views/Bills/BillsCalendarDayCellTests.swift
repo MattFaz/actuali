@@ -32,12 +32,12 @@ struct BillsCalendarDayCellTests {
     }
 
     private func render(
-        _ items: [BillCalendarItem], emojis: [String: String] = [:], today: Bool = false, selected: Bool = false,
+        _ items: [BillCalendarItem], icons: [String: String] = [:], today: Bool = false, selected: Bool = false,
         scheme: ColorScheme
     ) throws -> RenderedPixels {
         let cell = BillsCalendarDayCell(
             day: DayDate(year: 2026, month: 11, day: 18), isToday: today, isSelected: selected,
-            items: items, emojis: emojis, onTap: {}
+            items: items, icons: icons, onTap: {}
         )
         // The app applies its accent as the tint at its root; a bare render would draw system blue.
         let tint = Color(uiColor: UIColor(named: "AccentColor") ?? .systemBlue)
@@ -86,13 +86,20 @@ struct BillsCalendarDayCellTests {
     func anOccupiedDayFillsWithItsTintAndDrawsItsGlyph(scheme: ColorScheme, emoji: Bool) throws {
         let bill = item("s1")
         let tile = BillTileStyle(item: bill)
-        let pixels = try render([bill], emojis: emoji ? ["s1": "🧩"] : [:], scheme: scheme)
+        let pixels = try render([bill], icons: emoji ? ["s1": "🧩"] : [:], scheme: scheme)
         let fill = BillTileStyle.fillUIColor(tile.accent, in: style(scheme))
         let edge = at(4, tileHeight / 2)
         #expect(pixels.matches(fill, x: edge.x, y: edge.y), "got \(pixels.color(x: edge.x, y: edge.y))")
         let monogram = BillTileStyle.monogramUIColor(tile.accent, in: style(scheme))
         // An emoji replaces the monogram rather than joining it.
         #expect(centreHas(monogram, in: pixels) == !emoji)
+    }
+
+    @Test(arguments: [ColorScheme.light, .dark], ["house.fill", "lucide:house"])
+    func aSymbolOrLucideGlyphDrawsInTheGlyphColor(scheme: ColorScheme, icon: String) throws {
+        let bill = item("s1")
+        let pixels = try render([bill], icons: ["s1": icon], scheme: scheme)
+        #expect(centreHas(BillTileStyle.monogramUIColor(BillTileStyle(item: bill).accent, in: style(scheme)), in: pixels))
     }
 
     @Test(arguments: [ColorScheme.light, .dark])

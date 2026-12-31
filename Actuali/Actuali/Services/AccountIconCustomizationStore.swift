@@ -265,12 +265,12 @@ final class AccountIconCustomizationStore: ObservableObject {
         notify(.category(budgetID: budgetID, id: categoryID, icon: name))
     }
 
-    /// Schedule tile emoji, in their own namespace like category icons. Reads drop anything that
-    /// isn't a single emoji, since synced rows are not trusted input.
-    func scheduleEmojis(for budgetID: String?) -> [String: String] {
+    /// Schedule tile icons (emoji, `lucide:<name>` or SF Symbol names), in their own namespace like
+    /// category icons. Reads drop what this device can't draw, since synced rows are not trusted input.
+    func scheduleIcons(for budgetID: String?) -> [String: String] {
         guard let budgetID else { return [:] }
         let stored = defaults.dictionary(forKey: scheduleKey(budgetID)) as? [String: String] ?? [:]
-        return stored.filter { IconChoice.isEmoji($0.value) }
+        return stored.filter { IconChoice.isAvailable($0.value) }
     }
 
     /// The tint a user chose for a schedule's tile; schedules without one are Automatic. A name this
@@ -281,20 +281,20 @@ final class AccountIconCustomizationStore: ObservableObject {
         return stored.compactMapValues(CatppuccinAccent.init(rawValue:))
     }
 
-    /// Sets a schedule's emoji and tint together, so they sync as one write to the one row. A nil
-    /// emoji clears the tile back to its monogram and a nil tint is Automatic. An unchanged value
+    /// Sets a schedule's icon and tint together, so they sync as one write to the one row. A nil
+    /// icon clears the tile back to its monogram and a nil tint is Automatic. An unchanged value
     /// reports nothing, so clearing the tile of a deleted schedule that never had one writes no row.
-    func setScheduleTile(emoji: String?, tint: CatppuccinAccent?, budgetID: String?, scheduleID: String) {
-        guard let budgetID, emoji.map(IconChoice.isEmoji) ?? true else { return }
-        var emojis = scheduleEmojis(for: budgetID)
+    func setScheduleTile(icon: String?, tint: CatppuccinAccent?, budgetID: String?, scheduleID: String) {
+        guard let budgetID, icon.map(IconChoice.isAvailable) ?? true else { return }
+        var icons = scheduleIcons(for: budgetID)
         var tints = scheduleTints(for: budgetID)
-        guard emojis[scheduleID] != emoji || tints[scheduleID] != tint else { return }
-        emojis[scheduleID] = emoji
+        guard icons[scheduleID] != icon || tints[scheduleID] != tint else { return }
+        icons[scheduleID] = icon
         tints[scheduleID] = tint
-        defaults.set(emojis.isEmpty ? nil : emojis, forKey: scheduleKey(budgetID))
+        defaults.set(icons.isEmpty ? nil : icons, forKey: scheduleKey(budgetID))
         defaults.set(tints.isEmpty ? nil : tints.mapValues(\.rawValue), forKey: scheduleTintKey(budgetID))
         revision &+= 1
-        notify(.schedule(budgetID: budgetID, id: scheduleID, icon: emoji, tint: tint))
+        notify(.schedule(budgetID: budgetID, id: scheduleID, icon: icon, tint: tint))
     }
 
     /// Takes the icons synced with the budget over the local ones. A cleared row removes the icon but
@@ -304,21 +304,21 @@ final class AccountIconCustomizationStore: ObservableObject {
         categories: [String: SyncedIcon.Value], accounts: [String: SyncedIcon.Value],
         schedules: [String: SyncedIcon.Value] = [:], budgetID: String
     ) {
-        var emojis = scheduleEmojis(for: budgetID)
+        var scheduleIcons = scheduleIcons(for: budgetID)
         var tints = scheduleTints(for: budgetID)
         for (id, value) in schedules {
             if let key = value.icon {
-                if let name = SyncedIcon.localName(forSynced: key), IconChoice.isEmoji(name) {
-                    emojis[id] = name
+                if let name = SyncedIcon.localName(forSynced: key), IconChoice.isAvailable(name) {
+                    scheduleIcons[id] = name
                 }
             } else {
-                emojis[id] = nil
+                scheduleIcons[id] = nil
             }
             // A row without a tint this app knows is Automatic, whichever device wrote it.
             tints[id] = value.tint.flatMap(CatppuccinAccent.init(rawValue:))
         }
-        if emojis != scheduleEmojis(for: budgetID) {
-            defaults.set(emojis.isEmpty ? nil : emojis, forKey: scheduleKey(budgetID))
+        if scheduleIcons != self.scheduleIcons(for: budgetID) {
+            defaults.set(scheduleIcons.isEmpty ? nil : scheduleIcons, forKey: scheduleKey(budgetID))
             revision &+= 1
         }
         if tints != scheduleTints(for: budgetID) {
@@ -453,6 +453,7 @@ final class AccountIconCustomizationStore: ObservableObject {
     }
 
     private func scheduleKey(_ budgetID: String) -> String {
+        // Named for the emoji-only tile this key first held; renaming it would orphan stored choices.
         "scheduleEmojis.\(budgetID)"
     }
 

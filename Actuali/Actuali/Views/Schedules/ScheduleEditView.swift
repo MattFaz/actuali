@@ -26,8 +26,8 @@ struct ScheduleEditView: View {
     @State private var upcomingLength: String
     // The calendar tile lives in editor state, so Cancel discards it; it is written to the synced
     // store only after the schedule saves.
-    @State private var tileUsesEmoji: Bool
-    @State private var tileEmoji: String
+    @State private var tileIcon: String?
+    @State private var isPickingTileIcon = false
     @State private var tileTint: CatppuccinAccent?
 
     @State private var isScanning = false
@@ -59,14 +59,12 @@ struct ScheduleEditView: View {
         _upcomingLength = State(initialValue: editing?.customUpcomingLength
             ?? Self.defaultUpcomingLength)
         _amountOp = State(initialValue: editing?.amountOp ?? .isApprox)
-        let storedEmoji = editing.flatMap {
-            AccountIconCustomizationStore.shared.scheduleEmojis(for: budgetStore.currentBudgetId)[$0.id]
-        }
+        _tileIcon = State(initialValue: editing.flatMap {
+            AccountIconCustomizationStore.shared.scheduleIcons(for: budgetStore.currentBudgetId)[$0.id]
+        })
         _tileTint = State(initialValue: editing.flatMap {
             AccountIconCustomizationStore.shared.scheduleTints(for: budgetStore.currentBudgetId)[$0.id]
         })
-        _tileUsesEmoji = State(initialValue: storedEmoji != nil)
-        _tileEmoji = State(initialValue: storedEmoji ?? "")
 
         // Amounts are signed cents; the form edits a magnitude plus a
         // direction, the same way the transaction form does.
@@ -273,22 +271,34 @@ struct ScheduleEditView: View {
         } message: {
             Text(String(localized: "Transactions this schedule already created are kept."))
         }
+        .sheet(isPresented: $isPickingTileIcon) {
+            NavigationStack {
+                IconPicker(
+                    current: tileIcon, tint: .primary, identifier: "scheduleTileIcon",
+                    resetTab: "Monogram", resetAction: "Use monogram"
+                ) { name in
+                    tileIcon = name
+                    isPickingTileIcon = false
+                }
+                .navigationTitle(String(localized: "Calendar Tile"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Cancel")) { isPickingTileIcon = false }
+                            .accessibilityIdentifier("scheduleTileIcon.cancel")
+                    }
+                }
+            }
+            .presentationDragIndicator(.visible)
+        }
     }
 
     // MARK: - Sections
 
-    /// The emoji the tile will use: the typed one when Emoji is chosen and it is a single emoji,
-    /// otherwise none, which is the monogram.
-    nonisolated static func tileEmoji(usesEmoji: Bool, text: String) -> String? {
-        let emoji = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return usesEmoji && IconChoice.isEmoji(emoji) ? emoji : nil
-    }
-
     private func calendarTileSection(_ editing: ScheduleSummary) -> some View {
-        let emoji = Self.tileEmoji(usesEmoji: tileUsesEmoji, text: tileEmoji)
         let title = name.isEmpty ? (payeeName.isEmpty ? String(localized: "Scheduled Transaction") : payeeName) : name
         let style = BillTileStyle(
-            scheduleId: editing.id, title: title, isIncome: txType == .income, emoji: emoji, tint: tileTint
+            scheduleId: editing.id, title: title, isIncome: txType == .income, icon: tileIcon, tint: tileTint
         )
         return Section {
             HStack(spacing: 12) {
@@ -296,43 +306,26 @@ struct ScheduleEditView: View {
                     .fill(style.fill)
                     .frame(width: 38, height: 44)
                     .overlay {
-                        style.glyphText()
+                        style.glyphView()
                     }
                     .accessibilityHidden(true)
                     .accessibilityIdentifier("scheduleEdit.tile.preview")
-                Picker(String(localized: "Calendar Tile"), selection: $tileUsesEmoji) {
-                    Text(String(localized: "Monogram")).tag(false)
-                    Text(String(localized: "Emoji")).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .accessibilityIdentifier("scheduleEdit.tile.mode")
-            }
-            ScheduleTileTintPicker(tint: $tileTint)
-            if tileUsesEmoji {
-                TextField(String(localized: "Enter an emoji"), text: $tileEmoji)
-                    .accessibilityIdentifier("scheduleEdit.tile.emoji")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(IconChoice.emoji, id: \.self) { choice in
-                            Button { tileEmoji = choice } label: {
-                                Text(verbatim: choice)
-                                    .font(.title3)
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .background {
-                                        if emoji == choice {
-                                            RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.25))
-                                        }
-                                    }
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(emoji == choice ? .isSelected : [])
-                            .accessibilityIdentifier("scheduleEdit.tile.quickPick.\(choice)")
+                Button { isPickingTileIcon = true } label: {
+                    HStack {
+                        Text(String(localized: "Pick Icon"))
+                        Spacer()
+                        if let tileIcon {
+                            CustomIcon(name: tileIcon, size: 20)
+                        } else {
+                            Text(String(localized: "Monogram")).foregroundStyle(.secondary)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("scheduleEdit.tile.pickIcon")
             }
+            ScheduleTileTintPicker(tint: $tileTint)
         } header: {
             Text(String(localized: "Calendar Tile"))
         } footer: {
@@ -495,7 +488,7 @@ struct ScheduleEditView: View {
             if let editing {
                 try await budgetStore.updateSchedule(editing, fields: fields)
                 AccountIconCustomizationStore.shared.setScheduleTile(
-                    emoji: Self.tileEmoji(usesEmoji: tileUsesEmoji, text: tileEmoji), tint: tileTint,
+                    icon: tileIcon, tint: tileTint,
                     budgetID: budgetStore.currentBudgetId, scheduleID: editing.id
                 )
             } else {

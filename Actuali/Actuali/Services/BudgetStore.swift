@@ -10877,7 +10877,7 @@ final class BudgetStore: ObservableObject {
         try await syncClient.deleteSchedule(schedule)
         // Removed here rather than pruned on load, so a schedule that merely hasn't loaded keeps its tile.
         AccountIconCustomizationStore.shared.setScheduleTile(
-            emoji: nil, tint: nil, budgetID: currentBudgetId, scheduleID: schedule.id
+            icon: nil, tint: nil, budgetID: currentBudgetId, scheduleID: schedule.id
         )
         // The refresh re-reads the synced rows. Without this wait it can read the row before the clear lands
         // and apply the old tile back over the one just removed.
@@ -12078,14 +12078,14 @@ extension BudgetStore {
                 )
             }
             let scheduleIds = Set(schedules.map(\.id))
-            let scheduleEmojis = iconStore.scheduleEmojis(for: budgetId)
+            let scheduleIcons = iconStore.scheduleIcons(for: budgetId)
             let scheduleTints = iconStore.scheduleTints(for: budgetId)
-            for id in Set(scheduleEmojis.keys).union(scheduleTints.keys)
+            for id in Set(scheduleIcons.keys).union(scheduleTints.keys)
                 where scheduleRows[id] == nil && scheduleIds.contains(id) {
                 try await syncClient.setPreference(
                     key: SyncedIcon.schedulePrefix + id,
                     value: SyncedIcon.encode(
-                        existing: nil, icon: scheduleEmojis[id].map(SyncedIcon.syncedKey(forLocal:)), color: nil,
+                        existing: nil, icon: scheduleIcons[id].map(SyncedIcon.syncedKey(forLocal:)), color: nil,
                         tint: scheduleTints[id]?.rawValue
                     )
                 )
@@ -12124,9 +12124,9 @@ extension BudgetStore {
             let syncedIcon = logoURL.map(SyncedIcon.syncedLogoKey(forURL:))
                 ?? name.map(SyncedIcon.syncedKey(forLocal:))
             (prefix, id, icon, color) = (SyncedIcon.accountPrefix, accountId, syncedIcon, tint)
-        case .schedule(let budget, let scheduleId, let emoji, let accent):
+        case .schedule(let budget, let scheduleId, let chosen, let accent):
             guard budget == budgetId else { return }
-            (prefix, id, icon, color) = (SyncedIcon.schedulePrefix, scheduleId, emoji.map(SyncedIcon.syncedKey(forLocal:)), nil)
+            (prefix, id, icon, color) = (SyncedIcon.schedulePrefix, scheduleId, chosen.map(SyncedIcon.syncedKey(forLocal:)), nil)
             tint = accent?.rawValue
             keepingTint = false
         }
