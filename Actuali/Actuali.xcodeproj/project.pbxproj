@@ -93,6 +93,13 @@
 			);
 			target = AC00000000000000000004DF /* ActualiWidgets */;
 		};
+		AD00000000000000000011DF /* Exceptions for "ActualiShared" folder in "ActualiWalletDelivery" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AddTransactionControlIntent.swift,
+			);
+			target = AD00000000000000000004DF /* ActualiWalletDelivery */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -123,6 +130,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				AD00000000000000000010DF /* Exceptions for "ActualiShared" folder in "ActualiWidgets" target */,
+				AD00000000000000000011DF /* Exceptions for "ActualiShared" folder in "ActualiWalletDelivery" target */,
 			);
 			path = ActualiShared;
 			sourceTree = "<group>";

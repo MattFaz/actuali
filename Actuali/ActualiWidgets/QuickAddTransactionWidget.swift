@@ -43,9 +43,7 @@ struct QuickAddTransactionWidgetView: View {
         ZStack {
             AccessoryWidgetBackground()
             Image("actuali.add")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 20, height: 20)
+                .font(.title3)
         }
         .containerBackground(.fill.tertiary, for: .widget)
         .widgetURL(URL(string: "actuali://add-transaction"))

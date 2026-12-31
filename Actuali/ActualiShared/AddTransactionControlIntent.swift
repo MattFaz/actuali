@@ -1,33 +1,15 @@
 import AppIntents
 import Foundation
 
-enum AddTransactionControlDestination: String, AppEnum {
-    case addTransaction
-
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Destination"
-    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .addTransaction: "Add Transaction",
-    ]
-}
-
-/// Opens Actuali and routes the foreground app to its existing Quick Add sheet.
-struct AddTransactionControlIntent: OpenIntent {
+/// Launches Actuali and hands off the Quick Add request through the app group.
+struct AddTransactionControlIntent: AppIntent {
     static let title: LocalizedStringResource = "Add Transaction"
-
-    @Parameter(title: "Destination")
-    var target: AddTransactionControlDestination
-
-    init() {
-        target = .addTransaction
-    }
+    static let openAppWhenRun = true
+    static let isDiscoverable = false
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        NotificationCenter.default.post(name: .actualiAddTransactionControl, object: nil)
+        AddTransactionControlRequest.markPending()
         return .result()
     }
-}
-
-extension Notification.Name {
-    static let actualiAddTransactionControl = Notification.Name("com.mfazz.ActualiOS.add-transaction-control")
 }
