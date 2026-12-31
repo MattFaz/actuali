@@ -50,6 +50,38 @@ enum TransactionBulkEdit {
         return a.transferAcct == b.transferAcct && a.payeeId == b.payeeId
     }
 
+    /// Whether two existing, unsplit ledger entries can be linked as a transfer.
+    ///
+    /// Split parents and children stay ineligible until the operation can handle
+    /// their related rows as a unit; existing transfer-pair validation also
+    /// treats split parents asymmetrically.
+    nonisolated static func canMakeTransfer(_ a: Transaction, _ b: Transaction) -> Bool {
+        guard a.id != b.id,
+              a.accountId != b.accountId,
+              a.amount != 0,
+              b.amount != 0,
+              a.transferId == nil,
+              b.transferId == nil,
+              a.transferAcct == nil,
+              b.transferAcct == nil,
+              !a.isParent,
+              !b.isParent,
+              a.parentId == nil,
+              b.parentId == nil,
+              !a.tombstone,
+              !b.tombstone else {
+            return false
+        }
+
+        return a.amount.magnitude == b.amount.magnitude
+            && ((a.amount < 0 && b.amount > 0) || (a.amount > 0 && b.amount < 0))
+    }
+
+    /// Whether the selected rows require confirmation before a transfer link.
+    nonisolated static func requiresReconciledConfirmation(_ transactions: [Transaction]) -> Bool {
+        transactions.contains(where: \.reconciled)
+    }
+
     /// A transfer can only be merged when its other leg is a live, reciprocal
     /// transaction in the destination account with the opposite amount.
     nonisolated static func isValidTransferPair(
@@ -143,6 +175,8 @@ enum BudgetStoreError: LocalizedError, Equatable {
     case transferAccountsMatch
     case transferAmountNotPositive
     case transferPayeeMissing
+    case invalidTransferSelection
+    case reconciledTransferNeedsConfirmation
     case transferCategoriesMatch
     case transferAmountExceedsSource
     case invalidAmount
@@ -192,6 +226,10 @@ enum BudgetStoreError: LocalizedError, Equatable {
             ReportStrings.text("error.transferAmountNotPositive", locale: locale, bundle: bundle)
         case .transferPayeeMissing:
             ReportStrings.text("error.transferPayeeMissing", locale: locale, bundle: bundle)
+        case .invalidTransferSelection:
+            ReportStrings.text("error.invalidTransferSelection", locale: locale, bundle: bundle)
+        case .reconciledTransferNeedsConfirmation:
+            ReportStrings.text("error.reconciledTransferNeedsConfirmation", locale: locale, bundle: bundle)
         case .transferCategoriesMatch:
             ReportStrings.text("error.transferCategoriesMatch", locale: locale, bundle: bundle)
         case .transferAmountExceedsSource:
@@ -8212,11 +8250,10 @@ final class BudgetStore: ObservableObject {
         Set(accounts.filter(\.offBudget).map(\.id))
     }
 
-    /// Actual's rule: a transfer leg carries a category only when its account
-    /// is on-budget and its partner's is off-budget — money entering or
-    /// leaving the budget. Two on-budget (or two off-budget) accounts never
-    /// do (`clearCategory` in loot-core's transfer.ts). A missing account
-    /// (partner not picked yet) takes none.
+    /// For transfers created or edited in the transaction form, a leg carries
+    /// a category only when its account is on-budget and its partner's is
+    /// off-budget. Linking two existing entries uses the batch-action rule in
+    /// `makeTransfer` instead: mixed-budget pairs preserve both categories.
     nonisolated static func transferLegTakesCategory(
         leg: String?,
         partner: String?,
@@ -8226,7 +8263,80 @@ final class BudgetStore: ObservableObject {
         return !offBudgetAccountIds.contains(leg) && offBudgetAccountIds.contains(partner)
     }
 
-    /// Re-save an existing transfer: both legs take the new accounts, amount,
+    /// Link two existing opposite ledger entries as a transfer. This keeps both
+    /// transaction ids, creates no rows, and requires confirmation for reconciled
+    /// entries without changing their reconciled state.
+    @discardableResult
+    func makeTransfer(
+        _ first: Transaction,
+        _ second: Transaction,
+        confirmedReconciled: Bool = false
+    ) async -> Bool {
+        guard let syncClient, let database else {
+            self.error = BudgetStoreError.syncNotConfigured.localizedDescription
+            return false
+        }
+        do {
+            // Selection values can predate a sync or another local edit.
+            guard let first = try await database.fetchTransaction(id: first.id),
+                  let second = try await database.fetchTransaction(id: second.id),
+                  TransactionBulkEdit.canMakeTransfer(first, second) else {
+                self.error = BudgetStoreError.invalidTransferSelection.localizedDescription
+                await refreshDataOnly()
+                return false
+            }
+            let reconciledCount = [first, second].filter(\.reconciled).count
+            guard reconciledCount == 0 || confirmedReconciled else {
+                self.error = BudgetStoreError.reconciledTransferNeedsConfirmation.localizedDescription
+                await refreshDataOnly()
+                return false
+            }
+            guard let firstTransferPayee = transferPayee(forAccountId: first.accountId),
+                  let secondTransferPayee = transferPayee(forAccountId: second.accountId) else {
+                self.error = BudgetStoreError.transferPayeeMissing.localizedDescription
+                return false
+            }
+
+            let offBudgetIds = offBudgetAccountIds
+            // Linking existing entries follows Actual's batch action: clear both
+            // categories for accounts with the same budget status, but preserve
+            // both when one account is on-budget and the other is off-budget.
+            let accountsShareBudgetStatus =
+                offBudgetIds.contains(first.accountId) == offBudgetIds.contains(second.accountId)
+
+            var updatedFirst = first
+            updatedFirst.payeeId = secondTransferPayee.id
+            updatedFirst.transferId = second.id
+
+            var updatedSecond = second
+            updatedSecond.payeeId = firstTransferPayee.id
+            updatedSecond.transferId = first.id
+
+            if accountsShareBudgetStatus {
+                updatedFirst.categoryId = nil
+                updatedFirst.categoryName = nil
+                updatedSecond.categoryId = nil
+                updatedSecond.categoryName = nil
+            }
+
+            // One SyncClient write keeps both reciprocal links in the same SQLite transaction.
+            let updates = [
+                (transaction: updatedFirst,
+                 changedFields: Self.changedFields(original: first, updated: updatedFirst)),
+                (transaction: updatedSecond,
+                 changedFields: Self.changedFields(original: second, updated: updatedSecond)),
+            ]
+            try await syncClient.updateTransactions(updates)
+        } catch {
+            self.error = error.localizedDescription
+            await refreshDataOnly()
+            return false
+        }
+        await refreshDataOnly()
+        return true
+    }
+
+    /// Re-save an existing transfer: both legs take the new accounts,
     /// date, notes and cleared state, with payees remapped to the (possibly
     /// re-targeted) accounts' transfer payees. `original` is whichever leg the
     /// user opened, on the source side when `openedLegIsSource`; its partner
