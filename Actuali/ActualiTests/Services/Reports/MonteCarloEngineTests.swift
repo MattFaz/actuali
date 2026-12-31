@@ -333,6 +333,16 @@ struct MonteCarloEngineTests {
         #expect(firstDepletedYear(result) == 4)
     }
 
+    @Test func yearWithoutSpendingSurvivesWhileEveryPotIsLocked() {
+        let result = MonteCarloEngine.simulate(config: config(
+            pots: [pot(balance: 50000, mean: 0, stdDev: 0, accessAge: 65)],
+            annualWithdrawal: 0, horizonYears: 3
+        ))
+        #expect(result.successRate == 1)
+        #expect(firstDepletedYear(result) == nil)
+        #expect(result.percentileBands.last?.p50 == 50000)
+    }
+
     @Test func survivesWhenLockedPotUnlocksInTime() {
         // Same setup, but the pension unlocks at 63 - exactly year 4
         let result = MonteCarloEngine.simulate(

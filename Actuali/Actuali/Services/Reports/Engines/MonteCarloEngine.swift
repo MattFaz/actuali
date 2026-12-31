@@ -956,10 +956,8 @@ enum MonteCarloEngine {
                 // pots receive them too; access age only gates withdrawals
                 if year <= lastContributionYear {
                     for potIndex in 0..<potCount {
-                        let deposit = flatContributionsByYear[year][potIndex]
+                        potBalances[potIndex] += flatContributionsByYear[year][potIndex]
                             + adjustedContributionsByYear[year][potIndex] * cumulativeInflation
-                        potBalances[potIndex] += deposit
-                        total += deposit
                     }
                 }
                 var withdrawal: Double
