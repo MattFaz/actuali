@@ -24,9 +24,7 @@ struct UncategorizedTransactionsView: View {
     @State private var editingRequest: EditingRequest?
     @State private var isSelecting = false
     @State private var selectedTransactionIds: Set<String> = []
-    @State private var showingBulkCategoryPicker = false
     @State private var pendingSplitTransaction: Transaction?
-    @State private var longPressCount = 0
 
     private var filteredTransactions: [Transaction] {
         if searchText.isEmpty {
@@ -36,32 +34,10 @@ struct UncategorizedTransactionsView: View {
         return transactions.filter { matcher.matches($0) }
     }
 
-    private func toggleSelection(for transaction: Transaction) {
-        withAnimation {
-            if selectedTransactionIds.contains(transaction.id) {
-                selectedTransactionIds.remove(transaction.id)
-            } else {
-                selectedTransactionIds.insert(transaction.id)
-            }
-        }
-    }
-
-    private func handleLongPress(on transaction: Transaction) {
-        longPressCount += 1
-        if isSelecting {
-            selectionModeBinding.wrappedValue = false
-        } else {
-            withAnimation {
-                isSelecting = true
-                selectedTransactionIds = [transaction.id]
-            }
-        }
-    }
-
     private func transactionRow(_ transaction: Transaction, showDate: Bool) -> some View {
         Button {
             if isSelecting {
-                toggleSelection(for: transaction)
+                selectedTransactionIds.formSymmetricDifference([transaction.id])
             } else if budgetStore.uncategorizedTapAction.opensEditor(for: transaction) {
                 editingRequest = EditingRequest(transaction: transaction, startsSplit: false)
             } else {
@@ -99,13 +75,9 @@ struct UncategorizedTransactionsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("uncategorized.transactionRow.\(transaction.id)")
-        // Prioritize the hold over the nested cleared-status button, matching
-        // TransactionListRow so a long press never toggles the status by mistake.
-        .highPriorityGesture(
-            LongPressGesture(minimumDuration: 0.5).onEnded { _ in
-                handleLongPress(on: transaction)
-            }
-        )
+        .modifier(TransactionSelectionGesture(isSelectionMode: $isSelecting, onToggleSelect: {
+            selectedTransactionIds.formSymmetricDifference([transaction.id])
+        }))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             // Split children only get the categorize tap: the edit form has no
             // split support, and deleting one leg would break the parent's
@@ -162,25 +134,39 @@ struct UncategorizedTransactionsView: View {
         .navigationTitle("Uncategorized")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search transactions")
-        .onChange(of: searchText) {
-            selectedTransactionIds.formIntersection(filteredTransactions.map(\.id))
-        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(isSelecting ? "Done" : "Select") {
-                    selectionModeBinding.wrappedValue.toggle()
+                    withAnimation { isSelecting.toggle() }
                 }
                 .accessibilityIdentifier("uncategorized.selectionMode")
             }
         }
         .safeAreaInset(edge: .bottom) {
             if isSelecting {
-                selectionBar
+                TransactionBulkActionBar(
+                    transactions: filteredTransactions,
+                    selectedIds: $selectedTransactionIds,
+                    isSelecting: $isSelecting,
+                    showsSplitAction: true,
+                    splitActionDisabledReason: splitActionDisabledReason(for: selectedTransactions),
+                    onSplit: {
+                        pendingSplitTransaction = selectedTransactions.first
+                    },
+                    onCategoryPickerDismiss: presentPendingSplit
+                )
             }
         }
         .toolbar(isSelecting ? .hidden : .visible, for: .tabBar)
-        .sensoryFeedback(.impact(weight: .medium), trigger: longPressCount)
         .task { await reload() }
+        .onChange(of: isSelecting) {
+            if !isSelecting {
+                selectedTransactionIds.removeAll()
+            }
+        }
+        .onChange(of: budgetStore.dataVersion) {
+            Task { await reload() }
+        }
         .refreshable {
             await budgetStore.sync()
             await reload()
@@ -190,38 +176,12 @@ struct UncategorizedTransactionsView: View {
                 CategoryPickerView(
                     selectedCategoryId: $pickedCategoryId,
                     suggestion: suggestions[transaction.id],
-                    showsSplitAction: true,
-                    splitActionDisabledReason: splitActionDisabledReason(for: [transaction]),
+                    showsSplitAction: Self.canSplitSelectedTransactions([transaction]),
                     onSplit: {
                         pendingSplitTransaction = transaction
                     },
                     onPick: {
                         Task { await assignCategory(pickedCategoryId, to: transaction) }
-                    }
-                )
-            }
-        }
-        .sheet(isPresented: $showingBulkCategoryPicker, onDismiss: presentPendingSplit) {
-            NavigationStack {
-                CategoryPickerView(
-                    selectedCategoryId: $pickedCategoryId,
-                    showsSplitAction: true,
-                    splitActionDisabledReason: splitActionDisabledReason(for: selectedTransactions),
-                    onSplit: {
-                        pendingSplitTransaction = selectedTransactions.first
-                        selectionModeBinding.wrappedValue = false
-                    },
-                    onPick: {
-                        let selected = selectedTransactions
-                        let categoryId = pickedCategoryId
-                        guard !selected.isEmpty else { return }
-                        Task {
-                            await budgetStore.setCategory(categoryId, for: selected)
-                            await reload()
-                            if selectedTransactionIds.isEmpty {
-                                selectionModeBinding.wrappedValue = false
-                            }
-                        }
                     }
                 )
             }
@@ -251,108 +211,21 @@ struct UncategorizedTransactionsView: View {
     private func presentPendingSplit() {
         guard let transaction = pendingSplitTransaction else { return }
         pendingSplitTransaction = nil
+        withAnimation { isSelecting = false }
         editingRequest = EditingRequest(transaction: transaction, startsSplit: true)
-    }
-
-    private var selectionModeBinding: Binding<Bool> {
-        Binding(
-            get: { isSelecting },
-            set: { newValue in
-                withAnimation {
-                    isSelecting = newValue
-                    if !newValue {
-                        selectedTransactionIds.removeAll()
-                    }
-                }
-            }
-        )
     }
 
     private var selectedTransactions: [Transaction] {
         transactions.filter { selectedTransactionIds.contains($0.id) }
     }
 
-    private var allVisibleTransactionsSelected: Bool {
-        !filteredTransactions.isEmpty && filteredTransactions.allSatisfy {
-            selectedTransactionIds.contains($0.id)
-        }
-    }
-
-    private var selectionBar: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 4) {
-                Text(selectedTransactionIds.count, format: .number)
-                    .monospacedDigit()
-                Text("Selected")
-                    .accessibilityIdentifier("uncategorized.selectionCount")
-            }
-            .font(.subheadline.weight(.semibold))
-
-            Spacer(minLength: 8)
-
-            Button(allVisibleTransactionsSelected ? "Deselect All" : "Select All") {
-                let visibleIds = Set(filteredTransactions.map(\.id))
-                if allVisibleTransactionsSelected {
-                    selectedTransactionIds.subtract(visibleIds)
-                } else {
-                    selectedTransactionIds.formUnion(visibleIds)
-                }
-            }
-            .font(.subheadline.weight(.semibold))
-            .accessibilityIdentifier("uncategorized.selectAll")
-
-            Button {
-                pickedCategoryId = nil
-                showingBulkCategoryPicker = true
-            } label: {
-                Image(systemName: "tag")
-                    .font(.subheadline.weight(.semibold))
-            }
-            .accessibilityLabel("Categorize")
-            .disabled(selectedTransactionIds.isEmpty)
-            .accessibilityIdentifier("uncategorized.bulkCategorize")
-
-            Menu {
-                Button {
-                    let selected = selectedTransactions
-                    Task {
-                        await budgetStore.setClearedStatus(transactions: selected, cleared: true)
-                        await reload()
-                    }
-                } label: {
-                    Label("Mark Cleared", systemImage: "checkmark.circle")
-                }
-                Button {
-                    let selected = selectedTransactions
-                    Task {
-                        await budgetStore.setClearedStatus(transactions: selected, cleared: false)
-                        await reload()
-                    }
-                } label: {
-                    Label("Mark Uncleared", systemImage: "circle")
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(width: 32, height: 32)
-            }
-            .accessibilityLabel("More")
-            .accessibilityIdentifier("uncategorized.moreActions")
-            .disabled(selectedTransactionIds.isEmpty)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .floatingGlass(
-            in: RoundedRectangle(cornerRadius: 26, style: .continuous),
-            fallback: .ultraThinMaterial
-        )
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-
     private func reload() async {
+        let previousSelection = selectedTransactionIds
         transactions = await budgetStore.fetchUncategorizedTransactions()
         selectedTransactionIds.formIntersection(transactions.map(\.id))
+        if isSelecting, !previousSelection.isEmpty, selectedTransactionIds.isEmpty {
+            withAnimation { isSelecting = false }
+        }
         loaded = true
         suggestions = [:]
         let rows = transactions

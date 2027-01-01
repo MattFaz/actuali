@@ -8631,12 +8631,12 @@ final class BudgetStore: ObservableObject {
         var roots: [Transaction] = []
         var rootIds = Set<String>()
         var splitParentIds = Set<String>()
-        var locked = 0
+        var lockedIds = Set<String>()
 
         for tx in transactions {
             guard !tx.reconciled else {
                 if tx.cleared != cleared {
-                    locked += 1
+                    lockedIds.insert(tx.id)
                 }
                 continue
             }
@@ -8652,7 +8652,7 @@ final class BudgetStore: ObservableObject {
                     }
                     guard !parent.reconciled else {
                         if tx.cleared != cleared || parent.cleared != cleared {
-                            locked += 1
+                            lockedIds.insert(parent.id)
                         }
                         continue
                     }
@@ -8703,8 +8703,8 @@ final class BudgetStore: ObservableObject {
             updated.append(contentsOf: batch)
         }
 
-        if locked > 0 {
-            self.error = Self.lockedReconciledMessage(count: locked)
+        if !lockedIds.isEmpty {
+            self.error = Self.lockedReconciledMessage(count: lockedIds.count)
         }
         guard !updated.isEmpty else { return }
         do {

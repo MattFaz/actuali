@@ -39,6 +39,10 @@ struct TransactionBulkActionBar: View {
     let transactions: [Transaction]
     @Binding var selectedIds: Set<String>
     @Binding var isSelecting: Bool
+    var showsSplitAction = false
+    var splitActionDisabledReason: String?
+    var onSplit: (() -> Void)?
+    var onCategoryPickerDismiss: (() -> Void)?
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
 
@@ -97,13 +101,19 @@ struct TransactionBulkActionBar: View {
             // switch), so the counts match what the actions will touch.
             selectedIds.formIntersection(transactions.map(\.id))
         }
-        .sheet(isPresented: $showingCategoryPicker) {
+        .sheet(isPresented: $showingCategoryPicker, onDismiss: onCategoryPickerDismiss) {
             NavigationStack {
-                CategoryPickerView(selectedCategoryId: $pickedCategoryId) {
-                    let selected = selectedTransactions
-                    let categoryId = pickedCategoryId
-                    Task { await budgetStore.setCategory(categoryId, for: selected) }
-                }
+                CategoryPickerView(
+                    selectedCategoryId: $pickedCategoryId,
+                    showsSplitAction: showsSplitAction,
+                    splitActionDisabledReason: splitActionDisabledReason,
+                    onSplit: onSplit,
+                    onPick: {
+                        let selected = selectedTransactions
+                        let categoryId = pickedCategoryId
+                        Task { await budgetStore.setCategory(categoryId, for: selected) }
+                    }
+                )
             }
         }
         .sheet(isPresented: $showingTagPicker) {
@@ -166,6 +176,7 @@ struct TransactionBulkActionBar: View {
                 }
             }
             .font(.subheadline.weight(.semibold))
+            .accessibilityIdentifier("transactionBulkBar.selectAll")
 
             Spacer()
 

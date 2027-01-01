@@ -16,7 +16,7 @@ final class UncategorizedTransactionsUITests: XCTestCase {
         XCTAssertTrue(indicator.waitForExistence(timeout: 5))
         XCTAssertEqual(indicator.label, "Not selected")
 
-        let selectAll = app.buttons["uncategorized.selectAll"]
+        let selectAll = app.buttons["transactionBulkBar.selectAll"]
         XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
         selectAll.tap()
         XCTAssertEqual(indicator.label, "Selected")
@@ -24,7 +24,7 @@ final class UncategorizedTransactionsUITests: XCTestCase {
 
         selectAll.tap()
         XCTAssertEqual(indicator.label, "Not selected")
-        XCTAssertFalse(app.buttons["uncategorized.bulkCategorize"].isEnabled)
+        XCTAssertFalse(app.buttons["transactionBulkBar.categorize"].isEnabled)
 
         app.buttons["uncategorized.selectionMode"].tap()
     }
@@ -51,7 +51,7 @@ final class UncategorizedTransactionsUITests: XCTestCase {
 
         app.buttons["uncategorized.transactionRow.\(id)"].press(forDuration: 0.9)
         XCTAssertEqual(selectionMode.label, "Select", "a second long press exits selection mode like Done")
-        XCTAssertTrue(app.buttons["uncategorized.bulkCategorize"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["transactionBulkBar.categorize"].waitForNonExistence(timeout: 5))
     }
 
     @MainActor
@@ -75,7 +75,7 @@ final class UncategorizedTransactionsUITests: XCTestCase {
         app.buttons["uncategorized.transactionRow.\(id)"].press(forDuration: 0.9)
 
         XCTAssertEqual(selectionMode.label, "Select", "long pressing exits selection mode and clears the selection")
-        XCTAssertTrue(app.buttons["uncategorized.bulkCategorize"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["transactionBulkBar.categorize"].waitForNonExistence(timeout: 5))
     }
 
     @MainActor
@@ -92,7 +92,7 @@ final class UncategorizedTransactionsUITests: XCTestCase {
         selectionMode.tap()
         row.tap()
 
-        let more = app.buttons["uncategorized.moreActions"]
+        let more = app.buttons["transactionBulkBar.more"]
         XCTAssertTrue(more.isEnabled)
         more.tap()
         let markCleared = app.buttons["Mark Cleared"]
@@ -124,7 +124,7 @@ final class UncategorizedTransactionsUITests: XCTestCase {
     }
 
     @MainActor
-    func testQuickCategoryPickerOpensSplitEditorOnFirstPresentation() {
+    func testQuickCategoryPickerOpensSplitEditorWithPrefilledFirstLine() {
         let app = openUncategorizedTransactions()
         let row = uncategorizedRows(app).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -140,11 +140,15 @@ final class UncategorizedTransactionsUITests: XCTestCase {
         let splitCategoryRows = app.buttons.matching(identifier: "addTransaction.splitLine.category")
         XCTAssertTrue(splitCategoryRows.firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(splitCategoryRows.count, 2)
-        let useRemainingButtons = app.buttons.matching(identifier: "addTransaction.splitLine.useRemaining")
-        XCTAssertTrue(useRemainingButtons.firstMatch.waitForExistence(timeout: 5))
-        XCTAssertEqual(useRemainingButtons.count, 2, "both initial split lines are empty")
-        XCTAssertEqual(useRemainingButtons.element(boundBy: 0).label, "Use remaining $25.00")
-        XCTAssertEqual(useRemainingButtons.element(boundBy: 1).label, "Use remaining $25.00")
+        let splitAmounts = app.textFields.matching(identifier: "addTransaction.splitLine.amount")
+        XCTAssertTrue(splitAmounts.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(splitAmounts.count, 2)
+        XCTAssertTrue((splitAmounts.element(boundBy: 0).value as? String ?? "").contains("25.00"))
+        XCTAssertEqual(
+            app.buttons.matching(identifier: "addTransaction.splitLine.useRemaining").count,
+            0,
+            "the original amount stays on the first split line"
+        )
     }
 
     @MainActor
@@ -156,7 +160,7 @@ final class UncategorizedTransactionsUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
 
-        let categorize = app.buttons["uncategorized.bulkCategorize"]
+        let categorize = app.buttons["transactionBulkBar.categorize"]
         XCTAssertTrue(categorize.isEnabled)
         categorize.tap()
 
@@ -171,14 +175,14 @@ final class UncategorizedTransactionsUITests: XCTestCase {
     }
 
     @MainActor
-    func testSingleSelectionOpensSplitEditorWithUseRemainingAmount() {
+    func testSingleSelectionOpensSplitEditorWithPrefilledFirstLine() {
         let app = openUncategorizedTransactions()
 
         app.buttons["uncategorized.selectionMode"].tap()
         let row = uncategorizedRows(app).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
-        let categorize = app.buttons["uncategorized.bulkCategorize"]
+        let categorize = app.buttons["transactionBulkBar.categorize"]
         XCTAssertTrue(categorize.waitForExistence(timeout: 5))
         categorize.tap()
 
@@ -194,11 +198,15 @@ final class UncategorizedTransactionsUITests: XCTestCase {
             2,
             "the split editor is already expanded with two lines on its first presentation"
         )
-        let useRemainingButtons = app.buttons.matching(identifier: "addTransaction.splitLine.useRemaining")
-        XCTAssertTrue(useRemainingButtons.firstMatch.waitForExistence(timeout: 5))
-        XCTAssertEqual(useRemainingButtons.count, 2, "both initial split lines are empty")
-        XCTAssertEqual(useRemainingButtons.element(boundBy: 0).label, "Use remaining $25.00")
-        XCTAssertEqual(useRemainingButtons.element(boundBy: 1).label, "Use remaining $25.00")
+        let splitAmounts = app.textFields.matching(identifier: "addTransaction.splitLine.amount")
+        XCTAssertTrue(splitAmounts.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(splitAmounts.count, 2)
+        XCTAssertTrue((splitAmounts.element(boundBy: 0).value as? String ?? "").contains("25.00"))
+        XCTAssertEqual(
+            app.buttons.matching(identifier: "addTransaction.splitLine.useRemaining").count,
+            0,
+            "the original amount stays on the first split line"
+        )
     }
 
     @MainActor

@@ -187,6 +187,45 @@ struct BudgetStoreBatchEditTests {
     }
 
     @Test
+    func settingClearedStatusForChildrenOfAReconciledParentCountsTheParentOnce() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.saveTransaction(BudgetStore.TransactionForm(
+            accountId: "acct-1",
+            type: .expense,
+            amount: "10.00",
+            payeeName: "",
+            transferToAccountId: nil,
+            categoryId: nil,
+            notes: "",
+            date: Date(),
+            cleared: false,
+            splits: [
+                .init(amount: "6.00"),
+                .init(amount: "4.00"),
+            ]
+        ), newId: "locked-split-parent")
+
+        let parent = try #require(try await database.fetchTransaction(id: "locked-split-parent"))
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(
+                sql: "UPDATE transactions SET reconciled = 1 WHERE id = ?",
+                arguments: [parent.id]
+            )
+        }
+        let children = try await database.fetchChildTransactions(parentId: parent.id)
+        #expect(children.count == 2)
+        #expect(children.allSatisfy { !$0.reconciled })
+
+        await store.setClearedStatus(transactions: children, cleared: true)
+
+        #expect(store.error == BudgetStore.lockedReconciledMessage(count: 1))
+        #expect(try await database.fetchTransaction(id: parent.id)?.cleared == false)
+        let unchangedChildren = try await database.fetchChildTransactions(parentId: parent.id)
+        #expect(unchangedChildren.allSatisfy { !$0.cleared })
+    }
+
+    @Test
     func setCategoryAppliesToEverySelectedTransaction() async throws {
         let (store, database, tempURL) = try await makeStore()
         defer { try? FileManager.default.removeItem(at: tempURL) }

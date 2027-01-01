@@ -142,7 +142,7 @@ struct AddTransactionView: View {
         let dollars = Double(cents) / 100.0
         let initialCategoryId = suggestedCategory?.id ?? editing.categoryId
         _splitLines = State(initialValue: startsSplit ? [
-            .init(categoryId: initialCategoryId, amount: ""),
+            .init(categoryId: initialCategoryId, amount: String(format: "%.2f", dollars)),
             .init(),
         ] : [])
         _amount = State(initialValue: String(format: "%.2f", dollars))
@@ -1304,9 +1304,13 @@ struct AddTransactionView: View {
         }
     }
 
-    /// Begin a split from the form. An edit keeps its existing category and
-    /// full amount on the first line; a new transaction starts with two blank
-    /// lines.
+    /// Begin a split from the form. The add flow starts from two empty
+    /// lines; editing a plain transaction seeds the first line with the
+    /// transaction's current category and full amount so nothing is lost if
+    /// the user only fills the second line — mirroring Actual's desktop
+    /// behavior of moving the row's category onto the first sub-row. An
+    /// existing parent undoing "Remove Split" just re-enters split mode: the
+    /// children were kept in `splitLines`, so nothing needs reloading.
     private func startSplit() {
         unsplitRequested = false
         guard !isEditingSplitParent else {
