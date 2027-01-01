@@ -55,6 +55,12 @@ enum ReportDateRange {
             let year = cal.component(.year, from: today) - 1
             return (max(allTime.0, cal.date(from: DateComponents(year: year, month: 1, day: 1))!),
                     cal.date(from: DateComponents(year: year, month: 12, day: 31))!)
+        case "Current quarter":
+            let (start, end) = TimeFrame.quarter(0, from: today)
+            return (max(allTime.0, start), end)
+        case "Previous quarter":
+            let (start, end) = TimeFrame.quarter(-1, from: today)
+            return (max(allTime.0, start), end)
         case "Last 30 days":
             return (max(allTime.0, cal.date(byAdding: .day, value: -29, to: today)!), today)
         case "This month":

@@ -27,6 +27,10 @@ enum TimeFrame {
             return lastFullYear(before: today)
         case .priorYearToDate:
             return priorYearToDate(asOf: today)
+        case .currentQuarter:
+            return quarter(0, from: today)
+        case .previousQuarter:
+            return quarter(-1, from: today)
         case .static:
             return staticRange(tf, asOf: today)
         case .full:
@@ -35,7 +39,7 @@ enum TimeFrame {
     }
 
     /// Month-shaped widget ranges can follow the device's reporting periods.
-    /// ponytail: year, static and full frames return nil and stay on calendar
+    /// ponytail: year, quarter, static and full frames return nil and stay on calendar
     /// months, as do engines that don't take the rule (Calendar, Net Worth,
     /// Age of Money, Budget Analysis, Formula, Forecast). Extend per engine if asked.
     static func adjustedRange(_ tf: WidgetTimeFrame?, asOf today: Date, rule: MonthStartRule) -> (Date, Date)? {
@@ -134,6 +138,16 @@ enum TimeFrame {
         comps.year = lastYear
         let end = calendar.date(from: comps)!
         return (start, end)
+    }
+
+    /// First to last day of the calendar quarter `offset` quarters from the one
+    /// holding `today`. The current quarter runs to its end, as upstream.
+    static func quarter(_ offset: Int, from today: Date) -> (Date, Date) {
+        let comps = calendar.dateComponents([.year, .month], from: today)
+        let firstMonth = (comps.month! - 1) / 3 * 3 + 1 + offset * 3
+        let start = calendar.date(from: DateComponents(year: comps.year, month: firstMonth, day: 1))!
+        let lastMonth = calendar.date(byAdding: .month, value: 2, to: start)!
+        return (start, endOfMonth(lastMonth))
     }
 
     private static func staticRange(_ tf: WidgetTimeFrame, asOf today: Date) -> (Date, Date) {

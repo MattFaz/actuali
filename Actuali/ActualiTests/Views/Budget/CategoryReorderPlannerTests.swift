@@ -184,4 +184,20 @@ struct CategoryReorderPlannerTests {
         #expect(CategoryReorderPlanner.groupStep(-1, of: "A", in: ["A", "B", "C"]) == nil)
         #expect(CategoryReorderPlanner.groupStep(1, of: "C", in: ["A", "B", "C"]) == nil)
     }
+
+    @Test(arguments: [
+        // The last of four, lifted at 600: its header folds in right there.
+        (600, 3, 4, 340),
+        // The first one is at the top already.
+        (100, 0, 4, 0),
+        // The second of ten: only as far down as leaves room for the rest.
+        (600, 1, 10, 200),
+        // More groups than fit.
+        (600, 1, 20, 0),
+    ] as [(CGFloat, Int, Int, CGFloat)])
+    func foldedGroupsStayUnderTheFinger(top: CGFloat, index: Int, count: Int, expected: CGFloat) {
+        #expect(CategoryReorderPlanner.foldedRoom(
+            top: top, origin: 110, index: index, count: count, height: 50, viewportHeight: 700
+        ) == expected)
+    }
 }
