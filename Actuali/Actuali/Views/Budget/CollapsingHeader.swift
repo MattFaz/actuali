@@ -89,6 +89,8 @@ private struct FoldsHeader: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
+                // `containerSize` is already without the insets, so they don't
+                // count again in how far the table can scroll.
                 collapse.scroll(
                     to: geometry.contentOffset.y + geometry.contentInsets.top,
                     of: geometry.contentSize.height - geometry.containerSize.height
@@ -153,6 +155,8 @@ extension View {
 struct HeaderCollapseSnap: ScrollTargetBehavior {
     let distance: CGFloat
 
+    /// Unlike a content offset, the target's rect is 0 at the top of the table,
+    /// whatever the insets.
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
         target.rect.origin.y = Self.resting(
             target.rect.minY,
