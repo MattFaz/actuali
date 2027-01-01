@@ -82,6 +82,8 @@ struct BudgetView: View {
     /// Reorder mode: every category and group shows a drag handle and can be
     /// dragged within or between groups, in either table style.
     @State private var isReordering = false
+    /// How far Clean's header has folded up under the scroll.
+    @State private var collapse = HeaderCollapse()
     @State private var transferContext: BudgetTransferContext?
     @State private var transactionsDestination: CategoryTransactionsDestination?
     @State private var newBudgetItem: NewBudgetItem?
@@ -89,7 +91,6 @@ struct BudgetView: View {
     /// `@State`: a change there would rebuild the whole table on a scroll frame.
     @State private var sticky = StickyGroupTracker()
     @State private var stickyHeaderHeight: CGFloat = 44
-    @State private var collapse = HeaderCollapse()
     @State private var categoryFilter: BudgetCategoryFilter = .all
     @State private var templateResult: GoalTemplateResultAlert?
     @State private var isRunningBudgetAction = false
@@ -819,8 +820,8 @@ struct BudgetView: View {
                 .foldsAway(.uncategorized, in: collapse)
             }
 
-            // Keep the summary above the List so it stays pinned while the
-            // table scrolls (GH #155).
+            // Keep the summary above the table so it stays pinned while that
+            // scrolls (GH #155). Clean's folds down to its bottom row.
             if isCompact, LiquidGlass.isAvailable {
                 if budgetStore.showCompactBudgetOverview {
                     CompactBudgetSummary(
@@ -914,17 +915,20 @@ struct BudgetView: View {
                     table
                 }
             } else if !isCompact {
-                table.safeAreaInset(edge: .top, spacing: 0) {
-                    CollapsingHeader(collapse: isReordering ? nil : collapse, background: backdrop) { collapse in
+                CollapsingHeader(collapse: collapse, background: backdrop) { collapse in
+                    // Reordering needs the room more than the header.
+                    if !isReordering {
                         topPanel(budget, collapse: collapse)
                         if collapse != nil {
                             stickyGroupHeader(budget)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stickyHeaderHeight = $0 }
-                        } else if !isReordering, !sectionIDs.isEmpty {
+                        } else if !sectionIDs.isEmpty {
                             // Drawn once: it reports where it is to `sticky`.
                             Color.clear.frame(height: stickyHeaderHeight)
                         }
                     }
+                } table: {
+                    table
                 }
             } else {
                 table
@@ -936,7 +940,7 @@ struct BudgetView: View {
                             stickyCompactHeader(budget)
                         }
                     }
-                    .pinnedBar(edge: .top, fallback: AnyShapeStyle(backdrop)) { topPanel(budget) }
+                    .pinnedBar(edge: .top) { topPanel(budget) }
             }
         }
         .onChange(of: sectionIDs, initial: true) { _, ids in sticky.order = ids }
@@ -1057,10 +1061,6 @@ struct BudgetView: View {
             // stored value.
             .animation(AppAnimation.disclosure, value: collapsedGroupsStorage)
         }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
-            collapse.setOffset(y)
-        }
-        .scrollTargetBehavior(HeaderCollapseSnap(distance: collapse.distance))
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, atTop in
             // A header scrolled past without ever being laid out can't report
             // that it came back, so the top resets them all.
@@ -1076,6 +1076,10 @@ struct BudgetView: View {
         .refreshable {
             await budgetStore.sync()
         }
+        .foldsHeader(collapse)
+        // Another filter shows other rows, so it starts at the top, with the
+        // header open again.
+        .id(categoryFilter)
     }
 
     /// Always present while there are groups, so the panel's height never
@@ -1134,8 +1138,8 @@ struct BudgetView: View {
     }
 
     /// The header of the group at the top of the table, shown in the top bar.
-    /// Always present while there are groups, so the bar's height — and with
-    /// it the table's inset — never changes as the user scrolls.
+    /// Always present while there are groups, so the table's inset never
+    /// changes as the user scrolls.
     @ViewBuilder
     private func stickyGroupHeader(_ budget: BudgetMonth) -> some View {
         // Captured once: the header is rebuilt on every step of a push.
@@ -1326,9 +1330,11 @@ struct BudgetView: View {
     }
 
     /// Entering reorder mode shows every group's categories, so a filter that
-    /// hides some is cleared first.
+    /// hides some is cleared first. Leaving it, the table starts at the top.
     private func toggleReordering() {
-        if !isReordering {
+        if isReordering {
+            collapse.scroll(to: 0, of: .infinity)
+        } else {
             categoryFilter = .all
         }
         withAnimation(.easeInOut(duration: 0.2)) {
@@ -1553,8 +1559,8 @@ private struct TwoLineName: View {
     }
 }
 
-/// Status filters stay visible above the category list, so checking the
-/// month never requires opening a menu or scrolling past a large card.
+/// Status filters above the category list, so checking the month never
+/// requires opening a menu or scrolling past a large card.
 struct BudgetCheckInStrip: View {
     let budget: BudgetMonth
     @Binding var selection: BudgetCategoryFilter

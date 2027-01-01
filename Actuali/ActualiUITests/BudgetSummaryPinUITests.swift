@@ -56,8 +56,111 @@ final class BudgetSummaryPinUITests: XCTestCase {
     }
 
     /// Clean's header folds up with the scroll, down to Spent and To Budget.
+    ///
+    /// What folded away is checked by where it is: XCTest still finds a SwiftUI
+    /// view that is hidden from accessibility, and calls one in sight not
+    /// hittable once rows are scrolled under it.
     @MainActor
     func testCleanHeaderFoldsUpWhileScrolling() {
+        let app = launchCleanWithUncategorized()
+        let filters = app.buttons["budgetFilter-all"]
+        let uncategorized = app.buttons["budgetUncategorized"]
+        let summary = app.descendants(matching: .any)["budget.topBox"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+        let top = app.navigationBars.firstMatch.frame.maxY
+
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the filters should fold away")
+        XCTAssertLessThanOrEqual(uncategorized.frame.maxY, top + 1, "the uncategorized row should fold away")
+        XCTAssertLessThan(summary.staticTexts["Income"].frame.minY, top, "the top row should fold away")
+        XCTAssertGreaterThan(summary.staticTexts["Spent"].frame.minY, top, "Spent should stay in sight")
+
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "the header should open again at the top"
+        )
+        XCTAssertTrue(filters.isHittable)
+        XCTAssertTrue(uncategorized.isHittable)
+
+        // Let go part way, it opens again rather than staying half folded.
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: start.withOffset(CGVector(dx: 0, dy: -50)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "the header should not stay half folded"
+        )
+    }
+
+    /// A screen opened from the header covers the table for a while, and
+    /// reordering puts another list in its place, without the header.
+    @MainActor
+    func testCleanHeaderStillFoldsOnceTheTableIsBack() {
+        let app = launchCleanWithUncategorized()
+        let filters = app.buttons["budgetFilter-all"]
+        let uncategorized = app.buttons["budgetUncategorized"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+
+        uncategorized.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(filters.waitForExistence(timeout: 5))
+
+        for start in ["the top", "part way down"] {
+            openBudgetMoreMenu(in: app)
+            app.buttons["Reorder"].tap()
+            let handle = app.buttons["Reorder Groceries"]
+            XCTAssertTrue(handle.waitForExistence(timeout: 5))
+            XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the header should be out of the way while reordering")
+            XCTAssertLessThan(handle.frame.minY, open + 44, "the list should have the header's room")
+            app.buttons["Done"].tap()
+            XCTAssertTrue(
+                uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+                "the header should be back, and open"
+            )
+            app.swipeUp()
+            XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "it should fold after reordering from \(start)")
+            XCTAssertLessThan(uncategorized.frame.minY, open - 44)
+        }
+    }
+
+    /// A filter in use decides what the table shows, so it doesn't fold away.
+    @MainActor
+    func testCleanHeaderKeepsAFilterInUse() {
+        let app = launchCleanWithUncategorized()
+        let uncategorized = app.buttons["budgetUncategorized"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+
+        let strip = app.scrollViews.firstMatch
+        strip.swipeLeft()
+        tapBudgetFilter(app, "onTrack")
+        app.swipeUp()
+        XCTAssertLessThan(uncategorized.frame.minY, open - 30, "the rest should still fold away")
+        // By position: XCTest takes the row scrolled under the strip for the
+        // one that would get the tap.
+        strip.swipeRight()
+        strip.swipeRight()
+        app.buttons["budgetFilter-all"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "clearing the filter should open the header"
+        )
+        XCTAssertTrue(uncategorized.isHittable)
+        let firstGroup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Essentials, ")).firstMatch
+        XCTAssertTrue(firstGroup.isHittable, "the group at the top should be the first again")
+    }
+
+    @MainActor
+    private func launchCleanWithUncategorized() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-loadDemoData", "-seedUncategorized", "-initialTab", "1",
@@ -67,27 +170,7 @@ final class BudgetSummaryPinUITests: XCTestCase {
             "-collapsedBudgetGroups", "",
         ]
         app.launch()
-
-        let filters = app.buttons["budgetFilter-all"]
-        let uncategorized = app.buttons["budgetUncategorized"]
-        let summary = app.descendants(matching: .any)["budget.topBox"]
-        XCTAssertTrue(filters.waitForExistence(timeout: 15))
-        XCTAssertTrue(uncategorized.waitForExistence(timeout: 10))
-        let atTheTop = summary.frame
-
-        app.swipeUp()
-        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the filters should fold away")
-        XCTAssertFalse(uncategorized.exists, "the uncategorized row should fold away")
-        XCTAssertLessThan(summary.frame.maxY, atTheTop.maxY - 80, "the header should leave the table more room")
-        XCTAssertTrue(app.staticTexts["Spent"].firstMatch.isHittable)
-        XCTAssertGreaterThanOrEqual(summary.frame.minY, app.navigationBars.firstMatch.frame.maxY)
-
-        app.swipeDown()
-        app.swipeDown()
-        XCTAssertTrue(filters.waitForExistence(timeout: 5), "the filters should come back at the top")
-        XCTAssertTrue(filters.isHittable)
-        XCTAssertTrue(uncategorized.isHittable)
-        XCTAssertEqual(summary.frame.maxY, atTheTop.maxY, accuracy: 1)
+        return app
     }
 
     @MainActor

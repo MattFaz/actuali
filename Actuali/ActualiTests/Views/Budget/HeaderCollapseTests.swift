@@ -6,9 +6,7 @@ import Testing
 struct HeaderCollapseTests {
     private func collapse(filters: CGFloat = 60, uncategorized: CGFloat = 50, totals: CGFloat = 40) -> HeaderCollapse {
         let collapse = HeaderCollapse()
-        collapse.setHeight(filters, of: .filters)
-        collapse.setHeight(uncategorized, of: .uncategorized)
-        collapse.setHeight(totals, of: .totals)
+        collapse.heights = [.filters: filters, .uncategorized: uncategorized, .totals: totals]
         return collapse
     }
 
@@ -27,7 +25,7 @@ struct HeaderCollapseTests {
     ] as [(CGFloat, [CGFloat])])
     func foldsInOrder(offset: CGFloat, expected: [CGFloat]) {
         let collapse = collapse()
-        collapse.setOffset(offset)
+        collapse.scroll(to: offset, of: 2000)
         #expect(folded(collapse) == expected)
         #expect(expected.reduce(0, +) == collapse.scrolled)
     }
@@ -35,15 +33,33 @@ struct HeaderCollapseTests {
     @Test("Pulling to refresh doesn't stretch the header")
     func overscroll() {
         let collapse = collapse()
-        collapse.setOffset(-80)
+        collapse.scroll(to: -80, of: 2000)
         #expect(collapse.scrolled == 0)
+    }
+
+    @Test("A table too short to fold it all leaves the header open")
+    func shortTableStaysOpen() {
+        let collapse = collapse()
+        collapse.scroll(to: 100, of: 149)
+        #expect(folded(collapse) == [0, 0, 0])
+    }
+
+    @Test("A table that grows while part way down keeps the header open until it is back at the top")
+    func grownTable() {
+        let collapse = collapse()
+        collapse.scroll(to: 100, of: 149)
+        collapse.scroll(to: 100, of: 2000)
+        #expect(folded(collapse) == [0, 0, 0])
+        collapse.scroll(to: 0, of: 2000)
+        collapse.scroll(to: 100, of: 2000)
+        #expect(folded(collapse) == [60, 40, 0])
     }
 
     @Test("A filter in use keeps its row, and the rest still folds")
     func filterInUse() {
         let collapse = collapse()
-        collapse.setOffset(900)
-        collapse.setHeight(0, of: .filters)
+        collapse.scroll(to: 900, of: 2000)
+        collapse.heights[.filters] = nil
         #expect(collapse.distance == 90)
         #expect(folded(collapse) == [0, 50, 40])
     }
@@ -51,9 +67,9 @@ struct HeaderCollapseTests {
     @Test("A row that appears while scrolled down is folded from the start")
     func rowAppearsWhileFolded() {
         let collapse = collapse(uncategorized: 0)
-        collapse.setOffset(900)
+        collapse.scroll(to: 900, of: 2000)
         #expect(collapse.scrolled == 100)
-        collapse.setHeight(50, of: .uncategorized)
+        collapse.heights[.uncategorized] = 50
         #expect(folded(collapse) == [60, 50, 40])
     }
 

@@ -12,23 +12,24 @@ final class HeaderCollapse {
     }
 
     private(set) var scrolled: CGFloat = 0
-    private var heights: [Part: CGFloat] = [:]
+    /// What there is to fold, at full height.
+    var heights: [Part: CGFloat] = [:] {
+        didSet { recompute() }
+    }
+
     @ObservationIgnored private var offset: CGFloat = 0
+    @ObservationIgnored private var range = CGFloat.infinity
+    @ObservationIgnored private var staysOpen = false
 
     /// How much shorter the header gets.
     var distance: CGFloat {
         heights.values.reduce(0, +)
     }
 
-    /// How far the table has scrolled from its top.
-    func setOffset(_ y: CGFloat) {
-        offset = y
-        recompute()
-    }
-
-    func setHeight(_ height: CGFloat, of part: Part) {
-        guard heights[part, default: 0] != height else { return }
-        heights[part] = height
+    /// The table is `offset` from its top and can scroll as far as `range`.
+    func scroll(to offset: CGFloat, of range: CGFloat) {
+        self.offset = offset
+        self.range = range
         recompute()
     }
 
@@ -39,7 +40,14 @@ final class HeaderCollapse {
     }
 
     private func recompute() {
-        let new = min(max(offset, 0), distance)
+        // A table too short to fold all of it would leave a part half folded.
+        // So would one that was, and grows while it is part way down.
+        if range < distance {
+            staysOpen = true
+        } else if offset <= 1 {
+            staysOpen = false
+        }
+        let new = staysOpen ? 0 : min(max(offset, 0), distance)
         // Only while it folds: past that, scrolling shouldn't redraw the header.
         if new != scrolled {
             scrolled = new
@@ -47,29 +55,56 @@ final class HeaderCollapse {
     }
 }
 
-/// A header over a table that folds up as the table scrolls. A hidden copy at
-/// full height holds its place, so the table's inset never changes: if it did,
-/// the table would move under the finger.
-struct CollapsingHeader<Content: View>: View {
-    /// Nil for a header that stays as it is.
-    let collapse: HeaderCollapse?
+/// A table under a header that folds up as it scrolls. A hidden copy of the
+/// header at full height holds its place, so the table's inset never changes:
+/// if it did, the table would move under the finger.
+struct CollapsingHeader<Header: View, Table: View>: View {
+    let collapse: HeaderCollapse
     /// Solid, so the rows don't show through the group name (GH #1040).
     let background: Color
-    @ViewBuilder let content: (HeaderCollapse?) -> Content
+    /// Without a collapse for the hidden copy, which stays as it is.
+    @ViewBuilder let header: (HeaderCollapse?) -> Header
+    /// Its scroll view says so with `foldsHeader(_:)`.
+    @ViewBuilder let table: Table
 
     var body: some View {
-        if let collapse {
-            VStack(spacing: 0) { content(nil) }
-                .hidden()
-                .overlay(alignment: .top) {
-                    VStack(spacing: 0) { content(collapse) }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .background(background)
-                }
-        } else {
-            VStack(spacing: 0) { content(nil) }
-                .background(background)
-        }
+        table
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) { header(nil) }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .hidden()
+                    .overlay(alignment: .top) {
+                        VStack(spacing: 0) { header(collapse) }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .background(background)
+                            .onPreferenceChange(FoldHeights.self) { collapse.heights = $0 }
+                    }
+            }
+    }
+}
+
+private struct FoldsHeader: ViewModifier {
+    let collapse: HeaderCollapse
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
+                collapse.scroll(
+                    to: geometry.contentOffset.y + geometry.contentInsets.top,
+                    of: geometry.contentSize.height - geometry.containerSize.height
+                )
+            }
+            .scrollTargetBehavior(HeaderCollapseSnap(distance: collapse.distance))
+    }
+}
+
+/// A preference, so a part that leaves takes its height along. Its own
+/// `onDisappear` can come after the one that replaces it has reported.
+private struct FoldHeights: PreferenceKey {
+    static let defaultValue: [HeaderCollapse.Part: CGFloat] = [:]
+
+    static func reduce(value: inout [HeaderCollapse.Part: CGFloat], nextValue: () -> [HeaderCollapse.Part: CGFloat]) {
+        value.merge(nextValue()) { $1 }
     }
 }
 
@@ -80,25 +115,29 @@ private struct FoldsAway: ViewModifier {
     @State private var height: CGFloat = 0
 
     func body(content: Content) -> some View {
-        let folded = isEnabled ? collapse.folded(part) : 0
+        let folded = isEnabled ? min(collapse.folded(part), height) : 0
+        // Gone before the last of it slides under what is above.
+        let opacity = folded > 0 ? max(0, 1 - 1.5 * folded / height) : 1
         content
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-            // Gone before the last of it slides under what is above.
-            .opacity(folded > 0 ? max(0, 1 - 1.5 * folded / height) : 1)
+            .opacity(opacity)
             .frame(height: folded > 0 ? height - folded : nil, alignment: .bottom)
             // A mask, not `clipped()`: Liquid Glass draws outside a plain clip.
             // Unfolded it leaves room for the shadows.
             .mask { Rectangle().padding(folded > 0 ? 0 : -20) }
-            .accessibilityHidden(folded > 0 && folded >= height)
-            .onChange(of: isEnabled ? height : 0, initial: true) { _, height in
-                collapse.setHeight(height, of: part)
-            }
-            .onDisappear { collapse.setHeight(0, of: part) }
+            .preference(key: FoldHeights.self, value: isEnabled ? [part: height] : [:])
     }
 }
 
 extension View {
+    /// The scroll view that folds the header. On that view itself, not around
+    /// what may replace it: while one fades into the other, it could go on
+    /// following the one that leaves.
+    func foldsHeader(_ collapse: HeaderCollapse) -> some View {
+        modifier(FoldsHeader(collapse: collapse))
+    }
+
     /// Folds up from the top when it is `part`'s turn.
     @ViewBuilder
     func foldsAway(_ part: HeaderCollapse.Part, in collapse: HeaderCollapse?, isEnabled: Bool = true) -> some View {

@@ -65,7 +65,7 @@ final class OverspentCategoriesUITests: XCTestCase {
         attachScreenshot(app, name: "3-overspent-filter-cleared")
     }
 
-    /// The status strip is pinned above the (possibly scrolled) budget list.
+    /// The status strip folds away once the budget list is scrolled.
     @MainActor
     private func scrollToTop(_ app: XCUIApplication) {
         for _ in 0..<8 where !app.navigationBars["Budget"].isHittable {
