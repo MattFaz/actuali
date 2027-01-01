@@ -81051,7 +81051,6 @@
       }
     },
     "Next Month" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -89124,7 +89123,6 @@
       }
     },
     "Previous Month" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

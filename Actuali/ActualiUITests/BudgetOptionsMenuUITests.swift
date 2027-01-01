@@ -537,6 +537,29 @@ final class BudgetOptionsMenuUITests: XCTestCase {
     }
 
     @MainActor
+    func testArrowsStepOneMonthBackAndOn() {
+        let app = XCUIApplication()
+        launchBudgetTab(app)
+
+        let month = app.buttons["budget.monthStepper"]
+        XCTAssertTrue(month.waitForExistence(timeout: 10))
+        let startingMonth = month.label
+
+        app.buttons["budget.nextMonth"].tap()
+        XCTAssertNotEqual(month.label, startingMonth, "the right arrow should leave the starting month")
+        let nextMonth = month.label
+
+        app.buttons["budget.previousMonth"].tap()
+        XCTAssertEqual(month.label, startingMonth, "the left arrow should undo the right one")
+
+        app.buttons["budget.previousMonth"].tap()
+        XCTAssertNotEqual(month.label, startingMonth, "the left arrow should leave the starting month")
+        XCTAssertNotEqual(month.label, nextMonth, "the arrows should go opposite ways")
+        XCTAssertFalse(app.staticTexts["budget.monthPicker.year"].exists,
+                       "the arrows should change the month without opening the picker")
+    }
+
+    @MainActor
     func testMonthPickerShowsYearAndTwelveMonthGrid() throws {
         let app = XCUIApplication()
         launchBudgetTab(app)
