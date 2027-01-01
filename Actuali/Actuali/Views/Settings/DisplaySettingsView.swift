@@ -70,11 +70,17 @@ struct DisplaySettingsView: View {
                 if !budgetStore.currencyCode.isEmpty {
                     Toggle("Symbol Only", isOn: $budgetStore.useNarrowCurrencySymbol)
                 }
+
+                Toggle(String(localized: "Hide Decimal Places"), isOn: $budgetStore.hideDecimalPlaces)
+                    .accessibilityIdentifier("displaySettings.hideDecimalPlaces")
             } header: {
                 Text("Amount Formatting")
             } footer: {
-                if !budgetStore.currencyCode.isEmpty {
-                    Text("Symbol Only shows amounts with just the currency symbol — $ instead of NZ$.")
+                VStack(alignment: .leading, spacing: 4) {
+                    if !budgetStore.currencyCode.isEmpty {
+                        Text("Symbol Only shows amounts with just the currency symbol — $ instead of NZ$.")
+                    }
+                    Text(String(localized: "Hide Decimal Places rounds displayed amounts to whole units without changing their values."))
                 }
             }
 

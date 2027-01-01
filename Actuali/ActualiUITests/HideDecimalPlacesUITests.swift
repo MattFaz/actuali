@@ -1,6 +1,6 @@
 import XCTest
 
-/// The preference is exposed directly below Hide Balances and updates money
+/// The preference lives under Display → Amount Formatting and updates money
 /// labels throughout the live app without changing the underlying cent values.
 final class HideDecimalPlacesUITests: XCTestCase {
     /// SwiftUI toggle rows may expose a nested switch whose control must be
@@ -15,31 +15,25 @@ final class HideDecimalPlacesUITests: XCTestCase {
     func testPreferenceRemovesFractionalDigitsFromBudgetAmounts() {
         let app = XCUIApplication()
         // Pin the style: the budget check below looks for a Clean row label.
+        // Masked balances have no digits, so they would pass it vacuously.
         app.launchArguments = ["-loadDemoData", "-budgetDisplayStyle", "clean",
-                               "-initialTab", "4"]
+                               "-hideBalances", "NO", "-initialTab", "4"]
         app.launch()
 
-        let privacy = app.buttons["Privacy"]
-        XCTAssertTrue(privacy.waitForExistence(timeout: 15))
-        privacy.tap()
+        let display = app.buttons["Display"]
+        XCTAssertTrue(display.waitForExistence(timeout: 15))
+        display.tap()
 
-        let toggle = app.switches["Hide Decimal Places"]
+        let toggle = app.switches["displaySettings.hideDecimalPlaces"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5),
-                      "Hide Decimal Places toggle not found in Privacy")
+                      "Hide Decimal Places toggle not found in Display")
         let decimalPlacesWasHidden = toggle.value as? String == "1"
-
-        let hideBalances = app.switches["Hide Balances"]
-        XCTAssertTrue(hideBalances.exists)
-        let balancesWereHidden = hideBalances.value as? String == "1"
 
         defer {
             app.tabBars.buttons["More"].tap()
             XCTAssertTrue(toggle.waitForExistence(timeout: 5))
             if (toggle.value as? String == "1") != decimalPlacesWasHidden {
                 tapSwitch(toggle)
-            }
-            if (hideBalances.value as? String == "1") != balancesWereHidden {
-                tapSwitch(hideBalances)
             }
         }
 
@@ -49,10 +43,6 @@ final class HideDecimalPlacesUITests: XCTestCase {
         let enabled = NSPredicate(format: "value == '1'")
         expectation(for: enabled, evaluatedWith: toggle)
         waitForExpectations(timeout: 3)
-
-        if balancesWereHidden {
-            tapSwitch(hideBalances)
-        }
 
         app.tabBars.buttons["Budget"].tap()
         XCTAssertTrue(app.buttons["Details for Groceries"].waitForExistence(timeout: 10))

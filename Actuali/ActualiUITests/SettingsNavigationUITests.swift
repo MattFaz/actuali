@@ -23,8 +23,18 @@ final class SettingsNavigationUITests: XCTestCase {
             content = app.buttons.matching(
                 NSPredicate(format: "label BEGINSWITH 'Currency'")
             ).firstMatch
+            XCTAssertTrue(
+                app.switches["displaySettings.hideDecimalPlaces"].waitForExistence(timeout: 5),
+                "Hide Decimal Places should live under Display → Amount Formatting"
+            )
         case "Privacy":
             content = app.switches["Hide Balances"]
+            // Wait for the screen first, or the absence check can pass early.
+            XCTAssertTrue(content.waitForExistence(timeout: 5))
+            XCTAssertFalse(
+                app.switches["Hide Decimal Places"].exists,
+                "Hide Decimal Places should no longer appear in Privacy"
+            )
         case "Scheduled Transactions":
             // The demo budget ships Rent and Netflix schedules. Assert on the
             // row rather than the "Search schedules" field: with a non-empty
