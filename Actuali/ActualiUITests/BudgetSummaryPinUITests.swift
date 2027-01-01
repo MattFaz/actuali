@@ -67,9 +67,8 @@ final class BudgetSummaryPinUITests: XCTestCase {
 
         let groupName = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Essentials, '")).firstMatch
         XCTAssertTrue(groupName.waitForExistence(timeout: 10))
-        // The bottom of the name's bar, clear of its text and the scroll indicator.
-        let bar = groupName.frame
-        let strip = CGRect(x: 0, y: bar.maxY - 6, width: bar.maxX * 0.9, height: 5)
+        let row = app.buttons["Details for Internet"].firstMatch
+        let rowY = row.frame.minY
 
         let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
         // A few stops, so that names and amounts pass under the strip and not
@@ -81,16 +80,22 @@ final class BudgetSummaryPinUITests: XCTestCase {
                 withVelocity: .slow,
                 thenHoldForDuration: 0.3
             )
-            XCTAssertLessThanOrEqual(try colorSpread(in: strip), 2, "rows show through the header at stop \(stop)")
+            XCTAssertLessThanOrEqual(try colorSpread(alongBottomOf: groupName), 2, "rows show through the header at stop \(stop)")
         }
+        XCTAssertLessThan(row.frame.minY, rowY - 30, "the category rows should scroll")
     }
 
-    /// How far apart the darkest and lightest pixels in `rect` are, 0 to 255.
+    /// How far apart the darkest and lightest pixels along the bottom of a
+    /// group's header are, below its text, 0 to 255.
     @MainActor
-    private func colorSpread(in rect: CGRect) throws -> Int {
-        let image = XCUIScreen.main.screenshot().image
-        let pixels = rect.applying(CGAffineTransform(scaleX: image.scale, y: image.scale)).integral
-        let crop = try XCTUnwrap(image.cgImage?.cropping(to: pixels))
+    private func colorSpread(alongBottomOf header: XCUIElement) throws -> Int {
+        let image = try XCTUnwrap(header.screenshot().image.cgImage)
+        let crop = try XCTUnwrap(image.cropping(to: CGRect(
+            x: 0,
+            y: image.height * 7 / 8,
+            width: image.width,
+            height: image.height / 10
+        )))
         var gray = [UInt8](repeating: 0, count: crop.width * crop.height)
         let context = try XCTUnwrap(CGContext(
             data: &gray,
