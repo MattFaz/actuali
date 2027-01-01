@@ -319,17 +319,56 @@ final class BudgetSummaryPinUITests: XCTestCase {
         XCTAssertLessThan(row.frame.minY, rowY - 30, "the category rows should scroll")
     }
 
-    /// How far apart the darkest and lightest pixels along the bottom of a
-    /// group's header are, below its text, 0 to 255.
+    /// iOS drew a line under the month when Compact's filters were right below it.
+    @MainActor
+    func testCompactHasNoLineAboveTheFilters() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("only iOS 26 and later draw a scroll edge effect")
+        }
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-initialTab", "1", "-budgetDisplayStyle", "compact",
+            "-showBudgetCheckInStrip", "YES",
+        ]
+        app.launch()
+        XCTAssertTrue(app.buttons["budgetFilter-all"].waitForExistence(timeout: 15))
+        XCTAssertLessThanOrEqual(try colorSpread(besideBottomOf: app.navigationBars.firstMatch, in: app), 2)
+
+        openBudgetMoreMenu(in: app)
+        app.buttons["Reorder"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(try colorSpread(besideBottomOf: app.navigationBars.firstMatch, in: app), 2, "in Reorder")
+    }
+
+    /// The color spread in the left margin around the bottom of a bar, clear of
+    /// its buttons and of what is under it.
+    @MainActor
+    private func colorSpread(besideBottomOf bar: XCUIElement, in app: XCUIApplication) throws -> Int {
+        let bottom = bar.frame.maxY
+        let image = try XCTUnwrap(app.screenshot().image.cgImage)
+        let scale = CGFloat(image.width) / app.frame.width
+        return try colorSpread(in: XCTUnwrap(image.cropping(to: CGRect(
+            x: 0,
+            y: (bottom - 4) * scale,
+            width: 8 * scale,
+            height: 8 * scale
+        ))))
+    }
+
+    /// The color spread along the bottom of a group's header, below its text.
     @MainActor
     private func colorSpread(alongBottomOf header: XCUIElement) throws -> Int {
         let image = try XCTUnwrap(header.screenshot().image.cgImage)
-        let crop = try XCTUnwrap(image.cropping(to: CGRect(
+        return try colorSpread(in: XCTUnwrap(image.cropping(to: CGRect(
             x: 0,
             y: image.height * 7 / 8,
             width: image.width,
             height: image.height / 10
-        )))
+        ))))
+    }
+
+    /// How far apart the darkest and lightest pixels are, 0 to 255.
+    private func colorSpread(in crop: CGImage) throws -> Int {
         var gray = [UInt8](repeating: 0, count: crop.width * crop.height)
         let context = try XCTUnwrap(CGContext(
             data: &gray,

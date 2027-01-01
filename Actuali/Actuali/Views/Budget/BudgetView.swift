@@ -1637,6 +1637,8 @@ struct BudgetCheckInStrip: View {
             }
         }
         .scrollIndicators(.hidden)
+        // In Compact it touches the navigation bar, which drew a line there.
+        .topScrollEdgeEffectHidden()
     }
 
     private func count(for filter: BudgetCategoryFilter) -> Int {

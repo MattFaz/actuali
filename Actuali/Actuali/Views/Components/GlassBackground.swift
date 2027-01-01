@@ -43,6 +43,16 @@ extension View {
         }
     }
 
+    /// Without what iOS 26 draws where a scroll view meets the bar above it.
+    @ViewBuilder
+    func topScrollEdgeEffectHidden() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
+    }
+
     /// An interactive glass `shape` for a control in a pinned bar on iOS 26,
     /// where content passes under it; `otherwise` gives its look before that.
     @ViewBuilder
