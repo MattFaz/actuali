@@ -51,6 +51,7 @@ struct MonteCarloEngineTests {
         rule: MonteCarloWithdrawalRule = MonteCarloWithdrawalRule(),
         minimumWithdrawal: Double = 0,
         phases: [MonteCarloSpendingPhase]? = nil,
+        contributions: [MonteCarloContribution] = [],
         inflationMean: Double? = nil,
         inflationStdDev: Double = 0,
         taxModel: MonteCarloTaxModel = .flat,
@@ -64,6 +65,7 @@ struct MonteCarloEngineTests {
         config.withdrawalRule = rule
         config.minimumWithdrawal = minimumWithdrawal
         config.spendingPhases = phases ?? [MonteCarloSpendingPhase(id: "phase-1", fromAge: nil, annualWithdrawal: annualWithdrawal)]
+        config.contributions = contributions
         config.inflationMean = inflationMean
         config.inflationStdDev = inflationStdDev
         config.taxModel = taxModel
@@ -331,6 +333,16 @@ struct MonteCarloEngineTests {
         #expect(firstDepletedYear(result) == 4)
     }
 
+    @Test func yearWithoutSpendingSurvivesWhileEveryPotIsLocked() {
+        let result = MonteCarloEngine.simulate(config: config(
+            pots: [pot(balance: 50000, mean: 0, stdDev: 0, accessAge: 65)],
+            annualWithdrawal: 0, horizonYears: 3
+        ))
+        #expect(result.successRate == 1)
+        #expect(firstDepletedYear(result) == nil)
+        #expect(result.percentileBands.last?.p50 == 50000)
+    }
+
     @Test func survivesWhenLockedPotUnlocksInTime() {
         // Same setup, but the pension unlocks at 63 - exactly year 4
         let result = MonteCarloEngine.simulate(
@@ -500,6 +512,99 @@ struct MonteCarloEngineTests {
         #expect(firstDepletedYear(result) == 2)
     }
 
+    // MARK: Contributions
+
+    /// Upstream makeContribution, into pot-1 by default.
+    private func contribution(
+        _ annualAmount: Double,
+        into potId: String = "pot-1",
+        from: Double? = nil,
+        to: Double? = nil,
+        adjustsWithInflation: Bool = false
+    ) -> MonteCarloContribution {
+        MonteCarloContribution(
+            id: "contribution-1", potId: potId, fromAge: from, toAge: to,
+            annualAmount: annualAmount, adjustsWithInflation: adjustsWithInflation
+        )
+    }
+
+    private func medians(_ data: MonteCarloData) -> [Int] {
+        data.percentileBands.map(\.p50)
+    }
+
+    @Test func contributionsArePaidInWithinTheirAgeWindow() {
+        // Age 60 at the start, so ages 62-63 are years 3-4
+        let result = MonteCarloEngine.simulate(config: config(
+            pots: [pot(balance: 100_000, mean: 0, stdDev: 0)],
+            annualWithdrawal: 0,
+            contributions: [contribution(10000, from: 62, to: 63)],
+            horizonYears: 5
+        ))
+        #expect(medians(result) == [100_000, 100_000, 100_000, 110_000, 120_000, 120_000])
+    }
+
+    @Test func contributionsArriveBeforeTheWithdrawalAndGrow() {
+        // Year 1: (0 + 10k - 4k) * 1.5 = 9k; year 2: (9k + 10k - 4k) * 1.5
+        let result = MonteCarloEngine.simulate(config: config(
+            pots: [pot(balance: 0, mean: 0.5, stdDev: 0)],
+            annualWithdrawal: 4000,
+            contributions: [contribution(10000)],
+            horizonYears: 2
+        ))
+        #expect(medians(result) == [0, 9000, 22500])
+        #expect(result.successRate == 1)
+    }
+
+    @Test func adjustedContributionsKeepPaceWithInflation() {
+        func run(adjusted: Bool) -> [Int] {
+            medians(MonteCarloEngine.simulate(config: config(
+                pots: [pot(balance: 0, mean: 0, stdDev: 0)],
+                annualWithdrawal: 0,
+                contributions: [contribution(10000, adjustsWithInflation: adjusted)],
+                inflationMean: 0.5,
+                horizonYears: 3
+            )))
+        }
+        #expect(run(adjusted: true) == [0, 10000, 25000, 47500])
+        #expect(run(adjusted: false) == [0, 10000, 20000, 30000])
+    }
+
+    @Test func contributionsReachLockedPotsButNotDeletedOnes() {
+        let result = MonteCarloEngine.simulate(config: config(
+            pots: [
+                pot(id: "open", balance: 50000, mean: 0, stdDev: 0),
+                pot(id: "locked", balance: 20000, mean: 0, stdDev: 0, accessAge: 100),
+            ],
+            annualWithdrawal: 0,
+            contributions: [contribution(10000, into: "locked"), contribution(10000, into: "deleted")],
+            horizonYears: 2
+        ))
+        #expect(medians(result) == [70000, 80000, 90000])
+    }
+
+    @Test func emptyPlanSurvivesUntilContributionsBegin() {
+        let result = MonteCarloEngine.simulate(config: config(
+            pots: [pot(balance: 0, mean: 0, stdDev: 0)],
+            annualWithdrawal: 0,
+            contributions: [contribution(10000, from: 62)],
+            horizonYears: 5
+        ))
+        #expect(result.successRate == 1)
+        #expect(medians(result) == [0, 0, 0, 10000, 20000, 30000])
+    }
+
+    @Test func shortfallStillFailsDespiteLaterContributions() {
+        let result = MonteCarloEngine.simulate(config: config(
+            pots: [pot(balance: 10000, mean: 0, stdDev: 0)],
+            annualWithdrawal: 20000,
+            contributions: [contribution(5000, from: 70)],
+            horizonYears: 15
+        ))
+        #expect(result.successRate == 0)
+        #expect(firstDepletedYear(result) == 1)
+        #expect(result.percentileBands.last?.p50 == 0)
+    }
+
     // MARK: Historical models
 
     @Test func bootstrapWithOneYearHistoryIsDeterministic() {
@@ -594,6 +699,32 @@ struct MonteCarloEngineTests {
         #expect(config.currentAge == 55)
         #expect(config.targetAge == 85)
         #expect(config.simulationCount == 5000)
+    }
+
+    @Test func savedContributionsReachTheSimulation() throws {
+        let json = """
+        {"currentAge": 60, "targetAge": 62, "inflationMean": null,
+         "pots": [{"id": "p", "startingBalance": 0, "allocationPreset": "custom",
+                   "expectedReturnMean": 0, "returnStdDev": 0}],
+         "spendingPhases": [{"id": "s", "fromAge": null, "annualWithdrawal": 0}],
+         "contributions": [
+           {"id": "c", "name": "Savings", "potId": "p", "fromAge": null, "toAge": 60, "annualAmount": 30000},
+           {"id": "", "potId": "p"},
+           {"id": "salary", "potId": "p", "annualAmount": 70000, "sourceIncomeStreamId": "job"}
+         ]}
+        """
+        let meta = try JSONDecoder().decode(MonteCarloMeta.self, from: Data(json.utf8))
+        let resolved = MonteCarloEngine.config(from: meta).contributions
+        // Upstream defaults: 10,000.00 a year, rising with inflation. The one
+        // paid from an income stream is left out
+        #expect(resolved == [
+            MonteCarloContribution(id: "c", name: "Savings", potId: "p", toAge: 60, annualAmount: 30000),
+            MonteCarloContribution(id: "contribution-2", potId: "p"),
+        ])
+        #expect(medians(MonteCarloEngine.compute(meta: meta)) == [0, 1_030_000, 2_030_000])
+        // Saving the widget again keeps every contribution
+        let saved = try JSONDecoder().decode(MonteCarloMeta.self, from: JSONEncoder().encode(meta))
+        #expect(saved.contributions?.map(\.id) == ["c", "", "salary"])
     }
 
     @Test func computeResolvesAccountLinkedPotBalances() {

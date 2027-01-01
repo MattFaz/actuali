@@ -49,6 +49,22 @@ struct MonteCarloSpendingPhaseMeta: Codable, Equatable {
     let annualWithdrawal: Double?
 }
 
+struct MonteCarloContributionMeta: Codable, Equatable {
+    let id: String?
+    let name: String?
+    /// The pot the contribution is paid into.
+    let potId: String?
+    /// Age the contribution starts (inclusive); nil = starts now.
+    let fromAge: Double?
+    /// Age the contribution stops (inclusive); nil = end of plan.
+    let toAge: Double?
+    /// Yearly amount in minor units, in today's money.
+    let annualAmount: Double?
+    let adjustsWithInflation: Bool?
+    /// Income stream it is paid out of; nil = money from outside the plan.
+    let sourceIncomeStreamId: String?
+}
+
 struct MonteCarloTaxBandMeta: Codable, Equatable {
     let id: String?
     /// Annual taxable income threshold in minor units, today's money.
@@ -65,6 +81,7 @@ struct MonteCarloMeta: Codable, Equatable {
     let withdrawalRule: MonteCarloWithdrawalRuleMeta?
     let minimumWithdrawal: Double?
     let spendingPhases: [MonteCarloSpendingPhaseMeta]?
+    let contributions: [MonteCarloContributionMeta]?
     /// Upstream distinguishes absent (use the default) from an explicit JSON
     /// null (flat withdrawals): outer nil = absent, `.some(nil)` = null.
     let inflationMean: Double??
@@ -77,7 +94,7 @@ struct MonteCarloMeta: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case name, pots, withdrawalStrategy, returnModel, withdrawalRule
-        case minimumWithdrawal, spendingPhases, inflationMean, inflationStdDev
+        case minimumWithdrawal, spendingPhases, contributions, inflationMean, inflationStdDev
         case taxModel, taxBands, currentAge, targetAge, simulationCount
     }
 
@@ -89,6 +106,7 @@ struct MonteCarloMeta: Codable, Equatable {
         withdrawalRule: MonteCarloWithdrawalRuleMeta? = nil,
         minimumWithdrawal: Double? = nil,
         spendingPhases: [MonteCarloSpendingPhaseMeta]? = nil,
+        contributions: [MonteCarloContributionMeta]? = nil,
         inflationMean: Double?? = nil,
         inflationStdDev: Double? = nil,
         taxModel: String? = nil,
@@ -104,6 +122,7 @@ struct MonteCarloMeta: Codable, Equatable {
         self.withdrawalRule = withdrawalRule
         self.minimumWithdrawal = minimumWithdrawal
         self.spendingPhases = spendingPhases
+        self.contributions = contributions
         self.inflationMean = inflationMean
         self.inflationStdDev = inflationStdDev
         self.taxModel = taxModel
@@ -122,6 +141,7 @@ struct MonteCarloMeta: Codable, Equatable {
         withdrawalRule = try container.decodeIfPresent(MonteCarloWithdrawalRuleMeta.self, forKey: .withdrawalRule)
         minimumWithdrawal = try container.decodeIfPresent(Double.self, forKey: .minimumWithdrawal)
         spendingPhases = try container.decodeIfPresent([MonteCarloSpendingPhaseMeta].self, forKey: .spendingPhases)
+        contributions = try container.decodeIfPresent([MonteCarloContributionMeta].self, forKey: .contributions)
         if container.contains(.inflationMean) {
             inflationMean = try .some(container.decodeIfPresent(Double.self, forKey: .inflationMean))
         } else {
@@ -144,6 +164,7 @@ struct MonteCarloMeta: Codable, Equatable {
         try container.encodeIfPresent(withdrawalRule, forKey: .withdrawalRule)
         try container.encodeIfPresent(minimumWithdrawal, forKey: .minimumWithdrawal)
         try container.encodeIfPresent(spendingPhases, forKey: .spendingPhases)
+        try container.encodeIfPresent(contributions, forKey: .contributions)
         if let wrapped = inflationMean {
             if let value = wrapped {
                 try container.encode(value, forKey: .inflationMean)
@@ -256,6 +277,18 @@ struct MonteCarloSpendingPhase: Equatable {
     var annualWithdrawal: Double = 2_000_000
 }
 
+/// One recurring yearly contribution into a pot; defaults mirror upstream
+/// createMonteCarloContribution.
+struct MonteCarloContribution: Equatable {
+    var id: String
+    var name: String = ""
+    var potId: String
+    var fromAge: Double?
+    var toAge: Double?
+    var annualAmount: Double = 1_000_000
+    var adjustsWithInflation: Bool = true
+}
+
 struct MonteCarloTaxBand: Equatable {
     var id: String
     var from: Double = 0
@@ -270,6 +303,7 @@ struct MonteCarloConfig: Equatable {
     var withdrawalRule = MonteCarloWithdrawalRule()
     var minimumWithdrawal: Double = 0
     var spendingPhases: [MonteCarloSpendingPhase] = [MonteCarloSpendingPhase(id: "phase-1")]
+    var contributions: [MonteCarloContribution] = []
     /// nil = flat withdrawals (upstream's explicit null).
     var inflationMean: Double? = 0.025
     var inflationStdDev: Double = 0.02
@@ -525,6 +559,21 @@ enum MonteCarloEngine {
                 return phase
             }
         }
+        // Income streams aren't simulated here, so a contribution paid out of
+        // one has no income to come from and is left out
+        config.contributions = (meta?.contributions ?? []).enumerated().compactMap { index, contributionMeta in
+            guard contributionMeta.sourceIncomeStreamId == nil else { return nil }
+            var contribution = MonteCarloContribution(
+                id: contributionMeta.id?.isEmpty == false ? contributionMeta.id! : "contribution-\(index + 1)",
+                potId: contributionMeta.potId ?? ""
+            )
+            contribution.name = contributionMeta.name ?? contribution.name
+            contribution.fromAge = contributionMeta.fromAge
+            contribution.toAge = contributionMeta.toAge
+            contribution.annualAmount = contributionMeta.annualAmount ?? contribution.annualAmount
+            contribution.adjustsWithInflation = contributionMeta.adjustsWithInflation ?? contribution.adjustsWithInflation
+            return contribution
+        }
         // Absent = default; explicit null = flat withdrawals
         if let inflationMean = meta?.inflationMean {
             config.inflationMean = inflationMean
@@ -574,11 +623,12 @@ enum MonteCarloEngine {
 
     // MARK: Simulation (upstream runMonteCarloSimulation)
 
-    /// Each year, in each simulation: the withdrawal is taken at the start of
-    /// the year across the pots that have reached their access age; if the
-    /// accessible pots can't cover it the simulation is marked depleted for
-    /// that year; otherwise each pot earns that year's return. Returns are
-    /// nominal - inflation only grows withdrawals.
+    /// Each year, in each simulation: contributions are paid in, then the
+    /// withdrawal is taken at the start of the year across the pots that have
+    /// reached their access age; if the accessible pots can't cover it the
+    /// simulation is marked depleted for that year; otherwise each pot earns
+    /// that year's return. Returns are nominal - inflation only grows
+    /// withdrawals and the contributions set to follow it.
     static func simulate(
         config: MonteCarloConfig,
         seed: UInt32 = defaultSeed,
@@ -815,6 +865,32 @@ enum MonteCarloEngine {
             plannedTodayByYear[year] = amount
         }
 
+        // Planned contributions per year and pot, split into a flat and an
+        // inflation-adjusted part, so a year's deposit is
+        // flat + adjusted * cumulativeInflation. Contributions into unknown
+        // pots (e.g. one that was deleted) are ignored
+        let noDeposits = [Double](repeating: 0, count: potCount)
+        var flatContributionsByYear = [[Double]](repeating: noDeposits, count: horizonYears + 1)
+        var adjustedContributionsByYear = flatContributionsByYear
+        // While deposits are still to come, an empty pot isn't a dead plan
+        var lastContributionYear = 0
+        for contribution in config.contributions {
+            let amount = clamp(contribution.annualAmount, 0, maxAmount)
+            guard amount > 0, let potIndex = pots.firstIndex(where: { $0.id == contribution.potId }) else { continue }
+            for year in 1...horizonYears {
+                let age = config.currentAge + Double(year - 1)
+                if age < contribution.fromAge ?? -.infinity || age > contribution.toAge ?? .infinity {
+                    continue
+                }
+                if contribution.adjustsWithInflation {
+                    adjustedContributionsByYear[year][potIndex] += amount
+                } else {
+                    flatContributionsByYear[year][potIndex] += amount
+                }
+                lastContributionYear = Swift.max(lastContributionYear, year)
+            }
+        }
+
         let deflate = deflateToTodaysMoney && inflationMean != nil
         // Sequence replay runs exactly one scenario per historical start year
         let simulationCount = returnModel == .historicalSequence
@@ -874,6 +950,16 @@ enum MonteCarloEngine {
                     continue
                 }
                 let planned = plannedTodayByYear[year] * cumulativeInflation
+
+                // Contributions land before the withdrawal: new money can fund
+                // this year's spending and earns this year's return. Locked
+                // pots receive them too; access age only gates withdrawals
+                if year <= lastContributionYear {
+                    for potIndex in 0..<potCount {
+                        potBalances[potIndex] += flatContributionsByYear[year][potIndex]
+                            + adjustedContributionsByYear[year][potIndex] * cumulativeInflation
+                    }
+                }
                 var withdrawal: Double
 
                 // Only pots that have reached their access age can fund this
@@ -953,7 +1039,9 @@ enum MonteCarloEngine {
                     accessibleNetCapacity = accessibleTotal - taxForTakes(cumulativeInflation)
                 }
 
-                if accessibleNetCapacity <= netRequired {
+                // A year without spending can't fall short, even with nothing
+                // accessible yet
+                if netRequired > 0, accessibleNetCapacity <= netRequired {
                     fundingShortfall = true
                     // The accessible pots can't cover this year's spending
                     // (locked pots may still hold money)
@@ -1017,8 +1105,11 @@ enum MonteCarloEngine {
                     }
                     if total <= 0 {
                         total = 0
-                        depleted = true
-                        depletionCounts[year] += 1
+                        // This year's deposits have already landed
+                        if year >= lastContributionYear {
+                            depleted = true
+                            depletionCounts[year] += 1
+                        }
                     }
                 }
 
@@ -1046,8 +1137,11 @@ enum MonteCarloEngine {
                     }
                     if total <= 0 {
                         total = 0
-                        depleted = true
-                        depletionCounts[year] += 1
+                        // This year's deposits have already landed
+                        if year >= lastContributionYear {
+                            depleted = true
+                            depletionCounts[year] += 1
+                        }
                     }
                 }
                 let endDeflator = deflate ? 1 / cumulativeInflation : 1
