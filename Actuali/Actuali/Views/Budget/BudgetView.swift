@@ -82,7 +82,7 @@ struct BudgetView: View {
     /// Reorder mode: every category and group shows a drag handle and can be
     /// dragged within or between groups, in either table style.
     @State private var isReordering = false
-    /// How far Clean's header has folded up under the scroll.
+    /// How far the header has folded up under the scroll.
     @State private var collapse = HeaderCollapse()
     @State private var transferContext: BudgetTransferContext?
     @State private var transactionsDestination: CategoryTransactionsDestination?
@@ -338,7 +338,7 @@ struct BudgetView: View {
         let message: String
     }
 
-    /// One group's rows, extracted from the `List` so the body stays within
+    /// One group's rows, extracted from the table so the body stays within
     /// the compiler's type-check budget.
     @ViewBuilder
     private func groupSection(_ group: CategoryGroupSection) -> some View {
@@ -417,20 +417,18 @@ struct BudgetView: View {
         @ViewBuilder rowHeader: () -> some View
     ) -> some View {
         if LiquidGlass.isAvailable {
-            Section {
-                if !hidesHeader {
-                    rowHeader()
-                        .modifier(tracksScrolledPast(id))
-                }
-                rows()
+            if !hidesHeader {
+                rowHeader()
+                    .modifier(tracksScrolledPast(id))
             }
+            rows()
         } else {
             Section { rows() } header: { pinnedHeader() }
         }
     }
 
-    /// One group's rows. Before iOS 26 the List draws the dividers, which start
-    /// under the names, past the status dots.
+    /// One group's rows, with dividers that start past the status dots. Before
+    /// iOS 26 the List draws them.
     private func compactRows<Item: Identifiable>(
         _ items: [Item],
         hasStatusDots: Bool = false,
@@ -447,7 +445,7 @@ struct BudgetView: View {
     }
 
     /// The income group drawn at the bottom of the table, extracted from the
-    /// `List` so the body stays within the compiler's type-check budget.
+    /// table so the body stays within the compiler's type-check budget.
     @ViewBuilder
     private func incomeSection(_ budget: BudgetMonth) -> some View {
         let isCollapsed = collapsedGroups.contains(Self.incomeGroupCollapseID)
@@ -949,7 +947,7 @@ struct BudgetView: View {
                 CollapsingHeader(collapse: collapse, background: backdrop) { collapse in
                     // Reordering needs the room more than Clean's tall header.
                     // Compact's stays, and open: that list doesn't fold it.
-                    if isCompact || !isReordering {
+                    if showsMonth {
                         topPanel(budget, collapse: isReordering ? nil : collapse)
                     }
                     if !isReordering {
@@ -977,8 +975,8 @@ struct BudgetView: View {
         .background(backdrop.ignoresSafeArea())
     }
 
-    /// The scrolling budget table: a ScrollView in Clean style and the plain
-    /// List in Compact.
+    /// The scrolling budget table: a ScrollView, or the plain List in Compact
+    /// before iOS 26.
     @ViewBuilder
     private func budgetTable(_ budget: BudgetMonth) -> some View {
         if isReordering {

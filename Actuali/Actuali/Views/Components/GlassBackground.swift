@@ -134,8 +134,7 @@ extension View {
 }
 
 enum LiquidGlass {
-    /// iOS 26 and later, where the top panels are glass and the system softens
-    /// whatever scrolls beneath them.
+    /// iOS 26 and later, where the top panels are glass.
     nonisolated static var isAvailable: Bool {
         if #available(iOS 26.0, *) {
             true

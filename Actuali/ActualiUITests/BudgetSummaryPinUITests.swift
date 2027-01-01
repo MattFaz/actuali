@@ -1,10 +1,10 @@
 import XCTest
 
 /// The Budget summary bar is pinned outside the scrolling table (GH #155), so
-/// it doesn't move with the table, only folds up in Clean. Any navigation bar
-/// that resizes with the scroll — a large title stretching on overscroll, or
-/// collapsing on scroll-up — therefore slides over it (GH #253). Assert the bar
-/// stays a fixed height.
+/// it only moves when the header folds up. Any navigation bar that resizes with
+/// the scroll — a large title stretching on overscroll, or collapsing on
+/// scroll-up — therefore slides over it (GH #253). Assert the bar stays a fixed
+/// height.
 final class BudgetSummaryPinUITests: XCTestCase {
     @MainActor
     func testUncategorizedBarOffersGroceriesForWholeFoods() {
