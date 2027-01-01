@@ -37,6 +37,23 @@ struct ReportDateRangeTests {
         #expect(e == today)
     }
 
+    @Test(arguments: [true, false])
+    func quartersCoverWholeQuarters(includeCurrent: Bool) {
+        func resolve(_ name: String, earliest: Date) -> (Date, Date) {
+            ReportDateRange.resolve(
+                dateRange: name, dateStatic: false, startDate: nil, endDate: nil,
+                includeCurrent: includeCurrent, earliest: earliest, latest: date(2026, 7, 3),
+                today: today, firstDayOfWeekIdx: 0
+            )
+        }
+        let current = resolve("Current quarter", earliest: date(2024, 1, 1))
+        #expect(current == (date(2026, 7, 1), date(2026, 9, 30)))
+        let previous = resolve("Previous quarter", earliest: date(2024, 1, 1))
+        #expect(previous == (date(2026, 4, 1), date(2026, 6, 30)))
+        let clamped = resolve("Previous quarter", earliest: date(2026, 5, 20))
+        #expect(clamped == (date(2026, 5, 20), date(2026, 6, 30)))
+    }
+
     @Test func lastThreeMonthsIncludingCurrent() {
         let (s, e) = ReportDateRange.resolve(
             dateRange: "Last 3 months", dateStatic: false, startDate: nil, endDate: nil,
