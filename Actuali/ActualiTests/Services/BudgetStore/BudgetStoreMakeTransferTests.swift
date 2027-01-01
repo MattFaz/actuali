@@ -104,9 +104,10 @@ struct BudgetStoreMakeTransferTests {
         alreadyLinked.transferId = "tx-existing"
         #expect(!TransactionBulkEdit.canMakeTransfer(checking, alreadyLinked))
 
-        var transferPayee = card
-        transferPayee.transferAcct = "acct-checking"
-        #expect(!TransactionBulkEdit.canMakeTransfer(checking, transferPayee))
+        // A rule can give an imported row a transfer payee without a partner.
+        var oneLegged = card
+        oneLegged.transferAcct = "acct-checking"
+        #expect(TransactionBulkEdit.canMakeTransfer(checking, oneLegged))
 
         // Split parents are kept out until their child rows can be linked as a unit.
         var splitParent = checking
@@ -161,6 +162,35 @@ struct BudgetStoreMakeTransferTests {
         #expect(target["notes"] == "Payment received")
         #expect(source["imported_description"] == "RAW tx-checking")
         #expect(target["imported_description"] == "RAW tx-card")
+    }
+
+    @Test func linksImportedRowsThatAlreadyCarryATransferPayee() async throws {
+        let (store, database, path) = try await makeFixture()
+        defer { cleanup(path) }
+        var checking = transaction(
+            id: "tx-checking", accountId: "acct-checking", date: 20_261_210,
+            amount: -6703, categoryId: nil, notes: "Payment", cleared: true, reconciled: false
+        )
+        checking.payeeId = "payee-card"
+        var card = transaction(
+            id: "tx-card", accountId: "acct-card", date: 20_261_211,
+            amount: 6703, categoryId: nil, notes: "Payment", cleared: true, reconciled: false
+        )
+        // Points at the wrong account, so linking has to correct it.
+        card.payeeId = "payee-brokerage"
+        try database.insertTransaction(checking)
+        try database.insertTransaction(card)
+
+        #expect(await store.makeTransfer(checking, card))
+
+        let all = try rows(path: path)
+        #expect(all.count == 2)
+        let source = try #require(all.first { $0["id"] as String == checking.id })
+        let target = try #require(all.first { $0["id"] as String == card.id })
+        #expect(source["transferred_id"] == card.id)
+        #expect(target["transferred_id"] == checking.id)
+        #expect(source["description"] == "payee-card")
+        #expect(target["description"] == "payee-checking")
     }
 
     @Test func requiresConfirmationBeforeLinkingReconciledTransactions() async throws {

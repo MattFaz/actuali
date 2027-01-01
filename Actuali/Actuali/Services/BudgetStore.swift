@@ -52,18 +52,15 @@ enum TransactionBulkEdit {
 
     /// Whether two existing, unsplit ledger entries can be linked as a transfer.
     ///
-    /// Split parents and children stay ineligible until the operation can handle
-    /// their related rows as a unit; existing transfer-pair validation also
-    /// treats split parents asymmetrically.
+    /// Only `transferId` marks a row as already linked, as in loot-core's
+    /// `validForTransfer`: a rule can leave an imported row with a transfer
+    /// payee and no partner. Split parents and children stay ineligible until
+    /// the operation can handle their related rows as a unit.
     nonisolated static func canMakeTransfer(_ a: Transaction, _ b: Transaction) -> Bool {
         guard a.id != b.id,
               a.accountId != b.accountId,
-              a.amount != 0,
-              b.amount != 0,
               a.transferId == nil,
               b.transferId == nil,
-              a.transferAcct == nil,
-              b.transferAcct == nil,
               !a.isParent,
               !b.isParent,
               a.parentId == nil,
@@ -73,8 +70,7 @@ enum TransactionBulkEdit {
             return false
         }
 
-        return a.amount.magnitude == b.amount.magnitude
-            && ((a.amount < 0 && b.amount > 0) || (a.amount > 0 && b.amount < 0))
+        return a.amount.magnitude == b.amount.magnitude && (a.amount < 0) != (b.amount < 0)
     }
 
     /// Whether the selected rows require confirmation before a transfer link.
@@ -8250,10 +8246,11 @@ final class BudgetStore: ObservableObject {
         Set(accounts.filter(\.offBudget).map(\.id))
     }
 
-    /// For transfers created or edited in the transaction form, a leg carries
-    /// a category only when its account is on-budget and its partner's is
-    /// off-budget. Linking two existing entries uses the batch-action rule in
-    /// `makeTransfer` instead: mixed-budget pairs preserve both categories.
+    /// Actual's rule: a transfer leg carries a category only when its account
+    /// is on-budget and its partner's is off-budget — money entering or
+    /// leaving the budget. Two on-budget (or two off-budget) accounts never
+    /// do (`clearCategory` in loot-core's transfer.ts). A missing account
+    /// (partner not picked yet) takes none.
     nonisolated static func transferLegTakesCategory(
         leg: String?,
         partner: String?,
@@ -8285,8 +8282,7 @@ final class BudgetStore: ObservableObject {
                 await refreshDataOnly()
                 return false
             }
-            let reconciledCount = [first, second].filter(\.reconciled).count
-            guard reconciledCount == 0 || confirmedReconciled else {
+            guard confirmedReconciled || !TransactionBulkEdit.requiresReconciledConfirmation([first, second]) else {
                 self.error = BudgetStoreError.reconciledTransferNeedsConfirmation.localizedDescription
                 await refreshDataOnly()
                 return false
@@ -8326,17 +8322,19 @@ final class BudgetStore: ObservableObject {
                 (transaction: updatedSecond,
                  changedFields: Self.changedFields(original: second, updated: updatedSecond)),
             ]
-            try await syncClient.updateTransactions(updates)
+            try await withImpactCue(for: [first, second]) {
+                try await syncClient.updateTransactions(updates)
+                await refreshDataOnly()
+            }
+            return true
         } catch {
             self.error = error.localizedDescription
             await refreshDataOnly()
             return false
         }
-        await refreshDataOnly()
-        return true
     }
 
-    /// Re-save an existing transfer: both legs take the new accounts,
+    /// Re-save an existing transfer: both legs take the new accounts, amount,
     /// date, notes and cleared state, with payees remapped to the (possibly
     /// re-targeted) accounts' transfer payees. `original` is whichever leg the
     /// user opened, on the source side when `openedLegIsSource`; its partner

@@ -44,7 +44,6 @@ struct TransactionBulkActionBar: View {
 
     @State private var showingConfirmDelete = false
     @State private var showingConfirmReconciledTransfer = false
-    @State private var pendingTransferSelection: [Transaction] = []
     @State private var showingCategoryPicker = false
     @State private var showingTagPicker = false
     @State private var showingSchedulePicker = false
@@ -149,6 +148,15 @@ struct TransactionBulkActionBar: View {
                 }
             }
         }
+        .confirmationDialog(
+            ReportStrings.text("transactionBulkBar.reconciledTransferConfirmation", locale: locale),
+            isPresented: $showingConfirmReconciledTransfer,
+            titleVisibility: .visible
+        ) {
+            Button(ReportStrings.text("Make Transfer", locale: locale)) {
+                makeTransfer(selectedTransactions, confirmedReconciled: true)
+            }
+        }
     }
 
     private var summaryRow: some View {
@@ -206,7 +214,6 @@ struct TransactionBulkActionBar: View {
                 Button {
                     let selected = selectedTransactions
                     if TransactionBulkEdit.requiresReconciledConfirmation(selected) {
-                        pendingTransferSelection = selected
                         showingConfirmReconciledTransfer = true
                     } else {
                         makeTransfer(selected, confirmedReconciled: false)
@@ -216,15 +223,6 @@ struct TransactionBulkActionBar: View {
                 }
                 .accessibilityLabel(ReportStrings.text("Make Transfer", locale: locale))
                 .accessibilityIdentifier("transactionBulkBar.makeTransfer")
-                .confirmationDialog(
-                    ReportStrings.text("transactionBulkBar.reconciledTransferConfirmation", locale: locale),
-                    isPresented: $showingConfirmReconciledTransfer,
-                    titleVisibility: .visible
-                ) {
-                    Button(ReportStrings.text("Make Transfer", locale: locale)) {
-                        makeTransfer(pendingTransferSelection, confirmedReconciled: true)
-                    }
-                }
             }
 
             if canMergeSelection {
