@@ -17,12 +17,31 @@ extension XCTestCase {
         XCTFail("Control did not update after tapping \(control.label)")
     }
 
+    /// Whether the Quick Add button is a tab: from iOS 27 in a compact window,
+    /// so not on an iPad or an unfolded iPhone Duo. Elsewhere it floats over
+    /// the page.
+    @MainActor
+    func quickAddIsInTabBar(in app: XCUIApplication) -> Bool {
+        if #available(iOS 27.0, *) {
+            app.windows.firstMatch.horizontalSizeClass == .compact
+        } else {
+            false
+        }
+    }
+
+    /// The Quick Add button. As a tab it goes by its label, because iOS drops
+    /// a tab's identifier once a screen is pushed, and not through `tabBars`,
+    /// which leaves out the side bar of a folded iPhone Duo.
+    @MainActor
+    func quickAddButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons[quickAddIsInTabBar(in: app) ? "Add Transaction" : "quickAdd.button"].firstMatch
+    }
+
     /// Tap the Quick Add button on the current page and wait for the entry
-    /// sheet. By identifier: the account detail's "+" has the same label. The
-    /// sheet carries no title, so its close button marks it.
+    /// sheet, which carries no title, so its close button marks it.
     @MainActor
     func openAddTransactionSheet(in app: XCUIApplication) {
-        let addButton = app.buttons["quickAdd.button"]
+        let addButton = quickAddButton(in: app)
         XCTAssertTrue(addButton.waitForExistence(timeout: 10), "Quick Add button not found")
         addButton.tap()
         XCTAssertTrue(app.buttons["addTransaction.close"].waitForExistence(timeout: 10),

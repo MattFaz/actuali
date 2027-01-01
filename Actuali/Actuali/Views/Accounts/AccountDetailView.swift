@@ -31,10 +31,6 @@ struct AccountDetailView: View {
     @State private var searchText = ""
     @State private var isTransactionSearchActive = false
     @FocusState private var isTransactionSearchFocused: Bool
-    /// Drive the sheet with Quick Add's zoom source. With a separate presentation
-    /// flag, the sheet could build before the source reached it.
-    @Namespace private var addTransactionNamespace
-    @State private var addTransactionSource: AddTransactionSource?
     @State private var showingReconcile = false
     @State private var showingStatementReconcile = false
     @State private var reconciliationTarget: Int?
@@ -239,13 +235,6 @@ struct AccountDetailView: View {
 
     private func reloadNote() async {
         note = await budgetStore.fetchNote(id: EntityNote.accountNoteId(account.id))
-    }
-
-    /// Fire the category-funding automation only for a newly-created manual
-    /// standard expense. The callback carries the exact saved row id, so
-    /// backdated entries and transactions in other accounts cannot be mixed up.
-    private func handleManualTransactionSaved(_ savedTransactionId: String?) {
-        CategoryFundingAutomation.processIfNeeded(savedTransactionId, using: budgetStore)
     }
 
     /// The account's note (GH #198), presented exactly as a category's is (see
@@ -985,7 +974,7 @@ struct AccountDetailView: View {
 
     @ToolbarContentBuilder
     private var accountToolbarContent: some ToolbarContent {
-        // No + up here: the floating button opens the same sheet, and three
+        // No + up here: Quick Add opens the form for this account, and three
         // buttons beside a long account name made iOS drop the menu.
         if isSelecting {
             ToolbarItem(placement: .topBarTrailing) {
@@ -1128,7 +1117,7 @@ struct AccountDetailView: View {
         .readableWidth()
         // Before the sheets below, not after them: a sheet takes on the
         // refresh action of the view it is attached to, and then a swipe down
-        // on the add or edit form refreshes instead of closing it.
+        // on the edit form refreshes instead of closing it.
         .refreshable {
             await budgetStore.sync()
             // Not every sync bumps dataVersion (no database, a budget switch
@@ -1138,10 +1127,7 @@ struct AccountDetailView: View {
         }
         // Adds to this account. Selecting hides the tab bar and puts the bulk
         // action bar at the bottom, where the button would sit on it.
-        .quickAddButton(isVisible: !isSelecting && !account.closed) { sourceID in
-            addTransactionSource = AddTransactionSource(id: sourceID)
-        }
-        .environment(\.quickAddNamespace, addTransactionNamespace)
+        .quickAddButton(isVisible: !isSelecting && !account.closed, accountID: account.id)
         .navigationTitle(account.name)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: account.id) {
@@ -1274,14 +1260,6 @@ struct AccountDetailView: View {
         } message: {
             Text(unlinkErrorMessage ?? "")
         }
-        .sheet(item: $addTransactionSource) { source in
-            AddTransactionView(
-                accountId: account.id,
-                onSaved: handleManualTransactionSaved
-            )
-            .environmentObject(budgetStore)
-            .addTransactionZoom(from: source.id, in: addTransactionNamespace)
-        }
         .sheet(item: $editingTransaction) { transaction in
             AddTransactionView(editing: transaction)
                 .environmentObject(budgetStore)
@@ -1335,10 +1313,6 @@ struct AccountDetailView: View {
         }
         .task { await budgetStore.loadSchedules() }
     }
-}
-
-private struct AddTransactionSource: Identifiable {
-    let id: UUID
 }
 
 #Preview {

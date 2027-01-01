@@ -1,8 +1,9 @@
 import XCTest
 
-/// The round + that replaced the Add tab (#350): it floats over Budget,
-/// Accounts, Reports and the transaction screens, opens the entry form as a
-/// sheet (on an account's own screen, for that account).
+/// The round + that replaced the Add tab (#350): it opens the entry form as a
+/// sheet (on an account's own screen, for that account). On iOS 27 it sits
+/// beside a phone's tab bar; before that it floats over Budget, Accounts,
+/// Reports and the transaction screens.
 final class QuickAddButtonUITests: XCTestCase {
     @MainActor
     private func launch(initialTab: Int, arguments: [String] = []) -> XCUIApplication {
@@ -29,9 +30,9 @@ final class QuickAddButtonUITests: XCTestCase {
     }
 
     @MainActor
-    func testButtonShowsOnBudgetAccountsAndReportsButNotMore() {
+    func testButtonShowsOnEveryTabBesideTheTabBar() {
         let app = launch(initialTab: 0)
-        let addButton = app.buttons["quickAdd.button"]
+        let addButton = quickAddButton(in: app)
 
         for tab in ["Accounts", "Budget", "Reports"] {
             app.tabBars.buttons[tab].tap()
@@ -39,7 +40,14 @@ final class QuickAddButtonUITests: XCTestCase {
         }
 
         app.tabBars.buttons["More"].tap()
-        XCTAssertTrue(addButton.waitForNonExistence(timeout: 10), "Quick Add button showing on More")
+        if quickAddIsInTabBar(in: app) {
+            XCTAssertTrue(addButton.waitForExistence(timeout: 10), "no Quick Add button on More")
+            let more = app.tabBars.buttons["More"].frame
+            XCTAssertGreaterThanOrEqual(addButton.frame.minX, more.maxX, "the button isn't right of the tabs")
+            XCTAssertEqual(addButton.frame.midY, more.midY, accuracy: 10, "the button isn't level with the tabs")
+        } else {
+            XCTAssertTrue(addButton.waitForNonExistence(timeout: 10), "Quick Add button showing on More")
+        }
     }
 
     @MainActor
@@ -67,7 +75,10 @@ final class QuickAddButtonUITests: XCTestCase {
 
     @MainActor
     func testOnAnAccountTheButtonOpensTheFormForThatAccount() {
-        let app = launch(initialTab: 0)
+        let app = launch(initialTab: 0, arguments: [
+            "-llm.enabled", "YES", "-llm.provider", "openAICompatible",
+            "-llm.custom.baseURL", "https://example.invalid/v1", "-llm.model.openAICompatible", "test-model",
+        ])
 
         // Demo data sets no default account, so a form that ignored the screen
         // would open on the first open account, Chase Checking.
@@ -82,6 +93,28 @@ final class QuickAddButtonUITests: XCTestCase {
         XCTAssertTrue(account.waitForExistence(timeout: 10), "the form has no account row")
         XCTAssertTrue(account.label.contains("Ally Savings"),
                       "the form should open on the account Quick Add was tapped in, not \(account.label)")
+        XCTAssertTrue(app.buttons["addTransaction.importFromPhotos"].waitForExistence(timeout: 10),
+                      "the form for an account doesn't offer Add from Photos")
+
+        // The + is a tab on iOS 27, but it must not act like one.
+        app.buttons["addTransaction.close"].tap()
+        XCTAssertTrue(account.waitForNonExistence(timeout: 10), "the form did not close")
+        XCTAssertTrue(app.buttons["Accounts"].firstMatch.isSelected, "adding left the Accounts tab")
+        XCTAssertTrue(app.navigationBars["Ally Savings"].exists, "adding left the account's screen")
+
+        openAddTransactionSheet(in: app)
+        XCTAssertTrue(account.waitForExistence(timeout: 10), "the form has no account row")
+        XCTAssertTrue(account.label.contains("Ally Savings"),
+                      "the second time the form should open on the same account, not \(account.label)")
+        app.buttons["addTransaction.close"].tap()
+        XCTAssertTrue(account.waitForNonExistence(timeout: 10), "the form did not close")
+
+        // The account's screen is still open behind Budget, but not showing.
+        app.buttons["Budget"].firstMatch.tap()
+        openAddTransactionSheet(in: app)
+        XCTAssertTrue(account.waitForExistence(timeout: 10), "the form has no account row")
+        XCTAssertTrue(account.label.contains("Chase Checking"),
+                      "on Budget the form should open on the default account, not \(account.label)")
     }
 
     /// Command-N opens the same form from a hardware keyboard (#350).
@@ -172,11 +205,11 @@ final class QuickAddButtonUITests: XCTestCase {
         XCTAssertTrue(allAccounts.waitForExistence(timeout: 20), "Accounts did not open")
         allAccounts.tap()
         XCTAssertTrue(app.navigationBars["All Accounts"].waitForExistence(timeout: 10), "All Accounts did not open")
-        XCTAssertTrue(app.buttons["quickAdd.button"].waitForExistence(timeout: 10),
+        XCTAssertTrue(quickAddButton(in: app).waitForExistence(timeout: 10),
                       "no Quick Add button on All Accounts")
 
         app.buttons["transactions.selectionMode"].tap()
-        XCTAssertTrue(app.buttons["quickAdd.button"].waitForNonExistence(timeout: 10),
+        XCTAssertTrue(quickAddButton(in: app).waitForNonExistence(timeout: 10),
                       "the button stays up while transactions are being selected")
     }
 
@@ -187,7 +220,7 @@ final class QuickAddButtonUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.buttons["accounts.topBox"].waitForExistence(timeout: 20), "Accounts did not open")
-        XCTAssertTrue(app.buttons["quickAdd.button"].waitForExistence(timeout: 10),
+        XCTAssertTrue(quickAddButton(in: app).waitForExistence(timeout: 10),
                       "the old Display preference hid Quick Add")
     }
 }

@@ -2,21 +2,23 @@ import SwiftUI
 
 extension View {
     /// Floats the round "+" over the bottom-right corner (just above the tab
-    /// bar inside a tab) and leaves scroll content room to clear it. Apply it
-    /// to a screen's own content, inside its navigation container, so screens
-    /// pushed on top don't inherit it.
+    /// bar inside a tab) and leaves scroll content room to clear it. Where the
+    /// tab bar has a "+" of its own (`quickAddIsInTabBar`) it draws nothing and
+    /// only tells that one which account is showing. Apply it to a screen's own
+    /// content, inside its navigation container, so screens pushed on top don't
+    /// inherit it.
     ///
-    /// Without an `action` it opens the form for the default account. A screen
-    /// that stands for one account passes its own, to add to that account; it
-    /// gets the button's zoom source ID for `addTransactionZoom(from:in:)`.
+    /// It opens the form for the default account. A screen that stands for one
+    /// account passes its `accountID`, to add to that account.
     /// `isVisible` hides the button without rebuilding the page underneath.
-    func quickAddButton(isVisible: Bool = true, action: ((UUID) -> Void)? = nil) -> some View {
-        modifier(QuickAddButtonModifier(isVisible: isVisible, action: action))
+    func quickAddButton(isVisible: Bool = true, accountID: String? = nil) -> some View {
+        modifier(QuickAddButtonModifier(isVisible: isVisible, accountID: accountID))
     }
 
     /// Zooms an add sheet out of the "+" that opened it, and back into it on
-    /// dismiss. Without a source (a Home Screen quick action, a widget link,
-    /// Command-N) the sheet keeps the system's own presentation.
+    /// dismiss. Without a source (the "+" in the tab bar, a Home Screen quick
+    /// action, a widget link, Command-N) the sheet keeps the system's own
+    /// presentation.
     @ViewBuilder
     func addTransactionZoom(from sourceID: UUID?, in namespace: Namespace.ID) -> some View {
         if let sourceID {
@@ -31,20 +33,32 @@ extension EnvironmentValues {
     /// The namespace a Quick Add button marks itself in as a zoom source. Set
     /// by whoever presents the sheet the button opens.
     @Entry var quickAddNamespace: Namespace.ID?
+
+    /// Whether the "+" sits beside the tab bar instead of floating over the
+    /// page. `MainTabView` decides.
+    @Entry var quickAddIsInTabBar = false
 }
 
 private struct QuickAddButtonModifier: ViewModifier {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.quickAddNamespace) private var namespace
+    @Environment(\.quickAddIsInTabBar) private var isInTabBar
     /// Each button is its own zoom source: TabView keeps every tab's button
-    /// alive, and a pushed page's button sits over its parent's.
+    /// alive, and a pushed page's button sits over its parent's. It also tells
+    /// the screens apart for `NotificationRouter.showAccount`.
     @State private var sourceID = UUID()
+    @State private var isOnScreen = false
     let isVisible: Bool
-    let action: ((UUID) -> Void)?
+    let accountID: String?
 
     /// The form needs an open account.
     private var isShown: Bool {
-        isVisible && budgetStore.accounts.contains { !$0.closed }
+        !isInTabBar && isVisible && budgetStore.accounts.contains { !$0.closed }
+    }
+
+    /// The account the "+" adds to here, if it is this screen's.
+    private var addsToAccountID: String? {
+        isVisible ? accountID : nil
     }
 
     func body(content: Content) -> some View {
@@ -56,19 +70,30 @@ private struct QuickAddButtonModifier: ViewModifier {
             .safeAreaPadding(.bottom, isShown ? QuickAddButton.clearance : 0)
             .overlay(alignment: .bottomTrailing) {
                 if isShown {
-                    QuickAddButton { (action ?? Self.openSharedSheet)(sourceID) }
-                        .zoomSource(id: sourceID, in: namespace)
-                        .padding(QuickAddButton.margin)
-                        // A search keyboard covers the button rather than
-                        // pushing it up over the results.
-                        .ignoresSafeArea(.keyboard)
+                    QuickAddButton {
+                        NotificationRouter.shared.addTransaction(accountID: accountID, sourceID: sourceID)
+                    }
+                    .zoomSource(id: sourceID, in: namespace)
+                    .padding(QuickAddButton.margin)
+                    // A search keyboard covers the button rather than
+                    // pushing it up over the results.
+                    .ignoresSafeArea(.keyboard)
                 }
             }
-    }
-
-    private static func openSharedSheet(from sourceID: UUID) {
-        NotificationRouter.shared.addTransactionSourceID = sourceID
-        NotificationRouter.shared.pendingAddTransaction = true
+            .onAppear {
+                isOnScreen = true
+                NotificationRouter.shared.showAccount(addsToAccountID, on: sourceID)
+            }
+            .onChange(of: addsToAccountID) { _, id in
+                // Behind another tab a sync can still close or reopen the account.
+                if isOnScreen {
+                    NotificationRouter.shared.showAccount(id, on: sourceID)
+                }
+            }
+            .onDisappear {
+                isOnScreen = false
+                NotificationRouter.shared.showAccount(nil, on: sourceID)
+            }
     }
 }
 

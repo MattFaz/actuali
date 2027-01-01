@@ -60,8 +60,36 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
     @Published var pendingAddTransaction = false
 
     /// The Quick Add button that set `pendingAddTransaction`, for the sheet
-    /// to zoom out of. Nil for the ways in that have no button.
+    /// to zoom out of. Nil for the ways in that have nothing to zoom out of.
     var addTransactionSourceID: UUID?
+
+    /// The account the add-transaction sheet opens for. Nil for the default one.
+    var addTransactionAccountID: String?
+
+    /// The account whose screen is showing, for the + in the tab bar.
+    var shownAccountID: String? {
+        shownAccount?.id
+    }
+
+    private var shownAccount: (id: String, screen: UUID)?
+
+    /// Called by an account's `screen` with its account, or with nil once it
+    /// is gone. The next screen can come before that, even for the same
+    /// account, so a screen only clears what it set itself.
+    func showAccount(_ id: String?, on screen: UUID) {
+        if let id {
+            shownAccount = (id, screen)
+        } else if shownAccount?.screen == screen {
+            shownAccount = nil
+        }
+    }
+
+    /// Opens the add-transaction sheet for a Quick Add button.
+    func addTransaction(accountID: String?, sourceID: UUID? = nil) {
+        addTransactionAccountID = accountID
+        addTransactionSourceID = sourceID
+        pendingAddTransaction = true
+    }
 
     /// From a tapped new-transaction notification.
     @Published var destination: NotificationDestination?

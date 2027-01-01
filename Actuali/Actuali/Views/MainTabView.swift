@@ -5,6 +5,7 @@ struct MainTabView: View {
     @StateObject private var notificationRouter = NotificationRouter.shared
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.isWideLayout) private var isWideLayout
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Namespace private var quickAddNamespace
 
     private static func initialTab() -> Int {
@@ -71,12 +72,14 @@ struct MainTabView: View {
         // page so it opens from any tab.
         .sheet(isPresented: $notificationRouter.pendingAddTransaction, onDismiss: {
             notificationRouter.addTransactionSourceID = nil
+            notificationRouter.addTransactionAccountID = nil
         }) {
-            AddTransactionSheet()
+            AddTransactionSheet(accountID: notificationRouter.addTransactionAccountID)
                 .addTransactionZoom(from: notificationRouter.addTransactionSourceID, in: quickAddNamespace)
         }
         .environment(\.quickAddNamespace, quickAddNamespace)
-        // Here rather than on the Quick Add button, which isn't on More.
+        .environment(\.quickAddIsInTabBar, addTabRole != nil)
+        // Here rather than on the Quick Add button, which isn't on every screen.
         // Invisible, like the form's Command-Return.
         .background {
             Button {
@@ -105,11 +108,42 @@ struct MainTabView: View {
             .first(where: \.isKeyWindow)?.rootViewController?.presentedViewController != nil
     }
 
+    /// Not one of the places the other tabs go to: picking it opens the form.
+    private static let addTab = 2
+
+    /// The role that sets the + apart, right of a phone's tab bar. Nil leaves
+    /// the button floating over the page: before iOS 27 only a search tab goes
+    /// there, and a regular-width window has no tab bar at the bottom.
+    private var addTabRole: TabRole? {
+        // SwiftUI 8 is the iOS 27 SDK, see `MoreToolbarMenu`.
+        #if canImport(SwiftUI, _version: 8)
+        if #available(iOS 27.0, *), horizontalSizeClass == .compact {
+            return .prominent
+        }
+        #endif
+        return nil
+    }
+
+    /// Opens the form for the + instead of going to its empty page. The tab bar
+    /// goes there by itself, until the next redraw puts it back on `selectedTab`.
+    /// Opening the sheet from here is what causes that redraw.
+    private var selection: Binding<Int> {
+        Binding {
+            selectedTab
+        } set: { tab in
+            if tab == Self.addTab {
+                notificationRouter.addTransaction(accountID: notificationRouter.shownAccountID)
+            } else {
+                selectedTab = tab
+            }
+        }
+    }
+
     /// The `Tab` value API rather than `tabItem`: `sidebarAdaptable` above only
     /// takes effect for tabs declared this way. Renders identically to the
     /// `tabItem` form in compact width.
     private var tabs: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: selection) {
             Tab(value: 1) {
                 BudgetView()
             } label: {
@@ -127,8 +161,8 @@ struct MainTabView: View {
                 Label("Accounts", systemImage: "building.columns")
             }
 
-            // Tag 2 was the Add tab. The others keep their numbers, which the
-            // `-initialTab` launch argument and StartTab.tabTag rely on.
+            // Tag 2 is the + below. The `-initialTab` launch argument and
+            // StartTab.tabTag rely on these numbers.
             Tab(value: 3) {
                 ReportsTabView()
             } label: {
@@ -140,12 +174,24 @@ struct MainTabView: View {
             } label: {
                 Label("More", systemImage: "ellipsis")
             }
+
+            // Also without an open account, unlike the floating button: the bar
+            // would change width when the accounts load at launch.
+            if let addTabRole {
+                Tab(value: Self.addTab, role: addTabRole) {
+                    Color.clear
+                } label: {
+                    Label("Add Transaction", systemImage: "plus")
+                }
+            }
         }
     }
 }
 
-/// The add-transaction form for the default account, else the first open one.
+/// The add-transaction form for the given account, else the default one, else
+/// the first open one.
 struct AddTransactionSheet: View {
+    let accountID: String?
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var budgetStore: BudgetStore
     @State private var showingDefaultAccountAlert = false
@@ -159,13 +205,16 @@ struct AddTransactionSheet: View {
     }
 
     var body: some View {
+        let givenAccount = accountID.flatMap { id in
+            budgetStore.accounts.first { $0.id == id && !$0.closed }
+        }
         let configuredId = budgetStore.defaultAccountId
         let validDefaultAccount = configuredId.flatMap { id in
             budgetStore.accounts.first { $0.id == id && !$0.closed }
         }
         let fallbackAccount = budgetStore.accounts.first { !$0.closed }
 
-        if let account = validDefaultAccount ?? fallbackAccount {
+        if let account = givenAccount ?? validDefaultAccount ?? fallbackAccount {
             AddTransactionView(
                 accountId: account.id,
                 onSaved: handleManualTransactionSaved,
@@ -182,12 +231,8 @@ struct AddTransactionSheet: View {
                     ReceiptImportView(provider: photoProvider) { dismiss() }
                 }
             }
-            // A tab-root Form carries the side bar's inset itself. The same view
-            // presented as a sheet must not: a sheet stops short of the bar but
-            // would inherit it.
-            .clearOfSideBar()
             .onAppear {
-                if configuredId != nil, validDefaultAccount == nil {
+                if givenAccount == nil, configuredId != nil, validDefaultAccount == nil {
                     budgetStore.defaultAccountId = nil
                     showingDefaultAccountAlert = true
                 }
@@ -198,8 +243,8 @@ struct AddTransactionSheet: View {
                 Text(String(localized: "Your default account is no longer available. Please configure a new default in More → Transactions & Automation."))
             }
         } else {
-            // Reached from the quick action or the widget link; the Quick Add
-            // button is hidden without an open account.
+            // Reached from the tab bar's +, the quick action or the widget link;
+            // the floating button is hidden without an open account.
             ContentUnavailableView {
                 Label("No Accounts", systemImage: "building.columns")
             } description: {
