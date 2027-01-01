@@ -13,11 +13,7 @@ struct ContentView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @StateObject private var notificationRouter = NotificationRouter.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @AppStorage(
-        AddTransactionControlRequest.pendingKey,
-        store: AddTransactionControlRequest.sharedDefaults
-    )
-    private var addTransactionControlRequested = false
+    @AppStorage(AddTransactionControlIntent.requestedKey) private var addTransactionControlRequested = false
 
     /// What the window measures, read once per layout pass: width and horizontal
     /// insets together, so a fold resizes the layout in one go.

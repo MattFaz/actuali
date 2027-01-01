@@ -42,7 +42,7 @@ struct QuickAddTransactionWidgetView: View {
     var body: some View {
         ZStack {
             AccessoryWidgetBackground()
-            Image("actuali.add")
+            Image("actuali.add", label: Text("Add Transaction"))
                 .font(.title3)
         }
         .containerBackground(.fill.tertiary, for: .widget)
