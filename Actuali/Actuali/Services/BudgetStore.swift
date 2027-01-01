@@ -4473,7 +4473,8 @@ final class BudgetStore: ObservableObject {
                 : try await openedDb.fetchBudgetMonth(month: currentMonth)
             // A failed comparison read only drops the comparison, not the load.
             let fetchedWidgetMonthToDate = try? await Self.monthToDateSpending(
-                in: openedDb, categoryIds: fetchedWidgetBudgetMonth.categoryBudgets.map(\.categoryId), now: Date()
+                in: openedDb, categoryIds: fetchedWidgetBudgetMonth.categoryBudgets.map(\.categoryId), now: Date(),
+                months: spendingMonths(budget: fetchedBudgetMonths), budgetMonths: fetchedBudgetMonths
             )
             #if DEBUG
             await budgetMonthsFetchedForTesting?()
@@ -4922,7 +4923,8 @@ final class BudgetStore: ObservableObject {
             }
             // A failed comparison read only drops the comparison, not the refresh.
             let fetchedWidgetMonthToDate = try? await Self.monthToDateSpending(
-                in: database, categoryIds: fetchedWidgetBudgetMonth.categoryBudgets.map(\.categoryId), now: Date()
+                in: database, categoryIds: fetchedWidgetBudgetMonth.categoryBudgets.map(\.categoryId), now: Date(),
+                months: spendingMonths(budget: fetchedBudgetMonths), budgetMonths: fetchedBudgetMonths
             )
             // Re-read here as well as on load: a sync can bring in a changed
             // upcoming window, and the status badges below are computed from it.
@@ -12206,25 +12208,65 @@ final class BudgetStore: ObservableObject {
     nonisolated static func monthToDateSpending(
         in database: BudgetDatabase,
         categoryIds: [String],
-        now: Date
+        now: Date,
+        months: BudgetMonths = .calendar,
+        budgetMonths: BudgetMonths? = nil
     ) async throws -> MonthToDateSpending {
         let visible = Set(categoryIds)
-        func spent(in month: String, through day: DayDate) async throws -> [String: Int] {
+        let today = DayDate.today(now: now)
+        func spent(in month: String, through day: DayDate, months: BudgetMonths) async throws -> [String: Int] {
             // The grouped read covers every category; keep the visible ones.
-            try await database.spentByCategory(month: month, through: day.yyyymmdd)
+            try await database.spentByCategory(month: month, through: day.yyyymmdd, months: months)
                 .filter { visible.contains($0.key) }
         }
-        let months = try await database.fetchBudgetMonths()
-        let today = DayDate.today(now: now)
-        let month = months.monthKey(of: today.yyyymmdd)
+        let month = months.currentMonth(now)
         let lastMonth = BudgetMonthMath.prevMonth(month)
-        let thisMonth = try await spent(in: month, through: today)
-        guard let period = months.period(month), let lastPeriod = months.period(lastMonth) else {
-            return MonthToDateSpending(thisMonth: thisMonth, lastMonth: [:])
+        let thisMonth = try await spent(in: month, through: today, months: months)
+        var budgetTotal: Int?
+        if let budgetMonths, budgetMonths != months {
+            budgetTotal = try await spent(in: budgetMonths.currentMonth(now), through: today, months: budgetMonths).values.reduce(0, +)
         }
-        // As many days into last month as today is into this one.
-        let sameDay = min(lastPeriod.lowerBound.adding(days: period.lowerBound.days(until: today)), lastPeriod.upperBound)
-        return try await MonthToDateSpending(thisMonth: thisMonth, lastMonth: spent(in: lastMonth, through: sameDay))
+        guard let period = months.period(month), let lastPeriod = months.period(lastMonth) else {
+            return MonthToDateSpending(thisMonth: thisMonth, lastMonth: [:], budgetMonth: budgetTotal)
+        }
+        // As many days in; the month's end stops it in a shorter month.
+        let sameDay = lastPeriod.lowerBound.adding(days: period.lowerBound.days(until: today))
+        return try await MonthToDateSpending(
+            thisMonth: thisMonth, lastMonth: spent(in: lastMonth, through: sameDay, months: months), budgetMonth: budgetTotal
+        )
+    }
+
+    /// The months the spending widgets count: the budget's when it follows the month start day, else the
+    /// reports'.
+    var spendingMonths: BudgetMonths {
+        spendingMonths(budget: budgetMonths)
+    }
+
+    private func spendingMonths(budget: BudgetMonths) -> BudgetMonths {
+        budget.followsMonthStart ? budget : BudgetMonths(reportRule: monthStartRule)
+    }
+
+    /// Applies a month start changed in Settings without waiting for the next refresh.
+    func monthStartRuleChanged() async {
+        if budgetMonths.followsMonthStart {
+            await reconcileSyncedAppearance()
+        } else {
+            await refreshWidgetSpending()
+        }
+    }
+
+    /// Counts the spending widgets again for a new month start.
+    private func refreshWidgetSpending() async {
+        guard let database, let month = widgetBudgetMonth, !budgetMonths.followsMonthStart else { return }
+        let months = spendingMonths
+        let spending = try? await Self.monthToDateSpending(
+            in: database, categoryIds: month.categoryBudgets.map(\.categoryId), now: Date(),
+            months: months, budgetMonths: budgetMonths
+        )
+        // A later change or refresh counts for itself.
+        guard self.database === database, months == spendingMonths else { return }
+        widgetMonthToDateSpending = spending
+        publishWidgetSnapshot()
     }
 
     /// The budget month today counts in.
@@ -12383,6 +12425,9 @@ extension BudgetStore {
             try await syncClient.setPreference(key: SyncedSettings.prefix + key, value: value)
         }
         UserDefaults.standard.set(plan.base, forKey: baseKey)
+        if plan.apply[SyncedSettings.monthStart] != nil {
+            await refreshWidgetSpending()
+        }
         // A start day written above moves the months of a budget that follows it.
         if plan.write[SyncedSettings.monthStart] != nil, budgetMonths.followsMonthStart {
             await refreshDataOnly()

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Reporting periods, synced per budget apart from the holidays (`syncedValue`), using the same UTC day boundaries as transaction dates.
-struct MonthStartRule: Codable, Equatable, Sendable {
+struct MonthStartRule: Codable, Hashable, Sendable {
     enum Adjustment: String, Codable, CaseIterable, Sendable {
         case none
         case previousWorkingDay

@@ -44,6 +44,13 @@ struct BudgetMonthsTests {
         }
     }
 
+    /// Weekend days and holidays alone move no month, so the widgets must not see a different one.
+    @Test func aReportRuleOnCalendarMonthsIsTheCalendar() {
+        let rule = MonthStartRule(weekendDays: [6, 7], holidays: [DayDate(year: 2026, month: 12, day: 25).utcDate])
+        #expect(BudgetMonths(reportRule: rule) == .calendar)
+        #expect(BudgetMonths(reportRule: MonthStartRule(day: 25)) != .calendar)
+    }
+
     /// Every day must land in exactly one month, or spending would be lost or counted twice.
     @Test func everyDayBelongsToTheOneMonthWhoseDatesHoldIt() {
         for day in 1...31 {

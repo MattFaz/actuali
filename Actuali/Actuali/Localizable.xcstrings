@@ -20989,6 +20989,52 @@
         }
       }
     },
+    "Changes are relative to %@. Transfers and off-budget accounts are excluded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleich mit %@. Umbuchungen und Konten außerhalb des Budgets sind ausgeschlossen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes are relative to %@. Transfers and off-budget accounts are excluded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En comparación con %@. Se excluyen las transferencias y las cuentas fuera del presupuesto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par rapport à %@. Les virements et les comptes hors budget sont exclus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rispetto a %@. Sono esclusi i trasferimenti e i conti fuori budget."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergeleken met %@. Overboekingen en rekeningen buiten het budget zijn uitgesloten."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em comparação com %@. Transferências e contas fora do orçamento são excluídas."
+          }
+        }
+      }
+    },
     "Category Names" : {
       "localizations" : {
         "de" : {
@@ -25214,48 +25260,48 @@
         }
       }
     },
-    "These dates apply to monthly report ranges. The start day, working day adjustment and weekend days sync with this budget." : {
+    "These dates apply to monthly report ranges and the spending widgets. The start day, working day adjustment and weekend days sync with this budget." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Daten gelten für monatliche Berichtszeiträume. Starttag, Arbeitstag-Anpassung und Wochenendtage werden mit diesem Budget synchronisiert."
+            "value" : "Diese Daten gelten für monatliche Berichtszeiträume und die Ausgaben-Widgets. Starttag, Arbeitstag-Anpassung und Wochenendtage werden mit diesem Budget synchronisiert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These dates apply to monthly report ranges. The start day, working day adjustment and weekend days sync with this budget."
+            "value" : "These dates apply to monthly report ranges and the spending widgets. The start day, working day adjustment and weekend days sync with this budget."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Estas fechas se aplican a los periodos de los informes mensuales. El día de inicio, el ajuste a día laborable y los días de fin de semana se sincronizan con este presupuesto."
+            "value" : "Estas fechas se aplican a los periodos de los informes mensuales y a los widgets de gastos. El día de inicio, el ajuste a día laborable y los días de fin de semana se sincronizan con este presupuesto."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ces dates s’appliquent aux périodes des rapports mensuels. Le jour de début, l’ajustement au jour ouvré et les jours de week-end sont synchronisés avec ce budget."
+            "value" : "Ces dates s’appliquent aux périodes des rapports mensuels et aux widgets de dépenses. Le jour de début, l’ajustement au jour ouvré et les jours de week-end sont synchronisés avec ce budget."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Queste date si applicano ai periodi dei report mensili. Il giorno di inizio, l’adattamento al giorno lavorativo e i giorni del fine settimana si sincronizzano con questo budget."
+            "value" : "Queste date si applicano ai periodi dei report mensili e ai widget delle spese. Il giorno di inizio, l’adattamento al giorno lavorativo e i giorni del fine settimana si sincronizzano con questo budget."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deze datums gelden voor maandelijkse rapportperioden. De startdag, de werkdagaanpassing en de weekenddagen worden met dit budget gesynchroniseerd."
+            "value" : "Deze datums gelden voor maandelijkse rapportperioden en de uitgavenwidgets. De startdag, de werkdagaanpassing en de weekenddagen worden met dit budget gesynchroniseerd."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Essas datas se aplicam aos períodos dos relatórios mensais. O dia de início, o ajuste de dia útil e os dias de fim de semana são sincronizados com este orçamento."
+            "value" : "Essas datas se aplicam aos períodos dos relatórios mensais e aos widgets de gastos. O dia de início, o ajuste de dia útil e os dias de fim de semana são sincronizados com este orçamento."
           }
         }
       }
