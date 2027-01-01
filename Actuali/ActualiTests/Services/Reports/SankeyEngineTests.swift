@@ -556,6 +556,31 @@ struct SankeyEngineTests {
         #expect(data.nodes.map(\.key).contains("to_budget_category__HIDDEN"))
     }
 
+    /// Today is Jan 15, so with day 25 the month under way is December: Dec 25 - Jan 24.
+    @Test func budgetedModeFollowsABudgetThatStartsOnPayday() {
+        let payday = BudgetMonths(
+            followsMonthStart: "true", monthStart: #"{"day":25,"adjustment":"none","weekend":["sat","sun"]}"#
+        )
+        let transactions = [
+            tx(date: 20_231_224, amount: 1, category: "c_salary"), tx(date: 20_231_225, amount: 20, category: "c_salary"),
+            tx(date: 20_240_124, amount: 300, category: "c_salary"), tx(date: 20_240_125, amount: 4000, category: "c_salary"),
+        ]
+        let budget = SankeyBudgetInput(entries: [
+            .init(month: 202_312, categoryId: "c_groceries", amountCents: 50), .init(month: 202_401, categoryId: "c_groceries", amountCents: 60),
+        ])
+        func compute(_ mode: String) -> SankeyData {
+            SankeyEngine.compute(
+                meta: meta(mode: mode), transactions: transactions, categoryGroups: groups, budget: budget,
+                today: asOf, budgetMonths: payday, context: context, locale: englishLocale
+            )
+        }
+        let budgeted = compute("budgeted")
+        #expect(linkValue(budgeted, from: "c_salary", to: "available_income") == 320)
+        #expect(linkValue(budgeted, from: "g_food", to: "c_groceries") == 50)
+        // Transaction mode isn't a budget report: January is Jan 1 - 31.
+        #expect(compute("transactions").links.map(\.value).max() == 4300)
+    }
+
     @Test func budgetedMonthLabelsUseGregorianYear() {
         let budget = SankeyBudgetInput(fromPreviousMonthCents: 1)
         let data = SankeyEngine.compute(

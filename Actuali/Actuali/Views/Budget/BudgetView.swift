@@ -187,7 +187,7 @@ struct BudgetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { budgetToolbar }
             .onAppear {
-                selectedMonth = budgetStore.lastViewedBudgetMonth ?? selectedMonth
+                selectedMonth = budgetStore.lastViewedBudgetMonth ?? budgetStore.currentMonthString()
             }
             .onChange(of: budgetStore.currentBudgetId) { _, _ in
                 // The last file's note for the same month string isn't this
@@ -200,7 +200,11 @@ struct BudgetView: View {
                 selectedMonth = budgetStore.lastViewedBudgetMonth ?? budgetStore.currentMonthString()
             }
             .onChange(of: selectedMonth) { _, newMonth in
-                budgetStore.lastViewedBudgetMonth = newMonth
+                // Landing on the current month is not a choice to remember: it
+                // would keep the tab there after the next month starts.
+                if budgetStore.lastViewedBudgetMonth != nil || newMonth != budgetStore.currentMonthString() {
+                    budgetStore.lastViewedBudgetMonth = newMonth
+                }
                 Task {
                     await budgetStore.fetchBudgetMonth(newMonth)
                     // The inspector stays open across months; its amounts and

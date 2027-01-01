@@ -40,6 +40,12 @@ struct BudgetMonths: Equatable, Sendable {
         monthKey(of: DayDate.today(now: now).yyyymmdd)
     }
 
+    /// A day in the calendar month that `date`'s budget month is named after, for time frames that
+    /// count back from the current month. `date` itself when months are calendar months.
+    func namedMonth(containing date: Date) -> Date {
+        isCalendar ? date : rule.anchor(containing: date)
+    }
+
     /// The first and last day of a "yyyy-MM" month; nil when malformed.
     func period(_ month: String) -> ClosedRange<DayDate>? {
         guard let first = DayDate(iso: BudgetMonthMath.firstDayOfMonth(month)) else { return nil }

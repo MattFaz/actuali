@@ -2567,16 +2567,20 @@ final class BudgetDatabase: Sendable {
         \(Self.spentSource)
           AND \(bucket) <= ?
         GROUP BY \(bucket), COALESCE(cm.transferId, t.category)
+        ORDER BY \(bucket)
         """, arguments: [months.isCalendar ? targetMonthInt : months.dates(in: targetMonthInt).upperBound])
         var spentByMonthCat: [Int: [String: Int]] = [:]
-        var monthOfDay: [Int: Int] = [:]
+        // Rows come in date order, so each month is worked out once, not once per day.
+        var period = (month: 0, dates: 0...0)
         for row in spentRows {
             var m: Int = row["bucket"] ?? 0
             guard m > 0, let categoryId: String = row["category_id"] else { continue }
             if !months.isCalendar {
-                let day = m
-                m = monthOfDay[day] ?? months.month(of: day)
-                monthOfDay[day] = m
+                if !period.dates.contains(m) {
+                    let month = months.month(of: m)
+                    period = (month, months.dates(in: month))
+                }
+                m = period.month
             }
             spentByMonthCat[m, default: [:]][categoryId, default: 0] += row["spent"] ?? 0
         }

@@ -71,6 +71,7 @@ enum BudgetAnalysisEngine {
         context: ConditionsFilter.Context = .empty
     ) -> BudgetAnalysisData {
         let cal = calendar
+        let today = budgetMonths.namedMonth(containing: today)
 
         // Stored time frame, or the card's default sliding window of the
         // trailing six months (BudgetAnalysisCard.tsx).

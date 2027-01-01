@@ -79,6 +79,29 @@ struct BudgetDatabaseFollowsMonthStartTests {
         let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 12)))
         let spending = try await BudgetStore.monthToDateSpending(in: db, categoryIds: ["food"], now: now)
         #expect(spending.thisMonth == ["food": -200]) // Dec 25 - 31
-        #expect(spending.lastMonth.isEmpty) // Nov 25 - 30; the -300 is Dec 24
+        #expect(spending.lastMonth.isEmpty) // Nov 25 - Dec 1; the -300 is Dec 24
+    }
+
+    /// The two months can start on different days of the month, or be different lengths.
+    @Test(arguments: [
+        ("none", 20_270_120, 20_261_221, 20_261_222), // 27 days in: Nov 25 - Dec 21
+        ("previousWorkingDay", 20_270_423, 20_270_325, 20_270_326), // the first day: Apr 25 is a Sunday, Mar 25 isn't
+    ])
+    func monthToDateCountsAsManyDaysOfLastMonth(adjustment: String, today: Int, lastIn: Int, firstOut: Int) async throws {
+        let rule = #"{"day":25,"adjustment":"\#(adjustment)","weekend":["sat","sun"]}"#
+        let (db, url) = try await makeDatabase(follows: "true", monthStart: rule)
+        defer { cleanup(url) }
+        try await db.dbQueueForTesting.write { conn in
+            for (id, amount, date) in [("in", -7, lastIn), ("out", -90, firstOut)] {
+                try conn.execute(
+                    sql: "INSERT INTO transactions (id, acct, category, amount, date, tombstone) VALUES (?, 'checking', 'fun', ?, ?, 0)",
+                    arguments: [id, amount, date]
+                )
+            }
+        }
+        let parts = DateComponents(year: today / 10000, month: today / 100 % 100, day: today % 100, hour: 12)
+        let now = try #require(Calendar.current.date(from: parts))
+        let spending = try await BudgetStore.monthToDateSpending(in: db, categoryIds: ["fun"], now: now)
+        #expect(spending.lastMonth == ["fun": -7])
     }
 }

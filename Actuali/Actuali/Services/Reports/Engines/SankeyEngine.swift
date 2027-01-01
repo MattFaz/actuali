@@ -227,7 +227,9 @@ enum SankeyEngine {
     ) -> SankeyData {
         let isBudgeted = meta?.mode == "budgeted"
         let adjusted = isBudgeted ? nil : TimeFrame.adjustedRange(meta?.timeFrame, asOf: today, rule: monthStartRule)
-        var (start, end) = adjusted ?? TimeFrame.resolve(meta?.timeFrame, asOf: today)
+        var (start, end) = adjusted ?? TimeFrame.resolve(
+            meta?.timeFrame, asOf: isBudgeted ? budgetMonths.namedMonth(containing: today) : today
+        )
         if adjusted == nil {
             // Upstream queries firstDayOfMonth(start)..lastDayOfMonth(end).
             start = monthStart(of: start)

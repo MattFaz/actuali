@@ -32,6 +32,13 @@ struct BudgetAutomationsTests {
         #expect(entries[1].template.priority == 2)
     }
 
+    /// On Dec 10 with start day 25 the budget is still on November, so a December start would fund nothing yet.
+    @Test func newFixedAutomationsStartInTheBudgetMonthUnderWay() throws {
+        let migrated = try BudgetAutomations.migrateToEntries([parse("#template 50")], schedules: [], currentMonth: "2026-11")
+        #expect(migrated.map(\.template.starting) == ["2026-11-01"])
+        #expect(NaturalLanguageDraft.automation("Budget 50 a month", currentMonth: "2026-11")?.template.starting == "2026-11-01")
+    }
+
     @Test func limitOnlySimpleBecomesLimitPlusRefill() throws {
         let simple = try parse("#template up to 500")
         let entries = BudgetAutomations.migrateToEntries([simple], schedules: [])

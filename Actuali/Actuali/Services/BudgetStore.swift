@@ -11795,7 +11795,9 @@ final class BudgetStore: ObservableObject {
         }
 
         if !data.hasUnsupportedTemplates {
-            data.entries = BudgetAutomations.migrateToEntries(templates, schedules: data.schedules)
+            data.entries = BudgetAutomations.migrateToEntries(
+                templates, schedules: data.schedules, currentMonth: currentMonthString()
+            )
         }
         data.cleanup = CleanupConfig.from(cleanup: cleanup)
         return data
@@ -12198,20 +12200,23 @@ final class BudgetStore: ObservableObject {
         categoryIds: [String],
         now: Date
     ) async throws -> MonthToDateSpending {
-        let calendar = Calendar.current
         let visible = Set(categoryIds)
-        func spent(in month: String, through date: Date) async throws -> [String: Int] {
+        func spent(in month: String, through day: DayDate) async throws -> [String: Int] {
             // The grouped read covers every category; keep the visible ones.
-            try await database.spentByCategory(
-                month: month, through: DayDate.today(calendar: calendar, now: date).yyyymmdd
-            ).filter { visible.contains($0.key) }
+            try await database.spentByCategory(month: month, through: day.yyyymmdd)
+                .filter { visible.contains($0.key) }
         }
-        let month = try await database.fetchBudgetMonths().currentMonth(now)
-        let thisMonth = try await spent(in: month, through: now)
-        guard let sameDayLastMonth = calendar.date(byAdding: .month, value: -1, to: now) else {
+        let months = try await database.fetchBudgetMonths()
+        let today = DayDate.today(now: now)
+        let month = months.monthKey(of: today.yyyymmdd)
+        let lastMonth = BudgetMonthMath.prevMonth(month)
+        let thisMonth = try await spent(in: month, through: today)
+        guard let period = months.period(month), let lastPeriod = months.period(lastMonth) else {
             return MonthToDateSpending(thisMonth: thisMonth, lastMonth: [:])
         }
-        return try await MonthToDateSpending(thisMonth: thisMonth, lastMonth: spent(in: BudgetMonthMath.prevMonth(month), through: sameDayLastMonth))
+        // As many days into last month as today is into this one.
+        let sameDay = min(lastPeriod.lowerBound.adding(days: period.lowerBound.days(until: today)), lastPeriod.upperBound)
+        return try await MonthToDateSpending(thisMonth: thisMonth, lastMonth: spent(in: lastMonth, through: sameDay))
     }
 
     /// The budget month today counts in.

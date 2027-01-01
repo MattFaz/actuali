@@ -49,7 +49,7 @@ enum NaturalLanguageDraft {
         return draft
     }
 
-    static func automation(_ input: String) -> AutomationEntry? {
+    static func automation(_ input: String, currentMonth: String = BudgetMonthMath.currentMonth()) -> AutomationEntry? {
         let text = sentence(input).lowercased()
         if let match = text.wholeMatch(of: #/(?:budget|allocate|add|set aside) ([0-9]{1,3}(?:[.,][0-9]{1,2})?)% of (last month's |this month's |all )?income/#),
            let percent = AmountParser.parse(String(match.1)), percent > 0, percent <= 100 {
@@ -61,7 +61,7 @@ enum NaturalLanguageDraft {
 
         guard let match = text.wholeMatch(of: #/(?:budget|allocate|add|set aside) \$?([0-9]{1,9}(?:[.,][0-9]{1,2})?) (?:every |each |a |per )?(day|daily|week|weekly|month|monthly|year|yearly)/#),
               let amount = AmountParser.parse(String(match.1)), amount > 0 else { return nil }
-        var template = BudgetAutomations.defaultTemplate(for: .fixed)
+        var template = BudgetAutomations.defaultTemplate(for: .fixed, currentMonth: currentMonth)
         template.amount = amount
         switch match.2 {
         case "day", "daily": template.period?.period = .day
