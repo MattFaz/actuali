@@ -62,10 +62,17 @@ final class BudgetGroupCollapseUITests: XCTestCase {
         openBudgetMoreMenu(in: app, submenu: "View")
         app.buttons["Expand All Groups"].tap()
         XCTAssertTrue(groupHeader("Essentials, expanded", in: app).waitForExistence(timeout: 5))
-        let barBottom = current.frame.maxY
         let incoming = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Transport, "))
         let window = app.windows.firstMatch
         let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        // Clean's header folds up first, so its bar ends higher from then on.
+        start.press(
+            forDuration: 0.02,
+            thenDragTo: start.withOffset(CGVector(dx: 0, dy: -200)),
+            withVelocity: 150,
+            thenHoldForDuration: 0.5
+        )
+        let barBottom = current.frame.maxY
         var top = incoming.firstMatch.frame.minY
         for _ in 0..<5 where abs(top - (barBottom - 20)) > 8 {
             // The first 10 pt of a drag go to recognizing it.

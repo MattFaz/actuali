@@ -152,6 +152,15 @@ enum CategoryReorderPlanner {
         return order[position + 1]
     }
 
+    /// The room above the folded group headers that keeps the lifted one under
+    /// the finger, `top` being where it is now and `origin` where the list
+    /// starts. Less when the last group would end up below the viewport.
+    static func foldedRoom(
+        top: CGFloat, origin: CGFloat, index: Int, count: Int, height: CGFloat, viewportHeight: CGFloat
+    ) -> CGFloat {
+        max(0, min(top - origin - CGFloat(index) * height, viewportHeight - CGFloat(count) * height))
+    }
+
     /// Where one step up (-1) or down (+1) puts a group among the others; nil
     /// at the top or bottom.
     static func groupStep(_ direction: Int, of dragged: String, in order: [String]) -> Int? {
@@ -179,6 +188,8 @@ struct ReorderScrollMetrics: Equatable {
     var offset: CGFloat = 0
     var minOffset: CGFloat = 0
     var maxOffset: CGFloat = 0
+    /// What is in sight between the bars: a scroll view's `containerSize` is
+    /// already without its insets.
     var viewportHeight: CGFloat = 0
 }
 
@@ -201,6 +212,8 @@ final class CategoryReorderController {
     private(set) var liftedGroupId: String?
     private(set) var groupOrder: [String] = []
     private(set) var groupNames: [String: String] = [:]
+    /// Room above the folded groups while one is dragged.
+    private(set) var foldedRoom: CGFloat = 0
     /// The arrangement being shown; empty until the first drag. It outlives
     /// the drop until `clearPreview()`, so rows don't snap back before the
     /// saved order arrives.
@@ -377,7 +390,7 @@ final class CategoryReorderController {
     private func beginGroup(id: String, viewportY: CGFloat, groups: [BudgetView.CategoryGroupSection]) {
         guard let frame = rowFrames[CategoryReorderPlanner.headerKey(id)] else { return }
         let order = groups.map(\.id)
-        guard order.contains(id) else { return }
+        guard let index = order.firstIndex(of: id) else { return }
         groupNames = Dictionary(groups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         groupSnapshot = order
         groupOrder = order
@@ -389,6 +402,10 @@ final class CategoryReorderController {
         impact.impactOccurred()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
             liftedGroupId = id
+            foldedRoom = CategoryReorderPlanner.foldedRoom(
+                top: liftedTop, origin: stackOriginY + scroll.offset - scroll.minOffset,
+                index: index, count: order.count, height: frame.height, viewportHeight: scroll.viewportHeight
+            )
         }
         // Folding the groups shrinks the content. From far down the list that
         // clamps the scroll offset mid-drag and the headers jump under the
@@ -402,6 +419,7 @@ final class CategoryReorderController {
     private func landGroup(_ move: CategoryGroupMove?) {
         withAnimation(.easeOut(duration: 0.15)) {
             liftedGroupId = nil
+            foldedRoom = 0
         }
         isSettling = false
         if let move, let onDropGroup {
@@ -564,6 +582,7 @@ struct CategoryReorderTable: View {
                 }
             }
             .padding(.horizontal, sideMargin)
+            .padding(.top, controller.foldedRoom)
             .padding(.bottom, 24)
             .coordinateSpace(name: CategoryReorderController.tableSpace)
             .background(
