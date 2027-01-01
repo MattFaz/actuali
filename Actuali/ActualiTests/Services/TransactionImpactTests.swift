@@ -123,6 +123,34 @@ struct TransactionImpactTests {
     }
 
     @Test
+    func makingATransferShowsTheBalanceComingBack() async throws {
+        let (database, url) = try await makeDatabase()
+        let store = try await makeStore(database)
+        defer {
+            store.closeDatabaseForTesting()
+            try? FileManager.default.removeItem(at: url)
+        }
+        store.accounts.append(
+            Account(id: "acct-3", name: "Card", type: .credit, offBudget: false, closed: false, sortOrder: 2, balance: 0)
+        )
+        store.payees = [
+            Payee(id: "payee-1", name: "", transferAccountId: "acct-1", tombstone: false),
+            Payee(id: "payee-3", name: "", transferAccountId: "acct-3", tombstone: false),
+        ]
+        let payment = transaction("tx-1", amount: -3000)
+        var deposit = transaction("tx-2", amount: 3000, categoryId: nil)
+        deposit.accountId = "acct-3"
+        try database.insertTransaction(payment)
+        try database.insertTransaction(deposit)
+
+        #expect(await store.makeTransfer(payment, deposit))
+
+        let cue = try #require(store.transactionImpactCues.first)
+        #expect(cue.balanceBeforeCents == 7000)
+        #expect(cue.balanceAfterCents == 10000)
+    }
+
+    @Test
     func uncategorizedChangesShowNothing() async throws {
         let (database, url) = try await makeDatabase()
         let store = try await makeStore(database)

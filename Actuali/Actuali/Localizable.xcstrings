@@ -126147,6 +126147,191 @@
         }
       }
     },
+    "Make Transfer" : {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Überweisung markieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make Transfer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar como transferencia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convertir en virement"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Converti in trasferimento"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als overboeking markeren"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar como transferência"
+          }
+        }
+      }
+    },
+    "transactionBulkBar.reconciledTransferConfirmation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine oder beide ausgewählten Buchungen sind abgeglichen. Wenn du sie als Überweisung verknüpfst, werden abgeglichene Buchungen geändert. Fortfahren?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One or both selected transactions are reconciled. Making them a transfer will modify those reconciled transactions. Continue?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una o ambas transacciones seleccionadas están conciliadas. Al vincularlas como transferencia se modificarán esas transacciones conciliadas. ¿Continuar?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une ou plusieurs des transactions sélectionnées sont rapprochées. Les lier en tant que virement modifiera ces transactions rapprochées. Continuer ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una o entrambe le transazioni selezionate sono riconciliate. Collegarle come trasferimento modificherà queste transazioni riconciliate. Continuare?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een of beide geselecteerde transacties zijn afgestemd. Door ze als overboeking te koppelen, worden die afgestemde transacties gewijzigd. Doorgaan?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma ou ambas as transações selecionadas estão conciliadas. Vinculá-las como transferência modificará essas transações conciliadas. Continuar?"
+          }
+        }
+      }
+    },
+    "error.reconciledTransferNeedsConfirmation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätige die Überweisung, um abgeglichene Buchungen zu ändern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm the transfer to change reconciled transactions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirma la transferencia para modificar las transacciones conciliadas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmez le virement pour modifier les transactions rapprochées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conferma il trasferimento per modificare le transazioni riconciliate."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bevestig de overboeking om afgestemde transacties te wijzigen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirme a transferência para modificar as transações conciliadas."
+          }
+        }
+      }
+    },
+    "error.invalidTransferSelection" : {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle zwei Buchungen aus verschiedenen Konten mit gleichem Betrag und entgegengesetztem Vorzeichen aus."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select two transactions from different accounts with equal and opposite amounts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona dos transacciones de cuentas distintas con el mismo importe y signos opuestos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionnez deux transactions de comptes différents, de même montant et de signes opposés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleziona due transazioni di conti diversi con lo stesso importo e segno opposto."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecteer twee transacties van verschillende rekeningen met hetzelfde bedrag en tegengesteld teken."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecione duas transações de contas diferentes com valores iguais e sinais opostos."
+          }
+        }
+      },
+      "comment": "BudgetStore error: selected transactions cannot be linked as a transfer."
+    },
     "%@, no bills" : {
       "localizations" : {
         "de" : {

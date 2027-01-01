@@ -43,6 +43,7 @@ struct TransactionBulkActionBar: View {
     @Environment(\.locale) private var locale
 
     @State private var showingConfirmDelete = false
+    @State private var showingConfirmReconciledTransfer = false
     @State private var showingCategoryPicker = false
     @State private var showingTagPicker = false
     @State private var showingSchedulePicker = false
@@ -68,6 +69,18 @@ struct TransactionBulkActionBar: View {
     /// the selection's total above the actions.
     private var showsSummary: Bool {
         selectedCount > 1
+    }
+
+    /// Make Transfer is offered only for a valid pair with both account payees available.
+    private var canMakeTransferSelection: Bool {
+        guard selectedCount == 2 else { return false }
+        let selected = selectedTransactions
+        guard selected.count == 2,
+              TransactionBulkEdit.canMakeTransfer(selected[0], selected[1]) else {
+            return false
+        }
+        return budgetStore.transferPayee(forAccountId: selected[0].accountId) != nil
+            && budgetStore.transferPayee(forAccountId: selected[1].accountId) != nil
     }
 
     /// Merge is offered for exactly two transactions that can be merged.
@@ -135,6 +148,15 @@ struct TransactionBulkActionBar: View {
                 }
             }
         }
+        .confirmationDialog(
+            ReportStrings.text("transactionBulkBar.reconciledTransferConfirmation", locale: locale),
+            isPresented: $showingConfirmReconciledTransfer,
+            titleVisibility: .visible
+        ) {
+            Button(ReportStrings.text("Make Transfer", locale: locale)) {
+                makeTransfer(selectedTransactions, confirmedReconciled: true)
+            }
+        }
     }
 
     private var summaryRow: some View {
@@ -187,6 +209,21 @@ struct TransactionBulkActionBar: View {
             .accessibilityLabel(ReportStrings.text("Add Tag", locale: locale))
             .accessibilityIdentifier("transactionBulkBar.tag")
             .disabled(selectedCount == 0)
+
+            if canMakeTransferSelection {
+                Button {
+                    let selected = selectedTransactions
+                    if TransactionBulkEdit.requiresReconciledConfirmation(selected) {
+                        showingConfirmReconciledTransfer = true
+                    } else {
+                        makeTransfer(selected, confirmedReconciled: false)
+                    }
+                } label: {
+                    iconLabel("arrow.left.arrow.right")
+                }
+                .accessibilityLabel(ReportStrings.text("Make Transfer", locale: locale))
+                .accessibilityIdentifier("transactionBulkBar.makeTransfer")
+            }
 
             if canMergeSelection {
                 Button {
@@ -262,6 +299,17 @@ struct TransactionBulkActionBar: View {
                 count: selectedCount, locale: locale
             ))
             .disabled(selectedCount == 0)
+        }
+    }
+
+    private func makeTransfer(_ selected: [Transaction], confirmedReconciled: Bool) {
+        guard selected.count == 2 else { return }
+        Task {
+            if await budgetStore.makeTransfer(
+                selected[0], selected[1], confirmedReconciled: confirmedReconciled
+            ) {
+                selectedIds.removeAll()
+            }
         }
     }
 
