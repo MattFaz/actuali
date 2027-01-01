@@ -960,11 +960,18 @@ final class BudgetStore: ObservableObject {
     }
 
     /// Tab the app opens on at launch. Persisted to UserDefaults, defaults to
-    /// Accounts. Read at launch via StartTab.persisted, so changes apply on
+    /// Accounts. Read at launch via AppTab.persistedStart, so changes apply on
     /// the next launch.
-    @Published var startTab: StartTab = .accounts {
+    @Published var startTab: AppTab = .accounts {
         didSet {
-            UserDefaults.standard.set(startTab.rawValue, forKey: StartTab.defaultsKey)
+            UserDefaults.standard.set(startTab.rawValue, forKey: AppTab.startKey)
+        }
+    }
+
+    /// The pages in the tab bar, in order, without More. Persisted to UserDefaults.
+    @Published var tabBar: [AppTab] = AppTab.defaultBar {
+        didSet {
+            UserDefaults.standard.set(tabBar.map(\.rawValue).joined(separator: ","), forKey: AppTab.barKey)
         }
     }
 
@@ -3266,7 +3273,8 @@ final class BudgetStore: ObservableObject {
             _appearanceMode = Published(initialValue: mode)
         }
         _accent = Published(initialValue: CatppuccinAccent.persisted)
-        _startTab = Published(initialValue: StartTab.persisted)
+        _startTab = Published(initialValue: AppTab.persistedStart)
+        _tabBar = Published(initialValue: AppTab.persistedBar)
         _budgetDisplayStyle = Published(initialValue: BudgetDisplayStyle.resolved(
             from: defaults.string(forKey: "budgetDisplayStyle")
         ))

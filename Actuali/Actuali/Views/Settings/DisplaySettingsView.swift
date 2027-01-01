@@ -40,6 +40,14 @@ struct DisplaySettingsView: View {
         )
     }
 
+    /// A start page taken out of the tab bar stays stored, so it is back when its tab is.
+    private var startPageSelection: Binding<AppTab> {
+        Binding(
+            get: { budgetStore.startTab.start(in: budgetStore.tabBar) },
+            set: { budgetStore.startTab = $0 }
+        )
+    }
+
     private var currentLoadRequest: DisplaySettingsLoadRequest {
         DisplaySettingsLoadRequest(
             budgetID: budgetStore.currentBudgetId,
@@ -117,8 +125,13 @@ struct DisplaySettingsView: View {
             }
 
             Section {
-                Picker("Start Page", selection: $budgetStore.startTab) {
-                    ForEach(StartTab.allCases) { tab in
+                NavigationLink("Tab Bar") {
+                    TabBarSettingsView()
+                }
+                .accessibilityIdentifier("displaySettings.tabBar")
+
+                Picker("Start Page", selection: startPageSelection) {
+                    ForEach(budgetStore.tabBar) { tab in
                         Text(tab.label(locale: locale)).tag(tab)
                     }
                 }

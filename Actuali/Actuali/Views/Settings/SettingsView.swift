@@ -17,7 +17,7 @@ struct SettingsLinkItem {
     let url: URL
 }
 
-/// Label for external `Link` rows: icon keeps the accent tint, text stays
+/// Label for `Link` and `Button` rows: icon keeps the accent tint, text stays
 /// primary so it matches the `NavigationLink` rows.
 private struct LinkRowLabel: View {
     let title: String
@@ -34,6 +34,7 @@ private struct LinkRowLabel: View {
 
 struct SettingsView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
+    @Environment(\.locale) private var locale
 
     static var preferencesItems: [SettingsItem] {
         [
@@ -98,6 +99,11 @@ struct SettingsView: View {
         lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
     }
 
+    /// Pages with no row under Manage to reach them by when they aren't in the tab bar.
+    private var pagesOutsideTabBar: [AppTab] {
+        AppTab.defaultBar.filter { !budgetStore.tabBar.contains($0) }
+    }
+
     private var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
             ?? "Unknown"
@@ -109,6 +115,19 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !pagesOutsideTabBar.isEmpty {
+                    Section(String(localized: "Pages")) {
+                        // Opened as tabs, not pushed: each has a navigation stack of its own.
+                        ForEach(pagesOutsideTabBar) { page in
+                            Button {
+                                NotificationRouter.shared.pendingTabNavigation = page.tabTag
+                            } label: {
+                                LinkRowLabel(title: page.label(locale: locale), systemImage: page.systemImage)
+                            }
+                            .accessibilityIdentifier("settings.page.\(page.rawValue)")
+                        }
+                    }
+                }
                 Section(String(localized: "Data")) {
                     NavigationLink {
                         ConnectionDataSettingsView()
