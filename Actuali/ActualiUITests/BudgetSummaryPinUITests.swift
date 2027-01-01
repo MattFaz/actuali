@@ -55,6 +55,56 @@ final class BudgetSummaryPinUITests: XCTestCase {
                        "pulling to refresh must not stretch the bar over the summary")
     }
 
+    /// The rows showed through the pinned group name (GH #1040).
+    @MainActor
+    func testCleanHeaderHidesTheRowsUnderIt() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-initialTab", "1", "-budgetDisplayStyle", "clean",
+            "-collapsedBudgetGroups", "",
+        ]
+        app.launch()
+
+        let groupName = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Essentials, '")).firstMatch
+        XCTAssertTrue(groupName.waitForExistence(timeout: 10))
+        // The bottom of the name's bar, clear of its text and the scroll indicator.
+        let bar = groupName.frame
+        let strip = CGRect(x: 0, y: bar.maxY - 6, width: bar.maxX * 0.9, height: 5)
+
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        // A few stops, so that names and amounts pass under the strip and not
+        // only the space between them.
+        for stop in 1...4 {
+            start.press(
+                forDuration: 0.05,
+                thenDragTo: start.withOffset(CGVector(dx: 0, dy: -30)),
+                withVelocity: .slow,
+                thenHoldForDuration: 0.3
+            )
+            XCTAssertLessThanOrEqual(try colorSpread(in: strip), 2, "rows show through the header at stop \(stop)")
+        }
+    }
+
+    /// How far apart the darkest and lightest pixels in `rect` are, 0 to 255.
+    @MainActor
+    private func colorSpread(in rect: CGRect) throws -> Int {
+        let image = XCUIScreen.main.screenshot().image
+        let pixels = rect.applying(CGAffineTransform(scaleX: image.scale, y: image.scale)).integral
+        let crop = try XCTUnwrap(image.cgImage?.cropping(to: pixels))
+        var gray = [UInt8](repeating: 0, count: crop.width * crop.height)
+        let context = try XCTUnwrap(CGContext(
+            data: &gray,
+            width: crop.width,
+            height: crop.height,
+            bitsPerComponent: 8,
+            bytesPerRow: crop.width,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ))
+        context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+        return try Int(XCTUnwrap(gray.max())) - Int(XCTUnwrap(gray.min()))
+    }
+
     @MainActor
     func testMonthStepperStaysReachableAfterScrolling() {
         let app = XCUIApplication()
