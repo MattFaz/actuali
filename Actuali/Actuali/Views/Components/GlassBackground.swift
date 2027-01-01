@@ -17,9 +17,9 @@ private struct FloatingGlass<S: Shape>: ViewModifier {
         if #available(iOS 26.0, *) {
             content.glassEffect(.regular, in: shape)
         } else {
-            content
-                .background(fallback, in: shape)
-                .shadow(radius: 4)
+            // On the fill, not the view: a view's shadow also falls behind the
+            // text, which shows through the translucent material.
+            content.background(fallback.shadow(.drop(radius: 4)), in: shape)
         }
     }
 }

@@ -2,8 +2,8 @@ import Combine
 import SwiftUI
 
 /// The summary and every group header are rounded cards. Where a pinned header
-/// docks against the summary, the edge they share goes square so the two read
-/// as one card (the summary draws the single divider between them).
+/// docks against the summary, the edge they share goes square so no gap shows
+/// between them (the summary draws the single divider there).
 enum CompactBudgetCard {
     static let cornerRadius: CGFloat = 12
     static let morph = Animation.easeOut(duration: 0.15)
@@ -11,7 +11,8 @@ enum CompactBudgetCard {
     /// version: white on the gray page in light mode.
     static let fill = UIColor.secondarySystemGroupedBackground
     /// The group headers' fill before iOS 26: the page's own gray, which sets
-    /// them apart from the rows they pin over.
+    /// them apart from the rows they pin over. Docked too: in the summary's
+    /// white, a header would blend into the rows scrolling under it.
     static let headerFill = UIColor.systemGroupedBackground
 
     static func shape(topSquare: Bool = false, bottomSquare: Bool = false) -> UnevenRoundedRectangle {
