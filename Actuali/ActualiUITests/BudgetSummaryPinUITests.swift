@@ -120,6 +120,16 @@ final class BudgetSummaryPinUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(summary.frame.minY, top - 1, "the summary should stay in sight")
         XCTAssertLessThan(summary.frame.minY, open, "the summary should move up into their room")
 
+        // Reordering keeps the header here, so it has to open for it.
+        openBudgetMoreMenu(in: app)
+        app.buttons["Reorder"].tap()
+        XCTAssertTrue(app.buttons["Reorder Groceries"].waitForExistence(timeout: 5))
+        XCTAssertEqual(uncategorized.frame.minY, open, accuracy: 1, "the header should be open while reordering")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Reorder Groceries"].waitForNonExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "it should still fold after reordering")
+
         app.swipeDown()
         app.swipeDown()
         XCTAssertTrue(

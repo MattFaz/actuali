@@ -948,8 +948,9 @@ struct BudgetView: View {
             } else {
                 CollapsingHeader(collapse: collapse, background: backdrop) { collapse in
                     // Reordering needs the room more than Clean's tall header.
+                    // Compact's stays, and open: that list doesn't fold it.
                     if isCompact || !isReordering {
-                        topPanel(budget, collapse: collapse)
+                        topPanel(budget, collapse: isReordering ? nil : collapse)
                     }
                     if !isReordering {
                         if collapse != nil {
@@ -1375,11 +1376,9 @@ struct BudgetView: View {
     /// Entering reorder mode shows every group's categories, so a filter that
     /// hides some is cleared first. Leaving it, the table starts at the top.
     private func toggleReordering() {
-        // Compact's header stays while reordering, so it opens for that too.
-        if isReordering || isCompact {
+        if isReordering {
             collapse.scroll(to: 0, of: .infinity)
-        }
-        if !isReordering {
+        } else {
             categoryFilter = .all
         }
         withAnimation(.easeInOut(duration: 0.2)) {
