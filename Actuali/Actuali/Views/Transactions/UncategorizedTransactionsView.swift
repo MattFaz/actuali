@@ -6,6 +6,15 @@ import SwiftUI
 /// Tapping a row opens a category picker; picking one saves immediately. The
 /// `uncategorizedTapAction` setting swaps that for the full editor (GH #260).
 struct UncategorizedTransactionsView: View {
+    private struct EditingRequest: Identifiable {
+        let transaction: Transaction
+        let startsSplit: Bool
+
+        var id: String {
+            "\(transaction.id)-\(startsSplit ? "split" : "edit")"
+        }
+    }
+
     @EnvironmentObject var budgetStore: BudgetStore
 
     @State private var transactions: [Transaction] = []
@@ -14,7 +23,10 @@ struct UncategorizedTransactionsView: View {
     @State private var loaded = false
     @State private var categorizing: Transaction?
     @State private var pickedCategoryId: String?
-    @State private var editingTransaction: Transaction?
+    @State private var editingRequest: EditingRequest?
+    @State private var isSelecting = false
+    @State private var selectedTransactionIds: Set<String> = []
+    @State private var pendingSplitTransaction: Transaction?
 
     private var filteredTransactions: [Transaction] {
         if searchText.isEmpty {
@@ -26,8 +38,10 @@ struct UncategorizedTransactionsView: View {
 
     private func transactionRow(_ transaction: Transaction, showDate: Bool) -> some View {
         Button {
-            if budgetStore.uncategorizedTapAction.opensEditor(for: transaction) {
-                editingTransaction = transaction
+            if isSelecting {
+                selectedTransactionIds.formSymmetricDifference([transaction.id])
+            } else if budgetStore.uncategorizedTapAction.opensEditor(for: transaction) {
+                editingRequest = EditingRequest(transaction: transaction, startsSplit: false)
             } else {
                 pickedCategoryId = nil
                 categorizing = transaction
@@ -39,10 +53,11 @@ struct UncategorizedTransactionsView: View {
                 TransactionRow(
                     transaction: transaction,
                     showDate: showDate,
-                    onToggleCleared: transaction.parentId == nil ? {
+                    isSelectionMode: isSelecting,
+                    isSelected: selectedTransactionIds.contains(transaction.id),
+                    onToggleCleared: !isSelecting && transaction.parentId == nil ? {
                         Task {
                             await budgetStore.toggleCleared(transaction)
-                            await reload()
                         }
                     } : nil
                 )
@@ -60,21 +75,24 @@ struct UncategorizedTransactionsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("uncategorized.transactionRow.\(transaction.id)")
+        .modifier(TransactionSelectionGesture(isSelectionMode: $isSelecting, onToggleSelect: {
+            selectedTransactionIds.formSymmetricDifference([transaction.id])
+        }))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             // Split children only get the categorize tap: the edit form has no
             // split support, and deleting one leg would break the parent's
             // amount.
-            if transaction.parentId == nil {
+            if !isSelecting, transaction.parentId == nil {
                 Button(role: .destructive) {
                     Task {
                         await budgetStore.deleteTransaction(transaction)
-                        await reload()
                     }
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
                 Button {
-                    editingTransaction = transaction
+                    editingRequest = EditingRequest(transaction: transaction, startsSplit: false)
                 } label: {
                     Label("Edit", systemImage: "pencil")
                 }
@@ -116,30 +134,96 @@ struct UncategorizedTransactionsView: View {
         .navigationTitle("Uncategorized")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search transactions")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(isSelecting ? "Done" : "Select") {
+                    withAnimation { isSelecting.toggle() }
+                }
+                .accessibilityIdentifier("uncategorized.selectionMode")
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if isSelecting {
+                TransactionBulkActionBar(
+                    transactions: filteredTransactions,
+                    selectedIds: $selectedTransactionIds,
+                    isSelecting: $isSelecting,
+                    onSplit: {
+                        pendingSplitTransaction = selectedTransactions.first
+                    },
+                    splitActionDisabledReason: splitActionDisabledReason(for: selectedTransactions),
+                    onCategoryPickerDismiss: presentPendingSplit
+                )
+            }
+        }
+        .toolbar(isSelecting ? .hidden : .visible, for: .tabBar)
         .task { await reload() }
+        .onChange(of: isSelecting) {
+            if !isSelecting {
+                selectedTransactionIds.removeAll()
+            }
+        }
+        .onChange(of: budgetStore.dataVersion) {
+            // The single reload path for every edit, as in TransactionsListView.
+            Task { await reload() }
+        }
         .refreshable {
             await budgetStore.sync()
             await reload()
         }
-        .sheet(item: $categorizing) { transaction in
+        .sheet(item: $categorizing, onDismiss: presentPendingSplit) { transaction in
             NavigationStack {
-                CategoryPickerView(selectedCategoryId: $pickedCategoryId, suggestion: suggestions[transaction.id]) {
-                    Task { await assignCategory(pickedCategoryId, to: transaction) }
-                }
+                CategoryPickerView(
+                    selectedCategoryId: $pickedCategoryId,
+                    suggestion: suggestions[transaction.id],
+                    onSplit: Self.canSplitSelectedTransactions([transaction]) ? {
+                        pendingSplitTransaction = transaction
+                    } : nil,
+                    onPick: {
+                        Task { await assignCategory(pickedCategoryId, to: transaction) }
+                    }
+                )
             }
         }
-        .sheet(item: $editingTransaction, onDismiss: {
-            Task { await reload() }
-        }) { transaction in
-            AddTransactionView(editing: transaction)
+        .sheet(item: $editingRequest) { request in
+            AddTransactionView(editing: request.transaction, startsSplit: request.startsSplit)
                 .environmentObject(budgetStore)
         }
     }
 
+    nonisolated static func canSplitSelectedTransactions(_ rows: [Transaction]) -> Bool {
+        guard rows.count == 1, let transaction = rows.first else { return false }
+        return transaction.parentId == nil && !transaction.isParent
+            && transaction.transferId == nil && transaction.transferAcct == nil
+            && !transaction.reconciled
+    }
+
+    private func splitActionDisabledReason(for rows: [Transaction]) -> String? {
+        guard Self.canSplitSelectedTransactions(rows) else {
+            return String(localized: "Select one eligible transaction to split")
+        }
+        return nil
+    }
+
+    private func presentPendingSplit() {
+        guard let transaction = pendingSplitTransaction else { return }
+        pendingSplitTransaction = nil
+        withAnimation { isSelecting = false }
+        editingRequest = EditingRequest(transaction: transaction, startsSplit: true)
+    }
+
+    private var selectedTransactions: [Transaction] {
+        transactions.filter { selectedTransactionIds.contains($0.id) }
+    }
+
     private func reload() async {
+        let previousSelection = selectedTransactionIds
         transactions = await budgetStore.fetchUncategorizedTransactions()
+        selectedTransactionIds.formIntersection(transactions.map(\.id))
+        if isSelecting, !previousSelection.isEmpty, selectedTransactionIds.isEmpty {
+            withAnimation { isSelecting = false }
+        }
         loaded = true
-        suggestions = [:]
         let rows = transactions
         let matches = await budgetStore.categorySuggestions(for: rows)
         if transactions == rows {
@@ -162,7 +246,6 @@ struct UncategorizedTransactionsView: View {
         } catch {
             budgetStore.error = "Failed to categorize transaction: \(error.localizedDescription)"
         }
-        await reload()
     }
 }
 

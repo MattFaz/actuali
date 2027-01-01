@@ -314,6 +314,33 @@ struct TransactionsListView: View {
     }
 }
 
+/// The same long-press selection behavior for register rows with different labels.
+struct TransactionSelectionGesture: ViewModifier {
+    @Binding var isSelectionMode: Bool
+    var onToggleSelect: (() -> Void)?
+    @State private var longPressCount = 0
+
+    func body(content: Content) -> some View {
+        content
+            // The row label contains a nested cleared-status Button. A high-priority
+            // hold wins the touch before that Button can toggle status on release.
+            .highPriorityGesture(
+                LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                    longPressCount += 1
+                    withAnimation {
+                        if isSelectionMode {
+                            isSelectionMode = false
+                        } else {
+                            isSelectionMode = true
+                            onToggleSelect?()
+                        }
+                    }
+                }
+            )
+            .sensoryFeedback(.impact(weight: .medium), trigger: longPressCount)
+    }
+}
+
 /// Tappable `TransactionRow` with the standard edit/delete swipe actions,
 /// shared by the all-accounts and account-detail lists. The category and
 /// uncategorized lists build their own rows: they suppress tap and swipe on
@@ -329,10 +356,6 @@ struct TransactionListRow: View {
     var isSelected: Bool = false
     @Binding var editing: Transaction?
     var onToggleSelect: (() -> Void)?
-
-    /// A counter, not a Bool: `.sensoryFeedback` needs a value that changes
-    /// on every long press, and the toolbar Select button must not fire it.
-    @State private var longPressCount = 0
 
     var body: some View {
         Button {
@@ -356,35 +379,7 @@ struct TransactionListRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("transactionRow.\(transaction.id)")
-        // `highPriorityGesture`, not `simultaneousGesture`: this row's label
-        // contains its own nested Button (the cleared-status dot), and a
-        // merely-simultaneous long press doesn't stop that button's tap from
-        // also firing on release — a held cleared dot would toggle cleared
-        // status (or open its unlock confirmation) as a side effect of
-        // entering selection mode. High priority wins the touch outright
-        // once 0.5s is reached, so neither the nested button nor this row's
-        // own Button action fires; a tap shorter than that still passes
-        // through untouched. Because the row's own release action no longer
-        // fires either, this handler selects the row directly.
-        //
-        // A long press while already in selection mode exits it instead:
-        // `isSelectionMode` is bound to the shared selection-mode binding,
-        // so setting it false here clears the whole selected set the same
-        // way the toolbar's Done button does.
-        .highPriorityGesture(
-            LongPressGesture(minimumDuration: 0.5).onEnded { _ in
-                longPressCount += 1
-                withAnimation {
-                    if isSelectionMode {
-                        isSelectionMode = false
-                    } else {
-                        isSelectionMode = true
-                        onToggleSelect?()
-                    }
-                }
-            }
-        )
-        .sensoryFeedback(.impact(weight: .medium), trigger: longPressCount)
+        .modifier(TransactionSelectionGesture(isSelectionMode: $isSelectionMode, onToggleSelect: onToggleSelect))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !isSelectionMode {
                 Button(role: .destructive) {

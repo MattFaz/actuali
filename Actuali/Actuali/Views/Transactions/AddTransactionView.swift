@@ -126,7 +126,12 @@ struct AddTransactionView: View {
     /// Initializer for the "Edit" flow. Transfer legs load as transfers: the
     /// opened row's account is the form's account, its sign the direction, and
     /// the partner account is read off the transfer payee (GH #104).
-    init(editing: Transaction, suggestedCategory: Category? = nil, suggestedPayee: Payee? = nil) {
+    init(
+        editing: Transaction,
+        suggestedCategory: Category? = nil,
+        suggestedPayee: Payee? = nil,
+        startsSplit: Bool = false
+    ) {
         self.editing = editing
         self.onSaved = nil
         self.saveOverride = nil
@@ -135,6 +140,11 @@ struct AddTransactionView: View {
 
         let cents = abs(editing.amount)
         let dollars = Double(cents) / 100.0
+        let initialCategoryId = suggestedCategory?.id ?? editing.categoryId
+        _splitLines = State(initialValue: startsSplit ? [
+            .init(categoryId: initialCategoryId, amount: String(format: "%.2f", dollars)),
+            .init(),
+        ] : [])
         _amount = State(initialValue: String(format: "%.2f", dollars))
         // The opened row's own account and sign, whether or not it is a
         // transfer leg: a transfer's other account is the payee side.
@@ -142,7 +152,7 @@ struct AddTransactionView: View {
         _selectedAccountId = State(initialValue: editing.accountId)
         _transferToAccountId = State(initialValue: editing.transferId != nil ? editing.transferAcct : nil)
         _payeeName = State(initialValue: suggestedPayee?.name ?? editing.payeeName ?? "")
-        _selectedCategoryId = State(initialValue: suggestedCategory?.id ?? editing.categoryId)
+        _selectedCategoryId = State(initialValue: initialCategoryId)
         _userPickedCategory = State(initialValue: suggestedCategory != nil)
         let purchase = PurchaseNote(editing.notes ?? "")
         _purchase = State(initialValue: purchase)
@@ -1718,7 +1728,8 @@ private struct SplitLineRow: View {
                 .accessibilityHint(String(localized: AddTransactionLocalization.flipsDirection, locale: locale))
                 AmountInputField(
                     text: $line.amount,
-                    conventionalAmountEntry: budgetStore.conventionalAmountEntry
+                    conventionalAmountEntry: budgetStore.conventionalAmountEntry,
+                    accessibilityIdentifier: "addTransaction.splitLine.amount"
                 )
                 .frame(width: 110)
             }
@@ -1735,6 +1746,7 @@ private struct SplitLineRow: View {
                             .font(.subheadline)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityIdentifier("addTransaction.splitLine.useRemaining")
                 }
             }
             // Empty payee inherits the transaction's payee.
@@ -1840,6 +1852,7 @@ struct AmountInputField: UIViewRepresentable {
     /// When true, digits are entered as a conventional decimal amount instead
     /// of shifting into cents.
     var conventionalAmountEntry = false
+    var accessibilityIdentifier = "amountInputField"
     var alignment: NSTextAlignment = .natural
     var textStyle: UIFont.TextStyle = .body
     var allowsNegative = false
@@ -1878,7 +1891,7 @@ struct AmountInputField: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextField {
         let field = AutofocusTextField()
-        field.accessibilityIdentifier = "amountInputField"
+        field.accessibilityIdentifier = accessibilityIdentifier
         field.wantsAutofocus = autofocus
         field.placeholder = budgetStore.numberFormat.format(
             number: NSNumber(value: 0), wholeUnits: conventionalAmountEntry, currencyCode: nil
@@ -2503,6 +2516,10 @@ struct CategoryPickerView: View {
     /// category. Upstream's picker uses the transaction date's month, not the
     /// month the Budget tab browses. nil (the quick-categorize flows) shows none.
     var balanceMonth: String?
+    /// Offers splitting above the categories when set.
+    var onSplit: (() -> Void)?
+    /// Why the split action can't be used right now; nil enables it.
+    var splitActionDisabledReason: String?
     var onPick: (() -> Void)?
     @State private var searchText = ""
     @State private var searchFocused = false
@@ -2565,6 +2582,25 @@ struct CategoryPickerView: View {
                                 .foregroundStyle(.tint)
                         }
                     }
+                }
+
+                if let onSplit {
+                    Button {
+                        onSplit()
+                        dismiss()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("Split into multiple categories", systemImage: "arrow.triangle.branch")
+                                .foregroundStyle(.primary)
+                            if let splitActionDisabledReason {
+                                Text(splitActionDisabledReason)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .disabled(splitActionDisabledReason != nil)
+                    .accessibilityIdentifier("categoryPicker.split")
                 }
             }
 

@@ -9,13 +9,16 @@ struct BudgetStoreBatchEditTests {
         let (database, tempURL) = try await makeTestDatabase(TestSchema.core + ["""
         INSERT INTO accounts (id, name, offbudget, closed, sort_order, tombstone) VALUES
             ('acct-1', 'Checking', 0, 0, 1, 0),
-            ('acct-2', 'Savings', 0, 0, 2, 0);
+            ('acct-2', 'Savings', 0, 0, 2, 0),
+            ('acct-3', 'Off Budget', 1, 0, 3, 0);
         INSERT INTO payees (id, name, transfer_acct, tombstone) VALUES
             ('payee-transfer-1', 'Transfer: Checking', 'acct-1', 0),
-            ('payee-transfer-2', 'Transfer: Savings', 'acct-2', 0);
+            ('payee-transfer-2', 'Transfer: Savings', 'acct-2', 0),
+            ('payee-transfer-3', 'Transfer: Off Budget', 'acct-3', 0);
         INSERT INTO payee_mapping (id, targetId) VALUES
             ('payee-transfer-1', 'payee-transfer-1'),
-            ('payee-transfer-2', 'payee-transfer-2');
+            ('payee-transfer-2', 'payee-transfer-2'),
+            ('payee-transfer-3', 'payee-transfer-3');
         """])
         let store = BudgetStore.previewInstance()
         let syncClient = try await makeTestSyncClient(database: database)
@@ -124,6 +127,141 @@ struct BudgetStoreBatchEditTests {
     }
 
     @Test
+    func settingClearedStatusForASplitChildUpdatesItsParentAndSiblings() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.saveTransaction(BudgetStore.TransactionForm(
+            accountId: "acct-1",
+            type: .expense,
+            amount: "10.00",
+            payeeName: "",
+            transferToAccountId: nil,
+            categoryId: nil,
+            notes: "",
+            date: Date(),
+            cleared: false,
+            splits: [
+                .init(amount: "6.00"),
+                .init(amount: "4.00"),
+            ]
+        ), newId: "split-parent")
+
+        let parent = try #require(try await database.fetchTransaction(id: "split-parent"))
+        let children = try await database.fetchChildTransactions(parentId: parent.id)
+        #expect(children.count == 2)
+
+        let reconciledChild = children[0]
+        let editableChild = children[1]
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(
+                sql: "UPDATE transactions SET reconciled = 1 WHERE id = ?",
+                arguments: [reconciledChild.id]
+            )
+        }
+
+        await store.setClearedStatus(transactions: [editableChild], cleared: true)
+
+        #expect(try await database.fetchTransaction(id: parent.id)?.cleared == true)
+        let afterFirstUpdate = try await database.fetchChildTransactions(parentId: parent.id)
+        #expect(afterFirstUpdate.first(where: { $0.id == reconciledChild.id })?.reconciled == true)
+        #expect(afterFirstUpdate.first(where: { $0.id == reconciledChild.id })?.cleared == false)
+        #expect(afterFirstUpdate.first(where: { $0.id == editableChild.id })?.cleared == true)
+
+        // Even when the parent already has the requested state, selecting an
+        // editable child repairs a sibling that is out of sync.
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(
+                sql: "UPDATE transactions SET cleared = 0 WHERE id = ?",
+                arguments: [editableChild.id]
+            )
+        }
+        let selectedChild = try #require(
+            try await database.fetchChildTransactions(parentId: parent.id)
+                .first(where: { $0.id == editableChild.id })
+        )
+        await store.setClearedStatus(transactions: [selectedChild], cleared: true)
+        #expect(try await database.fetchTransaction(id: parent.id)?.cleared == true)
+        let afterRepair = try await database.fetchChildTransactions(parentId: parent.id)
+        #expect(afterRepair.first(where: { $0.id == reconciledChild.id })?.cleared == false)
+        #expect(afterRepair.first(where: { $0.id == editableChild.id })?.cleared == true)
+    }
+
+    @Test
+    func settingClearedStatusForChildrenOfAReconciledParentCountsTheParentOnce() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.saveTransaction(BudgetStore.TransactionForm(
+            accountId: "acct-1",
+            type: .expense,
+            amount: "10.00",
+            payeeName: "",
+            transferToAccountId: nil,
+            categoryId: nil,
+            notes: "",
+            date: Date(),
+            cleared: false,
+            splits: [
+                .init(amount: "6.00"),
+                .init(amount: "4.00"),
+            ]
+        ), newId: "locked-split-parent")
+
+        let parent = try #require(try await database.fetchTransaction(id: "locked-split-parent"))
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(
+                sql: "UPDATE transactions SET reconciled = 1 WHERE id = ?",
+                arguments: [parent.id]
+            )
+        }
+        let children = try await database.fetchChildTransactions(parentId: parent.id)
+        #expect(children.count == 2)
+        #expect(children.allSatisfy { !$0.reconciled })
+
+        await store.setClearedStatus(transactions: children, cleared: true)
+
+        #expect(store.error == BudgetStore.lockedReconciledMessage(count: 1))
+        #expect(try await database.fetchTransaction(id: parent.id)?.cleared == false)
+        let unchangedChildren = try await database.fetchChildTransactions(parentId: parent.id)
+        #expect(unchangedChildren.allSatisfy { !$0.cleared })
+    }
+
+    /// The Uncategorized list shows split children, so the bulk bar can hold
+    /// one without its parent.
+    @Test
+    func deletingAndDuplicatingLeaveSplitChildrenAlone() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.saveTransaction(BudgetStore.TransactionForm(
+            accountId: "acct-1",
+            type: .expense,
+            amount: "10.00",
+            payeeName: "",
+            transferToAccountId: nil,
+            categoryId: nil,
+            notes: "",
+            date: Date(),
+            cleared: false,
+            splits: [
+                .init(amount: "6.00"),
+                .init(amount: "4.00"),
+            ]
+        ), newId: "kept-split-parent")
+        let child = try #require(
+            try await database.fetchChildTransactions(parentId: "kept-split-parent").first
+        )
+
+        await store.duplicateTransactions([child])
+        #expect(try await database.fetchTransactions(limit: 1000).count == 1)
+        #expect(store.error == BudgetStore.skippedTransfersAndSplitsMessage(count: 1))
+
+        store.error = nil
+        await store.deleteTransactions([child])
+        let children = try await database.fetchChildTransactions(parentId: "kept-split-parent")
+        #expect(children.map(\.amount).reduce(0, +) == -1000, "the split still adds up")
+        #expect(store.error == BudgetStore.skippedTransfersAndSplitsMessage(count: 1))
+    }
+
+    @Test
     func setCategoryAppliesToEverySelectedTransaction() async throws {
         let (store, database, tempURL) = try await makeStore()
         defer { try? FileManager.default.removeItem(at: tempURL) }
@@ -159,6 +297,32 @@ struct BudgetStoreBatchEditTests {
         #expect(try await stored(database, "tx-locked")?.categoryId == nil)
         #expect(try await stored(database, leg.id)?.categoryId == nil)
         #expect(store.error?.isEmpty == false, "the skipped rows are reported")
+    }
+
+    @Test
+    func setCategoryAllowsTransferLegsThatNeedAnOffBudgetCategory() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.createTransfer(
+            fromAccountId: "acct-1", toAccountId: "acct-3", amountCents: 5000,
+            date: 20_260_810, notes: nil, cleared: false
+        )
+        let transferLeg = try #require(
+            try await database.fetchTransactions(limit: 1000).first {
+                $0.accountId == "acct-1" && $0.transferId != nil
+            }
+        )
+        #expect(transferLeg.needsCategory(offBudgetAccountIds: store.offBudgetAccountIds))
+
+        await store.setCategory("cat-new", for: [transferLeg])
+
+        #expect(try await stored(database, transferLeg.id)?.categoryId == "cat-new")
+        #expect(store.error == nil)
+
+        let categorizedLeg = try #require(try await stored(database, transferLeg.id))
+        await store.setCategory(nil, for: [categorizedLeg])
+        #expect(try await stored(database, transferLeg.id)?.categoryId == nil)
+        #expect(store.error == nil)
     }
 
     @Test

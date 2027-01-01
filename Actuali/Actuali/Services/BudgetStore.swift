@@ -8526,6 +8526,8 @@ final class BudgetStore: ObservableObject {
     /// merkle/clock save and one sync for the whole selection, like
     /// `lockClearedTransactions`.
     func deleteTransactions(_ transactions: [Transaction]) async {
+        let transactions = skippingSplitChildren(transactions)
+        guard !transactions.isEmpty else { return }
         await withImpactCue(for: transactions) {
             await performDeleteTransactions(transactions)
         }
@@ -8604,6 +8606,8 @@ final class BudgetStore: ObservableObject {
 
     /// Duplicate multiple transactions.
     func duplicateTransactions(_ transactions: [Transaction]) async {
+        let transactions = skippingSplitChildren(transactions)
+        guard !transactions.isEmpty else { return }
         await withImpactCue(for: transactions) {
             await performDuplicateTransactions(transactions)
         }
@@ -8727,46 +8731,92 @@ final class BudgetStore: ObservableObject {
     }
 
     /// Bulk update the cleared status of transactions in one batch write.
-    /// Reconciled rows are locked: the row-level path unlocks them only after
-    /// an explicit confirmation, so bulk edits leave them alone. Split
-    /// children follow their parent's cleared state (the cleared piece of
-    /// `cascadeSharedFieldsToChildren`, inlined so the whole selection lands
-    /// in a single merkle/clock save instead of a refresh per child).
+    /// Reconciled rows are locked. Split children resolve to their parent so
+    /// changing one child keeps the parent and its other editable children in
+    /// sync, all in the same merkle/clock save.
     func setClearedStatus(transactions: [Transaction], cleared: Bool) async {
         guard let syncClient else {
             self.error = BudgetStoreError.syncNotConfigured.localizedDescription
             return
         }
-        var updated: [Transaction] = []
-        for tx in transactions where !tx.reconciled && tx.cleared != cleared {
-            var copy = tx
-            copy.cleared = cleared
-            guard tx.isParent, let database else {
-                updated.append(copy)
+
+        var roots: [Transaction] = []
+        var rootIds = Set<String>()
+        var splitParentIds = Set<String>()
+        var lockedIds = Set<String>()
+
+        for tx in transactions {
+            guard !tx.reconciled else {
+                if tx.cleared != cleared {
+                    lockedIds.insert(tx.id)
+                }
                 continue
             }
-            do {
-                var batch = [copy]
-                // Reconciled children are locked for the same reason as
-                // their parents.
-                for child in try await database.fetchChildTransactions(parentId: tx.id)
-                    where !child.reconciled && child.cleared != cleared {
-                    var childCopy = child
-                    childCopy.cleared = cleared
-                    batch.append(childCopy)
+
+            if let parentId = tx.parentId {
+                guard let database else {
+                    self.error = BudgetStoreError.syncNotConfigured.localizedDescription
+                    continue
                 }
-                updated.append(contentsOf: batch)
-            } catch {
-                // Skip the parent when its children can't be read — a parent
-                // that flips without them leaves the split inconsistent.
-                self.error = String(format: String(localized: "Failed to update cleared status: %@"), error.localizedDescription)
+                do {
+                    guard let parent = try await database.fetchTransaction(id: parentId) else {
+                        continue
+                    }
+                    guard !parent.reconciled else {
+                        if tx.cleared != cleared || parent.cleared != cleared {
+                            lockedIds.insert(parent.id)
+                        }
+                        continue
+                    }
+                    splitParentIds.insert(parent.id)
+                    if rootIds.insert(parent.id).inserted {
+                        roots.append(parent)
+                    }
+                } catch {
+                    self.error = String(format: String(localized: "Failed to update cleared status: %@"), error.localizedDescription)
+                }
+            } else if rootIds.insert(tx.id).inserted {
+                roots.append(tx)
             }
         }
-        // The reconciled lock is silent otherwise: say which part of the
-        // selection stayed put.
-        let locked = transactions.filter { $0.reconciled && $0.cleared != cleared }.count
-        if locked > 0 {
-            self.error = Self.lockedReconciledMessage(count: locked)
+
+        var updated: [Transaction] = []
+        for tx in roots {
+            let updatesParent = tx.cleared != cleared
+            let updatesChildren = tx.isParent && (updatesParent || splitParentIds.contains(tx.id))
+            guard updatesParent || updatesChildren else { continue }
+
+            var batch: [Transaction] = []
+            if updatesParent {
+                var copy = tx
+                copy.cleared = cleared
+                batch.append(copy)
+            }
+            if updatesChildren {
+                guard let database else {
+                    self.error = BudgetStoreError.syncNotConfigured.localizedDescription
+                    continue
+                }
+                do {
+                    // Reconciled children stay locked even when their parent
+                    // or a sibling was the selected row.
+                    for child in try await database.fetchChildTransactions(parentId: tx.id)
+                        where !child.reconciled && child.cleared != cleared {
+                        var childCopy = child
+                        childCopy.cleared = cleared
+                        batch.append(childCopy)
+                    }
+                } catch {
+                    // Skip the whole split when its children can't be read.
+                    self.error = String(format: String(localized: "Failed to update cleared status: %@"), error.localizedDescription)
+                    continue
+                }
+            }
+            updated.append(contentsOf: batch)
+        }
+
+        if !lockedIds.isEmpty {
+            self.error = Self.lockedReconciledMessage(count: lockedIds.count)
         }
         guard !updated.isEmpty else { return }
         do {
@@ -8778,15 +8828,16 @@ final class BudgetStore: ObservableObject {
     }
 
     /// Set (or clear, with nil) the category of several transactions as one
-    /// sync write. Reconciled rows stay locked, and transfers and split
-    /// parents take no category, so both are left as they are; how many were
-    /// skipped is reported through `error`.
+    /// sync write. Reconciled rows stay locked, as do split parents and
+    /// transfers whose legs don't take a category; skipped rows are reported
+    /// through `error`.
     func setCategory(_ categoryId: String?, for transactions: [Transaction]) async {
         guard let syncClient else {
             self.error = BudgetStoreError.syncNotConfigured.localizedDescription
             return
         }
         let name = categoryGroups.flatMap(\.categories).first { $0.id == categoryId }?.name
+        let offBudgetIds = offBudgetAccountIds
         var originals: [Transaction] = []
         var updated: [Transaction] = []
         var locked = 0
@@ -8794,7 +8845,13 @@ final class BudgetStore: ObservableObject {
         for tx in transactions where tx.categoryId != categoryId {
             if tx.reconciled {
                 locked += 1
-            } else if tx.isParent || tx.transferId != nil || tx.transferAcct != nil {
+            } else if tx.isParent ||
+                ((tx.transferId != nil || tx.transferAcct != nil)
+                    && !Self.transferLegTakesCategory(
+                        leg: tx.accountId,
+                        partner: tx.transferAcct,
+                        offBudgetAccountIds: offBudgetIds
+                    )) {
                 unsupported += 1
             } else {
                 originals.append(tx)
@@ -9008,6 +9065,15 @@ final class BudgetStore: ObservableObject {
             return partner
         }
         return try await database.fetchSplitChild(id: partnerId)
+    }
+
+    /// A split child is a line of its parent, not a transaction of its own:
+    /// deleting it leaves a split that no longer adds up, and a copy would
+    /// count its amount twice. Skipped children are reported through `error`.
+    private func skippingSplitChildren(_ transactions: [Transaction]) -> [Transaction] {
+        let kept = transactions.filter { $0.parentId == nil }
+        reportSkipped(locked: 0, unsupported: transactions.count - kept.count)
+        return kept
     }
 
     /// Tell the user which part of a batch edit stayed as it was.
