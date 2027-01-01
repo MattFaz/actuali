@@ -1027,8 +1027,9 @@ struct BudgetView: View {
         }
     }
 
+    /// What either table shows when the filter leaves no categories.
     @ViewBuilder
-    private func compactSections(_ budget: BudgetMonth) -> some View {
+    private var noMatchingCategories: some View {
         if categoryFilter != .all, groupedCategories.isEmpty {
             ContentUnavailableView {
                 Label("No Matching Categories", systemImage: "line.3.horizontal.decrease.circle")
@@ -1040,6 +1041,11 @@ struct BudgetView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func compactSections(_ budget: BudgetMonth) -> some View {
+        noMatchingCategories
 
         ForEach(groupedCategories, id: \.id) { group in
             groupSection(group)
@@ -1059,17 +1065,7 @@ struct BudgetView: View {
     private func cleanTable(_ budget: BudgetMonth) -> some View {
         let sectionIDs = tableSectionIDs(budget)
         return foldingTable {
-            if categoryFilter != .all, groupedCategories.isEmpty {
-                ContentUnavailableView {
-                    Label("No Matching Categories", systemImage: "line.3.horizontal.decrease.circle")
-                } description: {
-                    Text("Try another category filter.")
-                } actions: {
-                    Button("Show All Categories") {
-                        categoryFilter = .all
-                    }
-                }
-            }
+            noMatchingCategories
 
             ForEach(groupedCategories, id: \.id) { group in
                 // The first group's header is the bar's until it scrolls away.
