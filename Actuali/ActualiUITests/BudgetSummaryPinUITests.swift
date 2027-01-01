@@ -128,6 +128,7 @@ final class BudgetSummaryPinUITests: XCTestCase {
             XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the header should be out of the way while reordering")
             XCTAssertLessThan(handle.frame.minY, open + 44, "the list should have the header's room")
             XCTAssertFalse(month.exists, "the order is the same in every month")
+            XCTAssertTrue(app.navigationBars.staticTexts["Reorder"].exists, "a title should stand in for the month")
             // From the names: a drag from the handles would lift a row.
             let name = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
             name.press(forDuration: 0.05, thenDragTo: name.withOffset(CGVector(dx: -200, dy: 0)))

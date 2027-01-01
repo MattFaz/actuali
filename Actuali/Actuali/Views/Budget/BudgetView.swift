@@ -160,8 +160,8 @@ struct BudgetView: View {
         budgetStore.budgetDisplayStyle == .compact
     }
 
-    /// The order is the same in every month, so Clean leaves the month out
-    /// while reordering, along with the header about it.
+    /// The order is the same in every month, so while reordering Clean has a
+    /// title in the month's place, and leaves out the header about it.
     private var showsMonth: Bool {
         isCompact || !isReordering
     }
@@ -500,9 +500,13 @@ struct BudgetView: View {
     /// within the compiler's type-check budget.
     @ToolbarContentBuilder
     private var budgetToolbar: some ToolbarContent {
-        if showsMonth {
-            ToolbarItem(placement: .principal) {
+        ToolbarItem(placement: .principal) {
+            if showsMonth {
                 monthStepper
+            } else {
+                Text("Reorder")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
             }
         }
         // Reorder mode replaces the table, so its way out replaces the actions.
