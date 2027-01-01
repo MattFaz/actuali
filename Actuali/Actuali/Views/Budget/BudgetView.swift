@@ -160,6 +160,12 @@ struct BudgetView: View {
         budgetStore.budgetDisplayStyle == .compact
     }
 
+    /// The order is the same in every month, so Clean leaves the month out
+    /// while reordering, along with the header about it.
+    private var showsMonth: Bool {
+        isCompact || !isReordering
+    }
+
     /// Shape for the "N uncategorized" link's background, matching the shape
     /// used elsewhere for each display style. The compact style keeps sharp
     /// corners since its rows sit edge-to-edge with no rounding.
@@ -494,8 +500,10 @@ struct BudgetView: View {
     /// within the compiler's type-check budget.
     @ToolbarContentBuilder
     private var budgetToolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            monthStepper
+        if showsMonth {
+            ToolbarItem(placement: .principal) {
+                monthStepper
+            }
         }
         // Reorder mode replaces the table, so its way out replaces the actions.
         if isReordering {
@@ -897,7 +905,7 @@ struct BudgetView: View {
                     .onEnded { value in
                         let dx = value.translation.width
                         let dy = value.translation.height
-                        guard abs(dx) > abs(dy) * 1.5, abs(dx) > 60 else { return }
+                        guard showsMonth, abs(dx) > abs(dy) * 1.5, abs(dx) > 60 else { return }
                         if dx > 0 {
                             selectedMonth = Self.shiftMonth(selectedMonth, by: -1)
                         } else {

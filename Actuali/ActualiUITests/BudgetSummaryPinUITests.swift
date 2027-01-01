@@ -108,9 +108,16 @@ final class BudgetSummaryPinUITests: XCTestCase {
         let uncategorized = app.buttons["budgetUncategorized"]
         XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
         let open = uncategorized.frame.minY
+        let month = app.buttons["budget.monthStepper"]
+        let shownMonth = month.label
 
         uncategorized.tap()
         app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(filters.waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "it should fold after a visit to another screen")
+        app.swipeDown()
+        app.swipeDown()
         XCTAssertTrue(filters.waitForExistence(timeout: 5))
 
         for start in ["the top", "part way down"] {
@@ -120,7 +127,13 @@ final class BudgetSummaryPinUITests: XCTestCase {
             XCTAssertTrue(handle.waitForExistence(timeout: 5))
             XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the header should be out of the way while reordering")
             XCTAssertLessThan(handle.frame.minY, open + 44, "the list should have the header's room")
+            XCTAssertFalse(month.exists, "the order is the same in every month")
+            // From the names: a drag from the handles would lift a row.
+            let name = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+            name.press(forDuration: 0.05, thenDragTo: name.withOffset(CGVector(dx: -200, dy: 0)))
             app.buttons["Done"].tap()
+            XCTAssertTrue(month.waitForExistence(timeout: 5), "the month should be back")
+            XCTAssertEqual(month.label, shownMonth, "a swipe shouldn't change a month that isn't shown")
             XCTAssertTrue(
                 uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
                 "the header should be back, and open"

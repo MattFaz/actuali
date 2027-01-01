@@ -167,9 +167,7 @@ final class CategoryReorderModeUITests: XCTestCase {
         // different row and compare the moved row with itself.
         let aboveId = above.identifier
         XCTAssertNotEqual(lastId, aboveId, "the two handles must be different groups")
-        // While one is lifted, the groups are just their names, from the top of
-        // the list down: so all the way up, not to where the one above it was.
-        drag(last, to: app.buttons["budget.reorderDone"], above: false)
+        drag(last, to: above)
         sleep(2)
         // Resolve the on-screen copy, as the dedupe did: the same handle can
         // appear twice and the first copy may be the off-screen one.
