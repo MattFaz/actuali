@@ -3,7 +3,7 @@ import SwiftUI
 extension Shape where Self == RoundedRectangle {
     /// The corner every card shares, flat or glass (DESIGN.md).
     static var card: RoundedRectangle {
-        RoundedRectangle(cornerRadius: 24)
+        RoundedRectangle(cornerRadius: 24, style: .continuous)
     }
 }
 
