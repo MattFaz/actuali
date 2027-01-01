@@ -6,7 +6,7 @@ struct UncategorizedTransactionsViewTests {
         Transaction(
             id: id,
             accountId: "acct-1",
-            date: 2026_12_31,
+            date: 20_261_231,
             amount: -2500,
             payeeId: nil,
             payeeName: nil,
@@ -28,7 +28,7 @@ struct UncategorizedTransactionsViewTests {
         #expect(UncategorizedTransactionsView.canSplitSelectedTransactions([ordinary]))
         #expect(!UncategorizedTransactionsView.canSplitSelectedTransactions([]))
         #expect(!UncategorizedTransactionsView.canSplitSelectedTransactions([
-            ordinary, transaction("another")
+            ordinary, transaction("another"),
         ]))
 
         var splitChild = transaction("split-child")
@@ -45,7 +45,7 @@ struct UncategorizedTransactionsViewTests {
         #expect(!UncategorizedTransactionsView.canSplitSelectedTransactions([transfer]))
 
         #expect(!UncategorizedTransactionsView.canSplitSelectedTransactions([
-            transaction("reconciled", reconciled: true)
+            transaction("reconciled", reconciled: true),
         ]))
     }
 }

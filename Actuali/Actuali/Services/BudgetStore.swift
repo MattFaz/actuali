@@ -8418,6 +8418,8 @@ final class BudgetStore: ObservableObject {
     /// merkle/clock save and one sync for the whole selection, like
     /// `lockClearedTransactions`.
     func deleteTransactions(_ transactions: [Transaction]) async {
+        let transactions = skippingSplitChildren(transactions)
+        guard !transactions.isEmpty else { return }
         await withImpactCue(for: transactions) {
             await performDeleteTransactions(transactions)
         }
@@ -8496,6 +8498,8 @@ final class BudgetStore: ObservableObject {
 
     /// Duplicate multiple transactions.
     func duplicateTransactions(_ transactions: [Transaction]) async {
+        let transactions = skippingSplitChildren(transactions)
+        guard !transactions.isEmpty else { return }
         await withImpactCue(for: transactions) {
             await performDuplicateTransactions(transactions)
         }
@@ -8953,6 +8957,15 @@ final class BudgetStore: ObservableObject {
             return partner
         }
         return try await database.fetchSplitChild(id: partnerId)
+    }
+
+    /// A split child is a line of its parent, not a transaction of its own:
+    /// deleting it leaves a split that no longer adds up, and a copy would
+    /// count its amount twice. Skipped children are reported through `error`.
+    private func skippingSplitChildren(_ transactions: [Transaction]) -> [Transaction] {
+        let kept = transactions.filter { $0.parentId == nil }
+        reportSkipped(locked: 0, unsupported: transactions.count - kept.count)
+        return kept
     }
 
     /// Tell the user which part of a batch edit stayed as it was.

@@ -39,9 +39,8 @@ struct TransactionBulkActionBar: View {
     let transactions: [Transaction]
     @Binding var selectedIds: Set<String>
     @Binding var isSelecting: Bool
-    var showsSplitAction = false
-    var splitActionDisabledReason: String?
     var onSplit: (() -> Void)?
+    var splitActionDisabledReason: String?
     var onCategoryPickerDismiss: (() -> Void)?
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
@@ -105,9 +104,8 @@ struct TransactionBulkActionBar: View {
             NavigationStack {
                 CategoryPickerView(
                     selectedCategoryId: $pickedCategoryId,
-                    showsSplitAction: showsSplitAction,
-                    splitActionDisabledReason: splitActionDisabledReason,
                     onSplit: onSplit,
+                    splitActionDisabledReason: splitActionDisabledReason,
                     onPick: {
                         let selected = selectedTransactions
                         let categoryId = pickedCategoryId

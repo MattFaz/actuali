@@ -10,7 +10,9 @@ struct UncategorizedTransactionsView: View {
         let transaction: Transaction
         let startsSplit: Bool
 
-        var id: String { "\(transaction.id)-\(startsSplit ? "split" : "edit")" }
+        var id: String {
+            "\(transaction.id)-\(startsSplit ? "split" : "edit")"
+        }
     }
 
     @EnvironmentObject var budgetStore: BudgetStore
@@ -56,7 +58,6 @@ struct UncategorizedTransactionsView: View {
                     onToggleCleared: !isSelecting && transaction.parentId == nil ? {
                         Task {
                             await budgetStore.toggleCleared(transaction)
-                            await reload()
                         }
                     } : nil
                 )
@@ -86,7 +87,6 @@ struct UncategorizedTransactionsView: View {
                 Button(role: .destructive) {
                     Task {
                         await budgetStore.deleteTransaction(transaction)
-                        await reload()
                     }
                 } label: {
                     Label("Delete", systemImage: "trash")
@@ -148,11 +148,10 @@ struct UncategorizedTransactionsView: View {
                     transactions: filteredTransactions,
                     selectedIds: $selectedTransactionIds,
                     isSelecting: $isSelecting,
-                    showsSplitAction: true,
-                    splitActionDisabledReason: splitActionDisabledReason(for: selectedTransactions),
                     onSplit: {
                         pendingSplitTransaction = selectedTransactions.first
                     },
+                    splitActionDisabledReason: splitActionDisabledReason(for: selectedTransactions),
                     onCategoryPickerDismiss: presentPendingSplit
                 )
             }
@@ -165,6 +164,7 @@ struct UncategorizedTransactionsView: View {
             }
         }
         .onChange(of: budgetStore.dataVersion) {
+            // The single reload path for every edit, as in TransactionsListView.
             Task { await reload() }
         }
         .refreshable {
@@ -176,19 +176,16 @@ struct UncategorizedTransactionsView: View {
                 CategoryPickerView(
                     selectedCategoryId: $pickedCategoryId,
                     suggestion: suggestions[transaction.id],
-                    showsSplitAction: Self.canSplitSelectedTransactions([transaction]),
-                    onSplit: {
+                    onSplit: Self.canSplitSelectedTransactions([transaction]) ? {
                         pendingSplitTransaction = transaction
-                    },
+                    } : nil,
                     onPick: {
                         Task { await assignCategory(pickedCategoryId, to: transaction) }
                     }
                 )
             }
         }
-        .sheet(item: $editingRequest, onDismiss: {
-            Task { await reload() }
-        }) { request in
+        .sheet(item: $editingRequest) { request in
             AddTransactionView(editing: request.transaction, startsSplit: request.startsSplit)
                 .environmentObject(budgetStore)
         }
@@ -227,7 +224,6 @@ struct UncategorizedTransactionsView: View {
             withAnimation { isSelecting = false }
         }
         loaded = true
-        suggestions = [:]
         let rows = transactions
         let matches = await budgetStore.categorySuggestions(for: rows)
         if transactions == rows {
@@ -250,7 +246,6 @@ struct UncategorizedTransactionsView: View {
         } catch {
             budgetStore.error = "Failed to categorize transaction: \(error.localizedDescription)"
         }
-        await reload()
     }
 }
 

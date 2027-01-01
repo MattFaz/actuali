@@ -2516,9 +2516,10 @@ struct CategoryPickerView: View {
     /// category. Upstream's picker uses the transaction date's month, not the
     /// month the Budget tab browses. nil (the quick-categorize flows) shows none.
     var balanceMonth: String?
-    var showsSplitAction = false
-    var splitActionDisabledReason: String?
+    /// Offers splitting above the categories when set.
     var onSplit: (() -> Void)?
+    /// Why the split action can't be used right now; nil enables it.
+    var splitActionDisabledReason: String?
     var onPick: (() -> Void)?
     @State private var searchText = ""
     @State private var searchFocused = false
@@ -2583,10 +2584,9 @@ struct CategoryPickerView: View {
                     }
                 }
 
-                if showsSplitAction {
+                if let onSplit {
                     Button {
-                        guard splitActionDisabledReason == nil else { return }
-                        onSplit?()
+                        onSplit()
                         dismiss()
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
@@ -2599,7 +2599,7 @@ struct CategoryPickerView: View {
                             }
                         }
                     }
-                    .disabled(splitActionDisabledReason != nil || onSplit == nil)
+                    .disabled(splitActionDisabledReason != nil)
                     .accessibilityIdentifier("categoryPicker.split")
                 }
             }

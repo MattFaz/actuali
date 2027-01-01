@@ -225,6 +225,42 @@ struct BudgetStoreBatchEditTests {
         #expect(unchangedChildren.allSatisfy { !$0.cleared })
     }
 
+    /// The Uncategorized list shows split children, so the bulk bar can hold
+    /// one without its parent.
+    @Test
+    func deletingAndDuplicatingLeaveSplitChildrenAlone() async throws {
+        let (store, database, tempURL) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        try await store.saveTransaction(BudgetStore.TransactionForm(
+            accountId: "acct-1",
+            type: .expense,
+            amount: "10.00",
+            payeeName: "",
+            transferToAccountId: nil,
+            categoryId: nil,
+            notes: "",
+            date: Date(),
+            cleared: false,
+            splits: [
+                .init(amount: "6.00"),
+                .init(amount: "4.00"),
+            ]
+        ), newId: "kept-split-parent")
+        let child = try #require(
+            try await database.fetchChildTransactions(parentId: "kept-split-parent").first
+        )
+
+        await store.duplicateTransactions([child])
+        #expect(try await database.fetchTransactions(limit: 1000).count == 1)
+        #expect(store.error == BudgetStore.skippedTransfersAndSplitsMessage(count: 1))
+
+        store.error = nil
+        await store.deleteTransactions([child])
+        let children = try await database.fetchChildTransactions(parentId: "kept-split-parent")
+        #expect(children.map(\.amount).reduce(0, +) == -1000, "the split still adds up")
+        #expect(store.error == BudgetStore.skippedTransfersAndSplitsMessage(count: 1))
+    }
+
     @Test
     func setCategoryAppliesToEverySelectedTransaction() async throws {
         let (store, database, tempURL) = try await makeStore()
