@@ -772,8 +772,8 @@ struct BudgetView: View {
         // directly on it take the card fill to stay visible.
         let headerFill = Color(isCompact ? CompactBudgetCard.fill : .secondarySystemGroupedBackground)
         let sectionIDs = tableSectionIDs(budget)
-        // Clean's header is bare text on iOS 26, so it needs the bar's scroll
-        // edge effect behind it: the bar leaves it room and it is drawn there.
+        // On iOS 26 Clean's bar leaves room at its bottom edge for the current
+        // group's header, which is drawn there.
         let headerSitsInBar = !isCompact && LiquidGlass.isAvailable
         let top = VStack(spacing: 0) {
             if budgetStore.showBudgetCheckInStrip {
@@ -909,7 +909,7 @@ struct BudgetView: View {
             )
         return Group {
             // Before iOS 26 Compact keeps its docked-header layout. Otherwise
-            // the summary is a bar over the table, so rows scroll under its glass.
+            // the summary is a bar over the table, and rows scroll under it.
             if isCompact, !LiquidGlass.isAvailable {
                 VStack(spacing: 0) {
                     top
@@ -917,6 +917,19 @@ struct BudgetView: View {
                 }
             } else {
                 table
+                    // Clean's top bar is solid: this empty marker's background
+                    // grows up through the safe area, behind the whole bar. Left
+                    // to the scroll edge effect, the rows show through it, on
+                    // some systems right behind the group's name (GH #1040).
+                    // Sideways too, or iPhone Duo's side toolbar keeps the effect's
+                    // lighter tone beside it.
+                    .overlay(alignment: .top) {
+                        if headerSitsInBar {
+                            Color.clear
+                                .frame(height: 0)
+                                .background(backdrop, ignoresSafeAreaEdges: [.top, .horizontal])
+                        }
+                    }
                     // Beside the bar rather than in it: iOS 26 covers whatever a
                     // safeAreaBar draws with its scroll edge effect, which takes
                     // the touches of a header still sliding in from below.
