@@ -39,7 +39,7 @@ struct ParsedMessage: Equatable {
 @available(iOS 26, *)
 @Generable
 struct ExtractedTransaction {
-    @Guide(description: "Whether this message reports a completed money transaction (true) rather than an OTP, promo, balance-only update, payment due reminder, statement notice, or failed/declined attempt (false)")
+    @Guide(description: "True if money was spent, charged, debited, paid, credited, received, or refunded. False only for a one-time code, a promotion, a balance-only update, a payment due reminder, a statement notice, or a failed or declined attempt.")
     var isTransaction: Bool
 
     @Guide(description: "The transaction amount as a positive decimal number without currency symbol, or nil if this is not a transaction")
@@ -90,6 +90,7 @@ enum TransactionTextParser {
         let session = LanguageModelSession(instructions: """
         Extract transaction details from bank notification text. \
         First decide if the message reports a completed transaction (isTransaction). \
+        Mark isTransaction as true when money was spent, charged, debited, paid, credited, received, or refunded, even if the message also mentions a balance, a credit limit, or a security tip. \
         Mark isTransaction as false for OTPs, verification codes, promotional offers, balance-only updates, statement notices, payment due reminders, and failed or declined attempts. \
         When isTransaction is true, extract the positive amount without currency symbols; otherwise set amount to nil. \
         Preserve an explicit source currency code such as USD, EUR, GBP, or INR when present; use nil when absent or ambiguous. \
@@ -104,28 +105,20 @@ enum TransactionTextParser {
             generating: ExtractedTransaction.self
         )
         let extracted = response.content
-        guard extracted.isTransaction else {
-            // Keep deterministic fields so callers that queue anyway (like
-            // Share Sheet imports) still get an amount and payee.
-            var parsed = parseWithFallback(text)
-            parsed.isTransaction = false
-            return parsed
-        }
-        guard let amount = extracted.amount, amount > 0 else {
-            // Classified as a transaction but missing an amount: fall back to regex.
-            return parseWithFallback(text)
-        }
+        // Callers that queue regardless (Share Sheet) still need an amount when the
+        // model withholds one, so the regex parse fills the gap.
+        let modelAmount = extracted.isTransaction ? extracted.amount.flatMap { $0 > 0 ? $0 : nil } : nil
         let date = dateMatch(in: text)?.date
         let payee = resolvePayee(extracted.payee, in: text, isIncome: extracted.isIncome)
         let cardHint = resolveCardHint(extracted.cardHint, in: text)
         return ParsedMessage(
-            amount: amount,
+            amount: modelAmount ?? parseWithFallback(text).amount,
             sourceCurrencyCode: normalizeCurrencyCode(extracted.sourceCurrencyCode),
             payee: payee,
             cardHint: cardHint,
             date: date,
             isIncome: extracted.isIncome,
-            isTransaction: true,
+            isTransaction: extracted.isTransaction,
             rawText: text
         )
     }
@@ -141,7 +134,6 @@ enum TransactionTextParser {
             || lower.contains("received")
             || lower.contains("refund")
             || lower.contains("deposited")
-            || lower.contains("cashback")
             || lower.contains("reversal")
             || lower.contains("reversed")
         let markedAmount = extractMarkedAmount(from: text)
@@ -222,8 +214,8 @@ enum TransactionTextParser {
     static func extractMarkedAmount(from text: String) -> Double? {
         // (pattern, amount group, ISO code group when the marker is a code)
         let patterns: [(String, Int, Int?)] = [
-            (#"(?:[\$€£₹]|\brs\.?)\s*(\d[\d,]*(?:\.\d{1,2})?)"#, 1, nil),
-            (#"(\d[\d,]*(?:\.\d{1,2})?)\s*(?:[\$€£₹]|\brs\b)"#, 1, nil),
+            (#"(?:\p{Sc}|\brs\.?)\s*(\d[\d,]*(?:\.\d{1,2})?)"#, 1, nil),
+            (#"(\d[\d,]*(?:\.\d{1,2})?)\s*(?:\p{Sc}|\brs\b)"#, 1, nil),
             (#"(?<!\p{L})[\(\[]?([A-Za-z]{3})(?!\p{L})[\)\]]?\s*[.:=,;\-]?\s*(\d[\d,]*(?:\.\d{1,2})?)"#, 2, 1),
             (#"(\d[\d,]*(?:\.\d{1,2})?)\s*[.:=,;\-]?\s*(?<!\p{L})([A-Za-z]{3})(?!\p{L})"#, 1, 2),
         ]

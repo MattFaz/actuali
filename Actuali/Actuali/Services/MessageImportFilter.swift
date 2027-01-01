@@ -11,7 +11,8 @@ struct MessageImportFilterSettings: Sendable {
     /// Default exclude terms returned only before the user has saved a custom
     /// list (so clearing the list to `[]` stays empty). Avoids broad phrases
     /// like "payment due", "due on", "minimum due", and "reminder" that also
-    /// appear in completed card payment confirmations.
+    /// appear in completed card payment confirmations, and bare "security code"
+    /// or "verification code", which banks use in "never share" footers.
     static let defaultExcludeTerms: [String] = [
         "declined",
         "failed",
@@ -23,9 +24,11 @@ struct MessageImportFilterSettings: Sendable {
         "credit limit increased",
         "pre-approved loan",
         "cashback offer",
-        "verification code",
-        "security code",
-        "one-time password",
+        "verification code is",
+        "is your verification code",
+        "security code is",
+        "is your security code",
+        "one-time password is",
         "otp is",
         "otp:",
         "otp for",
