@@ -1,9 +1,10 @@
 import XCTest
 
 /// The Budget summary bar is pinned outside the scrolling table (GH #155), so
-/// it can't move with the table. Any navigation bar that resizes with the
-/// scroll — a large title stretching on overscroll, or collapsing on scroll-up
-/// — therefore slides over it (GH #253). Assert the bar stays a fixed height.
+/// it doesn't move with the table, only folds up in Clean. Any navigation bar
+/// that resizes with the scroll — a large title stretching on overscroll, or
+/// collapsing on scroll-up — therefore slides over it (GH #253). Assert the bar
+/// stays a fixed height.
 final class BudgetSummaryPinUITests: XCTestCase {
     @MainActor
     func testUncategorizedBarOffersGroceriesForWholeFoods() {
@@ -120,6 +121,7 @@ final class BudgetSummaryPinUITests: XCTestCase {
         app.swipeDown()
         XCTAssertTrue(filters.waitForExistence(timeout: 5))
 
+        let firstGroup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Essentials, ")).firstMatch
         for start in ["the top", "part way down"] {
             openBudgetMoreMenu(in: app)
             app.buttons["Reorder"].tap()
@@ -139,10 +141,42 @@ final class BudgetSummaryPinUITests: XCTestCase {
                 uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
                 "the header should be back, and open"
             )
+            XCTAssertTrue(firstGroup.isHittable, "the group at the top should be the first again")
             app.swipeUp()
             XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "it should fold after reordering from \(start)")
             XCTAssertLessThan(uncategorized.frame.minY, open - 44)
+            app.swipeUp()
+            app.swipeUp()
         }
+    }
+
+    /// What is left is too short to scroll that far, so the header can't stay
+    /// folded.
+    @MainActor
+    func testCollapsingTheGroupsOpensAFoldedHeader() {
+        let app = launchCleanWithUncategorized(keepsGroupsExpanded: false)
+        let filters = app.buttons["budgetFilter-all"]
+        let uncategorized = app.buttons["budgetUncategorized"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+        // The app remembers them, also for the tests after this one.
+        func expandAll() {
+            openBudgetMoreMenu(in: app, submenu: "View")
+            app.buttons["Expand All Groups"].tap()
+        }
+        if !app.buttons["Details for Groceries"].exists {
+            expandAll()
+            XCTAssertTrue(app.buttons["Details for Groceries"].waitForExistence(timeout: 5))
+        }
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the header should be folded first")
+
+        openBudgetMoreMenu(in: app, submenu: "View")
+        app.buttons["Collapse All Groups"].tap()
+
+        XCTAssertTrue(uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5), "the header should open again")
+        XCTAssertTrue(filters.isHittable)
+        expandAll()
     }
 
     /// A filter in use decides what the table shows, so it doesn't fold away.
@@ -158,6 +192,9 @@ final class BudgetSummaryPinUITests: XCTestCase {
         tapBudgetFilter(app, "onTrack")
         app.swipeUp()
         XCTAssertLessThan(uncategorized.frame.minY, open - 30, "the rest should still fold away")
+        // On to the last groups, whose names then are out of sight at the top.
+        app.swipeUp()
+        app.swipeUp()
         // By position: XCTest takes the row scrolled under the strip for the
         // one that would get the tap.
         strip.swipeRight()
@@ -174,15 +211,14 @@ final class BudgetSummaryPinUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchCleanWithUncategorized() -> XCUIApplication {
+    private func launchCleanWithUncategorized(keepsGroupsExpanded: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-loadDemoData", "-seedUncategorized", "-initialTab", "1",
             "-budgetDisplayStyle", "clean",
             "-showBudgetCheckInStrip", "YES",
             "-showCleanBudgetOverview", "YES",
-            "-collapsedBudgetGroups", "",
-        ]
+        ] + (keepsGroupsExpanded ? ["-collapsedBudgetGroups", ""] : [])
         app.launch()
         return app
     }

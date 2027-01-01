@@ -1083,7 +1083,8 @@ struct BudgetView: View {
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, atTop in
             // A header scrolled past without ever being laid out can't report
-            // that it came back, so the top resets them all.
+            // that it came back, so the top resets them all. A new table, for
+            // another filter or after reordering, starts with this too.
             if atTop {
                 sticky.reset()
             }

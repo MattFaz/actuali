@@ -188,6 +188,8 @@ struct ReorderScrollMetrics: Equatable {
     var offset: CGFloat = 0
     var minOffset: CGFloat = 0
     var maxOffset: CGFloat = 0
+    /// What is in sight between the bars: a scroll view's `containerSize` is
+    /// already without its insets.
     var viewportHeight: CGFloat = 0
 }
 

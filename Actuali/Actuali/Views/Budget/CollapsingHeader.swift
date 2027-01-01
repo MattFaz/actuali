@@ -55,15 +55,19 @@ final class HeaderCollapse {
         }
         let new = staysOpen ? 0 : min(max(offset, 0), distance)
         // Only while it folds: past that, scrolling shouldn't redraw the header.
-        if new != scrolled {
+        guard new != scrolled else { return }
+        if staysOpen {
+            // Rows went away: it opens on its own, not with a scroll.
+            withAnimation(AppAnimation.disclosure) { scrolled = new }
+        } else {
             scrolled = new
         }
     }
 }
 
 /// A table under a header that folds up as it scrolls. A hidden copy of the
-/// header at full height holds its place, so the table's inset never changes:
-/// if it did, the table would move under the finger.
+/// header at full height holds its place, so scrolling never changes the
+/// table's inset: if it did, the table would move under the finger.
 struct CollapsingHeader<Header: View, Table: View>: View {
     let collapse: HeaderCollapse
     /// Solid, so the rows don't show through the group name (GH #1040).
@@ -76,12 +80,16 @@ struct CollapsingHeader<Header: View, Table: View>: View {
     var body: some View {
         table
             .safeAreaInset(edge: .top, spacing: 0) {
+                // Full width without a header too: the background still goes
+                // behind the navigation bar then.
                 VStack(spacing: 0) { header(nil) }
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
                     .hidden()
                     .overlay(alignment: .top) {
                         VStack(spacing: 0) { header(collapse) }
                             .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity)
                             .background(background)
                             .onPreferenceChange(FoldHeights.self) { collapse.heights = $0 }
                     }
