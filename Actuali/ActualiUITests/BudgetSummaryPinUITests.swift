@@ -55,6 +55,41 @@ final class BudgetSummaryPinUITests: XCTestCase {
                        "pulling to refresh must not stretch the bar over the summary")
     }
 
+    /// Clean's header folds up with the scroll, down to Spent and To Budget.
+    @MainActor
+    func testCleanHeaderFoldsUpWhileScrolling() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-seedUncategorized", "-initialTab", "1",
+            "-budgetDisplayStyle", "clean",
+            "-showBudgetCheckInStrip", "YES",
+            "-showCleanBudgetOverview", "YES",
+            "-collapsedBudgetGroups", "",
+        ]
+        app.launch()
+
+        let filters = app.buttons["budgetFilter-all"]
+        let uncategorized = app.buttons["budgetUncategorized"]
+        let summary = app.descendants(matching: .any)["budget.topBox"]
+        XCTAssertTrue(filters.waitForExistence(timeout: 15))
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 10))
+        let atTheTop = summary.frame
+
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the filters should fold away")
+        XCTAssertFalse(uncategorized.exists, "the uncategorized row should fold away")
+        XCTAssertLessThan(summary.frame.maxY, atTheTop.maxY - 80, "the header should leave the table more room")
+        XCTAssertTrue(app.staticTexts["Spent"].firstMatch.isHittable)
+        XCTAssertGreaterThanOrEqual(summary.frame.minY, app.navigationBars.firstMatch.frame.maxY)
+
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(filters.waitForExistence(timeout: 5), "the filters should come back at the top")
+        XCTAssertTrue(filters.isHittable)
+        XCTAssertTrue(uncategorized.isHittable)
+        XCTAssertEqual(summary.frame.maxY, atTheTop.maxY, accuracy: 1)
+    }
+
     @MainActor
     func testMonthStepperStaysReachableAfterScrolling() {
         let app = XCUIApplication()
