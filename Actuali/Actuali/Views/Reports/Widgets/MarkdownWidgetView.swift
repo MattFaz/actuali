@@ -36,8 +36,7 @@ struct MarkdownWidgetView: View {
             .multilineTextAlignment(textAlignment)
             .frame(maxWidth: .infinity, alignment: frameAlignment)
             .padding()
-            .background(Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .card()
     }
 }
 

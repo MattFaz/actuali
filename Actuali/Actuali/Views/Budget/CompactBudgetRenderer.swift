@@ -7,11 +7,12 @@ import SwiftUI
 enum CompactBudgetCard {
     static let cornerRadius: CGFloat = 12
     static let morph = Animation.easeOut(duration: 0.15)
-    /// The screen behind the cards: white in light mode, black in dark.
-    static let backdrop = UIColor.systemBackground
-    /// The backdrop is white, not grouped grey, so the standard secondary
-    /// fill is enough to show the card corners.
-    static let fill = UIColor.secondarySystemBackground
+    /// The summary's fill before iOS 26, and the category rows' on every
+    /// version: white on the gray page in light mode.
+    static let fill = UIColor.secondarySystemGroupedBackground
+    /// The group headers' fill before iOS 26: the page's own gray, which sets
+    /// them apart from the rows they pin over.
+    static let headerFill = UIColor.systemGroupedBackground
 
     static func shape(topSquare: Bool = false, bottomSquare: Bool = false) -> UnevenRoundedRectangle {
         let top = topSquare ? 0 : cornerRadius
@@ -323,7 +324,7 @@ struct CompactBudgetGroupHeader: View {
             .foregroundStyle(.primary)
             .glassSurface(
                 in: CompactBudgetCard.shape(topSquare: isConnectedToSummary),
-                fill: Color(CompactBudgetCard.fill)
+                fill: Color(CompactBudgetCard.headerFill)
             )
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
@@ -474,7 +475,7 @@ struct CompactCategoryBudgetRow: View {
         .padding(.vertical, CompactBudgetTableLayout.categoryRowVerticalPadding)
         .frame(minHeight: CompactBudgetTableLayout.categoryRowMinimumHeight)
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        .listRowBackground(Color(.systemBackground))
+        .listRowBackground(Color(CompactBudgetCard.fill))
         .accessibilityIdentifier("compactBudgetCategory.\(category.categoryId)")
         .opacity(isDimmed ? 0.5 : 1)
         .modifier(CategoryRowContextMenu(
@@ -724,7 +725,7 @@ struct CompactIncomeGroupHeader: View {
             .foregroundStyle(.primary)
             .glassSurface(
                 in: CompactBudgetCard.shape(topSquare: isConnectedToSummary),
-                fill: Color(CompactBudgetCard.fill)
+                fill: Color(CompactBudgetCard.headerFill)
             )
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
@@ -901,7 +902,7 @@ struct CompactIncomeCategoryRow: View {
         .padding(.vertical, CompactBudgetTableLayout.categoryRowVerticalPadding)
         .frame(minHeight: CompactBudgetTableLayout.categoryRowMinimumHeight)
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        .listRowBackground(Color(.systemBackground))
+        .listRowBackground(Color(CompactBudgetCard.fill))
         .accessibilityIdentifier("compactIncomeCategory.\(income.categoryId)")
         .opacity(isDimmed ? 0.5 : 1)
         .contextMenu {

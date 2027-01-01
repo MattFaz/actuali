@@ -164,7 +164,7 @@ struct CategoryBudgetDetailSheet: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .heroGlass()
+        .heroCard()
         .animation(AppAnimation.amount, value: live.available)
     }
 

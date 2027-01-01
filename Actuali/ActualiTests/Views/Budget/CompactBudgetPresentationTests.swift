@@ -430,17 +430,17 @@ struct CompactBudgetPresentationTests {
             == [radius, radius, radius, radius])
     }
 
-    @Test func compactBackdropIsWhiteInLightMode() {
+    @Test func compactRowsAreWhiteInLightMode() {
         let traits = UITraitCollection(userInterfaceStyle: .light)
-        #expect(CompactBudgetCard.backdrop.resolvedColor(with: traits) == UIColor.white)
+        #expect(CompactBudgetCard.fill.resolvedColor(with: traits) == UIColor.white)
     }
 
-    @Test func cardFillStandsOutFromTheBackdropInBothAppearances() {
+    @Test func rowsStandOutFromTheGroupHeadersInBothAppearances() {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let traits = UITraitCollection(userInterfaceStyle: style)
             #expect(
                 CompactBudgetCard.fill.resolvedColor(with: traits)
-                    != CompactBudgetCard.backdrop.resolvedColor(with: traits)
+                    != CompactBudgetCard.headerFill.resolvedColor(with: traits)
             )
         }
     }

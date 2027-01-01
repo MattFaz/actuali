@@ -4,7 +4,7 @@ import SwiftUI
 /// transaction lists' status strip and the Bills calendar's filters, so the
 /// strips can't drift apart.
 extension View {
-    func filterChip(isSelected: Bool, unselectedFill: Color = Color(.secondarySystemGroupedBackground)) -> some View {
+    func filterChip(isSelected: Bool) -> some View {
         self
             .font(.footnote.weight(.semibold))
             // Mocha's pastel accents don't carry white text in dark mode.
@@ -13,7 +13,7 @@ extension View {
                 : Color.primary)
             .padding(.horizontal, 12)
             .frame(minHeight: 32)
-            .modifier(FilterChipBackground(isSelected: isSelected, unselectedFill: unselectedFill))
+            .modifier(FilterChipBackground(isSelected: isSelected))
             // Keep the compact capsule inside a full-size touch target.
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
@@ -24,7 +24,6 @@ extension View {
 /// stroked fill before that.
 private struct FilterChipBackground: ViewModifier {
     let isSelected: Bool
-    let unselectedFill: Color
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -35,7 +34,7 @@ private struct FilterChipBackground: ViewModifier {
         } else {
             content
                 .background {
-                    Capsule().fill(isSelected ? Color.accentColor : unselectedFill)
+                    Capsule().fill(isSelected ? Color.accentColor : Color(.secondarySystemGroupedBackground))
                 }
                 .overlay {
                     if !isSelected {

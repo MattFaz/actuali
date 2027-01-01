@@ -76,26 +76,6 @@ extension View {
 }
 
 extension View {
-    /// A hero card: accent-tinted Liquid Glass on iOS 26, standing in for
-    /// Actua's tinted container, and the same tint as a fill before that.
-    func heroGlass() -> some View {
-        modifier(HeroGlass())
-    }
-}
-
-private struct HeroGlass: ViewModifier {
-    private let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.tint(Color.accentColor.opacity(0.18)), in: shape)
-        } else {
-            content.background(Color.accentColor.opacity(0.12), in: shape)
-        }
-    }
-}
-
-extension View {
     /// A pinned section header: an opaque bar before iOS 26. On iOS 26 just the
     /// title, as the pinned bar's scroll edge effect softens the rows under it.
     @ViewBuilder
