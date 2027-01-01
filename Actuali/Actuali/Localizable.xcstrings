@@ -126099,6 +126099,880 @@
           }
         }
       }
+    },
+    "Import Transaction from Message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transaktion aus Nachricht importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Transaction from Message"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar transacción desde un mensaje"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer une transaction depuis un message"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa transazione da un messaggio"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transactie uit bericht importeren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar transação de uma mensagem"
+          }
+        }
+      }
+    },
+    "Filter and queue a bank message for review in Actuali." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Banknachricht filtern und zur Prüfung in Actuali vormerken."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter and queue a bank message for review in Actuali."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtra y pone en cola un mensaje bancario para revisarlo en Actuali."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtre et met en attente un message bancaire pour vérification dans Actuali."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtra e mette in coda un messaggio bancario per la revisione in Actuali."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtert een bankbericht en zet het klaar voor controle in Actuali."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtra e coloca na fila uma mensagem bancária para revisão no Actuali."
+          }
+        }
+      }
+    },
+    "Skipped — excluded by filter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übersprungen — durch Filter ausgeschlossen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped — excluded by filter"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omitido — excluido por el filtro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignoré — exclu par le filtre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saltato — escluso dal filtro"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overgeslagen — uitgesloten door filter"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorado — excluído pelo filtro"
+          }
+        }
+      }
+    },
+    "Skipped — no include term matched" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übersprungen — kein Einschlussbegriff gefunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped — no include term matched"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omitido — no coincidió ningún término de inclusión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignoré — aucun terme d’inclusion trouvé"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saltato — nessun termine di inclusione trovato"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overgeslagen — geen opneemterm gevonden"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorado — nenhum termo de inclusão encontrado"
+          }
+        }
+      }
+    },
+    "Skipped — not a transaction" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übersprungen — keine Transaktion"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped — not a transaction"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omitido — no es una transacción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignoré — pas une transaction"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saltato — non è una transazione"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overgeslagen — geen transactie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorado — não é uma transação"
+          }
+        }
+      }
+    },
+    "Message Import" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachrichtenimport"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message Import"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importación de mensajes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import de messages"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importazione messaggi"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berichten importeren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importação de mensagens"
+          }
+        }
+      }
+    },
+    "Exclude Terms" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschlussbegriffe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exclude Terms"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Términos excluidos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termes à exclure"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termini esclusi"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uitgesloten termen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termos excluídos"
+          }
+        }
+      }
+    },
+    "Messages containing any of these words are always skipped, even if they also match an include term." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachrichten mit einem dieser Begriffe werden immer übersprungen, auch wenn sie einem Einschlussbegriff entsprechen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages containing any of these words are always skipped, even if they also match an include term."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los mensajes que contengan cualquiera de estas palabras siempre se omiten, aunque también coincidan con un término de inclusión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les messages contenant l’un de ces mots sont toujours ignorés, même s’ils correspondent aussi à un terme d’inclusion."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I messaggi che contengono una di queste parole vengono sempre saltati, anche se corrispondono a un termine di inclusione."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berichten met een van deze woorden worden altijd overgeslagen, zelfs als ze ook een opneemterm bevatten."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mensagens que contêm qualquer uma dessas palavras são sempre ignoradas, mesmo que também correspondam a um termo de inclusão."
+          }
+        }
+      }
+    },
+    "Include Terms" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einschlussbegriffe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include Terms"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Términos incluidos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termes à inclure"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termini inclusi"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opneemtermen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termos incluídos"
+          }
+        }
+      }
+    },
+    "Optional. When set, a message must contain at least one of these words to be checked. Leave empty to check all messages." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional. Wenn festgelegt, muss eine Nachricht mindestens eines dieser Wörter enthalten, um geprüft zu werden. Leer lassen, um alle Nachrichten zu prüfen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional. When set, a message must contain at least one of these words to be checked. Leave empty to check all messages."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opcional. Si se configura, un mensaje debe contener al menos una de estas palabras para revisarse. Déjalo vacío para revisar todos los mensajes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optionnel. Si défini, un message doit contenir au moins l’un de ces mots pour être analysé. Laissez vide pour vérifier tous les messages."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Facoltativo. Se impostato, un messaggio deve contenere almeno una di queste parole per essere controllato. Lascia vuoto per controllare tutti i messaggi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optioneel. Als dit is ingesteld, moet een bericht minstens één van deze woorden bevatten om te worden gecontroleerd. Laat leeg om alle berichten te controleren."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opcional. Quando definido, uma mensagem precisa conter pelo menos uma dessas palavras para ser verificada. Deixe em branco para verificar todas as mensagens."
+          }
+        }
+      }
+    },
+    "Add word or phrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wort oder Ausdruck hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add word or phrase"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir palabra o frase"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un mot ou une expression"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi parola o frase"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woord of zin toevoegen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar palavra ou frase"
+          }
+        }
+      }
+    },
+    "Tap New Automation, then choose Message." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf Neue Automation und wähle Nachricht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap New Automation, then choose Message."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca Nueva automatización y elige Mensaje."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez Nouvelle automatisation, puis choisissez Message."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca Nuova automazione, quindi scegli Messaggio."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tik op Nieuwe automatisering en kies Bericht."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque em Nova Automação e escolha Mensagem."
+          }
+        }
+      }
+    },
+    "Choose Create New Shortcut, add Import Transaction from Message from Actuali, and pass Message as the input." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle Neuen Kurzbefehl erstellen, füge „Transaktion aus Nachricht importieren“ von Actuali hinzu und übergib Nachricht als Eingabe."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Create New Shortcut, add Import Transaction from Message from Actuali, and pass Message as the input."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige Crear nuevo atajo, añade Importar transacción desde un mensaje de Actuali y pasa Mensaje como entrada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez Créer un nouveau raccourci, ajoutez Importer une transaction depuis un message d’Actuali et passez Message en entrée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli Crea nuovo comando rapido, aggiungi Importa transazione da un messaggio di Actuali e passa Messaggio come input."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies Maak nieuwe opdracht, voeg Transactie uit bericht importeren van Actuali toe en geef Bericht door als invoer."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha Criar Novo Atalho, adicione Importar transação de uma mensagem do Actuali e passe Mensagem como entrada."
+          }
+        }
+      }
+    },
+    "Import transaction from message \\(\\.$text)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transaktion aus Nachricht \\(\\.$text) importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import transaction from message \\(\\.$text)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar transacción del mensaje \\(\\.$text)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer une transaction depuis le message \\(\\.$text)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa transazione dal messaggio \\(\\.$text)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transactie importeren uit bericht \\(\\.$text)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar transação da mensagem \\(\\.$text)"
+          }
+        }
+      }
+    },
+    "Open the Shortcuts app and go to the Automation tab." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne die Kurzbefehle-App und wechsle zum Tab Automation."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the Shortcuts app and go to the Automation tab."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre la app Atajos y ve a la pestaña Automatización."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrez l’app Raccourcis et allez dans l’onglet Automatisation."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri l’app Comandi Rapidi e vai al pannello Automazione."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open de app Opdrachten en ga naar het tabblad Automatisering."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra o app Atalhos e vá para a aba Automação."
+          }
+        }
+      }
+    },
+    "Import from Message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Nachricht importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import from Message"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar desde mensaje"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer depuis un message"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa da messaggio"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uit bericht importeren"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar de mensagem"
+          }
+        }
+      }
+    },
+    "Pick your bank senders, or put a broad match like a currency code (e.g. INR, $) or a space in Message Contains. Choose Run Immediately, turn off Notify When Run, and tap Next." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle deine Bankabsender oder gib in „Nachricht enthält“ einen breiten Suchbegriff wie einen Währungscode (z. B. INR, $) oder ein Leerzeichen ein. Wähle „Sofort ausführen“, deaktiviere „Bei Ausführung benachrichtigen“ und tippe auf Weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick your bank senders, or put a broad match like a currency code (e.g. INR, $) or a space in Message Contains. Choose Run Immediately, turn off Notify When Run, and tap Next."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige los remitentes de tu banco o escribe una coincidencia amplia en Mensaje contiene, como un código de moneda (p. ej., INR, $) o un espacio. Elige Ejecutar inmediatamente, desactiva Avisar al ejecutar y toca Siguiente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionnez vos expéditeurs bancaires ou saisissez un filtre large dans Message contient, comme un code de devise (par ex. INR, $) ou une espace. Choisissez Exécuter immédiatement, désactivez M’avertir lors de l’exécution, puis touchez Suivant."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli i mittenti della tua banca oppure inserisci una corrispondenza ampia in Messaggio contiene, come un codice valuta (es. INR, $) o uno spazio. Scegli Esegui immediatamente, disattiva Avvisa quando esegui e tocca Avanti."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies je bankafzenders of vul in Bericht bevat een brede zoekterm in, zoals een valutacode (bijv. INR, $) of een spatie. Kies Voer onmiddellijk uit, zet Meld bij uitvoering uit en tik op Volgende."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha os remetentes do seu banco ou coloque uma correspondência ampla em Mensagem contém, como um código de moeda (ex.: INR, $) ou um espaço. Escolha Executar imediatamente, desative Notificar ao executar e toque em Seguinte."
+          }
+        }
+      }
+    },
+    "Use Import Transaction from Message in a single Shortcuts automation. Filter rules live in the editable lists below—remove any preset term you don't want skipped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwende „Transaktion aus Nachricht importieren“ in einer einzigen Kurzbefehle-Automation. Die Filterregeln stehen in den bearbeitbaren Listen unten – entferne einfach jeden Standardbegriff, der nicht übersprungen werden soll."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Import Transaction from Message in a single Shortcuts automation. Filter rules live in the editable lists below—remove any preset term you don't want skipped."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa Importar transacción desde un mensaje en una sola automatización de Atajos. Las reglas de filtro están en las listas editables de abajo: elimina cualquier término predefinido que no quieras omitir."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez Importer une transaction depuis un message dans une seule automatisation Raccourcis. Les règles de filtrage se trouvent dans les listes modifiables ci-dessous : supprimez tout terme prédéfini que vous ne voulez pas ignorer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa Importa transazione da un messaggio in una sola automazione Comandi Rapidi. Le regole di filtro sono negli elenchi modificabili qui sotto: rimuovi qualsiasi termine predefinito che non vuoi saltare."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gebruik Transactie uit bericht importeren in één Opdrachten-automatisering. De filterregels staan in de bewerkbare lijsten hieronder; verwijder elke standaardterm die je niet wilt overslaan."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Importar transação de uma mensagem em uma única automação de Atalhos. As regras de filtro ficam nas listas editáveis abaixo — remova qualquer termo predefinido que você não queira ignorar."
+          }
+        }
+      }
+    },
+    "Reset to Default Exclude Terms" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard-Ausschlussbegriffe wiederherstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset to Default Exclude Terms"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer términos excluidos predeterminados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser les termes à exclure par défaut"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristina termini esclusi predefiniti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standaard uitgesloten termen herstellen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar termos excluídos padrão"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

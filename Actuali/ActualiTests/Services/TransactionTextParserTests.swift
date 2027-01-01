@@ -240,4 +240,29 @@ extension TransactionTextParserTests {
         let parsed = TransactionTextParser.parseWithFallback("Debited 500 all accounts on 12 Jan")
         #expect(parsed.sourceCurrencyCode == nil)
     }
+
+    @Test func expandsFallbackIncomeKeywords() {
+        for word in ["deposited", "reversal", "reversed"] {
+            let parsed = TransactionTextParser.parseWithFallback("INR 250.00 \(word) to A/c XX1234")
+            #expect(parsed.isIncome == true, "Expected isIncome for '\(word)'")
+            #expect(parsed.isTransaction == true)
+        }
+    }
+
+    @Test func cashbackPromoDoesNotTurnAPurchaseIntoIncome() {
+        let parsed = TransactionTextParser.parseWithFallback("Rs 500.00 spent at Amazon on card XX1234. You earned Rs 10 cashback.")
+        #expect(parsed.isIncome == false)
+        #expect(parsed.amount == 500)
+    }
+
+    @Test(arguments: [("¥1,500 at Lawson on card 1234", 1500.0), ("12,000₩ paid at CU on card 1234", 12000.0)])
+    func marksAmountsWithAnyCurrencySymbol(text: String, amount: Double) {
+        #expect(TransactionTextParser.extractMarkedAmount(from: text) == amount)
+    }
+
+    @Test func fallbackMarksOnlyCurrencyMarkedAmountsAsTransactions() {
+        #expect(TransactionTextParser.parseWithFallback("Card ending 4321: $18.50 at Starbucks").isTransaction == true)
+        #expect(TransactionTextParser.parseWithFallback("123456").isTransaction == false)
+        #expect(TransactionTextParser.parseWithFallback("ok see you at 5").isTransaction == false)
+    }
 }

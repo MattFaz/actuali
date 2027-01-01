@@ -16,6 +16,7 @@ struct ParsedMessage: Equatable {
     var cardHint: String?
     var date: Date?
     var isIncome: Bool
+    var isTransaction: Bool = true
     var rawText: String
 
     func toPendingImport(originBudgetId: String? = nil) -> PendingImport {
@@ -38,8 +39,11 @@ struct ParsedMessage: Equatable {
 @available(iOS 26, *)
 @Generable
 struct ExtractedTransaction {
-    @Guide(description: "The transaction amount as a positive decimal number, without currency symbol")
-    var amount: Double
+    @Guide(description: "True if money was spent, charged, debited, paid, credited, received, or refunded. False only for a one-time code, a promotion, a balance-only update, a payment due reminder, a statement notice, or a failed or declined attempt.")
+    var isTransaction: Bool
+
+    @Guide(description: "The transaction amount as a positive decimal number without currency symbol, or nil if this is not a transaction")
+    var amount: Double?
 
     @Guide(description: "The explicit ISO 4217 source currency code, if clearly present; otherwise nil")
     var sourceCurrencyCode: String?
@@ -85,29 +89,36 @@ enum TransactionTextParser {
     private static func parseWithFoundationModels(_ text: String) async throws -> ParsedMessage {
         let session = LanguageModelSession(instructions: """
         Extract transaction details from bank notification text. \
-        The amount should be a positive number without currency symbols. \
+        First decide if the message reports a completed transaction (isTransaction). \
+        Mark isTransaction as true when money was spent, charged, debited, paid, credited, received, or refunded, even if the message also mentions a balance, a credit limit, or a security tip. \
+        Mark isTransaction as false for OTPs, verification codes, promotional offers, balance-only updates, statement notices, payment due reminders, and failed or declined attempts. \
+        When isTransaction is true, extract the positive amount without currency symbols; otherwise set amount to nil. \
         Preserve an explicit source currency code such as USD, EUR, GBP, or INR when present; use nil when absent or ambiguous. \
         Identify the merchant or payee name (the store, service, restaurant, or person receiving payment). \
         Never use the funding source, wallet provider, card issuer, or bank (e.g., wallet, bank account, card brand) as the merchant. \
         In phrases like 'spent from [Wallet/Bank] ... at [Merchant]', the merchant is the entity after 'at' or 'to', not the wallet or bank. \
         If a card or account number's last 4 digits are mentioned, extract them. \
-        Determine if money was received (income/credit/refund) or spent (debit/payment).
+        Determine if money was received (income/credit/refund/deposit/cashback) or spent (debit/payment).
         """)
         let response = try await session.respond(
             to: text,
             generating: ExtractedTransaction.self
         )
         let extracted = response.content
+        // Callers that queue regardless (Share Sheet) still need an amount when the
+        // model withholds one, so the regex parse fills the gap.
+        let modelAmount = extracted.isTransaction ? extracted.amount.flatMap { $0 > 0 ? $0 : nil } : nil
         let date = dateMatch(in: text)?.date
         let payee = resolvePayee(extracted.payee, in: text, isIncome: extracted.isIncome)
         let cardHint = resolveCardHint(extracted.cardHint, in: text)
         return ParsedMessage(
-            amount: extracted.amount,
+            amount: modelAmount ?? parseWithFallback(text).amount,
             sourceCurrencyCode: normalizeCurrencyCode(extracted.sourceCurrencyCode),
             payee: payee,
             cardHint: cardHint,
             date: date,
             isIncome: extracted.isIncome,
+            isTransaction: extracted.isTransaction,
             rawText: text
         )
     }
@@ -122,14 +133,23 @@ enum TransactionTextParser {
         let isIncome = lower.contains("credited")
             || lower.contains("received")
             || lower.contains("refund")
+            || lower.contains("deposited")
+            || lower.contains("reversal")
+            || lower.contains("reversed")
+        let markedAmount = extractMarkedAmount(from: text)
+        let amount = markedAmount ?? AmountParser.parse(text).flatMap { $0 > 0 ? $0 : nil }
+        // Fallback stays free of hidden keyword rules; user-editable exclude
+        // presets run in MessageImportFilter before parsing.
+        let isTransaction = (markedAmount ?? 0) > 0
 
         return ParsedMessage(
-            amount: extractAmount(from: text),
+            amount: amount,
             sourceCurrencyCode: extractCurrencyCode(from: text),
             payee: extractMerchant(from: text),
             cardHint: extractCardHint(from: text),
             date: dateMatch(in: text)?.date,
             isIncome: isIncome,
+            isTransaction: isTransaction,
             rawText: text
         )
     }
@@ -187,14 +207,15 @@ enum TransactionTextParser {
         value.unicodeScalars.allSatisfy { $0.value >= 65 && $0.value <= 90 }
     }
 
-    /// Extract currency amount. Requires an explicit currency marker (leading or trailing)
-    /// to avoid falsely capturing masked card or account numbers. When multiple amounts exist
-    /// (e.g. transaction amount followed by credit limit or balance), selects the earliest one.
-    private static func extractAmount(from text: String) -> Double? {
+    /// Extract currency amount requiring an explicit currency symbol or ISO code.
+    /// Avoids falsely capturing masked card, account, or bare reference numbers.
+    /// When multiple amounts exist (e.g. transaction amount followed by credit limit
+    /// or balance), selects the earliest one.
+    static func extractMarkedAmount(from text: String) -> Double? {
         // (pattern, amount group, ISO code group when the marker is a code)
         let patterns: [(String, Int, Int?)] = [
-            (#"(?:[\$€£₹]|\brs\.?)\s*(\d[\d,]*(?:\.\d{1,2})?)"#, 1, nil),
-            (#"(\d[\d,]*(?:\.\d{1,2})?)\s*(?:[\$€£₹]|\brs\b)"#, 1, nil),
+            (#"(?:\p{Sc}|\brs\.?)\s*(\d[\d,]*(?:\.\d{1,2})?)"#, 1, nil),
+            (#"(\d[\d,]*(?:\.\d{1,2})?)\s*(?:\p{Sc}|\brs\b)"#, 1, nil),
             (#"(?<!\p{L})[\(\[]?([A-Za-z]{3})(?!\p{L})[\)\]]?\s*[.:=,;\-]?\s*(\d[\d,]*(?:\.\d{1,2})?)"#, 2, 1),
             (#"(\d[\d,]*(?:\.\d{1,2})?)\s*[.:=,;\-]?\s*(?<!\p{L})([A-Za-z]{3})(?!\p{L})"#, 1, 2),
         ]
@@ -231,8 +252,7 @@ enum TransactionTextParser {
             }
         }
 
-        // Fall back to whole-text parse (only accepts single-number strings)
-        return earliest?.amount ?? AmountParser.parse(text).flatMap { $0 > 0 ? $0 : nil }
+        return earliest?.amount
     }
 
     /// Extract the last 4 digits of a card / account number.

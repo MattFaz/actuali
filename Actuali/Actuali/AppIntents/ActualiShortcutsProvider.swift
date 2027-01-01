@@ -101,5 +101,15 @@ struct ActualiShortcutsProvider: AppShortcutsProvider {
             shortTitle: LocalizedStringResource("Import from Text"),
             systemImageName: "tray.and.arrow.down"
         )
+
+        AppShortcut(
+            intent: ImportTransactionMessageIntent(),
+            phrases: [
+                "Import transaction from message in \(.applicationName)",
+                "Import message in \(.applicationName)",
+            ],
+            shortTitle: LocalizedStringResource("Import from Message"),
+            systemImageName: "message"
+        )
     }
 }

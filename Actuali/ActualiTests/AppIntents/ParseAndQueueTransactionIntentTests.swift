@@ -110,4 +110,103 @@ struct ParseAndQueueTransactionIntentTests {
 
         #expect(pendingStore.imports.isEmpty)
     }
+
+    @Test func messageIntentSkipsBeforeBudgetReadinessWithoutThrowing() async throws {
+        let suiteName = "MessageIntentTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = MessageImportFilterSettings(defaults: defaults)
+        settings.excludeTerms = ["promo"]
+        let budgetStore = BudgetStore.previewInstance()
+        budgetStore.currentBudgetId = "missing-\(UUID().uuidString)"
+        let pendingStore = PendingImportStore(
+            fileURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("pending-imports-\(UUID().uuidString).json")
+        )
+
+        let noiseOutcome = try await ImportTransactionMessageIntent.queueIfTransaction(
+            text: "ok see you soon",
+            settings: settings,
+            store: budgetStore,
+            pendingImportStore: pendingStore
+        )
+        guard case .skipped(.notTransaction) = noiseOutcome else {
+            Issue.record("Expected noise message to be skipped as notTransaction")
+            return
+        }
+
+        let excludedOutcome = try await ImportTransactionMessageIntent.queueIfTransaction(
+            text: "INR 500 promo cashback offer",
+            settings: settings,
+            store: budgetStore,
+            pendingImportStore: pendingStore
+        )
+        guard case .skipped(.excludedTerm) = excludedOutcome else {
+            Issue.record("Expected excluded message to be skipped as excludedTerm")
+            return
+        }
+        #expect(pendingStore.imports.isEmpty)
+    }
+
+    @Test func messageIntentQueuesIdenticalTransactionsWithoutDropping() async throws {
+        let budgetId = try makeOnDiskBudget()
+        defer { try? BudgetFileManager.shared.deleteBudget(budgetId) }
+
+        let suiteName = "MessageIntentDupTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = MessageImportFilterSettings(defaults: defaults)
+        let budgetStore = BudgetStore.previewInstance()
+        budgetStore.currentBudgetId = budgetId
+        let pendingStore = PendingImportStore(
+            fileURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("pending-imports-\(UUID().uuidString).json")
+        )
+        let sms = "Card ending 4321: $5.00 at Coffee Shop"
+
+        let first = try await ImportTransactionMessageIntent.queueIfTransaction(
+            text: sms,
+            settings: settings,
+            store: budgetStore,
+            pendingImportStore: pendingStore
+        )
+        let second = try await ImportTransactionMessageIntent.queueIfTransaction(
+            text: sms,
+            settings: settings,
+            store: budgetStore,
+            pendingImportStore: pendingStore
+        )
+
+        guard case .queued = first, case .queued = second else {
+            Issue.record("Expected both identical transaction messages to be queued")
+            return
+        }
+        #expect(pendingStore.imports.count == 2)
+    }
+
+    @Test func messageIntentFormatsSkippedDialogsInRequestedLocale() {
+        #expect(
+            ImportTransactionMessageIntent.skippedDialogText(
+                for: .notTransaction,
+                locale: Locale(identifier: "en_US"),
+                bundle: appBundle
+            ) == "Skipped — not a transaction"
+        )
+        #expect(
+            ImportTransactionMessageIntent.skippedDialogText(
+                for: .excludedTerm,
+                locale: Locale(identifier: "fr_FR"),
+                bundle: appBundle
+            ) == "Ignoré — exclu par le filtre"
+        )
+        #expect(
+            ImportTransactionMessageIntent.skippedDialogText(
+                for: .missingIncludeTerm,
+                locale: Locale(identifier: "en_US"),
+                bundle: appBundle
+            ) == "Skipped — no include term matched"
+        )
+    }
 }
