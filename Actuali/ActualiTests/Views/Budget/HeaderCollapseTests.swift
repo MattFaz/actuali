@@ -50,9 +50,11 @@ struct HeaderCollapseTests {
         collapse.scroll(to: 100, of: 149)
         collapse.scroll(to: 100, of: 2000)
         #expect(folded(collapse) == [0, 0, 0])
+        #expect(HeaderCollapseSnap.resting(100, distance: collapse.snapDistance) == 100, "the table shouldn't jump")
         collapse.scroll(to: 0, of: 2000)
         collapse.scroll(to: 100, of: 2000)
         #expect(folded(collapse) == [60, 40, 0])
+        #expect(HeaderCollapseSnap.resting(100, distance: collapse.snapDistance) == 150)
     }
 
     @Test("A filter in use keeps its row, and the rest still folds")
@@ -77,11 +79,13 @@ struct HeaderCollapseTests {
         (-30, -30), (0, 0), (40, 0), (74, 0), (75, 150), (149, 150), (150, 150), (400, 400),
     ] as [(CGFloat, CGFloat)])
     func snaps(y: CGFloat, expected: CGFloat) {
-        #expect(HeaderCollapseSnap.resting(y, distance: 150, range: 800) == expected)
+        #expect(HeaderCollapseSnap.resting(y, distance: 150) == expected)
     }
 
     @Test("A short table stays where it was let go, so its last row can be reached")
     func shortTable() {
-        #expect(HeaderCollapseSnap.resting(50, distance: 150, range: 50) == 50)
+        let collapse = collapse()
+        collapse.scroll(to: 50, of: 50)
+        #expect(HeaderCollapseSnap.resting(50, distance: collapse.snapDistance) == 50)
     }
 }

@@ -19,11 +19,18 @@ final class HeaderCollapse {
 
     @ObservationIgnored private var offset: CGFloat = 0
     @ObservationIgnored private var range = CGFloat.infinity
-    @ObservationIgnored private var staysOpen = false
+    private var staysOpen = false
 
     /// How much shorter the header gets.
     var distance: CGFloat {
         heights.values.reduce(0, +)
+    }
+
+    /// How far down letting go snaps the header open or closed: nowhere while
+    /// it stays open. The table would jump for nothing, and the last row of a
+    /// short one could never be reached.
+    var snapDistance: CGFloat {
+        staysOpen ? 0 : distance
     }
 
     /// The table is `offset` from its top and can scroll as far as `range`.
@@ -42,10 +49,9 @@ final class HeaderCollapse {
     private func recompute() {
         // A table too short to fold all of it would leave a part half folded.
         // So would one that was, and grows while it is part way down.
-        if range < distance {
-            staysOpen = true
-        } else if offset <= 1 {
-            staysOpen = false
+        let stays = range < distance || (staysOpen && offset > 1)
+        if stays != staysOpen {
+            staysOpen = stays
         }
         let new = staysOpen ? 0 : min(max(offset, 0), distance)
         // Only while it folds: past that, scrolling shouldn't redraw the header.
@@ -96,7 +102,7 @@ private struct FoldsHeader: ViewModifier {
                     of: geometry.contentSize.height - geometry.containerSize.height
                 )
             }
-            .scrollTargetBehavior(HeaderCollapseSnap(distance: collapse.distance))
+            .scrollTargetBehavior(HeaderCollapseSnap(distance: collapse.snapDistance))
     }
 }
 
@@ -157,19 +163,13 @@ struct HeaderCollapseSnap: ScrollTargetBehavior {
 
     /// Unlike a content offset, the target's rect is 0 at the top of the table,
     /// whatever the insets.
-    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        target.rect.origin.y = Self.resting(
-            target.rect.minY,
-            distance: distance,
-            range: context.contentSize.height - context.containerSize.height
-        )
+    func updateTarget(_ target: inout ScrollTarget, context _: TargetContext) {
+        target.rect.origin.y = Self.resting(target.rect.minY, distance: distance)
     }
 
-    /// Where a scroll that would end at `y` ends instead. A table too short to
-    /// fold the header fully stays where it was let go, or its last row could
-    /// never be reached.
-    nonisolated static func resting(_ y: CGFloat, distance: CGFloat, range: CGFloat) -> CGFloat {
-        guard y > 0, y < distance, range >= distance else { return y }
+    /// Where a scroll that would end at `y` ends instead.
+    nonisolated static func resting(_ y: CGFloat, distance: CGFloat) -> CGFloat {
+        guard y > 0, y < distance else { return y }
         return y < distance / 2 ? 0 : distance
     }
 }
