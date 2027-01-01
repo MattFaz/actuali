@@ -921,11 +921,13 @@ struct BudgetView: View {
                     // grows up through the safe area, behind the whole bar. Left
                     // to the scroll edge effect, the rows show through it, on
                     // some systems right behind the group's name (GH #1040).
+                    // Sideways too, or iPhone Duo's side toolbar keeps the effect's
+                    // lighter tone beside it.
                     .overlay(alignment: .top) {
                         if headerSitsInBar {
                             Color.clear
                                 .frame(height: 0)
-                                .background(backdrop, ignoresSafeAreaEdges: .top)
+                                .background(backdrop, ignoresSafeAreaEdges: [.top, .horizontal])
                         }
                     }
                     // Beside the bar rather than in it: iOS 26 covers whatever a
