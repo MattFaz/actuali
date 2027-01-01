@@ -204,7 +204,8 @@ enum BudgetAutomations {
     /// templates hydrated with the schedule id.
     static func migrateToEntries(
         _ templates: [GoalTemplate],
-        schedules: [GoalScheduleInfo]
+        schedules: [GoalScheduleInfo],
+        currentMonth: String = BudgetMonthMath.currentMonth()
     ) -> [AutomationEntry] {
         var entries: [AutomationEntry] = []
 
@@ -258,9 +259,7 @@ enum BudgetAutomations {
                     )
                     periodic.amount = contribution
                     periodic.period = .init(period: .month, amount: 1)
-                    periodic.starting = BudgetMonthMath.firstDayOfMonth(
-                        BudgetMonthMath.currentMonth()
-                    )
+                    periodic.starting = BudgetMonthMath.firstDayOfMonth(currentMonth)
                     periodic.description = template.description
                     entries.append(AutomationEntry(template: periodic, displayType: .fixed))
                 }

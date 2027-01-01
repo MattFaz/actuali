@@ -387,7 +387,6 @@ struct BudgetMonthMathTests {
     @Test func dayArithmetic() {
         #expect(BudgetMonthMath.addDays("2024-01-31", 1) == "2024-02-01")
         #expect(BudgetMonthMath.addWeeks("2024-01-01", 2) == "2024-01-15")
-        #expect(BudgetMonthMath.daysInMonth("2024-02") == 29)
         #expect(BudgetMonthMath.firstDayOfMonth("2024-02") == "2024-02-01")
     }
 

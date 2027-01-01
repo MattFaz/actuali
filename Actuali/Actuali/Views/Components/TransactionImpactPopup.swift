@@ -58,7 +58,7 @@ struct TransactionImpactCard: View {
     /// The month is named only when it isn't the current one, so a change to
     /// an older transaction doesn't look like it hit this month's balance.
     private var monthTitle: String? {
-        cue.month == TransactionImpact.month(forDate: Transaction.yyyymmdd(from: Date())) ? nil : MonthPicker.title(for: cue.month, locale: locale)
+        cue.month == budgetStore.currentMonthString() ? nil : MonthPicker.title(for: cue.month, locale: locale)
     }
 
     var body: some View {

@@ -64,9 +64,10 @@ enum GoalTemplateSchedules {
         templates: [(index: Int, template: GoalTemplate)],
         currentMonth: String,
         categoryIsIncome: Bool,
-        schedules: [GoalScheduleInfo]
+        schedules: [GoalScheduleInfo],
+        months: BudgetMonths = .calendar
     ) -> [ScheduleTarget] {
-        let monthStart = BudgetMonthMath.day(currentMonth) ?? .today()
+        let monthStart = months.period(currentMonth)?.lowerBound ?? .today()
         var targets: [ScheduleTarget] = []
 
         for (templateIndex, template) in templates where template.type == .schedule {
@@ -104,7 +105,7 @@ enum GoalTemplateSchedules {
             }
             guard let nextDate else { continue }
 
-            let numMonths = BudgetMonthMath.differenceInCalendarMonths(nextDate.iso, currentMonth)
+            let numMonths = BudgetMonthMath.differenceInCalendarMonths(months.monthKey(of: nextDate.yyyymmdd), currentMonth)
             // Past one-offs error out upstream ("Schedule X is in the Past"),
             // completed ones error as inactive — both contribute nothing.
             guard numMonths >= 0, !schedule.completed else { continue }
@@ -116,7 +117,7 @@ enum GoalTemplateSchedules {
                 target = monthlyRepeatTarget(
                     config: config,
                     monthStart: monthStart,
-                    boundaryMonth: BudgetMonthMath.addMonths(currentMonth, numMonths + 1),
+                    boundary: months.boundary(BudgetMonthMath.addMonths(currentMonth, numMonths + 1)),
                     perOccurrence: target
                 )
             }
@@ -136,13 +137,13 @@ enum GoalTemplateSchedules {
         return targets
     }
 
-    /// Sum of all occurrences that land before `boundaryMonth` — upstream's
+    /// Sum of all occurrences that land before `boundary` — upstream's
     /// while-loop over `getNextDate(..., noSkipWeekend: true)` with the
     /// weekend solve applied manually to the comparison date.
     private static func monthlyRepeatTarget(
         config: RecurConfig,
         monthStart: DayDate,
-        boundaryMonth: String,
+        boundary: String,
         perOccurrence: Int
     ) -> Int {
         // Base dates iterate without the weekend shift; only the compared
@@ -165,7 +166,7 @@ enum GoalTemplateSchedules {
         else { return 0 }
         var comparisonDate = solved(baseDate)
         // Lexicographic "yyyy-MM-dd" < "yyyy-MM" boundary compare, as upstream.
-        while comparisonDate.iso < boundaryMonth {
+        while comparisonDate.iso < boundary {
             total += perOccurrence
             let currentDate = baseDate
             guard let next = ScheduleRecurrence.nextOccurrence(
@@ -206,12 +207,13 @@ enum GoalTemplateSchedules {
         lastMonthGoal: Int,
         categoryIsIncome: Bool,
         isTracking: Bool,
-        schedules: [GoalScheduleInfo]
+        schedules: [GoalScheduleInfo],
+        months: BudgetMonths = .calendar
     ) -> (toBudget: Int, perTemplate: [Int: Double]) {
         var toBudget = toBudget
         let targets = createScheduleList(
             templates: templates, currentMonth: currentMonth,
-            categoryIsIncome: categoryIsIncome, schedules: schedules
+            categoryIsIncome: categoryIsIncome, schedules: schedules, months: months
         )
 
         func isPayMonthOf(_ c: ScheduleTarget) -> Bool {
@@ -236,7 +238,7 @@ enum GoalTemplateSchedules {
             .filter { $0.numMonths == 0 }
             .reduce(0.0) { $0 + Double($1.target) }
         let totalSinking = sinking.reduce(0.0) { $0 + Double($1.target) }
-        let totalSinkingBaseContribution = sinking.reduce(0.0) { $0 + monthlyBaseContribution($1) }
+        let totalSinkingBaseContribution = sinking.reduce(0.0) { $0 + monthlyBaseContribution($1, months: months) }
 
         // Per-schedule monthly contributions, keyed by the source template's
         // index — mirrors upstream's perScheduleMonthly map.
@@ -255,7 +257,7 @@ enum GoalTemplateSchedules {
                 addContribution(target, Double(target.target))
             }
             for target in sinking {
-                addContribution(target, monthlyBaseContribution(target))
+                addContribution(target, monthlyBaseContribution(target, months: months))
             }
         } else {
             let (totalSinkingContribution, sinkingPerTemplate) = sinkingContributionBreakdown(
@@ -278,7 +280,13 @@ enum GoalTemplateSchedules {
     }
 
     /// Port of `getMonthlyBaseContribution`.
-    private static func monthlyBaseContribution(_ schedule: ScheduleTarget) -> Double {
+    private static func monthlyBaseContribution(_ schedule: ScheduleTarget, months: BudgetMonths) -> Double {
+        /// Budget months from the occurrence before the next one, at least 1.
+        func intervalMonths(from previous: String) -> Double {
+            let month = { (day: String) in months.monthKey(of: BudgetMonthMath.day(day)?.yyyymmdd ?? 0) }
+            let count = BudgetMonthMath.differenceInCalendarMonths(month(schedule.nextDateString), month(previous))
+            return count == 0 ? 1 : Double(count)
+        }
         let target = Double(schedule.target)
         let interval = Double(schedule.targetInterval)
         switch schedule.targetFrequency {
@@ -288,22 +296,10 @@ enum GoalTemplateSchedules {
             return target / interval
         case "weekly":
             let previous = BudgetMonthMath.subWeeks(schedule.nextDateString, schedule.targetInterval)
-            var intervalMonths = BudgetMonthMath.differenceInCalendarMonths(
-                schedule.nextDateString, previous
-            )
-            if intervalMonths == 0 {
-                intervalMonths = 1
-            }
-            return target / Double(intervalMonths)
+            return target / intervalMonths(from: previous)
         case "daily":
             let previous = BudgetMonthMath.subDays(schedule.nextDateString, schedule.targetInterval)
-            var intervalMonths = BudgetMonthMath.differenceInCalendarMonths(
-                schedule.nextDateString, previous
-            )
-            if intervalMonths == 0 {
-                intervalMonths = 1
-            }
-            return target / Double(intervalMonths)
+            return target / intervalMonths(from: previous)
         default:
             return target / interval
         }
