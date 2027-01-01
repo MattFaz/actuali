@@ -366,6 +366,25 @@ struct BudgetStoreConnectTests {
         #expect(store.error == shown)
     }
 
+    /// A shortcut that names a budget missing from this device looks for it on
+    /// the server, and reports the failure itself (GH #1010).
+    @Test func failedShortcutBudgetLookupRaisesNoAlert() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let listRequests = RequestCounter()
+        let store = try await makeUnreachableStore(listRequests: listRequests)
+        store.setFileManagerForTesting(BudgetFileManager(rootDirectoryForTesting: root))
+        store.isConnected = true
+
+        await #expect(throws: TransactionLogger.LoggerError.noBudgetLoaded) {
+            try await store.localBudgetIDForIntent("not-on-this-device")
+        }
+
+        #expect(listRequests.value == 1)
+        #expect(store.error == nil)
+    }
+
     @Test func refreshJoiningABackgroundBudgetListFetchShowsItsError() async throws {
         let listRequests = RequestCounter()
         let release = DispatchSemaphore(value: 0)

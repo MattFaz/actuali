@@ -2319,8 +2319,9 @@ final class BudgetStore: ObservableObject {
             throw TransactionLogger.LoggerError.noBudgetLoaded
         }
         // The local path above needs no network. A missing remote file needs
-        // just one list request, not two back-to-back requests.
-        await fetchRemoteBudgets()
+        // just one list request, not two back-to-back requests. The shortcut
+        // reports its own failure, so no alert may wait in the app.
+        await fetchRemoteBudgets(inBackground: true)
         guard !isEndingServerSession,
               let remote = remoteBudgets.first(where: { $0.id == fileID }),
               remote.groupId?.isEmpty == false else {
