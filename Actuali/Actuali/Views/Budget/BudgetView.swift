@@ -345,7 +345,7 @@ struct BudgetView: View {
         let isCollapsed = collapsedGroups.contains(group.id)
         compactSection(id: group.id, hidesHeader: group.id == groupedCategories.first?.id, rows: {
             if !isCollapsed {
-                ForEach(group.categories) { row in
+                compactRows(group.categories, hasStatusDots: budgetStore.showCategoryStatusDots) { row in
                     let category = budgetStore.categoryForProgress(row)
                     CompactCategoryBudgetRow(
                         category: category,
@@ -421,16 +421,28 @@ struct BudgetView: View {
                 if !hidesHeader {
                     rowHeader()
                         .modifier(tracksScrolledPast(id))
-                        // As a row it gets the List's default insets, which a
-                        // section header is exempt from.
-                        .listRowInsets(EdgeInsets())
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
                 }
                 rows()
             }
         } else {
             Section { rows() } header: { pinnedHeader() }
+        }
+    }
+
+    /// One group's rows. Before iOS 26 the List draws the dividers, which start
+    /// under the names, past the status dots.
+    private func compactRows<Item: Identifiable>(
+        _ items: [Item],
+        hasStatusDots: Bool = false,
+        @ViewBuilder row: @escaping (Item) -> some View
+    ) -> some View {
+        ForEach(items) { item in
+            row(item)
+            if LiquidGlass.isAvailable, item.id != items.last?.id {
+                Divider()
+                    .padding(.leading, hasStatusDots ? 29 : 16)
+                    .padding(.trailing, 16)
+            }
         }
     }
 
@@ -442,7 +454,7 @@ struct BudgetView: View {
         let categories = displayedIncomeCategories(in: budget)
         compactSection(id: Self.incomeGroupCollapseID, hidesHeader: groupedCategories.isEmpty, rows: {
             if !isCollapsed {
-                ForEach(categories) { income in
+                compactRows(categories) { income in
                     CompactIncomeCategoryRow(
                         income: income,
                         isHidden: income.hidden,
@@ -782,7 +794,8 @@ struct BudgetView: View {
     }
 
     /// The filters, the uncategorized row and the summary, above the table.
-    /// Clean's fold up with `collapse`; without one they stay as they are.
+    /// They fold up with `collapse`, except Compact's summary, which is a single
+    /// row already; without one they stay as they are.
     private func topPanel(_ budget: BudgetMonth, collapse: HeaderCollapse? = nil) -> some View {
         // The Compact backdrop is white in light mode, so surfaces that sit
         // directly on it take the card fill to stay visible.
@@ -926,21 +939,21 @@ struct BudgetView: View {
                     }
             )
         return Group {
-            // Before iOS 26 Compact keeps its docked-header layout. Clean's
-            // header folds up over the table; Compact's is a bar over it, so
-            // rows scroll under its glass.
+            // Before iOS 26 Compact keeps its docked-header layout.
             if isCompact, !LiquidGlass.isAvailable {
                 VStack(spacing: 0) {
                     topPanel(budget)
                     table
                 }
-            } else if !isCompact {
+            } else {
                 CollapsingHeader(collapse: collapse, background: backdrop) { collapse in
-                    // Reordering needs the room more than the header.
-                    if !isReordering {
+                    // Reordering needs the room more than Clean's tall header.
+                    if isCompact || !isReordering {
                         topPanel(budget, collapse: collapse)
+                    }
+                    if !isReordering {
                         if collapse != nil {
-                            stickyGroupHeader(budget)
+                            stickyHeader(budget)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stickyHeaderHeight = $0 }
                         } else if !sectionIDs.isEmpty {
                             // Drawn once: it reports where it is to `sticky`.
@@ -950,17 +963,6 @@ struct BudgetView: View {
                 } table: {
                     table
                 }
-            } else {
-                table
-                    // Beside the bar rather than in it: iOS 26 covers whatever a
-                    // safeAreaBar draws with its scroll edge effect, which takes
-                    // the touches of a header still sliding in from below.
-                    .safeAreaInset(edge: .top, spacing: 0) {
-                        if !isReordering {
-                            stickyCompactHeader(budget)
-                        }
-                    }
-                    .pinnedBar(edge: .top) { topPanel(budget) }
             }
         }
         .onChange(of: sectionIDs, initial: true) { _, ids in sticky.order = ids }
@@ -994,8 +996,70 @@ struct BudgetView: View {
         }
     }
 
+    /// The plain List before iOS 26, whose section headers pin themselves. After
+    /// that a ScrollView: a List neither snaps the header open or closed nor
+    /// knows how far it can scroll.
+    @ViewBuilder
     private func compactTable(_ budget: BudgetMonth) -> some View {
-        List {
+        if LiquidGlass.isAvailable {
+            foldingTable { compactSections(budget) }
+        } else {
+            List { compactSections(budget) }
+                // Collapse state lives in @AppStorage, and a write to that lands
+                // outside any withAnimation transaction — so the rows have to be
+                // animated from here, off the stored value, rather than at the
+                // call site.
+                .animation(AppAnimation.disclosure, value: collapsedGroupsStorage)
+                .listSectionSpacing(.custom(0))
+                // Edge to edge: the rows sit flush against the summary and the sides.
+                .contentMargins([.horizontal, .top], 0, for: .scrollContent)
+                // Pull-to-refresh belongs to the table alone. Attached to the
+                // container instead, SwiftUI also wires it to the check-in
+                // strip's horizontal ScrollView, so dragging the chips down
+                // fired a sync.
+                .refreshable {
+                    await budgetStore.sync()
+                }
+                .listStyle(.plain)
+                // Let short rows (group headers) sit below the stock 44 pt
+                // minimum; tap targets stay fine because the whole row is the
+                // button.
+                .environment(\.defaultMinListRowHeight, 32)
+        }
+    }
+
+    @ViewBuilder
+    private func compactSections(_ budget: BudgetMonth) -> some View {
+        if categoryFilter != .all, groupedCategories.isEmpty {
+            ContentUnavailableView {
+                Label("No Matching Categories", systemImage: "line.3.horizontal.decrease.circle")
+            } description: {
+                Text("Try another category filter.")
+            } actions: {
+                Button("Show All Categories") {
+                    categoryFilter = .all
+                }
+            }
+        }
+
+        ForEach(groupedCategories, id: \.id) { group in
+            groupSection(group)
+        }
+
+        // Income group last, matching the bottom of the web UI's
+        // budget table.
+        if categoryFilter == .all, !displayedIncomeCategories(in: budget).isEmpty {
+            incomeSection(budget)
+        }
+    }
+
+    /// Clean style: each group is a header over one rounded card. The header
+    /// of the group at the top lives in the top bar (`stickyGroupHeader`), so
+    /// rows scroll under it like they do under the summary. A ScrollView
+    /// rather than a List: a context menu can't attach to a List section header.
+    private func cleanTable(_ budget: BudgetMonth) -> some View {
+        let sectionIDs = tableSectionIDs(budget)
+        return foldingTable {
             if categoryFilter != .all, groupedCategories.isEmpty {
                 ContentUnavailableView {
                     Label("No Matching Categories", systemImage: "line.3.horizontal.decrease.circle")
@@ -1009,77 +1073,26 @@ struct BudgetView: View {
             }
 
             ForEach(groupedCategories, id: \.id) { group in
-                groupSection(group)
+                // The first group's header is the bar's until it scrolls away.
+                cleanGroupSection(group, showsHeader: group.id != sectionIDs.first)
             }
 
             // Income group last, matching the bottom of the web UI's
             // budget table.
             if categoryFilter == .all, !displayedIncomeCategories(in: budget).isEmpty {
-                incomeSection(budget)
+                cleanIncomeSection(budget, showsHeader: Self.incomeGroupCollapseID != sectionIDs.first)
             }
         }
-        // Collapse state lives in @AppStorage, and a write to that lands
-        // outside any withAnimation transaction — so the rows have to be
-        // animated from here, off the stored value, rather than at the
-        // call site.
-        .animation(AppAnimation.disclosure, value: collapsedGroupsStorage)
-        .listSectionSpacing(.custom(0))
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, atTop in
-            if atTop {
-                sticky.reset()
-            }
-        }
-        // Edge to edge: the rows sit flush against the summary and the sides.
-        .contentMargins([.horizontal, .top], 0, for: .scrollContent)
-        // Pull-to-refresh belongs to the table alone. Attached to the
-        // container instead, SwiftUI also wires it to the check-in
-        // strip's horizontal ScrollView, so dragging the chips down
-        // fired a sync.
-        .refreshable {
-            await budgetStore.sync()
-        }
-        .listStyle(.plain)
-        // Let short rows (group headers) sit below the stock 44 pt
-        // minimum; tap targets stay fine because the whole row is the
-        // button.
-        .environment(\.defaultMinListRowHeight, 32)
     }
 
-    /// Clean style: each group is a header over one rounded card. The header
-    /// of the group at the top lives in the top bar (`stickyGroupHeader`), so
-    /// rows scroll under it like they do under the summary. A ScrollView
-    /// rather than a List: a context menu can't attach to a List section header.
-    private func cleanTable(_ budget: BudgetMonth) -> some View {
-        let sectionIDs = tableSectionIDs(budget)
-        return ScrollView {
-            LazyVStack(spacing: 0) {
-                if categoryFilter != .all, groupedCategories.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Matching Categories", systemImage: "line.3.horizontal.decrease.circle")
-                    } description: {
-                        Text("Try another category filter.")
-                    } actions: {
-                        Button("Show All Categories") {
-                            categoryFilter = .all
-                        }
-                    }
-                }
-
-                ForEach(groupedCategories, id: \.id) { group in
-                    // The first group's header is the bar's until it scrolls away.
-                    cleanGroupSection(group, showsHeader: group.id != sectionIDs.first)
-                }
-
-                // Income group last, matching the bottom of the web UI's
-                // budget table.
-                if categoryFilter == .all, !displayedIncomeCategories(in: budget).isEmpty {
-                    cleanIncomeSection(budget, showsHeader: Self.incomeGroupCollapseID != sectionIDs.first)
-                }
-            }
-            // Collapse state lives in @AppStorage, and a write to that lands
-            // outside any withAnimation transaction, so animate off the
-            // stored value.
-            .animation(AppAnimation.disclosure, value: collapsedGroupsStorage)
+    /// A budget table whose scrolling folds the header up.
+    private func foldingTable(@ViewBuilder _ sections: () -> some View) -> some View {
+        ScrollView {
+            LazyVStack(spacing: 0, content: sections)
+                // Collapse state lives in @AppStorage, and a write to that lands
+                // outside any withAnimation transaction, so animate off the
+                // stored value.
+                .animation(AppAnimation.disclosure, value: collapsedGroupsStorage)
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, atTop in
             // A header scrolled past without ever being laid out can't report
@@ -1101,6 +1114,15 @@ struct BudgetView: View {
         // Another filter shows other rows, so it starts at the top, with the
         // header open again.
         .id(categoryFilter)
+    }
+
+    @ViewBuilder
+    private func stickyHeader(_ budget: BudgetMonth) -> some View {
+        if isCompact {
+            stickyCompactHeader(budget)
+        } else {
+            stickyGroupHeader(budget)
+        }
     }
 
     /// Always present while there are groups, so the panel's height never
@@ -1353,9 +1375,11 @@ struct BudgetView: View {
     /// Entering reorder mode shows every group's categories, so a filter that
     /// hides some is cleared first. Leaving it, the table starts at the top.
     private func toggleReordering() {
-        if isReordering {
+        // Compact's header stays while reordering, so it opens for that too.
+        if isReordering || isCompact {
             collapse.scroll(to: 0, of: .infinity)
-        } else {
+        }
+        if !isReordering {
             categoryFilter = .all
         }
         withAnimation(.easeInOut(duration: 0.2)) {

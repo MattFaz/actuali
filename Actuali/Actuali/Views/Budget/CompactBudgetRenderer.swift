@@ -473,7 +473,8 @@ struct CompactCategoryBudgetRow: View {
         }
         .padding(.vertical, CompactBudgetTableLayout.categoryRowVerticalPadding)
         .frame(minHeight: CompactBudgetTableLayout.categoryRowMinimumHeight)
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .padding(.horizontal, 16)
+        .listRowInsets(EdgeInsets())
         .listRowBackground(Color(.systemBackground))
         .accessibilityIdentifier("compactBudgetCategory.\(category.categoryId)")
         .opacity(isDimmed ? 0.5 : 1)
@@ -900,7 +901,8 @@ struct CompactIncomeCategoryRow: View {
         }
         .padding(.vertical, CompactBudgetTableLayout.categoryRowVerticalPadding)
         .frame(minHeight: CompactBudgetTableLayout.categoryRowMinimumHeight)
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .padding(.horizontal, 16)
+        .listRowInsets(EdgeInsets())
         .listRowBackground(Color(.systemBackground))
         .accessibilityIdentifier("compactIncomeCategory.\(income.categoryId)")
         .opacity(isDimmed ? 0.5 : 1)

@@ -100,6 +100,49 @@ final class BudgetSummaryPinUITests: XCTestCase {
         )
     }
 
+    /// Compact's folds up to its summary, which is a single row and stays.
+    @MainActor
+    func testCompactHeaderFoldsUpWhileScrolling() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("Compact's header only folds on iOS 26 and later")
+        }
+        let app = launchWithUncategorized(style: "compact")
+        let filters = app.buttons["budgetFilter-all"]
+        let uncategorized = app.buttons["budgetUncategorized"]
+        let summary = app.descendants(matching: .any)["compactBudgetOverview"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+        let top = app.navigationBars.firstMatch.frame.maxY
+
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the filters should fold away")
+        XCTAssertLessThanOrEqual(uncategorized.frame.maxY, top + 1, "the uncategorized row should fold away")
+        XCTAssertGreaterThanOrEqual(summary.frame.minY, top - 1, "the summary should stay in sight")
+        XCTAssertLessThan(summary.frame.minY, open, "the summary should move up into their room")
+
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "the header should open again at the top"
+        )
+        XCTAssertTrue(filters.isHittable)
+        XCTAssertTrue(uncategorized.isHittable)
+
+        // Let go part way, it opens again rather than staying half folded.
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: start.withOffset(CGVector(dx: 0, dy: -40)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "the header should not stay half folded"
+        )
+    }
+
     /// A screen opened from the header covers the table for a while, and
     /// reordering puts another list in its place, without the header.
     @MainActor
@@ -212,12 +255,18 @@ final class BudgetSummaryPinUITests: XCTestCase {
 
     @MainActor
     private func launchCleanWithUncategorized(keepsGroupsExpanded: Bool = true) -> XCUIApplication {
+        launchWithUncategorized(style: "clean", keepsGroupsExpanded: keepsGroupsExpanded)
+    }
+
+    @MainActor
+    private func launchWithUncategorized(style: String, keepsGroupsExpanded: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-loadDemoData", "-seedUncategorized", "-initialTab", "1",
-            "-budgetDisplayStyle", "clean",
+            "-budgetDisplayStyle", style,
             "-showBudgetCheckInStrip", "YES",
             "-showCleanBudgetOverview", "YES",
+            "-showCompactBudgetOverview", "YES",
         ] + (keepsGroupsExpanded ? ["-collapsedBudgetGroups", ""] : [])
         app.launch()
         return app
