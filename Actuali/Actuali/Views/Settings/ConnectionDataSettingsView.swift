@@ -392,7 +392,8 @@ private struct BudgetSelectionSettingsSection: View {
         } message: { budget in
             Text(String(format: String(localized: "Removes “%@” from this device, including its local backups. Any changes that haven't synced to the server yet will be lost. The budget stays on your server and can be downloaded again."), budget.name))
         }
-        .task { await budgetStore.fetchRemoteBudgets() }
+        // A failure is reported on the screen itself, so it needs no alert.
+        .task { await budgetStore.fetchRemoteBudgets(inBackground: true) }
     }
 
     private func selectedBudgetRow(_ budget: BudgetStore.RemoteBudget) -> some View {

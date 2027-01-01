@@ -20,7 +20,7 @@ struct BudgetMenuPresentations: ViewModifier {
             // The menu lists the server's budgets, so have them before it opens.
             .task(id: budgetStore.isConnected) {
                 guard budgetStore.isConnected, budgetStore.remoteBudgets.isEmpty else { return }
-                await budgetStore.fetchRemoteBudgets()
+                await budgetStore.fetchRemoteBudgets(inBackground: true)
             }
             // An alert, because it needs no source: the system's overflow menu
             // can't host a confirmation dialog, and one attached elsewhere

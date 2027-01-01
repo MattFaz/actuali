@@ -327,4 +327,86 @@ struct BudgetStoreConnectTests {
         #expect(!store.remoteBudgetsLoadFailed)
         #expect(store.remoteBudgets.count == 1)
     }
+
+    /// Store with a session on a server that can't be reached. Requests wait
+    /// for `release` first, when there is one.
+    private func makeUnreachableStore(
+        listRequests: RequestCounter = RequestCounter(),
+        release: DispatchSemaphore? = nil
+    ) async throws -> BudgetStore {
+        let serverClient = ActualServerClient(session: StubTransport.session { _ in
+            listRequests.increment()
+            release?.wait()
+            throw URLError(.cannotConnectToHost)
+        })
+        try await serverClient.configure(serverURL: "https://budget.example.com")
+        await serverClient.setToken("test-token")
+        let store = BudgetStore.previewInstance()
+        store.setServerClientForTesting(serverClient)
+        return store
+    }
+
+    /// The Budget tab asks for the list each time it appears, so working
+    /// offline raised the same alert on every visit (GH #1010).
+    @Test func failedBackgroundBudgetListFetchRaisesNoAlert() async throws {
+        let store = try await makeUnreachableStore()
+
+        await store.fetchRemoteBudgets(inBackground: true)
+
+        #expect(store.error == nil)
+        #expect(store.remoteBudgetsLoadFailed)
+        #expect(store.isLoading == false)
+
+        // Refresh Budgets in the menu still says why there is no list.
+        await store.fetchRemoteBudgets()
+        let shown = try #require(store.error)
+
+        // An alert that is already up stays until it is dismissed.
+        await store.fetchRemoteBudgets(inBackground: true)
+        #expect(store.error == shown)
+    }
+
+    /// A shortcut that names a budget missing from this device looks for it on
+    /// the server, and reports the failure itself (GH #1010).
+    @Test func failedShortcutBudgetLookupRaisesNoAlert() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let listRequests = RequestCounter()
+        let store = try await makeUnreachableStore(listRequests: listRequests)
+        store.setFileManagerForTesting(BudgetFileManager(rootDirectoryForTesting: root))
+        store.isConnected = true
+
+        await #expect(throws: TransactionLogger.LoggerError.noBudgetLoaded) {
+            try await store.localBudgetIDForIntent("not-on-this-device")
+        }
+
+        #expect(listRequests.value == 1)
+        #expect(store.error == nil)
+    }
+
+    @Test func refreshJoiningABackgroundBudgetListFetchShowsItsError() async throws {
+        let listRequests = RequestCounter()
+        let release = DispatchSemaphore(value: 0)
+        let store = try await makeUnreachableStore(listRequests: listRequests, release: release)
+
+        // Each gate opens as its call starts. From there the call reaches the
+        // shared request without suspending, so the refresh always joins it.
+        let backgroundStarted = Gate()
+        store.savedSessionWaitStartedForTesting = { backgroundStarted.open() }
+        let background = Task { await store.fetchRemoteBudgets(inBackground: true) }
+        await backgroundStarted.wait()
+        let refreshStarted = Gate()
+        store.savedSessionWaitStartedForTesting = { refreshStarted.open() }
+        let refresh = Task { await store.fetchRemoteBudgets() }
+        await refreshStarted.wait()
+        release.signal()
+        // Spare one, so a second request fails the count below, not hangs.
+        release.signal()
+        await background.value
+        await refresh.value
+
+        #expect(listRequests.value == 1)
+        #expect(store.error != nil)
+    }
 }

@@ -80,7 +80,8 @@ struct OnboardingBudgetsView: View {
             }
         }
         .refreshable { await budgetStore.fetchRemoteBudgets() }
-        .task { await budgetStore.fetchRemoteBudgets() }
+        // A failure is reported on the screen itself, so it needs no alert.
+        .task { await budgetStore.fetchRemoteBudgets(inBackground: true) }
         .sheet(item: $budgetToUnlock) { budget in
             EncryptionPasswordSheet(budget: budget, budgetStore: budgetStore)
         }

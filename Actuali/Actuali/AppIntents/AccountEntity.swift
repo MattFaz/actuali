@@ -92,9 +92,10 @@ struct BudgetEntityQuery: EntityQuery {
         let store = BudgetStore.shared
         await store.ensureSavedSessionReady()
         // Saved shortcuts resolve from disk; only discovery or missing IDs
-        // require a network request.
+        // require a network request. Its failure must not leave an alert
+        // waiting in the app.
         if fetchRemote, store.isConnected {
-            await store.fetchRemoteBudgets()
+            await store.fetchRemoteBudgets(inBackground: true)
         }
 
         let fileManager = BudgetFileManager.shared
