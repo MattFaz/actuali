@@ -1,17 +1,21 @@
 import Foundation
 
-/// Category and account icons stored in the budget's synced `preferences` table and shared
-/// with Actua: one row `actuali:icon:category:<id>` or `actuali:icon:account:<id>`, value
-/// `{"icon":"emoji:🏠","color":"3478F6"}`. Local icon names are a bare emoji, `lucide:<name>`
-/// or a bare SF Symbol name; the synced form names the source.
+/// Category, account and schedule icons stored in the budget's synced `preferences` table and
+/// shared with Actua: one row `actuali:icon:category:<id>`, `actuali:icon:account:<id>` or
+/// `actuali:icon:schedule:<id>` (the Bills Calendar tile: any icon and a `tint`, the lowercase
+/// name of a Catppuccin accent), value `{"icon":"emoji:🏠","color":"3478F6"}`. Local icon names
+/// are a bare emoji, `lucide:<name>` or a bare SF Symbol name; the synced form names the source.
 enum SyncedIcon {
     static let categoryPrefix = "actuali:icon:category:"
     static let accountPrefix = "actuali:icon:account:"
+    static let schedulePrefix = "actuali:icon:schedule:"
     static let logoPrefix = "logo:"
 
     struct Value: Equatable {
         var icon: String?
         var color: String?
+        /// A schedule tile's chosen accent, by name; whether this app knows it is up to the reader.
+        var tint: String?
     }
 
     static func syncedLogoKey(forURL url: String) -> String {
@@ -67,20 +71,27 @@ enum SyncedIcon {
         guard let json, let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
         else { return nil }
         let color = object["color"] as? String
+        let tint = object["tint"] as? String
         if let rawColor = object["color"], !(rawColor is NSNull) {
             guard let color, color.utf8.count == 6, color.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
         }
-        guard let rawIcon = object["icon"], !(rawIcon is NSNull) else { return Value(icon: nil, color: color) }
+        guard let rawIcon = object["icon"], !(rawIcon is NSNull) else { return Value(icon: nil, color: color, tint: tint) }
         guard let icon = rawIcon as? String, icon.contains(":") else { return nil }
-        return Value(icon: icon, color: color)
+        return Value(icon: icon, color: color, tint: tint)
     }
 
-    /// The row value after setting `icon` and `color` on `existing`. Fields this app doesn't know
-    /// are kept; a row left with no fields is nil, which clears it.
-    static func encode(existing: String?, icon: String?, color: String?) -> String? {
+    /// The row value after setting `icon`, `color` and `tint` on `existing`. Fields this app doesn't
+    /// know are kept; a row left with no fields is nil, which clears it. A nil `tint` removes the key
+    /// (Automatic) unless `keepingTint`, for rows whose owner never sets one (category, account).
+    static func encode(
+        existing: String?, icon: String?, color: String?, tint: String? = nil, keepingTint: Bool = false
+    ) -> String? {
         var object = existing.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
         object["icon"] = icon
         object["color"] = color
+        if !keepingTint {
+            object["tint"] = tint
+        }
         object = object.filter { !($0.value is NSNull) }
         guard !object.isEmpty,
               let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])

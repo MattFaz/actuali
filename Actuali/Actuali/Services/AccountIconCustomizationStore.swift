@@ -21,12 +21,27 @@ final class AccountIconCustomizationStore: ObservableObject {
 
     /// A change the user made, for syncing to the budget (see `SyncedIcon`). Changes applied
     /// from the budget don't report.
-    enum Change {
+    enum Change: Equatable {
         case category(budgetID: String, id: String, icon: String?)
         case account(budgetID: String, id: String, icon: String?, color: String?, logoURL: String? = nil)
+        case schedule(budgetID: String, id: String, icon: String?, tint: CatppuccinAccent? = nil)
     }
 
-    var onChange: ((Change) -> Void)?
+    private var changeHandlers: [String: (Change) -> Void] = [:]
+
+    /// Each budget's store hears only its own budget's changes: several stores can share this
+    /// instance, and one handler for all of them dropped whoever registered first. Registering
+    /// again for a budget replaces that budget's handler only.
+    func setChangeHandler(for budgetID: String, _ handler: @escaping (Change) -> Void) {
+        changeHandlers[budgetID] = handler
+    }
+
+    private func notify(_ change: Change) {
+        let budgetID = switch change {
+        case .category(let budgetID, _, _), .account(let budgetID, _, _, _, _), .schedule(let budgetID, _, _, _): budgetID
+        }
+        changeHandlers[budgetID]?(change)
+    }
 
     @Published private(set) var revision = 0
     @Published private(set) var photoRevision = 0
@@ -160,7 +175,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         value.photoFilename = nil
         value.logoURL = nil
         save(value, budgetID: budgetID, accountID: accountID)
-        onChange?(.account(budgetID: budgetID, id: accountID, icon: symbol, color: tintHex))
+        notify(.account(budgetID: budgetID, id: accountID, icon: symbol, color: tintHex))
     }
 
     func setTint(_ tintHex: String, budgetID: String?, accountID: String) {
@@ -170,7 +185,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         value.tintHex = tintHex
         save(value, budgetID: budgetID, accountID: accountID)
         if value.photoFilename == nil || value.logoURL != nil {
-            onChange?(.account(budgetID: budgetID, id: accountID, icon: value.symbolName, color: tintHex, logoURL: value.logoURL))
+            notify(.account(budgetID: budgetID, id: accountID, icon: value.symbolName, color: tintHex, logoURL: value.logoURL))
         }
     }
 
@@ -184,7 +199,7 @@ final class AccountIconCustomizationStore: ObservableObject {
               await storeImage(imageData, logoURL: logoURL, budgetID: budgetID, accountID: accountID) != nil
         else { return false }
         let tintHex = customization(for: budgetID, accountID: accountID)?.tintHex
-        onChange?(.account(budgetID: budgetID, id: accountID, icon: nil, color: tintHex, logoURL: logoURL))
+        notify(.account(budgetID: budgetID, id: accountID, icon: nil, color: tintHex, logoURL: logoURL))
         return true
     }
 
@@ -233,7 +248,7 @@ final class AccountIconCustomizationStore: ObservableObject {
         cachedCustomizations.removeValue(forKey: key)
         loadedCustomizationKeys.insert(key)
         revision &+= 1
-        onChange?(.account(budgetID: budgetID, id: accountID, icon: nil, color: nil))
+        notify(.account(budgetID: budgetID, id: accountID, icon: nil, color: nil))
     }
 
     /// Category icons have their own namespace so pruning accounts never removes them.
@@ -247,15 +262,69 @@ final class AccountIconCustomizationStore: ObservableObject {
         icons[categoryID] = name
         defaults.set(icons.isEmpty ? nil : icons, forKey: "categoryIcons.\(budgetID)")
         revision &+= 1
-        onChange?(.category(budgetID: budgetID, id: categoryID, icon: name))
+        notify(.category(budgetID: budgetID, id: categoryID, icon: name))
+    }
+
+    /// Schedule tile icons (emoji, `lucide:<name>` or SF Symbol names), in their own namespace like
+    /// category icons. Reads drop what this device can't draw, since synced rows are not trusted input.
+    func scheduleIcons(for budgetID: String?) -> [String: String] {
+        guard let budgetID else { return [:] }
+        let stored = defaults.dictionary(forKey: scheduleKey(budgetID)) as? [String: String] ?? [:]
+        return stored.filter { IconChoice.isAvailable($0.value) }
+    }
+
+    /// The tint a user chose for a schedule's tile; schedules without one are Automatic. A name this
+    /// app doesn't know is dropped, since synced rows are not trusted input.
+    func scheduleTints(for budgetID: String?) -> [String: CatppuccinAccent] {
+        guard let budgetID else { return [:] }
+        let stored = defaults.dictionary(forKey: scheduleTintKey(budgetID)) as? [String: String] ?? [:]
+        return stored.compactMapValues(CatppuccinAccent.init(rawValue:))
+    }
+
+    /// Sets a schedule's icon and tint together, so they sync as one write to the one row. A nil
+    /// icon clears the tile back to its monogram and a nil tint is Automatic. An unchanged value
+    /// reports nothing, so clearing the tile of a deleted schedule that never had one writes no row.
+    func setScheduleTile(icon: String?, tint: CatppuccinAccent?, budgetID: String?, scheduleID: String) {
+        guard let budgetID, icon.map(IconChoice.isAvailable) ?? true else { return }
+        var icons = scheduleIcons(for: budgetID)
+        var tints = scheduleTints(for: budgetID)
+        guard icons[scheduleID] != icon || tints[scheduleID] != tint else { return }
+        icons[scheduleID] = icon
+        tints[scheduleID] = tint
+        defaults.set(icons.isEmpty ? nil : icons, forKey: scheduleKey(budgetID))
+        defaults.set(tints.isEmpty ? nil : tints.mapValues(\.rawValue), forKey: scheduleTintKey(budgetID))
+        revision &+= 1
+        notify(.schedule(budgetID: budgetID, id: scheduleID, icon: icon, tint: tint))
     }
 
     /// Takes the icons synced with the budget over the local ones. A cleared row removes the icon but
     /// keeps a color it still has; an icon this device can't draw is skipped, and an account that has
     /// a photo keeps it. Doesn't report a change, so nothing is written back.
     func applySynced(
-        categories: [String: SyncedIcon.Value], accounts: [String: SyncedIcon.Value], budgetID: String
+        categories: [String: SyncedIcon.Value], accounts: [String: SyncedIcon.Value],
+        schedules: [String: SyncedIcon.Value] = [:], budgetID: String
     ) {
+        var scheduleIcons = scheduleIcons(for: budgetID)
+        var tints = scheduleTints(for: budgetID)
+        for (id, value) in schedules {
+            if let key = value.icon {
+                if let name = SyncedIcon.localName(forSynced: key), IconChoice.isAvailable(name) {
+                    scheduleIcons[id] = name
+                }
+            } else {
+                scheduleIcons[id] = nil
+            }
+            // A row without a tint this app knows is Automatic, whichever device wrote it.
+            tints[id] = value.tint.flatMap(CatppuccinAccent.init(rawValue:))
+        }
+        if scheduleIcons != self.scheduleIcons(for: budgetID) {
+            defaults.set(scheduleIcons.isEmpty ? nil : scheduleIcons, forKey: scheduleKey(budgetID))
+            revision &+= 1
+        }
+        if tints != scheduleTints(for: budgetID) {
+            defaults.set(tints.isEmpty ? nil : tints.mapValues(\.rawValue), forKey: scheduleTintKey(budgetID))
+            revision &+= 1
+        }
         var icons = categoryIcons(for: budgetID)
         for (id, value) in categories {
             if let key = value.icon {
@@ -304,6 +373,8 @@ final class AccountIconCustomizationStore: ObservableObject {
 
     func clear(budgetID: String) {
         defaults.removeObject(forKey: "categoryIcons.\(budgetID)")
+        defaults.removeObject(forKey: scheduleKey(budgetID))
+        defaults.removeObject(forKey: scheduleTintKey(budgetID))
         defaults.removeObject(forKey: enabledKey(budgetID))
         try? fileManager.removeItem(at: folder(for: budgetID))
         clearCachedImages(budgetID: budgetID)
@@ -379,6 +450,14 @@ final class AccountIconCustomizationStore: ObservableObject {
     private func safeComponent(_ value: String) -> String {
         Data(value.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "=", with: "")
+    }
+
+    private func scheduleKey(_ budgetID: String) -> String {
+        "scheduleIcons.\(budgetID)"
+    }
+
+    private func scheduleTintKey(_ budgetID: String) -> String {
+        "scheduleTints.\(budgetID)"
     }
 
     private func enabledKey(_ budgetID: String) -> String {

@@ -24,6 +24,11 @@ struct ScheduleEditView: View {
     @State private var recurrence: RecurrenceDraft
     @State private var postsTransaction: Bool
     @State private var upcomingLength: String
+    // The calendar tile lives in editor state, so Cancel discards it; it is written to the synced
+    // store only after the schedule saves.
+    @State private var tileIcon: String?
+    @State private var isPickingTileIcon = false
+    @State private var tileTint: CatppuccinAccent?
 
     @State private var isScanning = false
     @State private var isSaving = false
@@ -54,6 +59,12 @@ struct ScheduleEditView: View {
         _upcomingLength = State(initialValue: editing?.customUpcomingLength
             ?? Self.defaultUpcomingLength)
         _amountOp = State(initialValue: editing?.amountOp ?? .isApprox)
+        _tileIcon = State(initialValue: editing.flatMap {
+            AccountIconCustomizationStore.shared.scheduleIcons(for: budgetStore.currentBudgetId)[$0.id]
+        })
+        _tileTint = State(initialValue: editing.flatMap {
+            AccountIconCustomizationStore.shared.scheduleTints(for: budgetStore.currentBudgetId)[$0.id]
+        })
 
         // Amounts are signed cents; the form edits a magnitude plus a
         // direction, the same way the transaction form does.
@@ -184,6 +195,10 @@ struct ScheduleEditView: View {
             } footer: {
                 Text(String(localized: "Automatically added transactions are created on your server when the app opens."))
             }
+            // A new schedule has no id yet, so it starts as a monogram.
+            if let editing {
+                calendarTileSection(editing)
+            }
             if let editing {
                 Section(String(localized: "Linked Transactions")) {
                     if linkedTransactions.isEmpty {
@@ -256,9 +271,66 @@ struct ScheduleEditView: View {
         } message: {
             Text(String(localized: "Transactions this schedule already created are kept."))
         }
+        .sheet(isPresented: $isPickingTileIcon) {
+            NavigationStack {
+                IconPicker(
+                    current: tileIcon, tint: .primary, identifier: "scheduleTileIcon",
+                    resetTab: "Monogram", resetAction: "Use monogram"
+                ) { name in
+                    tileIcon = name
+                    isPickingTileIcon = false
+                }
+                .navigationTitle(String(localized: "Calendar Tile"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Cancel")) { isPickingTileIcon = false }
+                            .accessibilityIdentifier("scheduleTileIcon.cancel")
+                    }
+                }
+            }
+            .presentationDragIndicator(.visible)
+        }
     }
 
     // MARK: - Sections
+
+    private func calendarTileSection(_ editing: ScheduleSummary) -> some View {
+        let title = name.isEmpty ? (payeeName.isEmpty ? String(localized: "Scheduled Transaction") : payeeName) : name
+        let style = BillTileStyle(
+            scheduleId: editing.id, title: title, isIncome: txType == .income, icon: tileIcon, tint: tileTint
+        )
+        return Section {
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(style.fill)
+                    .frame(width: 38, height: 44)
+                    .overlay {
+                        style.glyphView()
+                    }
+                    .accessibilityHidden(true)
+                Button { isPickingTileIcon = true } label: {
+                    HStack {
+                        Text(String(localized: "Pick Icon"))
+                        Spacer()
+                        if let tileIcon {
+                            CustomIcon(name: tileIcon, size: 20)
+                        } else {
+                            Text(String(localized: "Monogram")).foregroundStyle(.secondary)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("scheduleEdit.tile.pickIcon")
+            }
+            ScheduleTileTintPicker(tint: $tileTint)
+        } header: {
+            Text(String(localized: "Calendar Tile"))
+        } footer: {
+            Text(String(localized: "The tile shows in the Bills Calendar for this schedule. The choice syncs with your budget."))
+        }
+    }
 
     private var amountSection: some View {
         Section(String(localized: "Amount")) {
@@ -414,6 +486,10 @@ struct ScheduleEditView: View {
             let fields = try await buildFields()
             if let editing {
                 try await budgetStore.updateSchedule(editing, fields: fields)
+                AccountIconCustomizationStore.shared.setScheduleTile(
+                    icon: tileIcon, tint: tileTint,
+                    budgetID: budgetStore.currentBudgetId, scheduleID: editing.id
+                )
             } else {
                 try await budgetStore.createSchedule(fields: fields)
             }
@@ -497,5 +573,53 @@ private struct BillScanSection: View {
             return
         }
         onScan(draft)
+    }
+}
+
+/// Automatic, then every accent: the holdouts only keep red, maroon, flamingo and green out of
+/// the automatic assignment, so all 14 can be chosen.
+struct ScheduleTileTintPicker: View {
+    @Binding var tint: CatppuccinAccent?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(String(localized: "Tint"))
+            ScrollView(.horizontal, showsIndicators: false) { swatches }
+        }
+        .accessibilityIdentifier("scheduleEdit.tile.tint")
+    }
+
+    var swatches: some View {
+        HStack(spacing: 8) {
+            swatch(nil)
+            ForEach(CatppuccinAccent.allCases) { swatch($0) }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func swatch(_ accent: CatppuccinAccent?) -> some View {
+        let selected = tint == accent
+        return Button { tint = accent } label: {
+            Circle()
+                .fill(accent?.color ?? Color(.systemGray4))
+                .frame(width: 28, height: 28)
+                .overlay {
+                    if accent == nil {
+                        Image(systemName: "wand.and.stars").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(4)
+                .overlay {
+                    if selected {
+                        Circle().strokeBorder(Color.primary, lineWidth: 2)
+                    }
+                }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accent?.name ?? String(localized: "Automatic"))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("scheduleEdit.tile.tint.\(accent?.rawValue ?? "automatic")")
     }
 }

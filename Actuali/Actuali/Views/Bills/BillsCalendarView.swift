@@ -3,6 +3,8 @@ import SwiftUI
 /// A dedicated calendar dashboard for scheduled transactions and credit card bill cycles.
 struct BillsCalendarView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
+    // Observed directly: a tile-only save changes no schedule, so nothing else republishes.
+    @ObservedObject private var iconStore = AccountIconCustomizationStore.shared
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
 
@@ -101,6 +103,8 @@ struct BillsCalendarView: View {
         let items = BillsCalendarEngine.filter(items: rawItems, account: accountFilter, accounts: budgetStore.accounts)
         let itemsByDate = Dictionary(grouping: items, by: \.date)
         let summary = BillsCalendarEngine.summarize(items: items)
+        let icons = iconStore.scheduleIcons(for: budgetStore.currentBudgetId)
+        let tints = iconStore.scheduleTints(for: budgetStore.currentBudgetId)
         let filtered = BillsCalendarEngine.filter(
             items: items, filter: activeFilter, selectedDate: selectedDate
         )
@@ -155,7 +159,7 @@ struct BillsCalendarView: View {
                 .padding(.horizontal)
 
                 // Calendar Grid
-                calendarGridSection(itemsByDate: itemsByDate)
+                calendarGridSection(itemsByDate: itemsByDate, icons: icons, tints: tints)
                     .padding(.horizontal)
 
                 // Summary Stats Strip
@@ -166,7 +170,7 @@ struct BillsCalendarView: View {
                 filterPillsSection
 
                 // Cards List Section
-                cardsListSection(items: filtered)
+                cardsListSection(items: filtered, icons: icons, tints: tints)
                     .padding(.horizontal)
             }
             .padding(.vertical, 8)
@@ -261,7 +265,13 @@ struct BillsCalendarView: View {
 
     // MARK: - Calendar Grid
 
-    private func calendarGridSection(itemsByDate: [DayDate: [BillCalendarItem]]) -> some View {
+    /// Wider than this the tiles would grow past about 64 x 74 pt on an iPad, so the grid stops
+    /// growing; an iPhone is narrower and unaffected.
+    private static let gridMaxWidth: CGFloat = 480
+
+    private func calendarGridSection(
+        itemsByDate: [DayDate: [BillCalendarItem]], icons: [String: String], tints: [String: CatppuccinAccent]
+    ) -> some View {
         VStack(spacing: 8) {
             // Weekday symbols
             HStack(spacing: 0) {
@@ -281,18 +291,22 @@ struct BillsCalendarView: View {
             let days = BillsCalendarEngine.daysInMonth(year: selectedYear, month: selectedMonth)
             let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
 
-            LazyVGrid(columns: columns, spacing: 6) {
+            LazyVGrid(columns: columns, spacing: 4) {
+                // Faint tiles with no number, so the grid reads as one tile field.
                 ForEach(0..<leadingOffset, id: \.self) { _ in
-                    Color.clear.frame(height: 44)
+                    BillsCalendarTile.shape
+                        .fill(BillsCalendarDayCell.faintFill)
+                        .accessibilityHidden(true)
                 }
 
                 ForEach(days, id: \.yyyymmdd) { day in
-                    let dayItems = itemsByDate[day] ?? []
                     BillsCalendarDayCell(
                         day: day,
                         isToday: day == today,
                         isSelected: selectedDate == day,
-                        items: dayItems,
+                        items: itemsByDate[day] ?? [],
+                        icons: icons,
+                        tints: tints,
                         onTap: {
                             if selectedDate == day {
                                 selectedDate = nil
@@ -304,7 +318,9 @@ struct BillsCalendarView: View {
                 }
             }
         }
+        .frame(maxWidth: Self.gridMaxWidth)
         .padding(12)
+        .frame(maxWidth: .infinity)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 
@@ -531,7 +547,9 @@ struct BillsCalendarView: View {
     // MARK: - Cards List
 
     @ViewBuilder
-    private func cardsListSection(items: [BillCalendarItem]) -> some View {
+    private func cardsListSection(
+        items: [BillCalendarItem], icons: [String: String], tints: [String: CatppuccinAccent]
+    ) -> some View {
         if items.isEmpty {
             VStack(spacing: 12) {
                 Image(systemName: "calendar.badge.checkmark")
@@ -552,6 +570,7 @@ struct BillsCalendarView: View {
                 ForEach(items) { item in
                     BillCardView(
                         item: item,
+                        style: BillTileStyle(item: item, icons: icons, tints: tints),
                         budgetStore: budgetStore,
                         onEdit: {
                             if let summary = item.scheduleSummary {
@@ -584,65 +603,109 @@ struct BillsCalendarView: View {
 
 // MARK: - Calendar Day Cell
 
-private struct BillsCalendarDayCell: View {
+/// A day's tile outline, slightly taller than wide.
+enum BillsCalendarTile {
+    static let aspectRatio: CGFloat = 0.86
+    static let shape = RoundedRectangle(cornerRadius: 9)
+}
+
+struct BillsCalendarDayCell: View {
+    static let faintFill = Color(uiColor: .tertiarySystemGroupedBackground)
+
     let day: DayDate
     let isToday: Bool
     let isSelected: Bool
     let items: [BillCalendarItem]
+    var icons: [String: String] = [:]
+    var tints: [String: CatppuccinAccent] = [:]
     let onTap: () -> Void
 
-    private var topItem: BillCalendarItem? {
-        items.first
+    @Environment(\.locale) private var locale
+
+    /// The tile shows the FIRST item in `BillsCalendarEngine`'s day order, and reads overdue when
+    /// ANY item on the day is missed.
+    private var style: BillTileStyle? {
+        BillTileStyle.day(items, icons: icons, tints: tints)
     }
 
     var body: some View {
+        let style = style
         Button(action: onTap) {
-            VStack(spacing: 2) {
-                ZStack {
-                    if isSelected {
-                        Circle()
-                            .fill(Color.accentColor)
-                            .frame(width: 28, height: 28)
-                    } else if isToday {
-                        Circle()
-                            .strokeBorder(Color.accentColor, lineWidth: 2)
-                            .frame(width: 28, height: 28)
-                    }
-
-                    Text("\(day.day)")
-                        .font(.caption.weight(isSelected || isToday ? .bold : .regular))
-                        .foregroundStyle(isSelected ? Color.white : (items.isEmpty ? Color.secondary : Color.primary))
-                }
-
-                // Item indicator badge
-                if let item = topItem {
-                    HStack(spacing: 2) {
-                        Circle()
-                            .fill(item.status.tint)
-                            .frame(width: 5, height: 5)
-                        if items.count > 1 {
-                            Circle()
-                                .fill(Color.secondary)
-                                .frame(width: 4, height: 4)
-                        }
-                    }
-                    .frame(height: 6)
-                } else {
-                    Spacer().frame(height: 6)
-                }
-            }
-            .frame(height: 44)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
+            BillsCalendarTile.shape
+                .fill(style?.fill ?? Self.faintFill)
+                .aspectRatio(BillsCalendarTile.aspectRatio, contentMode: .fit)
+                .overlay { glyph(style) }
+                .overlay(alignment: .bottomTrailing) { dayNumber(style) }
+                .overlay { outline }
+                .overlay(alignment: .topTrailing) { countBadge }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Past the largest regular size the tile can't hold more text, so it stops growing.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityLabel(Self.accessibilityLabel(day: day, items: items, locale: locale))
+        // Overdue is otherwise shown by color alone.
+        .accessibilityValue(style?.isOverdue == true ? String(localized: "Overdue") : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("billsCalendar.day.\(day.yyyymmdd)")
+    }
+
+    @ViewBuilder
+    private func glyph(_ style: BillTileStyle?) -> some View {
+        if let style {
+            style.glyphView()
+        }
+    }
+
+    private func dayNumber(_ style: BillTileStyle?) -> some View {
+        let weight: Font.Weight = style?.isOverdue == true ? .bold : .regular
+        return Text(verbatim: String(day.day))
+            .font(.caption2.weight(weight))
+            .foregroundStyle(style?.overdueDayColor ?? .secondary)
+            .padding(.trailing, 6)
+            .padding(.bottom, 4)
+    }
+
+    @ViewBuilder
+    private var outline: some View {
+        if isToday {
+            BillsCalendarTile.shape.strokeBorder(.tint, lineWidth: 2)
+        }
+        if isSelected {
+            BillsCalendarTile.shape.strokeBorder(Color.primary, lineWidth: 2.5)
+        }
+    }
+
+    @ViewBuilder
+    private var countBadge: some View {
+        if items.count >= 2 {
+            Text(verbatim: String(items.count))
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(Color.black)
+                .frame(minWidth: 17, minHeight: 17)
+                .padding(.horizontal, 2)
+                .background(Color.white, in: Capsule())
+                .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                .offset(x: 4, y: -5)
+        }
+    }
+
+    /// The full date, how many items fall on it and their names; never the glyph.
+    nonisolated static func accessibilityLabel(day: DayDate, items: [BillCalendarItem], locale: Locale) -> String {
+        let date = day.utcDate.formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: locale, timeZone: .gmt))
+        let names = items.map(\.title).joined(separator: ", ")
+        if items.isEmpty {
+            return String(format: String(localized: "%@, no bills"), date)
+        }
+        return String(localized: "\(items.count) bills on \(date): \(names)")
     }
 }
 
 // MARK: - Bill Card Row
 
-private struct BillCardView: View {
+struct BillCardView: View {
     let item: BillCalendarItem
+    let style: BillTileStyle
     let budgetStore: BudgetStore
     let onEdit: () -> Void
     let onPost: (_ todayOnly: Bool) -> Void
@@ -652,15 +715,14 @@ private struct BillCardView: View {
     var body: some View {
         Button(action: onEdit) {
             HStack(spacing: 12) {
-                // Leading Icon
-                ZStack {
-                    Circle()
-                        .fill(Color(uiColor: .tertiarySystemFill))
-                        .frame(width: 40, height: 40)
-                    Image(systemName: item.isCreditCard ? "creditcard.fill" : "repeat")
-                        .font(.subheadline)
-                        .foregroundStyle(item.status.tint)
-                }
+                // Leading glyph: the schedule's chosen icon, else its monogram, on its soft tint.
+                Circle()
+                    .fill(style.fill)
+                    .frame(width: 40, height: 40)
+                    .overlay {
+                        style.glyphView(size: 17)
+                    }
+                    .accessibilityHidden(true)
 
                 // Main Info
                 VStack(alignment: .leading, spacing: 3) {
