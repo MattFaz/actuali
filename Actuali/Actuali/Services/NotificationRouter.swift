@@ -49,8 +49,8 @@ final class NotificationRouter: NSObject, ObservableObject, UNUserNotificationCe
     /// `AccountsListView` consumes the id by pushing the account.
     @Published var pendingAccountNavigation: String?
 
-    /// Tab tag to select for an `actuali://` widget link. Not set by
-    /// notifications, but this router is the app's cross-tab navigation
+    /// Tab tag to select for an `actuali://` widget link or a page picked in
+    /// More. Not set by notifications, but this router is the app's cross-tab navigation
     /// channel; consumed by `MainTabView`.
     @Published var pendingTabNavigation: Int?
 

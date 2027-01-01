@@ -93,6 +93,98 @@
         }
       }
     },
+    "Choose up to four pages. More always comes last and leads to the pages you leave out." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle bis zu vier Seiten. „Mehr“ steht immer an letzter Stelle und führt zu den Seiten, die du weglässt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose up to four pages. More always comes last and leads to the pages you leave out."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige hasta cuatro páginas. Más siempre va al final y lleva a las páginas que dejes fuera."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez jusqu'à quatre pages. Plus reste toujours en dernier et mène aux pages que vous laissez de côté."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli fino a quattro pagine. Altro è sempre all'ultimo posto e porta alle pagine che escludi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies maximaal vier pagina's. Meer staat altijd achteraan en leidt naar de pagina's die je weglaat."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha até quatro páginas. Mais fica sempre por último e leva às páginas que você deixar de fora."
+          }
+        }
+      }
+    },
+    "Other Pages" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitere Seiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other Pages"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otras páginas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autres pages"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altre pagine"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere pagina's"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outras páginas"
+          }
+        }
+      }
+    },
     "Report" : {
       "localizations" : {
         "de" : {
@@ -599,6 +691,52 @@
         }
       }
     },
+    "Schedules" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitpläne"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schedules"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programaciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programmations"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pianificazioni"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planningen"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agendamentos"
+          }
+        }
+      }
+    },
     "Show All" : {
       "localizations" : {
         "de" : {
@@ -687,6 +825,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cobrir"
+          }
+        }
+      }
+    },
+    "Tab Bar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tab-Leiste"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tab Bar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra de pestañas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barre d'onglets"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra dei pannelli"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tabbalk"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra de abas"
           }
         }
       }
@@ -2289,6 +2473,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Normalmente"
+          }
+        }
+      }
+    },
+    "With four pages, the add button floats over the page instead of sitting beside the tab bar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei vier Seiten schwebt die Hinzufügen-Taste über der Seite, statt neben der Tab-Leiste zu stehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With four pages, the add button floats over the page instead of sitting beside the tab bar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con cuatro páginas, el botón de añadir flota sobre la página en lugar de estar junto a la barra de pestañas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec quatre pages, le bouton d'ajout flotte au-dessus de la page au lieu d'être à côté de la barre d'onglets."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con quattro pagine, il pulsante di aggiunta fluttua sopra la pagina invece di stare accanto alla barra dei pannelli."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Met vier pagina's zweeft de toevoegknop boven de pagina in plaats van naast de tabbalk te staan."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Com quatro páginas, o botão de adicionar flutua sobre a página em vez de ficar ao lado da barra de abas."
           }
         }
       }
@@ -46639,13 +46869,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rekeningen"
+            "value" : "Facturen"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contas"
+            "value" : "Faturas"
           }
         }
       }

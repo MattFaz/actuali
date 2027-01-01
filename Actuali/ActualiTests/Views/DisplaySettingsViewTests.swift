@@ -9,7 +9,7 @@ struct DisplaySettingsViewTests {
         let locale = Locale(identifier: "fr_FR")
 
         #expect(AppearanceMode.system.label(locale: locale, bundle: appBundle) == "Système")
-        #expect(StartTab.accounts.label(locale: locale, bundle: appBundle) == "Comptes")
+        #expect(AppTab.accounts.label(locale: locale, bundle: appBundle) == "Comptes")
         #expect(TransactionDisplayMode.flat.label(locale: locale, bundle: appBundle) == "Liste simple")
         #expect(UncategorizedTapAction.categoryPicker.label(locale: locale, bundle: appBundle) == "Sélecteur de catégories")
     }
