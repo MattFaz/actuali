@@ -57,6 +57,29 @@ struct TimeFrameTests {
         #expect(ymd(end) == "2025-05-14")
     }
 
+    @Test(arguments: [
+        ("2026-01-01", "2026-01-01", "2026-03-31", "2025-10-01", "2025-12-31"),
+        ("2026-05-14", "2026-04-01", "2026-06-30", "2026-01-01", "2026-03-31"),
+        ("2026-09-30", "2026-07-01", "2026-09-30", "2026-04-01", "2026-06-30"),
+        ("2026-12-31", "2026-10-01", "2026-12-31", "2026-07-01", "2026-09-30"),
+    ])
+    func quartersIgnoreTheStoredMonths(
+        today: String, currentStart: String, currentEnd: String, previousStart: String, previousEnd: String
+    ) throws {
+        // The web keeps the months the quarter had when the card was saved.
+        let asOf = try #require(CanonicalDateParser.parseMonthOrDay(today))
+        let current = TimeFrame.resolve(
+            WidgetTimeFrame(start: "2024-10", end: "2024-12", mode: .currentQuarter), asOf: asOf
+        )
+        #expect(ymd(current.0) == currentStart)
+        #expect(ymd(current.1) == currentEnd)
+        let previous = TimeFrame.resolve(
+            WidgetTimeFrame(start: "2024-07", end: "2024-09", mode: .previousQuarter), asOf: asOf
+        )
+        #expect(ymd(previous.0) == previousStart)
+        #expect(ymd(previous.1) == previousEnd)
+    }
+
     @Test func staticUsesProvidedFullDates() {
         let tf = WidgetTimeFrame(start: "2024-03-01", end: "2024-04-15", mode: .static)
         let (start, end) = TimeFrame.resolve(tf, asOf: referenceDate)

@@ -89,6 +89,27 @@ struct DashboardWidgetParserTests {
         }
     }
 
+    @Test(arguments: [
+        ("currentQuarter", WidgetTimeFrame.Mode.currentQuarter),
+        ("previousQuarter", .previousQuarter),
+    ])
+    func quarterRangeKeepsTheCardsOtherSettings(mode: String, expected: WidgetTimeFrame.Mode) {
+        let widget = DashboardWidget.parse(
+            id: "w12", type: "cash-flow-card",
+            metaJSON: """
+            {"name":"Checking only","conditions":[{"field":"account","op":"is","value":"a1"}],
+             "timeFrame":{"start":"2026-04","end":"2026-06","mode":"\(mode)"}}
+            """
+        )
+        if case .cashFlow(_, let meta) = widget {
+            #expect(meta?.name == "Checking only")
+            #expect(meta?.conditions?.count == 1)
+            #expect(meta?.timeFrame?.mode == expected)
+        } else {
+            Issue.record("Expected .cashFlow")
+        }
+    }
+
     @Test func parsesCalendarCard() {
         let widget = DashboardWidget.parse(
             id: "w10", type: "calendar-card",

@@ -15,6 +15,8 @@ struct WidgetTimeFrame: Codable, Equatable {
         case lastYear
         case yearToDate
         case priorYearToDate
+        case currentQuarter
+        case previousQuarter
     }
 }
 
