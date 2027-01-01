@@ -20989,6 +20989,52 @@
         }
       }
     },
+    "Changes are relative to %@. Transfers and off-budget accounts are excluded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleich mit %@. Umbuchungen und Konten außerhalb des Budgets sind ausgeschlossen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes are relative to %@. Transfers and off-budget accounts are excluded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En comparación con %@. Se excluyen las transferencias y las cuentas fuera del presupuesto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par rapport à %@. Les virements et les comptes hors budget sont exclus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rispetto a %@. Sono esclusi i trasferimenti e i conti fuori budget."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergeleken met %@. Overboekingen en rekeningen buiten het budget zijn uitgesloten."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em comparação com %@. Transferências e contas fora do orçamento são excluídas."
+          }
+        }
+      }
+    },
     "Category Names" : {
       "localizations" : {
         "de" : {

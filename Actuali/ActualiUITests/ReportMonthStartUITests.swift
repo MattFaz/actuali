@@ -4,7 +4,8 @@ final class ReportMonthStartUITests: XCTestCase {
     @MainActor
     func testMonthStartOpensFromDisplaySettings() {
         let app = XCUIApplication()
-        app.launchArguments = ["-loadDemoData"]
+        // Tabs saved on the simulator can leave Budget out of the tab bar.
+        app.launchArguments = ["-loadDemoData", "-tabBarPages", "budget,accounts,reports"]
         app.launch()
 
         let more = app.tabBars.buttons["More"]
@@ -44,7 +45,16 @@ final class ReportMonthStartUITests: XCTestCase {
 
         // The Budget tab then names the days its month covers.
         app.tabBars.buttons["Budget"].tap()
-        let month = app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".+ [0-9]{4}, .+ – .+")).firstMatch
+        // The system puts thin spaces around the dash.
+        let month = app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".+ [0-9]{4}, .+\\s–\\s.+")).firstMatch
+        XCTAssertTrue(month.waitForExistence(timeout: 5))
+
+        // So does the monthly review, which shows that month's goals.
+        app.tabBars.buttons["Reports"].tap()
+        let review = app.buttons["reports.monthlyReview"]
+        XCTAssertTrue(review.waitForExistence(timeout: 10))
+        review.tap()
+        XCTAssertTrue(app.navigationBars["Monthly review"].waitForExistence(timeout: 5))
         XCTAssertTrue(month.waitForExistence(timeout: 5))
     }
 }

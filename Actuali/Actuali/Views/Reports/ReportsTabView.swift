@@ -72,7 +72,7 @@ struct ReportsTabView: View {
                                 .glassOnIOS26(in: Circle()) { $0 }
                                 .accessibilityIdentifier("reports.showInsights")
                                 NavigationLink {
-                                    MonthlyReviewView(month: budgetStore.currentBudgetMonth?.month ?? BudgetMonthMath.currentMonth())
+                                    MonthlyReviewView(month: budgetStore.currentBudgetMonth?.month, currentMonth: budgetStore.currentMonthString())
                                 } label: {
                                     Label("Monthly review", systemImage: "calendar.badge.clock")
                                         .labelStyle(.iconOnly)

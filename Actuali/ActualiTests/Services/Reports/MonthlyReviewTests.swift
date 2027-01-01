@@ -63,6 +63,36 @@ struct MonthlyReviewTests {
         #expect(!MonthlyReviewAI.Trends(complete).monthToDate)
     }
 
+    /// On Dec 10 with day 25 the month under way is November: Nov 25 - Dec 10 against Oct 25 - Nov 9.
+    @Test func monthsFollowABudgetThatStartsOnPayday() {
+        let months = BudgetMonths(
+            followsMonthStart: "true", monthStart: #"{"day":25,"adjustment":"none","weekend":["sat","sun"]}"#
+        )
+        let rows = [(20_261_024, -1), (20_261_025, -20), (20_261_109, -300), (20_261_110, -4000),
+                    (20_261_125, -50000), (20_261_210, -600_000), (20_261_211, -7_000_000)].map { transaction($0.0, $0.1) }
+        func review(_ month: String, _ today: DayDate) -> MonthlyReview {
+            MonthlyReview(month: month, today: today, transactions: rows, offBudgetAccountIds: [], categories: [], months: months)
+        }
+        let today = DayDate(year: 2026, month: 12, day: 10)
+        let partial = review("2026-11", today)
+        #expect(partial.through == today)
+        #expect(partial.priorThrough == DayDate(year: 2026, month: 11, day: 9))
+        #expect(partial.expenses.amount == 650_000)
+        #expect(partial.expenses.priorAmount == 320)
+        let complete = review("2026-11", DayDate(year: 2026, month: 12, day: 25))
+        #expect(complete.through == nil)
+        #expect(complete.expenses.amount == 7_650_000)
+        #expect(complete.expenses.priorAmount == 4320)
+        #expect(!MonthlyReview.isFuture("2026-11", today: today, months: months))
+        #expect(MonthlyReview.isFuture("2026-12", today: today, months: months))
+    }
+
+    @Test func priorMonthToDateStopsAtAShorterMonthsEnd() {
+        let review = MonthlyReview(month: "2026-03", today: .init(year: 2026, month: 3, day: 31), transactions: [],
+                                   offBudgetAccountIds: [], categories: [])
+        #expect(review.priorThrough == DayDate(year: 2026, month: 2, day: 28))
+    }
+
     @Test func yearBoundaryAndSupportingRows() {
         var transfer = transaction(20_260_110, -800)
         transfer.transferAcct = "savings"

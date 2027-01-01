@@ -101,7 +101,7 @@ struct BudgetDatabaseFollowsMonthStartTests {
         }
         let parts = DateComponents(year: today / 10000, month: today / 100 % 100, day: today % 100, hour: 12)
         let now = try #require(Calendar.current.date(from: parts))
-        let spending = try await BudgetStore.monthToDateSpending(in: db, categoryIds: ["fun"], now: now)
+        let spending = try await BudgetStore.monthToDateSpending(in: db, categoryIds: ["fun"], now: now, months: db.fetchBudgetMonths())
         #expect(spending.lastMonth == ["fun": -7])
     }
 }

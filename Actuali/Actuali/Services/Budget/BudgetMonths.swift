@@ -3,7 +3,7 @@ import Foundation
 /// The days each budget month covers. Actual's budget months are calendar months; with "Budget Follows
 /// Month Start Day" on, a month runs from its start day to the day before the next one's, so with day 25
 /// December is Dec 25 – Jan 24. Only what counts in a month changes: stored amounts keep their month.
-struct BudgetMonths: Equatable, Sendable {
+struct BudgetMonths: Hashable, Sendable {
     static let calendar = Self()
 
     /// The switch itself. It can be on while months are still calendar months (start day 1).
@@ -20,9 +20,10 @@ struct BudgetMonths: Equatable, Sendable {
         rule = monthStart.flatMap(MonthStartRule.init(syncedValue:)) ?? .calendarMonth
     }
 
-    /// Months that start where this device's reports do, holidays included.
+    /// Months that start where this device's reports do, holidays included. Weekend days and holidays
+    /// left over on a calendar month move nothing, so they're dropped: it must equal `.calendar`.
     init(reportRule: MonthStartRule) {
-        rule = reportRule
+        rule = reportRule.isCalendarMonth ? .calendarMonth : reportRule
     }
 
     var isCalendar: Bool {

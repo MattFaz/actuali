@@ -10,8 +10,8 @@ struct MonthlyReviewView: View {
     @State private var loaded: Request?
     @State private var loadError: String?
 
-    init(month: String) {
-        _month = State(initialValue: min(month, BudgetMonthMath.currentMonth()))
+    init(month: String?, currentMonth: String) {
+        _month = State(initialValue: min(month ?? currentMonth, currentMonth))
     }
 
     private struct Request: Hashable {
@@ -19,24 +19,25 @@ struct MonthlyReviewView: View {
         let database: ObjectIdentifier?
         let version: Int
         let today: DayDate
+        let months: BudgetMonths
 
         var isFuture: Bool {
-            MonthlyReview.isFuture(month, today: today)
+            MonthlyReview.isFuture(month, today: today, months: months)
         }
     }
 
     private var request: Request {
         Request(month: month, database: store.databaseForLogger.map(ObjectIdentifier.init),
-                version: store.dataVersion, today: .today())
+                version: store.dataVersion, today: .today(), months: store.budgetMonths)
     }
 
     private func periodTitle(previous: Bool) -> String {
-        if let today = review?.through {
-            let end = previous ? today.adding(months: -1) : today
-            let start = DayDate(year: end.year, month: end.month, day: 1)
+        let shown = previous ? BudgetMonthMath.prevMonth(month) : month
+        let months = store.budgetMonths
+        if let end = previous ? review?.priorThrough : review?.through, let start = months.period(shown)?.lowerBound {
             return "\(start.displayText) – \(end.displayText)"
         }
-        return MonthPicker.title(for: previous ? BudgetMonthMath.prevMonth(month) : month, locale: locale)
+        return months.datesText(shown, locale: locale) ?? MonthPicker.title(for: shown, locale: locale)
     }
 
     private var previousTitle: String {
@@ -45,7 +46,7 @@ struct MonthlyReviewView: View {
 
     var body: some View {
         List {
-            MonthPicker(selectedMonth: $month)
+            MonthPicker(selectedMonth: $month, dates: store.budgetMonths.datesText(month, locale: locale))
                 .accessibilityIdentifier("monthlyReview.month")
             if store.databaseForLogger == nil {
                 ContentUnavailableView("No budget open", systemImage: "chart.bar.xaxis")
@@ -66,6 +67,8 @@ struct MonthlyReviewView: View {
                 } footer: {
                     if review.through != nil {
                         Text("Month-to-date compared with \(previousTitle). Transfers and off-budget accounts are excluded.")
+                    } else if !store.budgetMonths.isCalendar {
+                        Text("Changes are relative to \(previousTitle). Transfers and off-budget accounts are excluded.")
                     } else {
                         Text("Changes are relative to \(previousTitle). Figures use calendar months and exclude transfers and off-budget accounts.")
                     }
@@ -127,7 +130,8 @@ struct MonthlyReviewView: View {
                 }
                 let excluded = store.offBudgetAccountIds
                 let result = try await ReportComputation.compute(transactions: rows) {
-                    MonthlyReview(month: key.month, today: key.today, transactions: $0, offBudgetAccountIds: excluded, categories: categories)
+                    MonthlyReview(month: key.month, today: key.today, transactions: $0, offBudgetAccountIds: excluded,
+                                  categories: categories, months: key.months)
                 }
                 guard key == request, !Task.isCancelled else { return }
                 transactions = rows
