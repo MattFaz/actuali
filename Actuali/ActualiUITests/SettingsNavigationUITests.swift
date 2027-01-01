@@ -29,6 +29,8 @@ final class SettingsNavigationUITests: XCTestCase {
             )
         case "Privacy":
             content = app.switches["Hide Balances"]
+            // Wait for the screen first, or the absence check can pass early.
+            XCTAssertTrue(content.waitForExistence(timeout: 5))
             XCTAssertFalse(
                 app.switches["Hide Decimal Places"].exists,
                 "Hide Decimal Places should no longer appear in Privacy"
