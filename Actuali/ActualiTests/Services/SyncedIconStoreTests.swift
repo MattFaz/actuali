@@ -120,7 +120,7 @@ struct SyncedIconStoreTests {
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         store.setScheduleTile(icon: invalid, tint: nil, budgetID: "a", scheduleID: "rent")
         #expect(store.scheduleIcons(for: "a").isEmpty)
-        UserDefaults(suiteName: suite)!.set(["rent": invalid, "gym": "💪"], forKey: "scheduleEmojis.a")
+        UserDefaults(suiteName: suite)!.set(["rent": invalid, "gym": "💪"], forKey: "scheduleIcons.a")
         #expect(store.scheduleIcons(for: "a") == ["gym": "💪"])
     }
 

@@ -453,8 +453,7 @@ final class AccountIconCustomizationStore: ObservableObject {
     }
 
     private func scheduleKey(_ budgetID: String) -> String {
-        // Named for the emoji-only tile this key first held; renaming it would orphan stored choices.
-        "scheduleEmojis.\(budgetID)"
+        "scheduleIcons.\(budgetID)"
     }
 
     private func scheduleTintKey(_ budgetID: String) -> String {

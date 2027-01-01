@@ -309,7 +309,6 @@ struct ScheduleEditView: View {
                         style.glyphView()
                     }
                     .accessibilityHidden(true)
-                    .accessibilityIdentifier("scheduleEdit.tile.preview")
                 Button { isPickingTileIcon = true } label: {
                     HStack {
                         Text(String(localized: "Pick Icon"))

@@ -603,7 +603,7 @@ struct BillsCalendarView: View {
 
 // MARK: - Calendar Day Cell
 
-/// A day's tile outline: about 0.86 wide for its height, like the mockup.
+/// A day's tile outline, slightly taller than wide.
 enum BillsCalendarTile {
     static let aspectRatio: CGFloat = 0.86
     static let shape = RoundedRectangle(cornerRadius: 9)
@@ -644,6 +644,8 @@ struct BillsCalendarDayCell: View {
         // Past the largest regular size the tile can't hold more text, so it stops growing.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityLabel(Self.accessibilityLabel(day: day, items: items, locale: locale))
+        // Overdue is otherwise shown by color alone.
+        .accessibilityValue(style?.isOverdue == true ? String(localized: "Overdue") : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("billsCalendar.day.\(day.yyyymmdd)")
     }
@@ -659,9 +661,9 @@ struct BillsCalendarDayCell: View {
         let weight: Font.Weight = style?.isOverdue == true ? .bold : .regular
         return Text(verbatim: String(day.day))
             .font(.caption2.weight(weight))
-            .foregroundStyle(dayNumberColor(style))
-            .padding(.trailing, 4)
-            .padding(.bottom, 2)
+            .foregroundStyle(style?.overdueDayColor ?? .secondary)
+            .padding(.trailing, 6)
+            .padding(.bottom, 4)
     }
 
     @ViewBuilder
@@ -686,13 +688,6 @@ struct BillsCalendarDayCell: View {
                 .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
                 .offset(x: 4, y: -5)
         }
-    }
-
-    private func dayNumberColor(_ style: BillTileStyle?) -> Color {
-        if let red = style?.overdueDayColor {
-            return red
-        }
-        return items.isEmpty ? Color(uiColor: .tertiaryLabel) : Color.secondary
     }
 
     /// The full date, how many items fall on it and their names; never the glyph.
@@ -720,7 +715,7 @@ struct BillCardView: View {
     var body: some View {
         Button(action: onEdit) {
             HStack(spacing: 12) {
-                // Leading glyph: the schedule's emoji, else its monogram, on its soft tint.
+                // Leading glyph: the schedule's chosen icon, else its monogram, on its soft tint.
                 Circle()
                     .fill(style.fill)
                     .frame(width: 40, height: 40)

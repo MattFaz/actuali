@@ -3,8 +3,8 @@ import Testing
 import UIKit
 @testable import Actuali
 
-/// The tile is checked by what it draws where: sample points on a 44 pt tile (51 pt tall at the
-/// mockup's 0.86 ratio), inset by `pad` so anything hanging off its corner is in frame.
+/// The tile is checked by what it draws where: sample points on a 44 pt tile (51 pt tall at its
+/// 0.86 ratio), inset by `pad` so anything hanging off its corner is in frame.
 @MainActor
 struct BillsCalendarDayCellTests {
     private let pad: CGFloat = 8

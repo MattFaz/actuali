@@ -36,7 +36,7 @@ struct BillTileStyle: Equatable {
     }
 
     /// A schedule's tile from what identifies it; the editor previews with this before it has an
-    /// item. A chosen `tint` wins; otherwise income (Alex, 30 Dec 2026) takes the blue accent
+    /// item. A chosen `tint` wins; otherwise income takes the blue accent
     /// instead of its hash. Any accent can be chosen: the holdouts only govern the hash.
     init(scheduleId: String, title: String, isIncome: Bool, icon: String?, tint: CatppuccinAccent? = nil) {
         self.init(
