@@ -100,6 +100,33 @@ struct AmountInputFieldTests {
         )
     }
 
+    /// The columns are arranged left-to-right, with each column stacked top-to-bottom.
+    private func digitColumns(in keypad: UIView) -> [[String]] {
+        guard let keyStack = keypad.subviews.first(where: { $0 is UIStackView }) as? UIStackView else {
+            return []
+        }
+        return keyStack.arrangedSubviews.compactMap { $0 as? UIStackView }.map { column in
+            column.arrangedSubviews.prefix(3).compactMap { ($0 as? UIButton)?.accessibilityLabel }
+        }
+    }
+
+    @Test func calculatorKeypadUsesCalculatorDigitOrder() {
+        let keypad = AmountKeypadView(
+            decimalSeparator: ".",
+            onType: { _ in },
+            onOperator: { _ in },
+            onToggleSign: nil,
+            onPaste: { _ in true },
+            onDone: {}
+        )
+
+        #expect(Array(digitColumns(in: keypad).prefix(3)) == [
+            ["7", "4", "1"],
+            ["8", "5", "2"],
+            ["9", "6", "3"],
+        ])
+    }
+
     /// The keypad's keys run the same entry logic as typing: 1 00 + 2 00 is 3.00, and delete
     /// trims the operand being typed.
     @Test func keypadKeysRunTheFieldsEntryLogic() {

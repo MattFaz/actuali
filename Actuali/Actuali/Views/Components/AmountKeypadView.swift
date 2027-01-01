@@ -132,9 +132,9 @@ private func installKeypadColumns(
 
 /// The amount field's keyboard, laid out like a calculator (and like YNAB's):
 ///
-///     1  2  3   ÷  ⌫
+///     7  8  9   ÷  ⌫
 ///     4  5  6   ×  ±
-///     7  8  9   −  Paste
+///     1  2  3   −  Paste
 ///     .  0  00  +  Done
 ///
 /// On iOS 26 the keys are Liquid Glass.
@@ -255,9 +255,9 @@ final class AmountKeypadView: UIInputView, UIInputViewAudioFeedback {
         }
         let lastColumn = [delete] + (sign.map { [$0] } ?? []) + [paste, done]
         let columns: [[AmountKeypadKey]] = [
-            [type("1"), type("4"), type("7"), decimal],
-            [type("2"), type("5"), type("8"), type("0")],
-            [type("3"), type("6"), type("9"), type("00")],
+            [type("7"), type("4"), type("1"), decimal],
+            [type("8"), type("5"), type("2"), type("0")],
+            [type("9"), type("6"), type("3"), type("00")],
             operatorColumn,
             lastColumn,
         ]
