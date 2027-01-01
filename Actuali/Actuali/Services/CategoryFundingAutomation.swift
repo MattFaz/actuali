@@ -130,14 +130,10 @@ enum CategoryFundingAutomation {
                 isIncomeCategory: targetCategory.isIncome
             ) else { return }
 
-        let month = String(
-            format: "%04d-%02d",
-            transaction.date / 10000,
-            (transaction.date / 100) % 100
-        )
-
+        let month: String
         let budgetMonth: BudgetMonth
         do {
+            month = try await database.fetchBudgetMonths().monthKey(of: transaction.date)
             budgetMonth = try await database.fetchBudgetMonth(month: month)
         } catch {
             budgetStore.error = String(format: String(localized: "Category funding automation couldn't load the budget month: %@"), error.localizedDescription)

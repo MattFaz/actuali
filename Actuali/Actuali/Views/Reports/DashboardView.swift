@@ -329,6 +329,7 @@ struct DashboardView: View {
         let locale = locale
         let today = reportDate
         let monthStartRule = budgetStore.monthStartRule
+        let budgetMonths = budgetStore.budgetMonths
         switch widget {
         case .summary(_, let meta):
             WidgetCard(transactions: reportTransactions, dataVersion: reportDataVersion, loadingHeight: 80) { transactions in
@@ -488,6 +489,7 @@ struct DashboardView: View {
                     categories: categories,
                     categoryGroups: categoryGroups,
                     today: today,
+                    budgetMonths: budgetMonths,
                     context: conditionsContext
                 )
             } chartDetail: { data in
@@ -509,6 +511,7 @@ struct DashboardView: View {
                     }),
                     today: today,
                     monthStartRule: monthStartRule,
+                    budgetMonths: budgetMonths,
                     context: conditionsContext,
                     locale: locale
                 )

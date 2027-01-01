@@ -31,7 +31,7 @@ struct CategoryTransactionsView: View {
     @State private var editingNote = false
 
     private var scopeTitle: String {
-        Self.scopeTitle(for: destination.month, locale: locale, bundle: .main)
+        Self.scopeTitle(for: destination.month, budgetMonths: budgetStore.budgetMonths, locale: locale, bundle: .main)
     }
 
     private var filteredTransactions: [Transaction] {
@@ -118,6 +118,7 @@ struct CategoryTransactionsView: View {
             Text(Self.emptyStateDescription(
                 categoryName: destination.categoryName,
                 month: destination.month,
+                budgetMonths: budgetStore.budgetMonths,
                 locale: locale,
                 bundle: .main
             ))
@@ -128,10 +129,11 @@ struct CategoryTransactionsView: View {
 
     nonisolated static func scopeTitle(
         for month: String?,
+        budgetMonths: BudgetMonths = .calendar,
         locale: Locale,
         bundle: Bundle = .main
     ) -> String {
-        month.map { MonthPicker.title(for: $0, locale: locale) }
+        month.map { budgetMonths.datesText($0, locale: locale) ?? MonthPicker.title(for: $0, locale: locale) }
             ?? ReportStrings.text("All Time", locale: locale, bundle: bundle)
     }
 
@@ -145,13 +147,14 @@ struct CategoryTransactionsView: View {
     nonisolated static func emptyStateDescription(
         categoryName: String,
         month: String?,
+        budgetMonths: BudgetMonths = .calendar,
         locale: Locale,
         bundle: Bundle = .main
     ) -> String {
         ReportStrings.format(
             "Nothing in %@ for %@",
             categoryName,
-            month.map { MonthPicker.title(for: $0, locale: locale) }
+            month.map { budgetMonths.datesText($0, locale: locale) ?? MonthPicker.title(for: $0, locale: locale) }
                 ?? ReportStrings.text("any month", locale: locale, bundle: bundle),
             locale: locale,
             bundle: bundle

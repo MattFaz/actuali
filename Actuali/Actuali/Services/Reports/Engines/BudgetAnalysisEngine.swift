@@ -67,9 +67,11 @@ enum BudgetAnalysisEngine {
         categories: [Category],
         categoryGroups: [CategoryGroup],
         today: Date,
+        budgetMonths: BudgetMonths = .calendar,
         context: ConditionsFilter.Context = .empty
     ) -> BudgetAnalysisData {
         let cal = calendar
+        let today = budgetMonths.namedMonth(containing: today)
 
         // Stored time frame, or the card's default sliding window of the
         // trailing six months (BudgetAnalysisCard.tsx).
@@ -114,11 +116,13 @@ enum BudgetAnalysisEngine {
             budgetedByMonth[entry.month, default: [:]][entry.categoryId, default: 0] += entry.amountCents
         }
         var spentByMonth: [Int: [String: Int]] = [:]
+        var monthOfDay: [Int: Int] = [:]
         for tx in transactions {
             guard !tx.tombstone,
                   let catId = tx.categoryId, includedIds.contains(catId),
                   !context.offBudgetAccountIds.contains(tx.accountId) else { continue }
-            let month = tx.date / 100
+            let month = monthOfDay[tx.date] ?? budgetMonths.month(of: tx.date)
+            monthOfDay[tx.date] = month
             guard month <= endMonth else { continue }
             spentByMonth[month, default: [:]][catId, default: 0] += tx.amount
         }

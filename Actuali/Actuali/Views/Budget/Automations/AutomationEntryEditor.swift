@@ -98,7 +98,7 @@ struct AutomationEntryEditor: View {
                 let isActive = type == entry.displayType
                 let isDisabled = !isActive && disabledTypes.contains(type)
                 Button {
-                    entry = BudgetAutomations.convert(entry, to: type)
+                    entry = BudgetAutomations.convert(entry, to: type, currentMonth: budgetStore.currentMonthString())
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(type.label(locale: locale), systemImage: type.systemImage)
@@ -463,7 +463,7 @@ struct AutomationEntryEditor: View {
                 starts.append("\(month)-01")
             }
         }
-        return starts.min() ?? BudgetMonthMath.firstDayOfMonth(BudgetMonthMath.currentMonth())
+        return starts.min() ?? BudgetMonthMath.firstDayOfMonth(budgetStore.currentMonthString())
     }
 
     /// Weekday of the weekly limit's start date (0 = Sunday), moved within

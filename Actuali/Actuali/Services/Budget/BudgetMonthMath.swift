@@ -84,13 +84,6 @@ enum BudgetMonthMath {
         addDays(value, -n)
     }
 
-    /// Days in the month of `value` — upstream's
-    /// `differenceInCalendarDays(addMonths(m, 1), m)` for daily limits.
-    static func daysInMonth(_ value: String) -> Int {
-        guard let (year, month) = yearAndMonth(value) else { return 30 }
-        return DayDate.lastDay(year: year, month: month)
-    }
-
     static func currentMonth(_ now: Date = Date()) -> String {
         let components = Calendar.current.dateComponents([.year, .month], from: now)
         return String(format: "%04d-%02d", components.year ?? 2000, components.month ?? 1)

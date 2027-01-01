@@ -4,8 +4,8 @@ import Testing
 
 struct ContentViewTests {
     @Test func tabForDeepLinkMapsKnownRoutes() {
-        #expect(ContentView.tab(forDeepLink: URL(string: "actuali://budget")!) == StartTab.budget.tabTag)
-        #expect(ContentView.tab(forDeepLink: URL(string: "actuali://accounts")!) == StartTab.accounts.tabTag)
+        #expect(ContentView.tab(forDeepLink: URL(string: "actuali://budget")!) == AppTab.budget.tabTag)
+        #expect(ContentView.tab(forDeepLink: URL(string: "actuali://accounts")!) == AppTab.accounts.tabTag)
     }
 
     /// Add is a sheet now, not a tab, so its link has no tab to select.

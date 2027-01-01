@@ -1,8 +1,8 @@
 import Foundation
 
 struct MonthlyReview {
-    static func isFuture(_ month: String, today: DayDate) -> Bool {
-        BudgetMonthMath.monthInt(month) > today.yyyymmdd / 100
+    static func isFuture(_ month: String, today: DayDate, months: BudgetMonths = .calendar) -> Bool {
+        month > months.monthKey(of: today.yyyymmdd)
     }
 
     @MainActor
@@ -49,29 +49,35 @@ struct MonthlyReview {
     }
 
     let through: DayDate?
+    let priorThrough: DayDate?
     let income: Comparison
     let expenses: Comparison
     let net: Comparison
     let drivers: [Driver]
     let goals: [CategoryBudget]
 
-    init(month: String, today: DayDate = .today(), transactions: [Transaction], offBudgetAccountIds: Set<String>, categories: [CategoryBudget]) {
-        let selected = BudgetMonthMath.monthInt(month)
-        let prior = BudgetMonthMath.monthInt(BudgetMonthMath.prevMonth(month))
-        // Completed months keep their full totals. DayDate clamps March 31 to February's end.
-        let cutoff = selected == today.yyyymmdd / 100 ? today : nil
+    init(month: String, today: DayDate = .today(), transactions: [Transaction], offBudgetAccountIds: Set<String>,
+         categories: [CategoryBudget], months: BudgetMonths = .calendar) {
+        let prior = BudgetMonthMath.prevMonth(month)
+        let selectedDates = months.dates(in: BudgetMonthMath.monthInt(month))
+        let priorDates = months.dates(in: BudgetMonthMath.monthInt(prior))
+        // Completed months keep their full totals. As many days into the month before; March 31 stops at February's end.
+        let cutoff = month == months.monthKey(of: today.yyyymmdd) ? today : nil
+        var priorCutoff: DayDate?
+        if let cutoff, let period = months.period(month), let before = months.period(prior) {
+            priorCutoff = min(before.lowerBound.adding(days: period.lowerBound.days(until: cutoff)), before.upperBound)
+        }
         through = cutoff
-        let priorCutoff = cutoff?.adding(months: -1)
+        priorThrough = priorCutoff
         let rows = CashFlowEngine.eligibleTransactions(transactions.filter {
-            let period = $0.date / 100
             guard !$0.isParent else { return false }
-            if period == selected {
+            if selectedDates.contains($0.date) {
                 return $0.date <= (cutoff?.yyyymmdd ?? .max)
             }
-            return period == prior && $0.date <= (priorCutoff?.yyyymmdd ?? .max)
+            return priorDates.contains($0.date) && $0.date <= (priorCutoff?.yyyymmdd ?? .max)
         }, offBudgetAccountIds: offBudgetAccountIds).sorted { $0.date > $1.date }
-        let current = rows.filter { $0.date / 100 == selected }
-        let previous = rows.filter { $0.date / 100 == prior }
+        let current = rows.filter { selectedDates.contains($0.date) }
+        let previous = rows.filter { priorDates.contains($0.date) }
         net = Comparison(current: current, previous: previous)
         income = Comparison(current: current.filter { $0.amount > 0 }, previous: previous.filter { $0.amount > 0 })
         expenses = Comparison(current: current.filter { $0.amount < 0 }, previous: previous.filter { $0.amount < 0 }, expenses: true)

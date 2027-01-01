@@ -53,7 +53,7 @@ struct BudgetAutomationsSheet: View {
             entry: entry,
             allTemplates: templates,
             schedules: data?.schedules ?? [],
-            currentMonth: BudgetMonthMath.currentMonth(),
+            currentMonth: budgetStore.currentMonthString(),
             validPercentageSources: validSources
         )
     }
@@ -204,7 +204,7 @@ struct BudgetAutomationsSheet: View {
             }
 
             NaturalLanguageDraftSection(example: "Set aside $25 each week · Budget 10% of income") { text in
-                guard let entry = NaturalLanguageDraft.automation(text) else { return false }
+                guard let entry = NaturalLanguageDraft.automation(text, currentMonth: budgetStore.currentMonthString()) else { return false }
                 entries.append(entry)
                 editingTarget = .entry(entry.id)
                 return true
@@ -216,7 +216,7 @@ struct BudgetAutomationsSheet: View {
                 }
                 Button {
                     var entry = AutomationEntry(
-                        template: BudgetAutomations.defaultTemplate(for: .fixed),
+                        template: BudgetAutomations.defaultTemplate(for: .fixed, currentMonth: budgetStore.currentMonthString()),
                         displayType: .fixed
                     )
                     entry.template.priority = BudgetAutomations.defaultPriority
@@ -360,7 +360,7 @@ struct BudgetAutomationsSheet: View {
     private func addOption(_ type: AutomationDisplayType) {
         guard !entries.contains(where: { $0.displayType == type }) else { return }
         let entry = AutomationEntry(
-            template: BudgetAutomations.defaultTemplate(for: type), displayType: type
+            template: BudgetAutomations.defaultTemplate(for: type, currentMonth: budgetStore.currentMonthString()), displayType: type
         )
         entries.append(entry)
         editingTarget = .entry(entry.id)

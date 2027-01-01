@@ -36,9 +36,9 @@ struct ContentView: View {
     nonisolated static func tab(forDeepLink url: URL) -> Int? {
         switch host(ofDeepLink: url) {
         case "budget":
-            StartTab.budget.tabTag
+            AppTab.budget.tabTag
         case "accounts":
-            StartTab.accounts.tabTag
+            AppTab.accounts.tabTag
         default:
             nil
         }

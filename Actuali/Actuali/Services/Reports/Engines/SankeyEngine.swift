@@ -219,6 +219,7 @@ enum SankeyEngine {
         budget: SankeyBudgetInput? = nil,
         today: Date,
         monthStartRule: MonthStartRule = .calendarMonth,
+        budgetMonths: BudgetMonths = .calendar,
         context: ConditionsFilter.Context = .empty,
         maxNodesPerLayer: Int = 6,
         locale: Locale = .current,
@@ -226,14 +227,17 @@ enum SankeyEngine {
     ) -> SankeyData {
         let isBudgeted = meta?.mode == "budgeted"
         let adjusted = isBudgeted ? nil : TimeFrame.adjustedRange(meta?.timeFrame, asOf: today, rule: monthStartRule)
-        var (start, end) = adjusted ?? TimeFrame.resolve(meta?.timeFrame, asOf: today)
+        var (start, end) = adjusted ?? TimeFrame.resolve(
+            meta?.timeFrame, asOf: isBudgeted ? budgetMonths.namedMonth(containing: today) : today
+        )
         if adjusted == nil {
             // Upstream queries firstDayOfMonth(start)..lastDayOfMonth(end).
             start = monthStart(of: start)
             end = endOfMonth(monthStart(of: end))
         }
-        let startYMD = ymdInt(from: start)
-        let endYMD = ymdInt(from: end)
+        // Budgeted mode sums whole budget months, by the days they cover.
+        let startYMD = isBudgeted ? budgetMonths.dates(in: ymdInt(from: start) / 100).lowerBound : ymdInt(from: start)
+        let endYMD = isBudgeted ? budgetMonths.dates(in: ymdInt(from: end) / 100).upperBound : ymdInt(from: end)
 
         // AQL `transactions` defaults to inline splits: children shown,
         // parents excluded.

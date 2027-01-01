@@ -25,6 +25,38 @@ struct GoalTemplateEngineTests {
         try GoalTemplateParser.parse(line)
     }
 
+    // MARK: - Budget follows the month start day
+
+    /// Mirrors Actua's BudgetTargetTest and ScheduleTemplateFundingTest, so both apps budget the same.
+    @Test func daysWeeksAndDueDatesAreCountedInThePayPeriod() throws {
+        var payday = GoalTemplateSheet()
+        payday.months = BudgetMonths(
+            followsMonthStart: "true", monthStart: #"{"day":25,"adjustment":"none","weekend":["sat","sun"]}"#
+        )
+        func budgeted(_ line: String, _ month: String, _ sheet: GoalTemplateSheet, _ schedules: [GoalScheduleInfo] = []) throws -> Int {
+            try makeContext([parse(line)], month: month, sheet: sheet, schedules: schedules)
+                .runTemplatesForPriority(1, budgetAvail: 1_000_000, availStart: 1_000_000)
+        }
+        // Dec 25, Jan 1, 8, 15 and 22, against Dec 25 alone in the calendar month.
+        let weekly = "#template-1 50 repeat every week starting 2026-12-25"
+        #expect(try budgeted(weekly, "2026-12", payday) == 25000)
+        #expect(try budgeted(weekly, "2026-12", GoalTemplateSheet()) == 5000)
+        // Month repeats go by the month's name.
+        let monthly = "#template-1 50 repeat every 2 months starting 2026-10-01"
+        #expect(try budgeted(monthly, "2026-12", payday) == 5000)
+        #expect(try budgeted(monthly, "2026-11", payday) == 0)
+        // Nov 25 - Dec 24, and Feb 25 - Mar 24.
+        #expect(try budgeted("#template-1 up to 1 per day", "2026-11", payday) == 3000)
+        #expect(try budgeted("#template-1 up to 1 per day", "2027-02", payday) == 2800)
+        // Due Jan 10, inside December's period: all of it now, where calendar months save half.
+        let insurance = GoalScheduleInfo(
+            id: "s", name: "Insurance", completed: false, amount: .fixed(-30000),
+            dateCondition: .recurring(RecurConfig(frequency: .yearly, start: DayDate(iso: "2027-01-10")!))
+        )
+        #expect(try budgeted("#template-1 schedule Insurance", "2026-12", payday, [insurance]) == 30000)
+        #expect(try budgeted("#template-1 schedule Insurance", "2026-12", GoalTemplateSheet(), [insurance]) == 15000)
+    }
+
     // MARK: - Periodic (January 2024 has 5 Mondays)
 
     @Test func periodicWeekly() throws {

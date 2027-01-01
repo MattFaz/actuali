@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Actuali
 
-/// Only `resolved(from:)` is exercised here, like `StartTabTests`. Asserting on
+/// Only `resolved(from:)` is exercised here, like `AppTabTests`. Asserting on
 /// `persisted` would mean writing the real `UserDefaults.standard` key, and
 /// Swift Testing runs a suite's tests in parallel — two tests sharing one key
 /// race each other.

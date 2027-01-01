@@ -244,7 +244,8 @@ struct InsightsView: View {
     private func load(_ request: Request) async {
         guard let database = store.databaseForLogger else { return }
         do {
-            let month = String(format: "%04d-%02d", request.today.year, request.today.month)
+            let budgetMonths = try await database.fetchBudgetMonths()
+            let month = budgetMonths.monthKey(of: request.today.yyyymmdd)
             let thisMonth = try await database.fetchBudgetMonth(month: month)
             let budget = thisMonth.categoryBudgets
             let schedules = try await database.fetchForecastSchedules()
@@ -270,7 +271,8 @@ struct InsightsView: View {
                     )
                 },
                 today: request.today,
-                monthStartRule: request.monthStartRule
+                monthStartRule: request.monthStartRule,
+                budgetMonths: budgetMonths
             )
             let built = try await ReportComputation.compute(transactions: []) { _ in InsightsEngine(data: data) }
             // Read last, so a report saved while the engine was built isn't undone.

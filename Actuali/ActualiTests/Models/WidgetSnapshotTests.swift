@@ -2292,6 +2292,65 @@ struct WidgetSnapshotTests {
         #expect(snapshot.formattedSafeDailyRate == "$2000")
     }
 
+    /// On Nov 10 with the reports on day 25 and the budget on calendar months, the spending widgets count
+    /// Oct 25 - Nov 24 and the budget widgets November.
+    @Test func spendingWidgetsFollowTheReportsMonthStart() {
+        let budgetMonth = BudgetMonth(month: "2026-11", categoryBudgets: [
+            CategoryBudget(
+                month: "2026-11", categoryId: "c1", categoryName: "Groceries",
+                groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
+                budgeted: 49000, spent: -10000, available: 39000, carryover: 0
+            ),
+        ])
+        let snapshot = WidgetSnapshot.make(
+            from: budgetMonth.categoryBudgets, month: "2026-11", balancesHidden: false,
+            generatedAt: dayOfMonth(10), format: { "$\($0)" }, budgetMonth: budgetMonth,
+            spendingMonths: BudgetMonths(reportRule: MonthStartRule(day: 25)),
+            transactions: [
+                makeTransaction(id: "nov", date: 20_261_102, amount: -10000),
+                makeTransaction(id: "oct", date: 20_261_025, amount: -24000),
+                makeTransaction(id: "before", date: 20_261_024, amount: -90000),
+            ],
+            monthToDateSpending: MonthToDateSpending(thisMonth: ["c1": -34000], lastMonth: ["c1": -30000], budgetMonth: -10000)
+        )
+        #expect(snapshot.spendingMonthDates == WidgetMonthDates(first: 20_261_025, last: 20_261_124))
+        #expect(snapshot.largestTransactions?.map(\.id) == ["oct", "nov"])
+        #expect(snapshot.formattedSpendingMonthTotal == "$34000")
+        #expect(snapshot.formattedSpendingDifference == "$4000")
+        // The budget's own figures stay on November.
+        #expect(snapshot.monthDates == nil)
+        #expect(snapshot.daysElapsed == 10)
+        #expect(snapshot.formattedAverageSpendPerDay == "$1000")
+        #expect(snapshot.isForSpendingMonth(containing: dayOfMonth(24)))
+        #expect(!snapshot.isForSpendingMonth(containing: dayOfMonth(25)))
+        #expect(snapshot.isForMonth(containing: dayOfMonth(25)))
+    }
+
+    @Test func ratesAndFreshnessFollowABudgetThatStartsOnPayday() {
+        // On Nov 10 with day 25, the month is October: Oct 25 - Nov 24, 17 days in.
+        let budgetMonth = BudgetMonth(month: "2026-10", categoryBudgets: [
+            CategoryBudget(
+                month: "2026-10", categoryId: "c1", categoryName: "Groceries",
+                groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
+                budgeted: 49000, spent: -34000, available: 15000, carryover: 0
+            ),
+        ])
+        let snapshot = WidgetSnapshot.make(
+            from: budgetMonth.categoryBudgets, month: "2026-10", balancesHidden: false,
+            generatedAt: dayOfMonth(10), format: { "$\($0)" }, budgetMonth: budgetMonth,
+            budgetMonths: BudgetMonths(
+                followsMonthStart: "true", monthStart: #"{"day":25,"adjustment":"none","weekend":["sat","sun"]}"#
+            )
+        )
+        #expect(snapshot.monthDates == WidgetMonthDates(first: 20_261_025, last: 20_261_124))
+        #expect(snapshot.daysElapsed == 17)
+        #expect(snapshot.daysRemaining == 15)
+        #expect(snapshot.formattedAverageSpendPerDay == "$2000")
+        #expect(snapshot.formattedSafeDailyRate == "$1000")
+        #expect(snapshot.isForMonth(containing: dayOfMonth(24)))
+        #expect(!snapshot.isForMonth(containing: dayOfMonth(25)))
+    }
+
     @Test func ratesOnFirstDayOfMonth() {
         let snapshot = rateSnapshot(day: 1, budgeted: 30000, spent: -500)
 

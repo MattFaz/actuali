@@ -77,6 +77,8 @@ struct SignatureFigures: Equatable {
     let balancesHidden: Bool
     /// YYYYMMDD for the entry's day.
     let today: Int
+    /// A day in the calendar month the budget month is named after.
+    let monthName: Date
     let dayOfMonth: Int
     let daysInMonth: Int
 
@@ -122,20 +124,19 @@ struct SignatureFigures: Equatable {
     ) {
         guard let snapshot, let format = snapshot.amountFormat,
               now.timeIntervalSince(snapshot.generatedAt) <= Self.maxAge,
-              let monthStart = calendar.dateInterval(of: .month, for: now)?.start,
-              snapshot.generatedAt >= monthStart,
+              let month = Self.month(of: snapshot, containing: now, calendar: calendar),
+              snapshot.generatedAt >= month.start,
               snapshot.isForMonth(containing: now),
-              let daysInMonth = calendar.range(of: .day, in: .month, for: now)?.count
+              let day = calendar.dateComponents([.day], from: month.start, to: now).day
         else { return nil }
-        let parts = calendar.dateComponents([.year, .month, .day], from: now)
-        let year = parts.year ?? 0, month = parts.month ?? 0, day = parts.day ?? 0
-        let monthEnd = year * 10000 + month * 100 + daysInMonth
+        let monthEnd = Self.dateKey(of: month.last, calendar: calendar)
 
         self.format = format
         balancesHidden = snapshot.balancesHidden
-        today = year * 10000 + month * 100 + day
-        dayOfMonth = day
-        self.daysInMonth = daysInMonth
+        today = Self.dateKey(of: now, calendar: calendar)
+        monthName = month.name
+        dayOfMonth = day + 1
+        daysInMonth = (calendar.dateComponents([.day], from: month.start, to: month.last).day ?? 0) + 1
         netWorth = snapshot.netWorth ?? 0
         netWorthChange = snapshot.netWorthChangeThisMonth
         toBudget = snapshot.toBudget
@@ -156,6 +157,30 @@ struct SignatureFigures: Equatable {
             payday = nil
             self.paydayAccount = nil
         }
+    }
+
+    /// The month `now` is in: its first and last days, and a day in the
+    /// calendar month it is named after. A month that follows the month start
+    /// day brings its own dates.
+    private static func month(
+        of snapshot: WidgetSnapshot, containing now: Date, calendar: Calendar
+    ) -> (start: Date, last: Date, name: Date)? {
+        guard let dates = snapshot.monthDates else {
+            guard let interval = calendar.dateInterval(of: .month, for: now),
+                  let last = calendar.date(byAdding: .day, value: -1, to: interval.end) else { return nil }
+            return (interval.start, last, interval.start)
+        }
+        let date = { (key: Int) in
+            calendar.date(from: DateComponents(year: key / 10000, month: key / 100 % 100, day: key % 100))
+        }
+        let month = Int(snapshot.month.filter(\.isNumber)) ?? 0
+        guard let start = date(dates.first), let last = date(dates.last), let name = date(month * 100 + 1) else { return nil }
+        return (start, last, name)
+    }
+
+    private static func dateKey(of date: Date, calendar: Calendar) -> Int {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return (parts.year ?? 0) * 10000 + (parts.month ?? 0) * 100 + (parts.day ?? 0)
     }
 
     static let maxAge: TimeInterval = 72 * 3600

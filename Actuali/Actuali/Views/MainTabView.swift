@@ -6,6 +6,7 @@ struct MainTabView: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.isWideLayout) private var isWideLayout
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.locale) private var locale
     @Namespace private var quickAddNamespace
 
     private static func initialTab() -> Int {
@@ -16,7 +17,7 @@ struct MainTabView: View {
             return tab
         }
         #endif
-        return StartTab.persisted.tabTag
+        return AppTab.persistedStart.start(in: AppTab.persistedBar).tabTag
     }
 
     private var overspentCount: Int {
@@ -111,13 +112,18 @@ struct MainTabView: View {
     /// Not one of the places the other tabs go to: picking it opens the form.
     private static let addTab = 2
 
+    private var shownTabs: [AppTab] {
+        AppTab.shown(budgetStore.tabBar, selected: selectedTab)
+    }
+
     /// The role that sets the + apart, right of a phone's tab bar. Nil leaves
     /// the button floating over the page: before iOS 27 only a search tab goes
-    /// there, and a regular-width window has no tab bar at the bottom.
+    /// there, a regular-width window has no tab bar at the bottom, and a full
+    /// tab bar drops the + without a word.
     private var addTabRole: TabRole? {
         // SwiftUI 8 is the iOS 27 SDK, see `MoreToolbarMenu`.
         #if canImport(SwiftUI, _version: 8)
-        if #available(iOS 27.0, *), horizontalSizeClass == .compact {
+        if #available(iOS 27.0, *), horizontalSizeClass == .compact, shownTabs.count < AppTab.maxInBar {
             return .prominent
         }
         #endif
@@ -139,36 +145,37 @@ struct MainTabView: View {
         }
     }
 
+    @ViewBuilder
+    private func page(for tab: AppTab) -> some View {
+        switch tab {
+        case .budget: BudgetView()
+        case .accounts: AccountsListView()
+        case .reports: ReportsTabView()
+        case .bills: NavigationStack { BillsCalendarView().quickAddButton() }
+        case .schedules: NavigationStack { SchedulesListView().clearOfSideBar().quickAddButton() }
+        }
+    }
+
     /// The `Tab` value API rather than `tabItem`: `sidebarAdaptable` above only
     /// takes effect for tabs declared this way. Renders identically to the
     /// `tabItem` form in compact width.
     private var tabs: some View {
         TabView(selection: selection) {
-            Tab(value: 1) {
-                BudgetView()
-            } label: {
-                Label("Budget", systemImage: "wallet.bifold")
-            }
-            .badge(overspentCount)
-            // On the tab, not its label: under the Tab API the tab's own
-            // modifiers are what reach the tab bar item. XCUITest cannot read
-            // it, but VoiceOver has no other source for the count.
-            .accessibilityValue(Text(Self.overspentBadgeValue(count: overspentCount)))
-
-            Tab(value: 0) {
-                AccountsListView()
-            } label: {
-                Label("Accounts", systemImage: "building.columns")
+            ForEach(shownTabs) { tab in
+                Tab(value: tab.tabTag) {
+                    page(for: tab)
+                } label: {
+                    Label(tab.label(locale: locale), systemImage: tab.systemImage)
+                }
+                .badge(tab == .budget ? overspentCount : 0)
+                // On the tab, not its label: under the Tab API the tab's own
+                // modifiers are what reach the tab bar item. XCUITest cannot read
+                // it, but VoiceOver has no other source for the count.
+                .accessibilityValue(Text(Self.overspentBadgeValue(count: tab == .budget ? overspentCount : 0)))
             }
 
             // Tag 2 is the + below. The `-initialTab` launch argument and
-            // StartTab.tabTag rely on these numbers.
-            Tab(value: 3) {
-                ReportsTabView()
-            } label: {
-                Label("Reports", systemImage: "chart.bar.xaxis")
-            }
-
+            // AppTab.tabTag rely on these numbers.
             Tab(value: 4) {
                 SettingsView()
             } label: {

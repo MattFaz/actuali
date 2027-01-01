@@ -238,7 +238,7 @@ struct AskActualiView: View {
                 report = AIReport(currency: currency, period: "Default comparison only. Requested lookup unavailable. Clarify the scope. " + initial.period,
                                   current: initial.current, previous: initial.previous, questions: prior)
             } else if scope.includePlanning {
-                let month = String((dates?.upperBound ?? snapshot.today).iso.prefix(7))
+                let month = store.budgetMonths.monthKey(of: (dates?.upperBound ?? snapshot.today).yyyymmdd)
                 report = try await store.aiReport(report, access: access, month: month,
                                                   today: snapshot.today, transactions: snapshot.transactions)
             }

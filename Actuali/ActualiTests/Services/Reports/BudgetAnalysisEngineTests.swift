@@ -299,6 +299,27 @@ struct BudgetAnalysisEngineTests {
         #expect(result.intervalData.map(\.spentCents) == [-5000])
     }
 
+    // MARK: - Budget follows the month start day
+
+    /// Today is May 14, so with day 25 the month under way is April: Apr 25 - May 24.
+    @Test func monthsFollowABudgetThatStartsOnPayday() {
+        let payday = BudgetMonths(
+            followsMonthStart: "true", monthStart: #"{"day":25,"adjustment":"none","weekend":["sat","sun"]}"#
+        )
+        let result = BudgetAnalysisEngine.compute(
+            meta: nil,
+            transactions: [
+                tx(date: 20_260_424, amount: -100, category: "c-groceries"), tx(date: 20_260_425, amount: -20, category: "c-groceries"),
+                tx(date: 20_260_514, amount: -3, category: "c-groceries"),
+            ],
+            budgets: [budget(202_604, "c-groceries", 500)],
+            categories: allCategories, categoryGroups: groups, today: asOf, budgetMonths: payday
+        )
+        #expect(result.intervalData.map(\.month) == [202_511, 202_512, 202_601, 202_602, 202_603, 202_604])
+        #expect(result.intervalData.suffix(2).map(\.spentCents) == [-100, -23])
+        #expect(result.intervalData.last?.budgetedCents == 500)
+    }
+
     // MARK: - Defaults
 
     @Test func defaultTimeFrameIsTrailingSixMonthsAndDisplayDefaultsMatchUpstream() {
