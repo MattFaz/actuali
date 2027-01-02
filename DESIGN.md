@@ -26,7 +26,7 @@ Glass is for what floats: it stays put while content scrolls under it. Content i
 
 ## Pages and cards
 
-- Every page is `systemGroupedBackground` (gray in light mode). A `List` or `Form` does this itself; a `ScrollView` needs `.background(Color(.systemGroupedBackground))`.
+- Every page is `systemGroupedBackground` (gray in light mode). A `List` or `Form` does this itself; a `ScrollView` needs `.background(Color(.systemGroupedBackground))`. So do loading and empty states. The welcome page is the exception: it is plain white, like iOS's own.
 - Every card is `.card()` (`Views/Components/Card.swift`): white in light mode, 24 pt corners.
 - The Compact budget is an edge-to-edge table, so its rows are white (`CompactBudgetCard.fill`) across the full width instead of in cards.
 - Use `.card` as the shape wherever a card needs its outline, such as `contentShape`. Don't write a card's corner size by hand. Small things inside a card, such as chips, badges and calendar tiles, keep their own smaller corners.

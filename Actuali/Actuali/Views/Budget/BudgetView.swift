@@ -53,7 +53,9 @@ enum TopBoxLayout {
 }
 
 struct BudgetView: View {
-    nonisolated static let uncategorizedFill = UIColor.systemBackground
+    /// The banner is a card on the grouped page, so it takes the card fill: in
+    /// dark mode a plain background would vanish into the page.
+    nonisolated static let uncategorizedFill = UIColor.secondarySystemGroupedBackground
     nonisolated static let incomeGroupCollapseID = "__income_group__"
 
     /// IDs controlled by Expand/Collapse All for the budget currently shown.
@@ -188,8 +190,12 @@ struct BudgetView: View {
                         systemImage: "chart.pie",
                         description: Text(ReportStrings.text("Go to More → Connection & Data to connect to your Actual Budget server", locale: locale, bundle: .main))
                     )
+                } else {
+                    // Something for the page's gray to fill while it loads.
+                    Color.clear
                 }
             }
+            .background(Color(.systemGroupedBackground))
             .quickAddButton()
             // Keep the toolbar a fixed height above the pinned summary.
             .navigationBarTitleDisplayMode(.inline)

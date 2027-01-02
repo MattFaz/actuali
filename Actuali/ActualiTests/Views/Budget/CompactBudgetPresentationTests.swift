@@ -445,11 +445,13 @@ struct CompactBudgetPresentationTests {
         }
     }
 
-    @Test func uncategorizedBannerFillUsesWhiteInLightModeAndBlackInDarkMode() {
+    @Test func uncategorizedBannerStandsOutFromThePageInBothAppearances() {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let traits = UITraitCollection(userInterfaceStyle: style)
-            let expected = style == .dark ? UIColor.black : UIColor.white
-            #expect(BudgetView.uncategorizedFill.resolvedColor(with: traits) == expected)
+            #expect(
+                BudgetView.uncategorizedFill.resolvedColor(with: traits)
+                    != UIColor.systemGroupedBackground.resolvedColor(with: traits)
+            )
         }
     }
 
