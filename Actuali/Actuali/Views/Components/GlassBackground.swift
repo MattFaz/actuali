@@ -53,6 +53,17 @@ extension View {
         }
     }
 
+    /// Lets what passes under a top bar fade out. By default iOS 27 ends the
+    /// effect in a line at the bar's bottom edge.
+    @ViewBuilder
+    func softTopScrollEdge(_ isSoft: Bool) -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(isSoft ? .soft : .automatic, for: .top)
+        } else {
+            self
+        }
+    }
+
     /// An interactive glass `shape` for a control in a pinned bar on iOS 26,
     /// where content passes under it; `otherwise` gives its look before that.
     @ViewBuilder

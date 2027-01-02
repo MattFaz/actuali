@@ -78,6 +78,9 @@ struct CollapsingHeader<Header: View, Table: View>: View {
     let collapse: HeaderCollapse
     /// Behind the header before iOS 26, where nothing softens the rows under it.
     let background: Color
+    /// Fades the bar out at the bottom instead of ending it in a line. That line
+    /// shows where the page is visible beside the rows.
+    let fadesOut: Bool
     /// Without a collapse for the hidden copy, which stays as it is.
     @ViewBuilder let header: (HeaderCollapse?) -> Header
     /// Its scroll view says so with `foldsHeader(_:)`.
@@ -100,12 +103,28 @@ struct CollapsingHeader<Header: View, Table: View>: View {
                     // A bar with nothing drawn in it gets no edge effect.
                     .overlay { Color.black.opacity(0.001) }
             }
+            .softTopScrollEdge(fadesOut)
             // Over the bar rather than in it: the edge effect takes the touches
             // of a group header still sliding in from below.
             .overlay(alignment: .top) {
                 VStack(spacing: 0) { header(collapse) }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
+                    // The soft edge effect blurs less, so text between the cards
+                    // stays readable. A veil in the page's color covers for it.
+                    .background {
+                        background
+                            .opacity(fadesOut ? 0.7 : 0)
+                            .mask {
+                                VStack(spacing: 0) {
+                                    Color.black
+                                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                        .frame(height: 44)
+                                }
+                                .ignoresSafeArea(edges: .top)
+                            }
+                            .ignoresSafeArea(edges: .top)
+                    }
                     .onPreferenceChange(FoldHeights.self) { collapse.heights = $0 }
             }
     }

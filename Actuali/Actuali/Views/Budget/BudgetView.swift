@@ -946,7 +946,7 @@ struct BudgetView: View {
                     table
                 }
             } else {
-                CollapsingHeader(collapse: collapse, background: backdrop) { collapse in
+                CollapsingHeader(collapse: collapse, background: backdrop, fadesOut: !isCompact) { collapse in
                     // Reordering needs the room more than Clean's tall header.
                     // Compact's stays, and open: that list doesn't fold it.
                     if showsMonth {
