@@ -251,6 +251,36 @@ final class CompactBudgetParityUITests: XCTestCase {
         XCTAssertTrue(hide.waitForExistence(timeout: 5))
     }
 
+    /// The whole row opens the menu, not only what is drawn in it.
+    @MainActor
+    func testLongPressBesideACategoryNameOpensItsMenu() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-budgetDisplayStyle", "compact",
+            "-showCategoryStatusDots", "NO", "-collapsedBudgetGroups", "",
+            "-initialTab", "1",
+        ]
+        app.launch()
+        func pressBeside(_ name: XCUIElement) {
+            name.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: 20, dy: 0))
+                .press(forDuration: 1)
+        }
+
+        let rent = app.buttons["Details for Rent"]
+        XCTAssertTrue(rent.waitForExistence(timeout: 10))
+        pressBeside(rent)
+        let details = app.buttons["Category Details"]
+        XCTAssertTrue(details.waitForExistence(timeout: 5), "an expense row should open its menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(details.waitForNonExistence(timeout: 5))
+
+        let salary = app.buttons["All transactions for Salary"]
+        scrollUntilHittable(salary, in: app)
+        pressBeside(salary)
+        XCTAssertTrue(app.buttons["Hide"].firstMatch.waitForExistence(timeout: 5), "an income row should open its menu")
+    }
+
     @MainActor
     func testGroupHeaderTapCollapsesAndLongPressOpensMenu() {
         let app = XCUIApplication()

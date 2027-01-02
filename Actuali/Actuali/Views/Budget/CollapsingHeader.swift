@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How far Clean's header has folded up under the month. It follows the scroll
+/// How far the Budget header has folded up under the month. It follows the scroll
 /// point for point, so the table stays against its bottom edge until it is at
 /// its smallest, and only then passes under it.
 @MainActor

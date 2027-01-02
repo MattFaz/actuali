@@ -1,10 +1,10 @@
 import XCTest
 
 /// The Budget summary bar is pinned outside the scrolling table (GH #155), so
-/// it doesn't move with the table, only folds up in Clean. Any navigation bar
-/// that resizes with the scroll — a large title stretching on overscroll, or
-/// collapsing on scroll-up — therefore slides over it (GH #253). Assert the bar
-/// stays a fixed height.
+/// it only moves when the header folds up. Any navigation bar that resizes with
+/// the scroll — a large title stretching on overscroll, or collapsing on
+/// scroll-up — therefore slides over it (GH #253). Assert the bar stays a fixed
+/// height.
 final class BudgetSummaryPinUITests: XCTestCase {
     @MainActor
     func testUncategorizedBarOffersGroceriesForWholeFoods() {
@@ -91,6 +91,59 @@ final class BudgetSummaryPinUITests: XCTestCase {
         start.press(
             forDuration: 0.05,
             thenDragTo: start.withOffset(CGVector(dx: 0, dy: -50)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "the header should not stay half folded"
+        )
+    }
+
+    /// Compact's folds up to its summary, which is a single row and stays.
+    @MainActor
+    func testCompactHeaderFoldsUpWhileScrolling() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("Compact's header only folds on iOS 26 and later")
+        }
+        let app = launchWithUncategorized(style: "compact")
+        let filters = app.buttons["budgetFilter-all"]
+        let uncategorized = app.buttons["budgetUncategorized"]
+        let summary = app.descendants(matching: .any)["compactBudgetOverview"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+        let top = app.navigationBars.firstMatch.frame.maxY
+
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the filters should fold away")
+        XCTAssertLessThanOrEqual(uncategorized.frame.maxY, top + 1, "the uncategorized row should fold away")
+        XCTAssertGreaterThanOrEqual(summary.frame.minY, top - 1, "the summary should stay in sight")
+        XCTAssertLessThan(summary.frame.minY, open, "the summary should move up into their room")
+
+        // Reordering keeps the header here, so it has to open for it.
+        openBudgetMoreMenu(in: app)
+        app.buttons["Reorder"].tap()
+        XCTAssertTrue(app.buttons["Reorder Groceries"].waitForExistence(timeout: 5))
+        XCTAssertEqual(uncategorized.frame.minY, open, accuracy: 1, "the header should be open while reordering")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Reorder Groceries"].waitForNonExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "it should still fold after reordering")
+
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "the header should open again at the top"
+        )
+        XCTAssertTrue(filters.isHittable)
+        XCTAssertTrue(uncategorized.isHittable)
+
+        // Let go part way, it opens again rather than staying half folded.
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: start.withOffset(CGVector(dx: 0, dy: -40)),
             withVelocity: .slow,
             thenHoldForDuration: 0.3
         )
@@ -212,12 +265,18 @@ final class BudgetSummaryPinUITests: XCTestCase {
 
     @MainActor
     private func launchCleanWithUncategorized(keepsGroupsExpanded: Bool = true) -> XCUIApplication {
+        launchWithUncategorized(style: "clean", keepsGroupsExpanded: keepsGroupsExpanded)
+    }
+
+    @MainActor
+    private func launchWithUncategorized(style: String, keepsGroupsExpanded: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-loadDemoData", "-seedUncategorized", "-initialTab", "1",
-            "-budgetDisplayStyle", "clean",
+            "-budgetDisplayStyle", style,
             "-showBudgetCheckInStrip", "YES",
             "-showCleanBudgetOverview", "YES",
+            "-showCompactBudgetOverview", "YES",
         ] + (keepsGroupsExpanded ? ["-collapsedBudgetGroups", ""] : [])
         app.launch()
         return app
@@ -260,17 +319,56 @@ final class BudgetSummaryPinUITests: XCTestCase {
         XCTAssertLessThan(row.frame.minY, rowY - 30, "the category rows should scroll")
     }
 
-    /// How far apart the darkest and lightest pixels along the bottom of a
-    /// group's header are, below its text, 0 to 255.
+    /// iOS drew a line under the month when Compact's filters were right below it.
+    @MainActor
+    func testCompactHasNoLineAboveTheFilters() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("only iOS 26 and later draw a scroll edge effect")
+        }
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-initialTab", "1", "-budgetDisplayStyle", "compact",
+            "-showBudgetCheckInStrip", "YES",
+        ]
+        app.launch()
+        XCTAssertTrue(app.buttons["budgetFilter-all"].waitForExistence(timeout: 15))
+        XCTAssertLessThanOrEqual(try colorSpread(besideBottomOf: app.navigationBars.firstMatch, in: app), 2)
+
+        openBudgetMoreMenu(in: app)
+        app.buttons["Reorder"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(try colorSpread(besideBottomOf: app.navigationBars.firstMatch, in: app), 2, "in Reorder")
+    }
+
+    /// The color spread in the left margin around the bottom of a bar, clear of
+    /// its buttons and of what is under it.
+    @MainActor
+    private func colorSpread(besideBottomOf bar: XCUIElement, in app: XCUIApplication) throws -> Int {
+        let bottom = bar.frame.maxY
+        let image = try XCTUnwrap(app.screenshot().image.cgImage)
+        let scale = CGFloat(image.width) / app.frame.width
+        return try colorSpread(in: XCTUnwrap(image.cropping(to: CGRect(
+            x: 0,
+            y: (bottom - 4) * scale,
+            width: 8 * scale,
+            height: 8 * scale
+        ))))
+    }
+
+    /// The color spread along the bottom of a group's header, below its text.
     @MainActor
     private func colorSpread(alongBottomOf header: XCUIElement) throws -> Int {
         let image = try XCTUnwrap(header.screenshot().image.cgImage)
-        let crop = try XCTUnwrap(image.cropping(to: CGRect(
+        return try colorSpread(in: XCTUnwrap(image.cropping(to: CGRect(
             x: 0,
             y: image.height * 7 / 8,
             width: image.width,
             height: image.height / 10
-        )))
+        ))))
+    }
+
+    /// How far apart the darkest and lightest pixels are, 0 to 255.
+    private func colorSpread(in crop: CGImage) throws -> Int {
         var gray = [UInt8](repeating: 0, count: crop.width * crop.height)
         let context = try XCTUnwrap(CGContext(
             data: &gray,

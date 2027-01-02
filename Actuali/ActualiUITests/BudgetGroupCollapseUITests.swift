@@ -65,7 +65,8 @@ final class BudgetGroupCollapseUITests: XCTestCase {
         let incoming = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Transport, "))
         let window = app.windows.firstMatch
         let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-        // Clean's header folds up first, so its bar ends higher from then on.
+        // The header folds up first (Compact's from iOS 26), so the bar ends
+        // higher from then on.
         start.press(
             forDuration: 0.02,
             thenDragTo: start.withOffset(CGVector(dx: 0, dy: -200)),
