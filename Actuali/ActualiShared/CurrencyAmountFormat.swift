@@ -227,13 +227,12 @@ enum CurrencyAmountFormat {
     static func roundedToWholeUnits(_ cents: Int) -> Int {
         let units = cents / 100
         let remainder = cents % 100
-        let roundedUnits: Int
-        if remainder >= 50 {
-            roundedUnits = units + 1
+        let roundedUnits = if remainder >= 50 {
+            units + 1
         } else if remainder <= -50 {
-            roundedUnits = units - 1
+            units - 1
         } else {
-            roundedUnits = units
+            units
         }
         return roundedUnits * 100
     }

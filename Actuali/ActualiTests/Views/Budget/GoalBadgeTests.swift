@@ -47,11 +47,11 @@ struct GoalBadgeTests {
     }
 
     @Test func hiddenDecimalsUseDisplayedPrecisionForGoalBadge() {
-        var almostFunded = category(available: 5_000, goal: 10_040)
-        almostFunded.budgeted = 10_039
+        var almostFunded = category(available: 5000, goal: 10040)
+        almostFunded.budgeted = 10039
 
         let precise = GoalBadge.make(for: almostFunded, targetSymbol: nil)
-        #expect(precise?.glyph == .ring(Double(10_039) / Double(10_040)))
+        #expect(precise?.glyph == .ring(Double(10039) / Double(10040)))
 
         let rounded = GoalBadge.make(
             for: almostFunded,

@@ -272,7 +272,7 @@ struct SignatureFigures: Equatable {
     /// when hidden, so the fill can't leak the ratio.
     func barFraction(of category: WidgetCategoryBalance) -> Double {
         guard !balancesHidden else { return 0 }
-        if category.isOverspent {
+        if category.showsOverspentWarning(balancesHidden: false) {
             return 1
         }
         guard let budgeted = category.budgeted, budgeted > 0 else { return 0 }
