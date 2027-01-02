@@ -1,0 +1,8 @@
+{
+  "password": "correct horse battery staple",
+  "wrongPassword": "incorrect password",
+  "salt": "0gY1gje1EebXKCpG8RyeR/46p1r1NqHq1mi4hn017gA=",
+  "keyId": "11111111-1111-1111-1111-111111111111",
+  "derivedKeyBase64": "XgdRwzS/r1p3eXCnxDZpNeCX6e2gcFL1/j3ey/nhNxs=",
+  "test": "{\"value\":\"A2KiyleNf5deKv9woZh+6Jvgq1l4dROoFY9HspcbQ1I=\",\"meta\":{\"keyId\":\"11111111-1111-1111-1111-111111111111\",\"algorithm\":\"aes-256-gcm\",\"iv\":\"wKJFdgfFdr+7B7x6\",\"authTag\":\"m2N7IcTfPejd7dqWIrxrDA==\"},\"kdf\":{\"algorithm\":\"pbkdf2-sha512\",\"iterations\":220000}}"
+}

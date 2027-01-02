@@ -361,6 +361,21 @@ struct CompactBudgetPresentationTests {
         #expect(balanceColor(empty, goalsEnabled: true, isMasked: false, statusColor: \.tint) == .secondary)
         #expect(balanceColor(category(budgeted: 5000, spent: -4000, available: 1000), goalsEnabled: false, isMasked: false, statusColor: \.tint) == CategoryProgressState.spending.tint)
         #expect(balanceColor(category(budgeted: 5000, spent: -6000, available: -1000), goalsEnabled: false, isMasked: false, statusColor: \.tint) == CategoryProgressState.overspent.tint)
+        let slightlyOverspent = category(budgeted: 5000, spent: -5047, available: -47)
+        #expect(balanceColor(
+            slightlyOverspent,
+            goalsEnabled: false,
+            isMasked: false,
+            hideDecimalPlaces: true,
+            statusColor: \.tint
+        ) == .secondary)
+        #expect(balanceColor(
+            slightlyOverspent,
+            goalsEnabled: false,
+            isMasked: false,
+            hideDecimalPlaces: false,
+            statusColor: \.tint
+        ) == CategoryProgressState.overspent.tint)
 
         var funded = empty
         funded.goal = 5000
@@ -430,26 +445,28 @@ struct CompactBudgetPresentationTests {
             == [radius, radius, radius, radius])
     }
 
-    @Test func compactBackdropIsWhiteInLightMode() {
+    @Test func compactRowsAreWhiteInLightMode() {
         let traits = UITraitCollection(userInterfaceStyle: .light)
-        #expect(CompactBudgetCard.backdrop.resolvedColor(with: traits) == UIColor.white)
+        #expect(CompactBudgetCard.fill.resolvedColor(with: traits) == UIColor.white)
     }
 
-    @Test func cardFillStandsOutFromTheBackdropInBothAppearances() {
+    @Test func rowsStandOutFromTheGroupHeadersInBothAppearances() {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let traits = UITraitCollection(userInterfaceStyle: style)
             #expect(
                 CompactBudgetCard.fill.resolvedColor(with: traits)
-                    != CompactBudgetCard.backdrop.resolvedColor(with: traits)
+                    != CompactBudgetCard.headerFill.resolvedColor(with: traits)
             )
         }
     }
 
-    @Test func uncategorizedBannerFillUsesWhiteInLightModeAndBlackInDarkMode() {
+    @Test func uncategorizedBannerStandsOutFromThePageInBothAppearances() {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let traits = UITraitCollection(userInterfaceStyle: style)
-            let expected = style == .dark ? UIColor.black : UIColor.white
-            #expect(BudgetView.uncategorizedFill.resolvedColor(with: traits) == expected)
+            #expect(
+                BudgetView.uncategorizedFill.resolvedColor(with: traits)
+                    != UIColor.systemGroupedBackground.resolvedColor(with: traits)
+            )
         }
     }
 

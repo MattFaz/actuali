@@ -93,17 +93,14 @@ struct SignatureWidgetModelTests {
         #expect(figures(unformatted) == nil)
     }
 
-    /// Earlier builds wrote snapshotID and amountFormat.narrowSymbol; a
-    /// snapshot still carrying them must decode and render.
+    /// Earlier builds wrote snapshotID; a snapshot still carrying it must
+    /// decode and render.
     @Test func snapshotWithRetiredFieldsStillDecodes() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("SignatureTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let store = WidgetSnapshotStore(containerURL: dir)
         try store.write(snapshot())
         var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: store.fileURL)) as? [String: Any])
-        var format = try #require(object["amountFormat"] as? [String: Any])
-        format["narrowSymbol"] = true
-        object["amountFormat"] = format
         object["snapshotID"] = "v1"
         try JSONSerialization.data(withJSONObject: object).write(to: store.fileURL)
 
@@ -290,11 +287,47 @@ struct SignatureWidgetModelTests {
 
     // MARK: - Rounding (4.5)
 
+    @Test func roundedToZeroCarryoverDoesNotShowAnOverspentSignatureBar() throws {
+        let categoryBudget = CategoryBudget(
+            month: "2026-12",
+            categoryId: "carryover",
+            categoryName: "Carryover",
+            groupId: "g1",
+            groupName: "Everyday",
+            groupSortOrder: 0,
+            categorySortOrder: 0,
+            budgeted: 10000,
+            spent: -4000,
+            available: -47,
+            carryover: -6047
+        )
+        let snapshot = WidgetSnapshot.make(
+            from: [categoryBudget],
+            month: "2026-12",
+            balancesHidden: false,
+            generatedAt: date(2026, 12, 7),
+            format: { "$\($0)" },
+            amountFormat: WidgetAmountFormat(
+                currencyCode: "USD",
+                numberFormat: "comma-dot",
+                hideDecimalPlaces: true
+            )
+        )
+        let category = try #require(snapshot.categories.first)
+        let values = try #require(figures(snapshot))
+
+        #expect(category.available == -47)
+        #expect(category.amountTone == .muted)
+        #expect(!category.showsOverspentWarning(balancesHidden: false))
+        #expect(values.overBudget.isEmpty)
+        #expect(values.barFraction(of: category) == 0.4)
+    }
+
     @Test func wholeUnitsRoundHalfUpOnceAtDisplay() {
-        #expect(SignatureMoney.roundedToWholeUnits(128_450) == 128_500)
-        #expect(SignatureMoney.roundedToWholeUnits(128_449) == 128_400)
-        #expect(SignatureMoney.roundedToWholeUnits(-150) == -200)
-        #expect(SignatureMoney.roundedToWholeUnits(-149) == -100)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(128_450) == 128_500)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(128_449) == 128_400)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(-150) == -200)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(-149) == -100)
         let money = SignatureMoney(
             format: WidgetAmountFormat(currencyCode: "USD", numberFormat: "comma-dot", hideDecimalPlaces: false),
             hidden: false, locale: Locale(identifier: "en_US")

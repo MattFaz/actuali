@@ -1,10 +1,11 @@
 import Foundation
+import GRDB
 import Testing
 @testable import Actuali
 
-/// Pins the pure parts of the lifecycle actions. The skip rule's weekend case
-/// is the one with real teeth: without it, skipping a "move before weekend"
-/// schedule silently does nothing.
+/// The lifecycle actions. The skip rule's weekend case is the one with real
+/// teeth: skipping a "move before weekend" schedule must not find the same
+/// date again.
 struct ScheduleLifecycleTests {
     private func config(_ json: [String: Any]) -> RecurConfig {
         var merged: [String: Any] = ["frequency": "monthly", "start": "2026-01-15"]
@@ -12,40 +13,53 @@ struct ScheduleLifecycleTests {
         return RecurConfig(json: merged)!
     }
 
-    /// The production rule `skipScheduleNextDate` searches from — not a copy
-    /// of it, so a change to the rule breaks these tests.
-    private func searchStart(next: DayDate, config: RecurConfig) -> DayDate {
-        ScheduleRecurrence.skipSearchStart(from: next, config: config)
+    /// `skipScheduleNextDate`'s step, from Saturday 15 August 2026 and from
+    /// Friday the 14th, which "before" moves that Saturday back to.
+    @Test(arguments: [
+        ([:] as [String: any Sendable], 20_260_815, 20_260_915),
+        (["skipWeekend": true, "weekendSolveMode": "before"], 20_260_814, 20_260_915),
+        (["skipWeekend": true, "weekendSolveMode": "after"], 20_260_814, 20_260_817),
+    ])
+    func skipStepsPastTheCurrentDate(weekend: [String: any Sendable], current: Int, expected: Int) throws {
+        let next = try ScheduleRecurrence.nextDate(config: config(weekend), after: #require(DayDate(yyyymmdd: current)))
+        #expect(next?.yyyymmdd == expected)
     }
 
-    @Test func ordinarySkipSearchesFromTheDayAfter() {
-        let next = DayDate(yyyymmdd: 20_260_815)! // Saturday, no weekend solve
-        let plain = config([:])
-        #expect(searchStart(next: next, config: plain) == DayDate(yyyymmdd: 20_260_816))
-    }
+    /// A skip lands on the next date after the current one, as loot-core
+    /// `getNextDateAfter`, with nothing in between passed over.
+    @MainActor
+    @Test(arguments: [
+        // A daily schedule moved back to Friday the 2nd: Monday the 5th is next.
+        (#"{"frequency":"daily","start":"2026-01-01","skipWeekend":true,"weekendSolveMode":"before"}"#,
+         20_260_102, 20_260_105),
+        // Friday the 2nd is a real date here, and Monday the 5th follows it.
+        (#"{"frequency":"monthly","start":"2026-01-01","patterns":[{"type":"day","value":2},{"type":"day","value":5}],"skipWeekend":true,"weekendSolveMode":"before"}"#,
+         20_260_102, 20_260_105),
+        (#"{"frequency":"monthly","start":"2026-01-31","skipWeekend":true,"weekendSolveMode":"before"}"#,
+         20_260_130, 20_260_227),
+        (#"{"frequency":"monthly","start":"2026-01-31","skipWeekend":true,"weekendSolveMode":"after"}"#,
+         20_260_202, 20_260_302),
+    ])
+    func skipMovesToTheNextDate(recurrence: String, current: Int, expected: Int) async throws {
+        let (database, url) = try await makeTestDatabase(TestSchema.core + [
+            TestSchema.preferences,
+            TestSchema.rules, TestSchema.schedules, TestSchema.schedulesNextDate,
+        ])
+        defer { cleanup(url) }
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: """
+            INSERT INTO rules (id, conditions_op, conditions, actions) VALUES ('r', 'and', ?, '[]')
+            """, arguments: ["[{\"op\":\"is\",\"field\":\"date\",\"value\":\(recurrence)}]"])
+            try db.execute(sql: "INSERT INTO schedules (id, rule, completed, tombstone) VALUES ('s', 'r', 0, 0)")
+            try db.execute(sql: """
+            INSERT INTO schedules_next_date VALUES ('nd', 's', ?, 1000, ?, 1000)
+            """, arguments: [current, current])
+        }
+        let store = try await makeTestStore(database: database)
 
-    /// A Friday occurrence under "before" solving is really the weekend
-    /// occurrence pulled back; searching from Saturday would re-find it.
-    @Test func skipStepsClearOfABeforeWeekendSolve() {
-        let friday = DayDate(yyyymmdd: 20_260_814)! // Friday
-        let solved = config(["skipWeekend": true, "weekendSolveMode": "before"])
-        #expect(friday.weekday == 6)
-        // Jumps to Monday 17th, then searches from the 18th.
-        #expect(searchStart(next: friday, config: solved) == DayDate(yyyymmdd: 20_260_818))
-    }
+        try await store.skipScheduleNextDate(#require(try await database.fetchSchedules().first))
 
-    @Test func afterWeekendSolvingNeedsNoSpecialCase() {
-        let friday = DayDate(yyyymmdd: 20_260_814)!
-        let solved = config(["skipWeekend": true, "weekendSolveMode": "after"])
-        #expect(searchStart(next: friday, config: solved) == DayDate(yyyymmdd: 20_260_815))
-    }
-
-    @Test func skippingAMonthlyScheduleLandsOnTheFollowingMonth() {
-        let plain = config([:])
-        let next = try! #require(ScheduleRecurrence.nextOccurrence(
-            config: plain, onOrAfter: DayDate(yyyymmdd: 20_260_816)!
-        ))
-        #expect(next == DayDate(yyyymmdd: 20_260_915))
+        #expect(try await database.fetchSchedules().first?.nextDate?.yyyymmdd == expected)
     }
 
     @Test func postAmountAveragesARange() {

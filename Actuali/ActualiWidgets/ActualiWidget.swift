@@ -76,6 +76,14 @@ struct SignatureDarkConfigurationIntent: WidgetConfigurationIntent {
     @Parameter(title: "Categories")
     var balanceCategories: [WidgetCategoryEntity]?
 
+    /// Category Balances' own groups, likewise.
+    @Parameter(title: "Category Groups")
+    var balanceCategoryGroups: [WidgetCategoryGroupEntity]?
+
+    /// Monthly Spending's own; nil / empty totals the whole budget.
+    @Parameter(title: "Category Groups")
+    var spendingCategoryGroups: [WidgetCategoryGroupEntity]?
+
     /// Category Balances: each category's Budget tab progress bar under its
     /// row. The app's own Budget Progress Bars setting doesn't affect it;
     /// that one is for the Budget tab.
@@ -103,7 +111,14 @@ struct SignatureDarkConfigurationIntent: WidgetConfigurationIntent {
                 Summary {
                     \.$type
                     \.$balanceCategories
+                    \.$balanceCategoryGroups
                     \.$showsProgressBars
+                }
+            }
+            Case(.monthlySpending) {
+                Summary {
+                    \.$type
+                    \.$spendingCategoryGroups
                 }
             }
             DefaultCase {
@@ -195,13 +210,17 @@ struct ActualiProvider: AppIntentTimelineProvider {
         case .categoryBalances:
             content = .categoryBalances(.current(
                 categoryIds: (configuration.balanceCategories ?? []).map(\.id),
+                groupIds: (configuration.balanceCategoryGroups ?? []).map(\.id),
                 showsProgressBars: configuration.showsProgressBars,
                 family: family
             ))
         case .netWorth: content = .netWorth(.current(for: family))
         case .toBeBudgeted: content = .toBeBudgeted(.current(for: family))
         case .upcomingBills: content = .upcomingBills(.current(for: family))
-        case .monthlySpending: content = .monthlySpending(.current(for: family))
+        case .monthlySpending:
+            content = .monthlySpending(.current(
+                for: family, groupIds: (configuration.spendingCategoryGroups ?? []).map(\.id)
+            ))
         case .recentTransactions: content = .recentTransactions(.current(for: family))
         case .topSpending: content = .topSpending(.current(for: family))
         case .dailyBurnRate: content = .dailyBurnRate(.current())

@@ -27,19 +27,19 @@ struct BudgetMonthOverspentCountTests {
     }
 
     @Test func emptyMonthHasNoOverspentCategories() {
-        #expect(makeMonth(availables: []).overspentCount == 0)
+        #expect(makeMonth(availables: []).overspentCount() == 0)
     }
 
     @Test func healthyCategoriesDoNotCount() {
-        #expect(makeMonth(availables: [5000, 0, 12000]).overspentCount == 0)
+        #expect(makeMonth(availables: [5000, 0, 12000]).overspentCount() == 0)
     }
 
     @Test func onlyNegativeAvailableCounts() {
-        #expect(makeMonth(availables: [5000, -200, 0, -1]).overspentCount == 2)
+        #expect(makeMonth(availables: [5000, -200, 0, -1]).overspentCount() == 2)
     }
 
     @Test func exactlyZeroAvailableIsNotOverspent() {
-        #expect(makeMonth(availables: [0]).overspentCount == 0)
+        #expect(makeMonth(availables: [0]).overspentCount() == 0)
     }
 
     // MARK: - isApproachingLimit (the "Almost Spent" filter chip)

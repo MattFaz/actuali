@@ -69,23 +69,22 @@ struct SyncClientGoalTemplateWritesTests {
         #expect((row["long_goal"] as Int?) == nil)
     }
 
-    @Test func storeGoalDefsWritesDefinitionAndSource() async throws {
+    @Test func storeGoalDefsWritesOnlyTheDefinition() async throws {
         let (database, path) = try await makeDatabase()
         defer { cleanup(path) }
         let syncClient = try await makeTestSyncClient(database: database)
 
         let goalDef = #"[{"type":"simple","directive":"template","priority":0,"monthly":50}]"#
-        try await syncClient.storeGoalDefs([("cat-1", goalDef, "notes")])
+        try await syncClient.storeGoalDefs([("cat-1", goalDef)])
 
         let row = try #require(try firstRow(
             path: path,
-            sql: "SELECT goal_def, template_settings FROM categories WHERE id = 'cat-1'"
+            sql: "SELECT goal_def FROM categories WHERE id = 'cat-1'"
         ))
         #expect((row["goal_def"] as String?) == goalDef)
-        #expect((row["template_settings"] as String?) == #"{"source": "notes"}"#)
 
-        let datasets = try Set(messageRows(path: path).compactMap { $0["dataset"] as String? })
-        #expect(datasets == ["categories"])
+        let sent = try messageRows(path: path).map { "\($0["dataset"] as String? ?? "").\($0["column"] as String? ?? "")" }
+        #expect(sent == ["categories.goal_def"])
     }
 
     @Test func cleanupWritesDefinitionAndResetsLongGoal() async throws {

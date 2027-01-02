@@ -157,8 +157,9 @@ enum BillsCalendarEngine: Sendable {
                 if let next = schedule.nextDate, next.year == year, next.month == month {
                     occurrenceDates.insert(next)
                 }
+                // A weekend move can bring a date in from two days before the month.
                 occurrenceDates.formUnion(
-                    ScheduleRecurrence.upcomingDates(for: config, count: 31, from: monthStart)
+                    ScheduleRecurrence.upcomingDates(for: config, count: 40, from: monthStart.adding(days: -2))
                         .filter { $0 >= monthStart && $0 <= monthEnd }
                 )
 
@@ -174,9 +175,8 @@ enum BillsCalendarEngine: Sendable {
                     let matchStart = prevDate.map { max($0.adding(days: 1), earlyBound) } ?? earlyBound
 
                     let nextDate = sortedDates.dropFirst(index + 1).first
-                        ?? ScheduleRecurrence.nextOccurrence(config: config, onOrAfter: date.adding(days: 1))
-                    let nextMatchStart = nextDate.flatMap { next -> DayDate? in
-                        guard next > date else { return nil }
+                        ?? ScheduleRecurrence.nextDate(config: config, after: date)
+                    let nextMatchStart = nextDate.map { next -> DayDate in
                         guard next <= today else { return next }
                         return max(date.adding(days: 1), ScheduleStatusCalculator.occurrenceMatchStartDate(
                             nextDate: next,

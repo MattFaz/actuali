@@ -7,6 +7,9 @@ name: AI Code Review
 # or runs anything. The agent has no tool that can post: it returns JSON, and
 # dev/scripts/ai-review.py from the base branch posts it. The diff is untrusted
 # input the agent reads; worst case is a bad review.
+#
+# Also callable by deepseek-review.yml with another model, endpoint, reviewer
+# name and comment command. The trial caller shares this prompt and schema.
 on:
   pull_request_target:
     types: [opened, ready_for_review, labeled]
@@ -14,12 +17,31 @@ on:
   # issue_comment isn't restricted to write-access actors like pull_request_target
   # is, so a PR's author can ask for a review via comment without needing the
   # "add labels" repo permission. The job's `if` limits this to the author and
-  # the maintainers, because every review uses the Claude subscription.
+  # the maintainers, because every review uses a paid model.
   # Reviewing directly off the comment (rather than adding the ai-review label
   # first) avoids a footgun: GitHub only fires `labeled` on a state change, so
   # re-adding a label that's already there is a silent no-op.
   issue_comment:
     types: [created]
+  workflow_call:
+    # Direct triggers get no inputs, so every read in the job falls back itself.
+    inputs:
+      model:
+        required: false
+        type: string
+      base_url:
+        required: false
+        type: string
+      reviewer:
+        required: false
+        type: string
+      command:
+        required: false
+        type: string
+    secrets:
+      # Only the trial caller passes a key; direct triggers read repo secrets.
+      api_key:
+        required: false
 
 permissions:
   contents: read
@@ -32,26 +54,29 @@ jobs:
     if: >-
       github.repository == 'MattFaz/actuali' &&
       (
-        (github.event_name == 'pull_request_target' &&
-         !github.event.pull_request.draft &&
-         (github.event.action != 'labeled' || github.event.label.name == 'ai-review')) ||
-        (github.event_name == 'issue_comment' &&
-         github.event.issue.pull_request != null &&
-         startsWith(github.event.comment.body, '/ai-review') &&
-         (github.event.comment.user.login == github.event.issue.user.login ||
-          contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)))
+        inputs.reviewer ||
+        (
+          (github.event_name == 'pull_request_target' &&
+           !github.event.pull_request.draft &&
+           (github.event.action != 'labeled' || github.event.label.name == 'ai-review')) ||
+          (github.event_name == 'issue_comment' &&
+           github.event.issue.pull_request != null &&
+           startsWith(github.event.comment.body, '/ai-review') &&
+           (github.event.comment.user.login == github.event.issue.user.login ||
+            contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)))
+        )
       )
-    # One review at a time for each PR: two side by side would post the same
-    # findings twice. A request made while a review runs waits for it, and
-    # GitHub keeps only the newest waiting request.
+    # One review at a time for each PR and reviewer: two of the same reviewer
+    # side by side would post the same findings twice. A request made while a
+    # review runs waits for it, and GitHub keeps only the newest waiting one.
     concurrency:
-      group: ai-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      group: ai-review-${{ inputs.command || '/ai-review' }}-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       # Shows the commenter that the request arrived, because the review takes
       # minutes. Only a signal, so a failure here does not stop the review.
-      - if: github.event_name == 'issue_comment'
+      - if: github.event.comment.id != null
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -80,12 +105,26 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ steps.pr.outputs.number }}
+          REVIEWER: ${{ inputs.reviewer }}
         run: python3 dev/scripts/ai-review.py snapshot >> "$GITHUB_OUTPUT"
+
+      - if: inputs.base_url != ''
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          MODEL: ${{ inputs.model || 'claude-opus-5-5' }}
+        run: |
+          {
+            echo "ANTHROPIC_BASE_URL=$BASE_URL"
+            echo "ANTHROPIC_DEFAULT_OPUS_MODEL=$MODEL"
+            echo "ANTHROPIC_DEFAULT_SONNET_MODEL=$MODEL"
+            echo "ANTHROPIC_DEFAULT_HAIKU_MODEL=$MODEL"
+          } >> "$GITHUB_ENV"
 
       - id: review
         uses: anthropics/claude-code-action@v1
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ inputs.base_url == '' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          anthropic_api_key: ${{ inputs.base_url != '' && secrets.api_key || '' }}
           # Skips the OIDC → GitHub App token exchange, so the agent operates
           # with this job's capped GITHUB_TOKEN instead of the app's broader
           # installation token. Comments post as github-actions[bot].
@@ -162,7 +201,8 @@ jobs:
           # Read-only tools: the agent returns JSON in this shape and the next
           # step posts it. The schema stays on one line, as in the action's docs.
           claude_args: |
-            --model claude-opus-5
+            --model ${{ inputs.model || 'claude-opus-5-5' }}
+            --effort high
             --allowedTools "Read,Skill,Bash(gh pr view:*)"
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["P1","P2"]},"title":{"type":"string"},"path":{"type":"string"},"line":{"type":"integer"},"start_line":{"type":"integer"},"body":{"type":"string"}},"required":["severity","title","path","body"],"additionalProperties":false}}},"required":["summary","findings"],"additionalProperties":false}'
 
@@ -183,6 +223,8 @@ jobs:
           HEAD_SHA: ${{ steps.snapshot.outputs.sha }}
           SINCE: ${{ steps.snapshot.outputs.since }}
           REVIEW: ${{ steps.review.outputs.structured_output }}
+          REVIEWER: ${{ inputs.reviewer }}
+          REVIEW_COMMAND: ${{ inputs.command || '/ai-review' }}
         run: python3 dev/scripts/ai-review.py post
 
       # When the run was triggered by the ai-review label, drop it so a

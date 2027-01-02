@@ -116,9 +116,13 @@ enum ScheduleRegisterProjection {
         // The next date always stays because every row's actions target it.
         let floor = today.adding(days: -days)
         guard nextDate < floor else { return ScheduleRecurrence.occurrences(of: config, from: nextDate, through: end) }
-        guard let start = ScheduleRecurrence.nextOccurrence(config: config, onOrAfter: floor),
-              start > nextDate, start <= end
+        guard var start = ScheduleRecurrence.nextOccurrence(config: config, onOrAfter: floor)
         else { return [nextDate] }
+        // A weekend `floor` can find the next date again, moved back to Friday.
+        if start <= nextDate {
+            start = ScheduleRecurrence.nextDate(config: config, after: nextDate) ?? start
+        }
+        guard start > nextDate, start <= end else { return [nextDate] }
         return [nextDate] + ScheduleRecurrence.occurrences(of: config, from: start, through: end)
     }
 }

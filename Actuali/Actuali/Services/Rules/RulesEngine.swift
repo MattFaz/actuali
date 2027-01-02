@@ -10,8 +10,22 @@ struct RuleContext {
     var offBudgetAccountIds: Set<String> = []
     var categoryGroupIds: [String: String] = [:] // category id -> group id
     var payeeNames: [String: String] = [:] // payee id -> name
+    var accountGroupIds: [String: String] = [:] // account id -> group id
 
     static let empty = RuleContext()
+}
+
+extension RuleContext {
+    /// What rules read from a transaction's account.
+    init(accounts: [Account]) {
+        self.init(
+            offBudgetAccountIds: Set(accounts.filter(\.offBudget).map(\.id)),
+            accountGroupIds: Dictionary(
+                accounts.compactMap { account in account.groupId.map { (account.id, $0) } },
+                uniquingKeysWith: { first, _ in first }
+            )
+        )
+    }
 }
 
 /// What a rules pass produced.
@@ -216,11 +230,18 @@ enum RulesEngine {
                 in: haystack,
                 range: NSRange(haystack.startIndex..., in: haystack)
             ) != nil
-        case "hasTags", "hasAnyTag":
+        case "hasTags", "hasAnyTag", "hasNoneOfTags":
             guard let fieldValue, let condValue = condition.value.stringValue else { return false }
             let tags = TagFilter.extractTags(condValue)
             let hit = { (tag: String) in TagFilter.notesContainTag(fieldValue, tag: tag, caseSensitive: false) }
-            return condition.op == "hasTags" ? tags.allSatisfy(hit) : tags.contains(where: hit)
+            if condition.op == "hasTags" {
+                return tags.allSatisfy(hit)
+            }
+            // A condition listing no tags matches nothing, not everything.
+            if condition.op == "hasNoneOfTags" {
+                return !tags.isEmpty && !tags.contains(where: hit)
+            }
+            return tags.contains(where: hit)
         default:
             logger.debug("Unknown condition op '\(condition.op, privacy: .public)'")
             return false
@@ -269,6 +290,7 @@ struct TransactionBag {
     private var strings: [String: String?] = [:]
     private var numbers: [String: Int?] = [:]
     private var bools: [String: Bool] = [:]
+    private let accountGroupIds: [String: String]
 
     /// nil when the transaction's account isn't known to the context.
     let isOnBudget: Bool?
@@ -284,6 +306,7 @@ struct TransactionBag {
     init(_ transaction: Transaction, context: RuleContext = .empty) {
         let note = transaction.notes.map(PurchaseNote.init)
         receipt = note?.summary == nil ? nil : note
+        accountGroupIds = context.accountGroupIds
         strings = [
             "account": transaction.accountId,
             "payee": transaction.payeeId,
@@ -318,7 +341,12 @@ struct TransactionBag {
     }
 
     func string(for field: String) -> String? {
-        strings[field] ?? nil
+        // Looked up on each read, so a rule that moves the transaction shows
+        // later rules the new account's group.
+        if field == "account_group" {
+            return string(for: "account").flatMap { accountGroupIds[$0] }
+        }
+        return strings[field] ?? nil
     }
 
     func number(for field: String) -> Int? {

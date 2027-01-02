@@ -48,6 +48,8 @@ enum SyncState: Equatable {
     case syncing
     case offline
     case error(String)
+    /// This copy can no longer sync: only downloading the budget again helps.
+    case needsRedownload
 }
 
 /// Main sync orchestrator
@@ -72,6 +74,9 @@ actor SyncClient {
     private var activeSyncTask: Task<Bool, Never>?
     private var activeSyncID: UUID?
     private var retryDelay: TimeInterval = 5
+    /// Set when this copy can no longer sync (the server reset it, or its key is
+    /// missing), until the budget is downloaded again and gets a new client.
+    private var needsRedownload = false
     private let maxRetryDelay: TimeInterval = 300 // 5 min cap
     /// How long after a successful sync a pull-only `automaticSync()` is
     /// skipped (see `shouldSkipAutomaticSync`). Injectable so tests aren't
@@ -151,6 +156,12 @@ actor SyncClient {
         self.groupId = groupId
         self.encryptKeyId = keyId
         self.encoder = SyncEncoder(encryptionKey: encryptionKey)
+        // An encrypted budget without its key must never sync: its changes would
+        // leave in the clear. Only downloading it again gets a key back.
+        needsRedownload = keyId != nil && encryptionKey == nil
+        if needsRedownload {
+            stateSubject.send(.needsRedownload)
+        }
         diagnosticSessionID = await diagnosticLog.currentSessionID()
         await diagnosticLog.recordSyncConfiguration(sessionID: diagnosticSessionID)
 
@@ -1758,8 +1769,15 @@ actor SyncClient {
     /// (loot-core budget/actions.ts): the source cell's amount shrinks, the
     /// destination cell's grows, and the To Budget figure — being derived —
     /// needs no write at all. Both cells go out in one message batch so a
-    /// failure can't strand half the transfer.
-    func transferBudget(month: String, fromCategoryId: String?, toCategoryId: String?, amount: Int) async throws {
+    /// failure can't strand half the transfer, and `monthNoteLine` goes with
+    /// them onto the end of the month's note (upstream addMovementNotes).
+    func transferBudget(
+        month: String,
+        fromCategoryId: String?,
+        toCategoryId: String?,
+        amount: Int,
+        monthNoteLine: String? = nil
+    ) async throws {
         guard let database else { throw SyncError.notConfigured }
 
         logger.debug("transferBudget() - month: \(month, privacy: .public), from: \(fromCategoryId ?? "to-budget", privacy: .private), to: \(toCategoryId ?? "to-budget", privacy: .private), amount: \(amount, privacy: .private)")
@@ -1779,6 +1797,18 @@ actor SyncClient {
             }
             fields.append(("amount", cell.amount + delta))
             messages += try await messageGenerator.messages(dataset: cell.table, row: cell.rowId, fields: fields)
+        }
+        if let monthNoteLine {
+            let noteId = EntityNote.monthNoteId(month)
+            let note = try database.noteForWrite(id: noteId)
+            // A file without the `notes` table still gets its money moved.
+            if note.supported {
+                messages += try await messageGenerator.messages(
+                    dataset: "notes",
+                    row: noteId,
+                    fields: [("note", note.isEmpty ? monthNoteLine : "\(note.text)\n\(monthNoteLine)")]
+                )
+            }
         }
         logger.debug("Generated \(messages.count, privacy: .public) CRDT messages")
 
@@ -1853,11 +1883,10 @@ actor SyncClient {
     }
 
     /// Store parsed goal templates into `categories.goal_def` (optimistic
-    /// local-first). Mirrors upstream `storeTemplates` (goal-template.ts): the
-    /// JSON template array plus a `template_settings` source marker, batched
-    /// into one message set. nil goalDef clears the column (a UI-managed
-    /// category being handed back to notes).
-    func storeGoalDefs(_ updates: [(categoryId: String, goalDef: String?, source: String)]) async throws {
+    /// local-first). Mirrors upstream `storeNoteTemplates`: only the JSON
+    /// template array, batched into one message set. `template_settings` stays
+    /// as it is, so a category's `autoMigrate: false` survives a refresh.
+    func storeGoalDefs(_ updates: [(categoryId: String, goalDef: String?)]) async throws {
         guard let database else { throw SyncError.notConfigured }
         guard !updates.isEmpty else { return }
 
@@ -1865,12 +1894,9 @@ actor SyncClient {
 
         var messages: [CRDTMessage] = []
         for update in updates {
-            let fields: [(column: String, value: (any Sendable)?)] = [
-                ("goal_def", update.goalDef),
-                ("template_settings", "{\"source\": \"\(update.source)\"}"),
-            ]
             messages += try await messageGenerator.messages(
-                dataset: "categories", row: update.categoryId, fields: fields
+                dataset: "categories", row: update.categoryId,
+                fields: [("goal_def", update.goalDef)]
             )
         }
 
@@ -1907,7 +1933,9 @@ actor SyncClient {
     /// Store one category's automations from the editor UI — goal_def,
     /// cleanup_def and the template_settings source marker in one message
     /// batch (upstream `budget/set-category-automations`). nil defs clear
-    /// the columns.
+    /// the columns. Handing a category back to notes also sets
+    /// `autoMigrate: false`, or Actual would move its note templates into
+    /// automations again (upstream `unmigrateCategoryAutomations`).
     func storeCategoryAutomations(
         categoryId: String,
         goalDef: String?,
@@ -1918,10 +1946,13 @@ actor SyncClient {
 
         logger.debug("storeCategoryAutomations() - source: \(source, privacy: .public)")
 
+        let settings = source == "notes"
+            ? #"{"source": "notes", "autoMigrate": false}"#
+            : "{\"source\": \"\(source)\"}"
         let fields: [(column: String, value: (any Sendable)?)] = [
             ("goal_def", goalDef),
             ("cleanup_def", cleanupDef),
-            ("template_settings", "{\"source\": \"\(source)\"}"),
+            ("template_settings", settings),
         ]
         let messages = try await messageGenerator.messages(
             dataset: "categories", row: categoryId, fields: fields
@@ -2167,20 +2198,14 @@ actor SyncClient {
         scheduleAutomaticSync()
     }
 
-    /// Skip the current occurrence. Port of loot-core `skipNextDate`: search
-    /// for the next occurrence starting the day AFTER the current one, and
-    /// move only the local override.
+    /// Skip the current occurrence. Port of loot-core `skipNextDate`: take the
+    /// next date after the current one, and move only the local override.
     func skipScheduleNextDate(_ schedule: ScheduleSummary) async throws {
         guard let currentNextDate = schedule.nextDate,
               case .recurring(let config)? = schedule.dateCondition
         else { throw ScheduleWriteError.notRecurring }
 
-        guard let next = ScheduleRecurrence.nextOccurrence(
-            config: config,
-            onOrAfter: ScheduleRecurrence.skipSearchStart(from: currentNextDate, config: config)
-        ),
-            next != currentNextDate
-        else { return }
+        guard let next = ScheduleRecurrence.nextDate(config: config, after: currentNextDate) else { return }
 
         try await setScheduleNextDate(schedule, to: next, reset: false)
     }
@@ -2615,7 +2640,7 @@ actor SyncClient {
                 activeSyncID = nil
             }
         }
-        guard !Task.isCancelled else { return false }
+        guard !Task.isCancelled, !needsRedownload else { return false }
 
         let id = UUID()
         let task = Task { [weak self] in
@@ -2661,6 +2686,16 @@ actor SyncClient {
             await diagnosticLog.recordSyncFinished(.offline, sessionID: diagnosticSessionID)
             stateSubject.send(.offline)
             scheduleRetry()
+            return false
+        } catch let error as ActualServerError where error.isSyncReset {
+            guard !Task.isCancelled else {
+                await diagnosticLog.recordSyncFinished(.cancelled, sessionID: diagnosticSessionID)
+                return false
+            }
+            logger.error("performSync() stopped, the server reset this file: \(error.localizedDescription, privacy: .public)")
+            needsRedownload = true
+            await diagnosticLog.recordSyncFinished(.failed, sessionID: diagnosticSessionID)
+            stateSubject.send(.needsRedownload)
             return false
         } catch {
             guard !Task.isCancelled else {

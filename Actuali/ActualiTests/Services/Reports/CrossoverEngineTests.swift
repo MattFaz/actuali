@@ -125,6 +125,22 @@ struct CrossoverEngineTests {
         #expect(historical.first?.month == utcDate(2026, 3, 1))
     }
 
+    @Test func quartersEndAtTheLastFullMonth() {
+        func historicalMonths(_ mode: WidgetTimeFrame.Mode) -> [Date] {
+            CrossoverEngine.compute(
+                meta: meta(
+                    incomeAccountIds: ["inv"],
+                    timeFrame: WidgetTimeFrame(start: nil, end: nil, mode: mode)
+                ),
+                transactions: [tx(date: 20_251_115, amount: 100_000, account: "inv")],
+                categories: categories, accountIds: ["inv"], today: utcDate(2026, 6, 15)
+            )
+            .points.filter { !$0.isProjection }.map(\.month)
+        }
+        #expect(historicalMonths(.currentQuarter) == [utcDate(2026, 4, 1), utcDate(2026, 5, 1)])
+        #expect(historicalMonths(.previousQuarter) == [utcDate(2026, 1, 1), utcDate(2026, 2, 1), utcDate(2026, 3, 1)])
+    }
+
     @Test func malformedStaticTimeFrameBoundsFallBackLikeMissingBounds() {
         let transactions = [
             tx(date: 20_260_110, amount: -100, category: "food"),

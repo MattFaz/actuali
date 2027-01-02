@@ -323,6 +323,94 @@ struct ConditionsFilterTests {
     }
 }
 
+/// `account_group` (upstream #9766) and `hasNoneOfTags` (upstream #10031) on
+/// the query path, whose null handling differs from the rule engine's.
+@MainActor
+struct ConditionsFilterAccountGroupAndTagTests {
+    private let context = ConditionsFilter.Context(
+        accountGroupIds: ["saver": "g-sav", "amex": "g-cards"],
+        accountGroupNames: ["g-sav": "Savings", "g-cards": "Cards"]
+    )
+
+    /// The dashboard builds its context this way, from the store's models.
+    @Test func contextReadsGroupsFromTheAccounts() {
+        func account(_ id: String, group: String?) -> Account {
+            Account(id: id, name: id, type: .checking, offBudget: false, closed: false,
+                    sortOrder: 0, groupId: group, balance: 0)
+        }
+        let built = ConditionsFilter.Context(
+            accounts: [account("saver", group: "g-sav"), account("loose", group: nil)],
+            categoryGroups: [],
+            accountGroups: [AccountGroup(id: "g-sav", name: "Savings", sortOrder: 0)]
+        )
+        #expect(built.accountGroupIds == ["saver": "g-sav"])
+        #expect(built.accountGroupNames == ["g-sav": "Savings"])
+    }
+
+    private func matching(_ condition: WidgetRuleCondition) -> [String] {
+        ["saver", "amex", "loose"].filter {
+            ConditionsFilter.matches(transaction: transaction(account: $0), conditions: [condition], op: "and", context: context)
+        }
+    }
+
+    private func transaction(account: String = "loose", notes: String? = nil, isParent: Bool = false) -> Transaction {
+        Transaction(
+            id: "tx", accountId: account, date: 20_260_301, amount: -1000,
+            payeeId: nil, payeeName: nil, categoryId: nil, categoryName: nil,
+            notes: notes, cleared: false, reconciled: false,
+            transferId: nil, isParent: isParent, parentId: nil,
+            tombstone: false, sortOrder: nil, importedPayee: nil
+        )
+    }
+
+    @Test(arguments: [
+        ("is", "g-sav", ["saver"]),
+        ("isNot", "g-sav", ["amex", "loose"]),
+        ("is", nil, ["loose"]),
+        ("isNot", nil, ["saver", "amex"]),
+        ("contains", "sav", ["saver"]),
+        ("doesNotContain", "sav", ["amex", "loose"]),
+        ("matches", "^car", ["amex"]),
+    ] as [(String, String?, [String])])
+    func accountGroupSingleValue(op: String, value: String?, expected: [String]) {
+        #expect(matching(.makeMock(op: op, field: "account_group", stringValue: value)) == expected)
+    }
+
+    @Test(arguments: [
+        ("oneOf", ["g-sav", "g-cards"], ["saver", "amex"]),
+        ("notOneOf", ["g-cards"], ["saver", "loose"]),
+        ("oneOf", [], []),
+        ("notOneOf", [], []),
+    ] as [(String, [String], [String])])
+    func accountGroupListValue(op: String, value: [String], expected: [String]) {
+        #expect(matching(.makeMock(op: op, field: "account_group", stringArrayValue: value)) == expected)
+    }
+
+    private func passesNoTags(_ value: String, notes: String?, field: String = "notes", isParent: Bool = false) -> Bool {
+        ConditionsFilter.matches(
+            transaction: transaction(notes: notes, isParent: isParent),
+            conditions: [.makeMock(op: "hasNoneOfTags", field: field, stringValue: value)],
+            op: "and"
+        )
+    }
+
+    /// Upstream's query filter is case sensitive, unlike its rule engine.
+    @Test(arguments: [
+        ("a #Tag_1", false), ("#Tag_2 b", false), ("plain", true), (nil, true),
+        ("##Tag_1", true), ("#Tag_10", true), ("#tag_1", true),
+    ] as [(String?, Bool)])
+    func hasNoneOfTags(notes: String?, expected: Bool) {
+        #expect(passesNoTags("#Tag_1 #Tag_2", notes: notes) == expected)
+    }
+
+    @Test func hasNoneOfTagsEdges() {
+        #expect(!passesNoTags("#", notes: "plain"))
+        #expect(!passesNoTags("#work", notes: "plain", isParent: true))
+        // Upstream doesn't allow tag ops on the imported payee and drops the condition.
+        #expect(passesNoTags("#work", notes: "#work", field: "imported_payee"))
+    }
+}
+
 /// Test helper to build WidgetRuleCondition values from primitives.
 extension WidgetRuleCondition {
     static func makeMock(

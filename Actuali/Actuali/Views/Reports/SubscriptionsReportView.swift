@@ -57,6 +57,8 @@ struct SubscriptionsReportView: View {
                 ProgressView()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("Recurring Charges")
         .alert("Couldn't Create Schedule", isPresented: Binding(get: { createError != nil }, set: {
             if !$0 {

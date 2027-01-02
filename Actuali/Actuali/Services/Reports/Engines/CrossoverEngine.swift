@@ -109,6 +109,11 @@ enum CrossoverEngine {
         case .priorYearToDate:
             start = clamp(((currentMonth / 12) - 1) * 12)
             end = clamp(currentMonth - 12)
+        case .currentQuarter, .previousQuarter:
+            let thisQuarter = currentMonth / 3 * 3
+            let first = tf?.mode == .currentQuarter ? thisQuarter : thisQuarter - 3
+            start = clamp(first)
+            end = clamp(first + 2)
         case .static:
             start = clamp(parseMonthIndex(tf?.start) ?? currentMonth - 120)
             end = clamp(parseMonthIndex(tf?.end) ?? currentMonth - 1)

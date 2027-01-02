@@ -75,6 +75,37 @@ struct ScheduleUpcomingDatesTests {
         #expect(dates.map(\.yyyymmdd) == [20_260_814])
     }
 
+    /// A date moved back to Friday must not end the list. Expected dates are
+    /// loot-core `get-upcoming-dates`, with each date listed once.
+    @Test(arguments: [
+        // 31 January and 28 February 2026 are Saturdays, 31 May a Sunday.
+        ("monthly", "2026-01-31", "before", "2026-01-01", ["2026-01-30", "2026-02-27", "2026-03-31", "2026-04-30"]),
+        ("monthly", "2026-01-31", "before", "2026-05-01", ["2026-05-29", "2026-06-30", "2026-07-31", "2026-08-31"]),
+        ("monthly", "2026-01-31", "after", "2026-01-01", ["2026-02-02", "2026-03-02", "2026-03-31", "2026-04-30"]),
+        ("weekly", "2026-01-03", "before", "2026-01-01", ["2026-01-02", "2026-01-09", "2026-01-16", "2026-01-23"]),
+        ("weekly", "2026-01-04", "before", "2026-01-01", ["2026-01-02", "2026-01-09", "2026-01-16", "2026-01-23"]),
+        ("daily", "2026-01-01", "before", "2026-01-01", ["2026-01-01", "2026-01-02", "2026-01-05", "2026-01-06"]),
+        ("daily", "2026-01-01", "after", "2026-01-01", ["2026-01-01", "2026-01-02", "2026-01-05", "2026-01-06"]),
+    ])
+    func weekendMovesDoNotEndTheList(frequency: String, start: String, mode: String, from: String, expected: [String]) throws {
+        let moved = config(["frequency": frequency, "start": start, "skipWeekend": true, "weekendSolveMode": mode])
+        let dates = try ScheduleRecurrence.upcomingDates(for: moved, count: 4, from: #require(DayDate(iso: from)))
+        #expect(dates.map(\.iso) == expected)
+    }
+
+    @Test(arguments: [
+        (["endMode": "after_n_occurrences", "endOccurrences": 3] as [String: any Sendable], ["2026-01-30", "2026-02-27", "2026-03-31"]),
+        (["endMode": "on_date", "endDate": "2026-02-28"], ["2026-01-30", "2026-02-27"]),
+    ])
+    func weekendMovedListStopsAtTheEnd(end: [String: any Sendable], expected: [String]) throws {
+        var json: [String: Any] = ["start": "2026-01-31", "skipWeekend": true, "weekendSolveMode": "before"]
+        json.merge(end) { _, new in new }
+        let dates = try ScheduleRecurrence.upcomingDates(
+            for: config(json), count: 6, from: #require(DayDate(iso: "2026-01-01"))
+        )
+        #expect(dates.map(\.iso) == expected)
+    }
+
     @Test func multiplePatternsProduceMultipleDatesPerMonth() {
         let dates = ScheduleRecurrence.upcomingDates(
             for: config(["patterns": [

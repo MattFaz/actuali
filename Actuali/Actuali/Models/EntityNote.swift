@@ -49,4 +49,22 @@ struct EntityNote: Equatable {
     static func monthNoteId(_ month: String) -> String {
         "budget-\(month)"
     }
+
+    /// The line a move of budgeted money adds to its month's note, worded like
+    /// upstream `addMovementNotes` (loot-core budget/actions.ts). Not localized:
+    /// Actual writes these words in English whatever its language, and only the
+    /// month's name follows it.
+    static func movementLine(
+        amount: String,
+        from: String,
+        to: String,
+        on day: Date,
+        locale: Locale = .autoupdatingCurrent
+    ) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "MMMM dd"
+        return "- Reassigned \(amount) from \(from) → \(to) on \(formatter.string(from: day))"
+    }
 }

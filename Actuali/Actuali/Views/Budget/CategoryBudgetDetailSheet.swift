@@ -4,8 +4,7 @@ import SwiftUI
 /// a hero card above Budgeted and Spent, then the actions (Budget, Move Money,
 /// Quick Assign), the settings (goal, note, rollover, Include in Spent) and
 /// the month's recent activity. Rename, Hide and Delete sit in the More menu.
-/// On iOS 26 the hero is accent-tinted Liquid Glass, as Actua's is a tinted
-/// container.
+/// The hero is a flat, accent-tinted card, as Actua's is a tinted container.
 struct CategoryBudgetDetailSheet: View {
     @EnvironmentObject var budgetStore: BudgetStore
     @Environment(\.dismiss) private var dismiss
@@ -164,7 +163,7 @@ struct CategoryBudgetDetailSheet: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .heroGlass()
+        .heroCard()
         .animation(AppAnimation.amount, value: live.available)
     }
 

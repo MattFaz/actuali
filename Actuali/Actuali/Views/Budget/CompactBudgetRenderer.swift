@@ -2,16 +2,18 @@ import Combine
 import SwiftUI
 
 /// The summary and every group header are rounded cards. Where a pinned header
-/// docks against the summary, the edge they share goes square so the two read
-/// as one card (the summary draws the single divider between them).
+/// docks against the summary, the edge they share goes square so no gap shows
+/// between them (the summary draws the single divider there).
 enum CompactBudgetCard {
     static let cornerRadius: CGFloat = 12
     static let morph = Animation.easeOut(duration: 0.15)
-    /// The screen behind the cards: white in light mode, black in dark.
-    static let backdrop = UIColor.systemBackground
-    /// The backdrop is white, not grouped grey, so the standard secondary
-    /// fill is enough to show the card corners.
-    static let fill = UIColor.secondarySystemBackground
+    /// The summary's fill before iOS 26, and the category rows' on every
+    /// version: white on the gray page in light mode.
+    static let fill = UIColor.secondarySystemGroupedBackground
+    /// The group headers' fill before iOS 26: the page's own gray, which sets
+    /// them apart from the rows they pin over. Docked too: in the summary's
+    /// white, a header would blend into the rows scrolling under it.
+    static let headerFill = UIColor.systemGroupedBackground
 
     static func shape(topSquare: Bool = false, bottomSquare: Bool = false) -> UnevenRoundedRectangle {
         let top = topSquare ? 0 : cornerRadius
@@ -323,7 +325,7 @@ struct CompactBudgetGroupHeader: View {
             .foregroundStyle(.primary)
             .glassSurface(
                 in: CompactBudgetCard.shape(topSquare: isConnectedToSummary),
-                fill: Color(CompactBudgetCard.fill)
+                fill: Color(CompactBudgetCard.headerFill)
             )
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
@@ -437,6 +439,23 @@ struct CompactBudgetGroupHeader: View {
     }
 }
 
+private extension View {
+    /// A category row's margins and fill. They go inside its menu's view, so
+    /// that the whole row opens the menu and lifts, not only what is drawn in
+    /// it. Before iOS 26 the List's cell does that.
+    @ViewBuilder
+    func compactRowSurface() -> some View {
+        if LiquidGlass.isAvailable {
+            padding(.horizontal, 16)
+                .background(Color(CompactBudgetCard.fill))
+                .contentShape(Rectangle())
+        } else {
+            listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .listRowBackground(Color(CompactBudgetCard.fill))
+        }
+    }
+}
+
 struct CompactCategoryBudgetRow: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -473,10 +492,9 @@ struct CompactCategoryBudgetRow: View {
         }
         .padding(.vertical, CompactBudgetTableLayout.categoryRowVerticalPadding)
         .frame(minHeight: CompactBudgetTableLayout.categoryRowMinimumHeight)
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        .listRowBackground(Color(.systemBackground))
         .accessibilityIdentifier("compactBudgetCategory.\(category.categoryId)")
         .opacity(isDimmed ? 0.5 : 1)
+        .compactRowSurface()
         .modifier(CategoryRowContextMenu(
             category: category,
             isHidden: isHidden,
@@ -594,7 +612,7 @@ struct CompactCategoryBudgetRow: View {
         } label: {
             HStack(spacing: 6) {
                 if showsStatusDots {
-                    CompactCategoryStatusDot(state: category.statusState)
+                    CompactCategoryStatusDot(state: displayStatusState)
                 }
                 CategoryIcon(id: category.categoryId, compact: true)
                 Text(category.categoryName)
@@ -626,6 +644,10 @@ struct CompactCategoryBudgetRow: View {
         budgetStore.categoryBalanceColor(for: category)
     }
 
+    private var displayStatusState: CategoryProgressState {
+        category.statusState(hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+    }
+
     private var monthTransactionsLabel: String {
         CompactBudgetAccessibility.monthTransactions(
             category: category.categoryName,
@@ -649,7 +671,7 @@ struct CompactCategoryBudgetRow: View {
     private var detailAccessibilityLabel: String {
         CompactBudgetAccessibility.details(
             category: category.categoryName,
-            status: showsStatusDots ? category.statusState.statusText(locale: locale, bundle: .main) : nil,
+            status: showsStatusDots ? displayStatusState.statusText(locale: locale, bundle: .main) : nil,
             locale: locale,
             bundle: .main
         )
@@ -657,7 +679,7 @@ struct CompactCategoryBudgetRow: View {
 
     private var balanceActionLabel: String {
         let tone = CompactBalanceTone(
-            amount: category.available,
+            amount: category.displayedAvailable(hidingDecimalPlaces: budgetStore.hideDecimalPlaces),
             isMasked: budgetStore.hideBalances
         )
         return CompactBudgetAccessibility.balanceAction(
@@ -724,7 +746,7 @@ struct CompactIncomeGroupHeader: View {
             .foregroundStyle(.primary)
             .glassSurface(
                 in: CompactBudgetCard.shape(topSquare: isConnectedToSummary),
-                fill: Color(CompactBudgetCard.fill)
+                fill: Color(CompactBudgetCard.headerFill)
             )
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
@@ -900,10 +922,9 @@ struct CompactIncomeCategoryRow: View {
         }
         .padding(.vertical, CompactBudgetTableLayout.categoryRowVerticalPadding)
         .frame(minHeight: CompactBudgetTableLayout.categoryRowMinimumHeight)
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        .listRowBackground(Color(.systemBackground))
         .accessibilityIdentifier("compactIncomeCategory.\(income.categoryId)")
         .opacity(isDimmed ? 0.5 : 1)
+        .compactRowSurface()
         .contextMenu {
             PickCategoryIconButton(id: income.categoryId)
             if let onSetHidden {

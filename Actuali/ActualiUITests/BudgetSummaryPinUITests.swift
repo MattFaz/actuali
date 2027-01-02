@@ -1,9 +1,10 @@
 import XCTest
 
 /// The Budget summary bar is pinned outside the scrolling table (GH #155), so
-/// it can't move with the table. Any navigation bar that resizes with the
-/// scroll — a large title stretching on overscroll, or collapsing on scroll-up
-/// — therefore slides over it (GH #253). Assert the bar stays a fixed height.
+/// it only moves when the header folds up. Any navigation bar that resizes with
+/// the scroll — a large title stretching on overscroll, or collapsing on
+/// scroll-up — therefore slides over it (GH #253). Assert the bar stays a fixed
+/// height.
 final class BudgetSummaryPinUITests: XCTestCase {
     @MainActor
     func testUncategorizedBarOffersGroceriesForWholeFoods() {
@@ -53,6 +54,407 @@ final class BudgetSummaryPinUITests: XCTestCase {
         app.swipeDown()
         XCTAssertEqual(navBar.frame.height, restingHeight, accuracy: 1,
                        "pulling to refresh must not stretch the bar over the summary")
+    }
+
+    /// Clean's header folds up with the scroll, down to Spent and To Budget.
+    ///
+    /// What folded away is checked by where it is: XCTest still finds a SwiftUI
+    /// view that is hidden from accessibility, and calls one in sight not
+    /// hittable once rows are scrolled under it.
+    @MainActor
+    func testCleanHeaderFoldsUpWhileScrolling() {
+        let app = launchCleanWithUncategorized()
+        let filters = app.buttons["budgetFilter-all"]
+        let uncategorized = app.buttons["budgetUncategorized"]
+        let summary = app.descendants(matching: .any)["budget.topBox"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+        let top = app.navigationBars.firstMatch.frame.maxY
+
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the filters should fold away")
+        XCTAssertLessThanOrEqual(uncategorized.frame.maxY, top + 1, "the uncategorized row should fold away")
+        XCTAssertLessThan(summary.staticTexts["Income"].frame.minY, top, "the top row should fold away")
+        XCTAssertGreaterThan(summary.staticTexts["Spent"].frame.minY, top, "Spent should stay in sight")
+
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "the header should open again at the top"
+        )
+        XCTAssertTrue(filters.isHittable)
+        XCTAssertTrue(uncategorized.isHittable)
+
+        // Let go part way, it opens again rather than staying half folded.
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: start.withOffset(CGVector(dx: 0, dy: -50)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "the header should not stay half folded"
+        )
+    }
+
+    /// Compact's folds up to its summary, which is a single row and stays.
+    @MainActor
+    func testCompactHeaderFoldsUpWhileScrolling() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("Compact's header only folds on iOS 26 and later")
+        }
+        let app = launchWithUncategorized(style: "compact")
+        let filters = app.buttons["budgetFilter-all"]
+        let uncategorized = app.buttons["budgetUncategorized"]
+        let summary = app.descendants(matching: .any)["compactBudgetOverview"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+        let top = app.navigationBars.firstMatch.frame.maxY
+
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the filters should fold away")
+        XCTAssertLessThanOrEqual(uncategorized.frame.maxY, top + 1, "the uncategorized row should fold away")
+        XCTAssertGreaterThanOrEqual(summary.frame.minY, top - 1, "the summary should stay in sight")
+        XCTAssertLessThan(summary.frame.minY, open, "the summary should move up into their room")
+
+        // Reordering keeps the header here, so it has to open for it.
+        openBudgetMoreMenu(in: app)
+        app.buttons["Reorder"].tap()
+        XCTAssertTrue(app.buttons["Reorder Groceries"].waitForExistence(timeout: 5))
+        XCTAssertEqual(uncategorized.frame.minY, open, accuracy: 1, "the header should be open while reordering")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Reorder Groceries"].waitForNonExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "it should still fold after reordering")
+
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "the header should open again at the top"
+        )
+        XCTAssertTrue(filters.isHittable)
+        XCTAssertTrue(uncategorized.isHittable)
+
+        // Let go part way, it opens again rather than staying half folded.
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: start.withOffset(CGVector(dx: 0, dy: -40)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "the header should not stay half folded"
+        )
+    }
+
+    /// A screen opened from the header covers the table for a while, and
+    /// reordering puts another list in its place, without the header.
+    @MainActor
+    func testCleanHeaderStillFoldsOnceTheTableIsBack() {
+        let app = launchCleanWithUncategorized()
+        let filters = app.buttons["budgetFilter-all"]
+        let uncategorized = app.buttons["budgetUncategorized"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+        let month = app.buttons["budget.monthStepper"]
+        let shownMonth = month.label
+
+        uncategorized.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(filters.waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "it should fold after a visit to another screen")
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(filters.waitForExistence(timeout: 5))
+
+        let firstGroup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Essentials, ")).firstMatch
+        for start in ["the top", "part way down"] {
+            openBudgetMoreMenu(in: app)
+            app.buttons["Reorder"].tap()
+            let handle = app.buttons["Reorder Groceries"]
+            XCTAssertTrue(handle.waitForExistence(timeout: 5))
+            XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the header should be out of the way while reordering")
+            XCTAssertLessThan(handle.frame.minY, open + 44, "the list should have the header's room")
+            XCTAssertFalse(month.exists, "the order is the same in every month")
+            XCTAssertTrue(app.navigationBars.staticTexts["Reorder"].exists, "a title should stand in for the month")
+            // From the names: a drag from the handles would lift a row.
+            let name = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+            name.press(forDuration: 0.05, thenDragTo: name.withOffset(CGVector(dx: -200, dy: 0)))
+            app.buttons["Done"].tap()
+            XCTAssertTrue(month.waitForExistence(timeout: 5), "the month should be back")
+            XCTAssertEqual(month.label, shownMonth, "a swipe shouldn't change a month that isn't shown")
+            XCTAssertTrue(
+                uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+                "the header should be back, and open"
+            )
+            XCTAssertTrue(firstGroup.isHittable, "the group at the top should be the first again")
+            app.swipeUp()
+            XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "it should fold after reordering from \(start)")
+            XCTAssertLessThan(uncategorized.frame.minY, open - 44)
+            app.swipeUp()
+            app.swipeUp()
+        }
+    }
+
+    /// What is left is too short to scroll that far, so the header can't stay
+    /// folded.
+    @MainActor
+    func testCollapsingTheGroupsOpensAFoldedHeader() {
+        let app = launchCleanWithUncategorized(keepsGroupsExpanded: false)
+        let filters = app.buttons["budgetFilter-all"]
+        let uncategorized = app.buttons["budgetUncategorized"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+        // The app remembers them, also for the tests after this one.
+        func expandAll() {
+            openBudgetMoreMenu(in: app, submenu: "View")
+            app.buttons["Expand All Groups"].tap()
+        }
+        if !app.buttons["Details for Groceries"].exists {
+            expandAll()
+            XCTAssertTrue(app.buttons["Details for Groceries"].waitForExistence(timeout: 5))
+        }
+        app.swipeUp()
+        XCTAssertTrue(filters.waitForNonExistence(timeout: 5), "the header should be folded first")
+
+        openBudgetMoreMenu(in: app, submenu: "View")
+        app.buttons["Collapse All Groups"].tap()
+
+        XCTAssertTrue(uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5), "the header should open again")
+        XCTAssertTrue(filters.isHittable)
+        expandAll()
+    }
+
+    /// A filter in use decides what the table shows, so it doesn't fold away.
+    @MainActor
+    func testCleanHeaderKeepsAFilterInUse() {
+        let app = launchCleanWithUncategorized()
+        let uncategorized = app.buttons["budgetUncategorized"]
+        XCTAssertTrue(uncategorized.waitForExistence(timeout: 15))
+        let open = uncategorized.frame.minY
+
+        let strip = app.scrollViews.firstMatch
+        strip.swipeLeft()
+        tapBudgetFilter(app, "onTrack")
+        app.swipeUp()
+        XCTAssertLessThan(uncategorized.frame.minY, open - 30, "the rest should still fold away")
+        // On to the last groups, whose names then are out of sight at the top.
+        app.swipeUp()
+        app.swipeUp()
+        // By position: XCTest takes the row scrolled under the strip for the
+        // one that would get the tap.
+        strip.swipeRight()
+        strip.swipeRight()
+        app.buttons["budgetFilter-all"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        XCTAssertTrue(
+            uncategorized.wait(for: \.frame.minY, toEqual: open, timeout: 5),
+            "clearing the filter should open the header"
+        )
+        XCTAssertTrue(uncategorized.isHittable)
+        let firstGroup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Essentials, ")).firstMatch
+        XCTAssertTrue(firstGroup.isHittable, "the group at the top should be the first again")
+    }
+
+    @MainActor
+    private func launchCleanWithUncategorized(keepsGroupsExpanded: Bool = true) -> XCUIApplication {
+        launchWithUncategorized(style: "clean", keepsGroupsExpanded: keepsGroupsExpanded)
+    }
+
+    @MainActor
+    private func launchWithUncategorized(style: String, keepsGroupsExpanded: Bool = true) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-seedUncategorized", "-initialTab", "1",
+            "-budgetDisplayStyle", style,
+            "-showBudgetCheckInStrip", "YES",
+            "-showCleanBudgetOverview", "YES",
+            "-showCompactBudgetOverview", "YES",
+        ] + (keepsGroupsExpanded ? ["-collapsedBudgetGroups", ""] : [])
+        app.launch()
+        return app
+    }
+
+    /// The rows showed through the pinned group name (GH #1040).
+    @MainActor
+    func testCleanHeaderHidesTheRowsUnderIt() throws {
+        if #available(iOS 26, *) {
+            throw XCTSkip("Clean only pins a group name before iOS 26")
+        }
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-initialTab", "1", "-budgetDisplayStyle", "clean",
+            "-collapsedBudgetGroups", "",
+        ]
+        app.launch()
+
+        let groupName = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Essentials, '")).firstMatch
+        XCTAssertTrue(groupName.waitForExistence(timeout: 10))
+        let row = app.buttons["Details for Internet"].firstMatch
+        let rowY = row.frame.minY
+
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        // Past where the header folds: until then no row goes under it.
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+        // A few stops, so that names and amounts pass under the strip and not
+        // only the space between them.
+        for stop in 1...4 {
+            start.press(
+                forDuration: 0.05,
+                thenDragTo: start.withOffset(CGVector(dx: 0, dy: -30)),
+                withVelocity: .slow,
+                thenHoldForDuration: 0.3
+            )
+            XCTAssertLessThanOrEqual(try colorSpread(alongBottomOf: groupName), 2, "rows show through the header at stop \(stop)")
+        }
+        XCTAssertLessThan(row.frame.minY, rowY - 30, "the category rows should scroll")
+    }
+
+    /// Under the glass summary a pinned group name is bare text over the rows that
+    /// pass (GH #1040), so it goes along with its own. They fade out behind the
+    /// summary rather than come back between it and the month.
+    @MainActor
+    func testCleanRowsAndTheirGroupNameGoUnderTheSummary() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("the summary is glass on iOS 26 and later")
+        }
+        let app = launchCleanWithUncategorized()
+        let summary = app.descendants(matching: .any)["budget.topBox"]
+        let groupName = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Essentials, '")).firstMatch
+        XCTAssertTrue(groupName.waitForExistence(timeout: 15))
+        let row = app.buttons["Details for Utilities"].firstMatch
+        let toRow = row.frame.minY - groupName.frame.minY
+        let month = app.navigationBars.firstMatch
+
+        // Past where the header folds: until then no row goes under it.
+        drag(app, by: -240)
+        XCTAssertEqual(row.frame.minY - groupName.frame.minY, toRow, accuracy: 1, "the name should stay with its rows")
+        XCTAssertLessThan(groupName.frame.minY, summary.frame.maxY, "the name should go under the summary")
+        // A few stops, so that names and amounts pass and not only the space
+        // between them.
+        for stop in 1...4 {
+            drag(app, by: -20)
+            XCTAssertLessThanOrEqual(try colorSpread(below: month, in: app), 90, "rows come back above the summary at stop \(stop)")
+        }
+
+        // A tap on the summary is not for the row right behind it: beside the
+        // amounts, where only the glass is, and where it works in the open.
+        let edit = app.buttons["Edit budgeted amount for Utilities"]
+        func tapEdit() {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: edit.frame.maxX - 6, dy: edit.frame.midY))
+                .tap()
+        }
+        XCTAssertGreaterThan(edit.frame.maxX - 6, summary.staticTexts["Spent"].frame.maxX)
+        drag(app, by: summary.frame.midY - edit.frame.midY)
+        XCTAssertEqual(edit.frame.midY, summary.frame.midY, accuracy: 15, "the row should be behind the summary")
+        tapEdit()
+        XCTAssertFalse(app.textFields.firstMatch.waitForExistence(timeout: 2), "the tap went through the glass")
+        drag(app, by: 120)
+        tapEdit()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5), "the same tap should work in the open")
+    }
+
+    /// Scrolls the table and lets go at rest.
+    @MainActor
+    private func drag(_ app: XCUIApplication, by distance: CGFloat) {
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        // The first 10 pt go to recognizing it.
+        start.press(
+            forDuration: 0.05,
+            thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance + (distance < 0 ? -10 : 10))),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+    }
+
+    /// iOS drew a line under the month when Compact's filters were right below it.
+    @MainActor
+    func testCompactHasNoLineAboveTheFilters() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("only iOS 26 and later draw a scroll edge effect")
+        }
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-loadDemoData", "-initialTab", "1", "-budgetDisplayStyle", "compact",
+            "-showBudgetCheckInStrip", "YES",
+        ]
+        app.launch()
+        XCTAssertTrue(app.buttons["budgetFilter-all"].waitForExistence(timeout: 15))
+        XCTAssertLessThanOrEqual(try colorSpread(besideBottomOf: app.navigationBars.firstMatch, in: app), 2)
+
+        openBudgetMoreMenu(in: app)
+        app.buttons["Reorder"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(try colorSpread(besideBottomOf: app.navigationBars.firstMatch, in: app), 2, "in Reorder")
+    }
+
+    /// The color spread in the left margin around the bottom of a bar, clear of
+    /// its buttons and of what is under it.
+    @MainActor
+    private func colorSpread(besideBottomOf bar: XCUIElement, in app: XCUIApplication) throws -> Int {
+        let bottom = bar.frame.maxY
+        let image = try XCTUnwrap(app.screenshot().image.cgImage)
+        let scale = CGFloat(image.width) / app.frame.width
+        return try colorSpread(in: XCTUnwrap(image.cropping(to: CGRect(
+            x: 0,
+            y: (bottom - 4) * scale,
+            width: 8 * scale,
+            height: 8 * scale
+        ))))
+    }
+
+    /// The color spread along the bottom of a group's header, below its text.
+    @MainActor
+    private func colorSpread(alongBottomOf header: XCUIElement) throws -> Int {
+        let image = try XCTUnwrap(header.screenshot().image.cgImage)
+        return try colorSpread(in: XCTUnwrap(image.cropping(to: CGRect(
+            x: 0,
+            y: image.height * 7 / 8,
+            width: image.width,
+            height: image.height / 10
+        ))))
+    }
+
+    /// The color spread in the gap right below a bar.
+    @MainActor
+    private func colorSpread(below bar: XCUIElement, in app: XCUIApplication) throws -> Int {
+        let image = try XCTUnwrap(app.screenshot().image.cgImage)
+        let scale = CGFloat(image.width) / app.frame.width
+        return try colorSpread(in: XCTUnwrap(image.cropping(to: CGRect(
+            x: 0,
+            y: (bar.frame.maxY + 1) * scale,
+            width: app.frame.width * scale,
+            height: 5 * scale
+        ))))
+    }
+
+    /// How far apart the darkest and lightest pixels are, 0 to 255.
+    private func colorSpread(in crop: CGImage) throws -> Int {
+        var gray = [UInt8](repeating: 0, count: crop.width * crop.height)
+        let context = try XCTUnwrap(CGContext(
+            data: &gray,
+            width: crop.width,
+            height: crop.height,
+            bitsPerComponent: 8,
+            bytesPerRow: crop.width,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ))
+        context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+        return try Int(XCTUnwrap(gray.max())) - Int(XCTUnwrap(gray.min()))
     }
 
     @MainActor

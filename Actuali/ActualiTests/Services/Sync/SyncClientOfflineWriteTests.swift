@@ -868,6 +868,30 @@ struct SyncClientOfflineWriteTests {
         #expect(state.messageCount == 0)
     }
 
+    /// Issue #1071: the rule must read the group from the database, and "is not
+    /// Savings" must leave a Savings account alone.
+    @Test func accountGroupRuleReadsTheAccountsGroupFromTheDatabase() async throws {
+        let (database, path) = try await makeDatabase()
+        defer { cleanup(path) }
+        try await database.dbQueueForTesting.write { db in
+            if try !db.columns(in: "accounts").contains(where: { $0.name == "account_group_id" }) {
+                try db.execute(sql: "ALTER TABLE accounts ADD COLUMN account_group_id TEXT")
+            }
+            try db.execute(sql: "UPDATE accounts SET account_group_id = 'grp-savings' WHERE id = 'acct-1'")
+            try db.execute(sql: "INSERT INTO rules (id, conditions_op, conditions, actions) VALUES ('rule-1', 'and', '[{\"op\":\"isNot\",\"field\":\"account_group\",\"value\":\"grp-savings\"}]', '[{\"op\":\"set\",\"field\":\"category\",\"value\":\"cat-food\"}]')")
+        }
+        let syncClient = try await makeSyncClient(database: database)
+        let rules = try await syncClient.prepareRules()
+        var ungrouped = transaction(id: "tx-ungrouped")
+        ungrouped.accountId = "acct-2"
+
+        let grouped = try await syncClient.prepareBankSyncTransaction(transaction(id: "tx-grouped"), prepared: rules)
+        let other = try await syncClient.prepareBankSyncTransaction(ungrouped, prepared: rules)
+
+        #expect(grouped?.transaction.categoryId == "cat-1")
+        #expect(other?.transaction.categoryId == "cat-food")
+    }
+
     @Test func bankSyncMaterializationRejectsStalePreparedRulesBeforeWriting() async throws {
         let (database, path) = try await makeDatabase()
         defer { cleanup(path) }

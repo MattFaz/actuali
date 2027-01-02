@@ -1172,7 +1172,7 @@ struct SignatureParts {
     /// is always stated as a figure, never by colour alone (6.5).
     private func categoryRow(_ category: WidgetCategoryBalance) -> some View {
         let parts = category.signatureMarkerAndName
-        let over = !hidden && category.isOverspent
+        let over = category.showsOverspentWarning(balancesHidden: hidden)
         let amount = over
             ? String(format: String(localized: "%@ over", locale: locale), money.amount(-category.available))
             : String(format: String(localized: "%@ left", locale: locale), money.amount(category.available))

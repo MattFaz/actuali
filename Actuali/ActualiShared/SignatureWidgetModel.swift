@@ -248,10 +248,12 @@ struct SignatureFigures: Equatable {
 
     // MARK: - Budget
 
-    /// Categories over budget, worst first. Empty when hidden: available
-    /// keeps its raw cents under the mask, and the count would reveal which.
+    /// Categories shown as over budget at the amount's display precision,
+    /// worst first. Empty when hidden so the count can't reveal their balances.
     var overBudget: [WidgetCategoryBalance] {
-        balancesHidden ? [] : categories.filter(\.isOverspent).sorted { $0.available < $1.available }
+        balancesHidden ? [] : categories.filter {
+            $0.showsOverspentWarning(balancesHidden: false)
+        }.sorted { $0.available < $1.available }
     }
 
     /// Spending against the month's budget for the spending bar, capped at
@@ -272,7 +274,7 @@ struct SignatureFigures: Equatable {
     /// when hidden, so the fill can't leak the ratio.
     func barFraction(of category: WidgetCategoryBalance) -> Double {
         guard !balancesHidden else { return 0 }
-        if category.isOverspent {
+        if category.showsOverspentWarning(balancesHidden: false) {
             return 1
         }
         guard let budgeted = category.budgeted, budgeted > 0 else { return 0 }
@@ -292,13 +294,6 @@ struct SignatureMoney {
     /// BudgetStore.hiddenBalanceText, the mask every shipped widget shows.
     static let mask = "\u{2022}\u{2022}\u{2022}\u{2022}"
 
-    /// Rounds half-up (away from zero) to whole currency units, still in
-    /// cents. Display only; nothing feeds this back into a calculation.
-    static func roundedToWholeUnits(_ cents: Int) -> Int {
-        let units = (abs(cents) + 50) / 100
-        return (cents < 0 ? -units : units) * 100
-    }
-
     /// Heroes, rows and panels: with cents, unless the budget hides them.
     func amount(_ cents: Int) -> String {
         format.hideDecimalPlaces ? wholeUnits(cents) : string(cents, wholeUnits: false)
@@ -306,7 +301,7 @@ struct SignatureMoney {
 
     /// Small tiles and the Small Net Worth hero (the standard's 4.4).
     func wholeUnits(_ cents: Int) -> String {
-        string(Self.roundedToWholeUnits(cents), wholeUnits: true)
+        string(cents, wholeUnits: true)
     }
 
     /// Whole units without the currency symbol, the last step before an
@@ -316,7 +311,7 @@ struct SignatureMoney {
     func bareWholeUnits(_ cents: Int) -> String {
         guard !hidden else { return Self.mask }
         return CurrencyAmountFormat.string(
-            cents: Self.roundedToWholeUnits(cents), currencyCode: "", narrowSymbol: false, wholeUnits: true,
+            cents: cents, currencyCode: "", narrowSymbol: false, wholeUnits: true,
             numberFormat: ActualNumberFormat(rawValue: format.numberFormat) ?? .commaDot, locale: locale
         )
     }

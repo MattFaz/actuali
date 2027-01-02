@@ -308,4 +308,45 @@ struct BudgetDatabaseReportsFetchTests {
         }
         #expect(try await db.fetchFirstDayOfWeekIdx() == 0)
     }
+
+    /// Upstream split-parent-note-filter.test.ts (#9836): a split's money is on
+    /// its lines, so a note on the parent has to count for them.
+    @Test(arguments: [
+        ([("contains", "#test-tag")], -105_000),
+        ([("hasTags", "#test-tag")], -105_000),
+        ([("hasAnyTag", "#test-tag")], -105_000),
+        ([("hasNoneOfTags", "#test-tag")], -14073),
+        ([("is", "#test-tag")], -105_000),
+        ([("is", "mine")], -4073),
+        ([("matches", "^kro")], -14073),
+        ([("contains", "kro"), ("doesNotContain", "mine")], -10000),
+        // A missing note is empty text to a pattern, on the line and on its
+        // parent, but an unsplit row has no parent to match on.
+        ([("matches", "^(mine)?$")], -114_073),
+        // Upstream checks the parent for the ops above only.
+        ([("isNot", "#test-tag")], -114_073),
+    ] as [([(String, String)], Int)])
+    func splitLinesMatchTheirParentsNote(conditions: [(String, String)], total: Int) async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+
+        try await db.dbQueueForTesting.write { conn in
+            try conn.execute(sql: """
+                INSERT INTO transactions (id, acct, amount, date, notes, isParent, isChild, parent_id) VALUES
+                    ('n1', 'acc',   -5000, 20260105, '#test-tag', 0, 0, NULL),
+                    ('p1', 'acc', -100000, 20260105, '#test-tag', 1, 0, NULL),
+                    ('c1', 'acc',  -75000, 20260105, NULL,        0, 1, 'p1'),
+                    ('c2', 'acc',  -25000, 20260105, NULL,        0, 1, 'p1'),
+                    ('p2', 'acc',  -14073, 20260106, 'kro',       1, 0, NULL),
+                    ('c3', 'acc',   -4073, 20260106, 'mine',      0, 1, 'p2'),
+                    ('c4', 'acc',  -10000, 20260106, NULL,        0, 1, 'p2');
+            """)
+        }
+
+        let filters = conditions.map { WidgetRuleCondition.makeMock(op: $0.0, field: "notes", stringValue: $0.1) }
+        let matched = try await db.fetchTransactionsForReports()
+            .filter { ConditionsFilter.matches(transaction: $0, conditions: filters, op: "and") }
+
+        #expect(matched.reduce(0) { $0 + $1.amount } == total)
+    }
 }

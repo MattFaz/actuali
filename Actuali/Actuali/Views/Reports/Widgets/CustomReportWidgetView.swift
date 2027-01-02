@@ -265,8 +265,7 @@ struct CustomReportWidgetView: View {
             content
         }
         .padding()
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .card()
     }
 
     @ViewBuilder

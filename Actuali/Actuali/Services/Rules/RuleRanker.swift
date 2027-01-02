@@ -14,7 +14,7 @@ enum RuleRanker {
         "isapprox": 5, "isbetween": 5,
         "gt": 1, "gte": 1, "lt": 1, "lte": 1,
         "contains": 0, "doesNotContain": 0, "matches": 0,
-        "hasTags": 0, "hasAnyTag": 0,
+        "hasTags": 0, "hasAnyTag": 0, "hasNoneOfTags": 0,
         "onBudget": 0, "offBudget": 0,
     ]
 

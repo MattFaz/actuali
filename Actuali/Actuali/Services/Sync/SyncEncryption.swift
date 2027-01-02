@@ -46,9 +46,9 @@ enum SyncEncryption {
         }
     }
 
-    /// Derive encryption key from password using PBKDF2-SHA512
-    /// Matches Actual's key derivation (10,000 iterations)
-    static func deriveKey(password: String, salt: Data) -> SymmetricKey {
+    /// Derive encryption key from password using PBKDF2-SHA512, matching Actual.
+    /// The iteration count is stored with each key (see `KeyDerivation`).
+    static func deriveKey(password: String, salt: Data, iterations: Int) -> SymmetricKey {
         var derivedKey = [UInt8](repeating: 0, count: 32)
         let passwordData = password.data(using: .utf8)!
 
@@ -61,7 +61,7 @@ enum SyncEncryption {
                     saltBytes.baseAddress?.assumingMemoryBound(to: UInt8.self),
                     salt.count,
                     CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA512),
-                    10000, // iterations - matches Actual
+                    UInt32(iterations),
                     &derivedKey,
                     32
                 )

@@ -34,6 +34,19 @@ struct BudgetStoreOverspentBadgeTests {
         #expect(store.overspentBadgeCount == 2)
     }
 
+    @Test func badgeSkipsCategoriesThatRoundToZeroWithDecimalsHidden() {
+        let store = BudgetStore.previewInstance()
+        let hidden = store.hideDecimalPlaces
+        defer { store.hideDecimalPlaces = hidden }
+        store.showOverspentBadge = true
+        store.currentBudgetMonth = makeMonth(availables: [-100, -50, -47])
+
+        store.hideDecimalPlaces = false
+        #expect(store.overspentBadgeCount == 3)
+        store.hideDecimalPlaces = true
+        #expect(store.overspentBadgeCount == 2)
+    }
+
     @Test func badgeIsZeroWhenDisabled() {
         let store = BudgetStore.previewInstance()
         store.showOverspentBadge = false

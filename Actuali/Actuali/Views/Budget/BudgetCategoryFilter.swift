@@ -11,18 +11,20 @@ enum BudgetCategoryFilter: String, CaseIterable, Identifiable {
         self
     }
 
-    func includes(_ category: CategoryBudget) -> Bool {
-        switch self {
+    /// Matches at the displayed precision, so a filter agrees with the rows it lists.
+    func includes(_ category: CategoryBudget, hidingDecimalPlaces: Bool = false) -> Bool {
+        let state = category.progressState(hidingDecimalPlaces: hidingDecimalPlaces)
+        return switch self {
         case .all:
             true
         case .overspent:
-            category.progressState == .overspent
+            state == .overspent
         case .unassigned:
-            category.progressState == .unassigned
+            state == .unassigned
         case .approachingLimit:
-            category.isApproachingLimit
+            state == .spending && category.isApproachingLimit
         case .onTrack:
-            category.progressState == .funded || category.progressState == .spending
+            state == .funded || state == .spending
         }
     }
 }

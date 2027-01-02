@@ -53,7 +53,9 @@ enum TopBoxLayout {
 }
 
 struct BudgetView: View {
-    nonisolated static let uncategorizedFill = UIColor.systemBackground
+    /// The banner is a card on the grouped page, so it takes the card fill: in
+    /// dark mode a plain background would vanish into the page.
+    nonisolated static let uncategorizedFill = UIColor.secondarySystemGroupedBackground
     nonisolated static let incomeGroupCollapseID = "__income_group__"
 
     /// IDs controlled by Expand/Collapse All for the budget currently shown.
@@ -82,6 +84,8 @@ struct BudgetView: View {
     /// Reorder mode: every category and group shows a drag handle and can be
     /// dragged within or between groups, in either table style.
     @State private var isReordering = false
+    /// How far the header has folded up under the scroll.
+    @State private var collapse = HeaderCollapse()
     @State private var transferContext: BudgetTransferContext?
     @State private var transactionsDestination: CategoryTransactionsDestination?
     @State private var newBudgetItem: NewBudgetItem?
@@ -158,12 +162,18 @@ struct BudgetView: View {
         budgetStore.budgetDisplayStyle == .compact
     }
 
+    /// The order is the same in every month, so while reordering Clean has a
+    /// title in the month's place, and leaves out the header about it.
+    private var showsMonth: Bool {
+        isCompact || !isReordering
+    }
+
     /// Shape for the "N uncategorized" link's background, matching the shape
     /// used elsewhere for each display style. The compact style keeps sharp
     /// corners since its rows sit edge-to-edge with no rounding.
     private var uncategorizedShape: AnyShape {
         switch budgetStore.budgetDisplayStyle {
-        case .clean: AnyShape(RoundedRectangle(cornerRadius: 24))
+        case .clean: AnyShape(RoundedRectangle.card)
         case .compact: AnyShape(Rectangle())
         }
     }
@@ -180,8 +190,12 @@ struct BudgetView: View {
                         systemImage: "chart.pie",
                         description: Text(ReportStrings.text("Go to More → Connection & Data to connect to your Actual Budget server", locale: locale, bundle: .main))
                     )
+                } else {
+                    // Something for the page's gray to fill while it loads.
+                    Color.clear
                 }
             }
+            .background(Color(.systemGroupedBackground))
             .quickAddButton()
             // Keep the toolbar a fixed height above the pinned summary.
             .navigationBarTitleDisplayMode(.inline)
@@ -330,14 +344,14 @@ struct BudgetView: View {
         let message: String
     }
 
-    /// One group's rows, extracted from the `List` so the body stays within
+    /// One group's rows, extracted from the table so the body stays within
     /// the compiler's type-check budget.
     @ViewBuilder
     private func groupSection(_ group: CategoryGroupSection) -> some View {
         let isCollapsed = collapsedGroups.contains(group.id)
         compactSection(id: group.id, hidesHeader: group.id == groupedCategories.first?.id, rows: {
             if !isCollapsed {
-                ForEach(group.categories) { row in
+                compactRows(group.categories, hasStatusDots: budgetStore.showCategoryStatusDots) { row in
                     let category = budgetStore.categoryForProgress(row)
                     CompactCategoryBudgetRow(
                         category: category,
@@ -409,32 +423,42 @@ struct BudgetView: View {
         @ViewBuilder rowHeader: () -> some View
     ) -> some View {
         if LiquidGlass.isAvailable {
-            Section {
-                if !hidesHeader {
-                    rowHeader()
-                        .modifier(tracksScrolledPast(id))
-                        // As a row it gets the List's default insets, which a
-                        // section header is exempt from.
-                        .listRowInsets(EdgeInsets())
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                }
-                rows()
+            if !hidesHeader {
+                rowHeader()
+                    .modifier(tracksScrolledPast(id))
             }
+            rows()
         } else {
             Section { rows() } header: { pinnedHeader() }
         }
     }
 
+    /// One group's rows, with dividers that start past the status dots. Before
+    /// iOS 26 the List draws them.
+    private func compactRows<Item: Identifiable>(
+        _ items: [Item],
+        hasStatusDots: Bool = false,
+        @ViewBuilder row: @escaping (Item) -> some View
+    ) -> some View {
+        ForEach(items) { item in
+            row(item)
+            if LiquidGlass.isAvailable, item.id != items.last?.id {
+                Divider()
+                    .padding(.leading, hasStatusDots ? 29 : 16)
+                    .padding(.trailing, 16)
+            }
+        }
+    }
+
     /// The income group drawn at the bottom of the table, extracted from the
-    /// `List` so the body stays within the compiler's type-check budget.
+    /// table so the body stays within the compiler's type-check budget.
     @ViewBuilder
     private func incomeSection(_ budget: BudgetMonth) -> some View {
         let isCollapsed = collapsedGroups.contains(Self.incomeGroupCollapseID)
         let categories = displayedIncomeCategories(in: budget)
         compactSection(id: Self.incomeGroupCollapseID, hidesHeader: groupedCategories.isEmpty, rows: {
             if !isCollapsed {
-                ForEach(categories) { income in
+                compactRows(categories) { income in
                     CompactIncomeCategoryRow(
                         income: income,
                         isHidden: income.hidden,
@@ -525,7 +549,13 @@ struct BudgetView: View {
     @ToolbarContentBuilder
     private var budgetToolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            monthStepper
+            if showsMonth {
+                monthStepper
+            } else {
+                Text("Reorder")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+            }
         }
         // Reorder mode replaces the table, so its way out replaces the actions.
         if isReordering {
@@ -787,29 +817,26 @@ struct BudgetView: View {
         }
     }
 
-    /// The pinned summary plus the scrolling budget table, shown once a
-    /// budget month has loaded. Extracted from `body` so the whole screen
-    /// stays within the compiler's type-check budget.
-    private func loadedBudgetContent(_ budget: BudgetMonth) -> some View {
-        let backdrop = Color(isCompact ? CompactBudgetCard.backdrop : .systemGroupedBackground)
-        // The Compact backdrop is white in light mode, so surfaces that sit
-        // directly on it take the card fill to stay visible.
-        let headerFill = Color(isCompact ? CompactBudgetCard.fill : .secondarySystemGroupedBackground)
-        let sectionIDs = tableSectionIDs(budget)
-        // Clean's header is bare text on iOS 26, so it needs the bar's scroll
-        // edge effect behind it: the bar leaves it room and it is drawn there.
-        let headerSitsInBar = !isCompact && LiquidGlass.isAvailable
-        let top = VStack(spacing: 0) {
+    private var backdrop: Color {
+        Color(.systemGroupedBackground)
+    }
+
+    /// The filters, the uncategorized row and the summary, above the table.
+    /// They fold up with `collapse`, except Compact's summary, which is a single
+    /// row already; without one they stay as they are.
+    private func topPanel(_ budget: BudgetMonth, collapse: HeaderCollapse? = nil) -> some View {
+        VStack(spacing: 0) {
             if budgetStore.showBudgetCheckInStrip {
                 BudgetCheckInStrip(
                     budget: budget,
-                    selection: $categoryFilter,
-                    unselectedFill: headerFill
+                    selection: $categoryFilter
                 )
                 // Since GH #546 the strip is the top surface whenever it's
                 // shown, so it carries the standardized top gutter (GH #542).
                 .padding(.top, isCompact ? 0 : TopBoxLayout.verticalContentMargin)
                 .padding(.bottom, 8)
+                // One in use stays: it decides what the table shows.
+                .foldsAway(.filters, in: collapse, isEnabled: categoryFilter == .all)
             }
 
             // The strip filters categories, so it can't express uncategorized
@@ -847,17 +874,18 @@ struct BudgetView: View {
                 .padding(.top, isCompact ? 0 : TopBoxLayout.verticalContentMargin)
                 .padding(.horizontal, isCompact ? 0 : sideMargin)
                 .padding(.bottom, isCompact ? 8 : 0)
+                .foldsAway(.uncategorized, in: collapse)
             }
 
-            // Keep the summary above the List so it stays pinned while the
-            // table scrolls (GH #155).
+            // Keep the summary above the table so it stays pinned while that
+            // scrolls (GH #155). Clean's folds down to its bottom row.
             if isCompact, LiquidGlass.isAvailable {
                 if budgetStore.showCompactBudgetOverview {
                     CompactBudgetSummary(
                         budget: budget,
                         showsSpent: budgetStore.showCompactSpentColumn,
                         showsBudgeted: budgetStore.showBudgetedAmounts,
-                        isHeaderDocked: !isReordering && !sectionIDs.isEmpty
+                        isHeaderDocked: !isReordering && !tableSectionIDs(budget).isEmpty
                     )
                 }
             } else if isCompact
@@ -868,12 +896,13 @@ struct BudgetView: View {
                     case .clean:
                         CleanBudgetSummary(
                             budget: budget,
-                            showsBudgeted: budgetStore.showBudgetedAmounts
+                            showsBudgeted: budgetStore.showBudgetedAmounts,
+                            collapse: collapse
                         )
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .glassSurface(
-                            in: RoundedRectangle(cornerRadius: 24),
+                            in: .card,
                             fill: Color(.secondarySystemGroupedBackground)
                         )
                         .accessibilityElement(children: .contain)
@@ -911,19 +940,28 @@ struct BudgetView: View {
                     .padding(.horizontal, sideMargin)
                     .padding(.vertical, TopBoxLayout.verticalContentMargin)
             }
-
-            if headerSitsInBar, !isReordering, !sectionIDs.isEmpty {
-                Color.clear.frame(height: stickyHeaderHeight)
-            }
         }
-        .onChange(of: sectionIDs, initial: true) { _, ids in sticky.order = ids }
+    }
+
+    /// Clean's summary is glass over the rows on iOS 26. A group name pinned
+    /// under it would be bare text over them (GH #1040), and in the glass it
+    /// comes apart from its own rows, so there it scrolls along with them.
+    private var pinsGroupName: Bool {
+        isCompact || !LiquidGlass.isAvailable
+    }
+
+    /// The pinned summary plus the scrolling budget table, shown once a
+    /// budget month has loaded. Extracted from `body` so the whole screen
+    /// stays within the compiler's type-check budget.
+    private func loadedBudgetContent(_ budget: BudgetMonth) -> some View {
+        let sectionIDs = tableSectionIDs(budget)
         let table = budgetTable(budget)
             .gesture(
                 DragGesture(minimumDistance: 30)
                     .onEnded { value in
                         let dx = value.translation.width
                         let dy = value.translation.height
-                        guard abs(dx) > abs(dy) * 1.5, abs(dx) > 60 else { return }
+                        guard showsMonth, abs(dx) > abs(dy) * 1.5, abs(dx) > 60 else { return }
                         if dx > 0 {
                             selectedMonth = Self.shiftMonth(selectedMonth, by: -1)
                         } else {
@@ -932,34 +970,42 @@ struct BudgetView: View {
                     }
             )
         return Group {
-            // Before iOS 26 Compact keeps its docked-header layout. Otherwise
-            // the summary is a bar over the table, so rows scroll under its glass.
+            // Before iOS 26 Compact keeps its docked-header layout.
             if isCompact, !LiquidGlass.isAvailable {
                 VStack(spacing: 0) {
-                    top
+                    topPanel(budget)
                     table
                 }
             } else {
-                table
-                    // Beside the bar rather than in it: iOS 26 covers whatever a
-                    // safeAreaBar draws with its scroll edge effect, which takes
-                    // the touches of a header still sliding in from below.
-                    .safeAreaInset(edge: .top, spacing: 0) {
-                        if !isReordering {
-                            Group {
-                                if isCompact {
-                                    stickyCompactHeader(budget)
-                                } else {
-                                    stickyGroupHeader(budget)
-                                }
-                            }
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stickyHeaderHeight = $0 }
-                            .frame(height: headerSitsInBar ? 0 : nil, alignment: .bottom)
+                CollapsingHeader(
+                    collapse: collapse,
+                    background: backdrop,
+                    // Only glass has use for the rows behind it: not reordering,
+                    // or a tracking budget without its overview. Compact's two
+                    // panels would mirror them where they meet.
+                    fadesRows: !pinsGroupName && !isReordering
+                        && (budgetStore.showCleanBudgetOverview || budget.toBudget != nil)
+                ) { collapse in
+                    // Reordering needs the room more than Clean's tall header.
+                    // Compact's stays, and open: that list doesn't fold it.
+                    if showsMonth {
+                        topPanel(budget, collapse: isReordering ? nil : collapse)
+                    }
+                    if !isReordering, pinsGroupName {
+                        if collapse != nil {
+                            stickyHeader(budget)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stickyHeaderHeight = $0 }
+                        } else if !sectionIDs.isEmpty {
+                            // Drawn once: it reports where it is to `sticky`.
+                            Color.clear.frame(height: stickyHeaderHeight)
                         }
                     }
-                    .pinnedBar(edge: .top, fallback: AnyShapeStyle(backdrop)) { top }
+                } table: {
+                    table
+                }
             }
         }
+        .onChange(of: sectionIDs, initial: true) { _, ids in sticky.order = ids }
         // The uncategorized bar comes and goes with a sync or the last
         // transaction categorized; unanimated, the table jumped under it.
         .animation(AppAnimation.appearance, value: budgetStore.uncategorizedCount > 0)
@@ -970,8 +1016,8 @@ struct BudgetView: View {
         .background(backdrop.ignoresSafeArea())
     }
 
-    /// The scrolling budget table: a ScrollView in Clean style and the plain
-    /// List in Compact.
+    /// The scrolling budget table: a ScrollView, or the plain List in Compact
+    /// before iOS 26.
     @ViewBuilder
     private func budgetTable(_ budget: BudgetMonth) -> some View {
         if isReordering {
@@ -990,96 +1036,107 @@ struct BudgetView: View {
         }
     }
 
+    /// The plain List before iOS 26, whose section headers pin themselves. After
+    /// that a ScrollView: a List neither snaps the header open or closed nor
+    /// knows how far it can scroll.
+    @ViewBuilder
     private func compactTable(_ budget: BudgetMonth) -> some View {
-        List {
-            if categoryFilter != .all, groupedCategories.isEmpty {
-                ContentUnavailableView {
-                    Label("No Matching Categories", systemImage: "line.3.horizontal.decrease.circle")
-                } description: {
-                    Text("Try another category filter.")
-                } actions: {
-                    Button("Show All Categories") {
-                        categoryFilter = .all
-                    }
+        if LiquidGlass.isAvailable {
+            foldingTable { compactSections(budget) }
+        } else {
+            List { compactSections(budget) }
+                // Collapse state lives in @AppStorage, and a write to that lands
+                // outside any withAnimation transaction — so the rows have to be
+                // animated from here, off the stored value, rather than at the
+                // call site.
+                .animation(AppAnimation.disclosure, value: collapsedGroupsStorage)
+                .listSectionSpacing(.custom(0))
+                // Edge to edge: the rows sit flush against the summary and the sides.
+                .contentMargins([.horizontal, .top], 0, for: .scrollContent)
+                // Pull-to-refresh belongs to the table alone. Attached to the
+                // container instead, SwiftUI also wires it to the check-in
+                // strip's horizontal ScrollView, so dragging the chips down
+                // fired a sync.
+                .refreshable {
+                    await budgetStore.sync()
+                }
+                .listStyle(.plain)
+                // The plain style's own backdrop is white; the page's gray shows instead.
+                .scrollContentBackground(.hidden)
+                // Let short rows (group headers) sit below the stock 44 pt
+                // minimum; tap targets stay fine because the whole row is the
+                // button.
+                .environment(\.defaultMinListRowHeight, 32)
+        }
+    }
+
+    /// What either table shows when the filter leaves no categories.
+    @ViewBuilder
+    private var noMatchingCategories: some View {
+        if categoryFilter != .all, groupedCategories.isEmpty {
+            ContentUnavailableView {
+                Label("No Matching Categories", systemImage: "line.3.horizontal.decrease.circle")
+            } description: {
+                Text("Try another category filter.")
+            } actions: {
+                Button("Show All Categories") {
+                    categoryFilter = .all
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func compactSections(_ budget: BudgetMonth) -> some View {
+        noMatchingCategories
+
+        ForEach(groupedCategories, id: \.id) { group in
+            groupSection(group)
+        }
+
+        // Income group last, matching the bottom of the web UI's
+        // budget table.
+        if categoryFilter == .all, !displayedIncomeCategories(in: budget).isEmpty {
+            incomeSection(budget)
+        }
+    }
+
+    /// Clean style: each group is a header over one rounded card. Before iOS 26
+    /// the header of the group at the top lives in the top bar
+    /// (`stickyGroupHeader`), so rows scroll under it like they do under the
+    /// summary. A ScrollView rather than a List: a context menu can't attach to
+    /// a List section header.
+    private func cleanTable(_ budget: BudgetMonth) -> some View {
+        let sectionIDs = tableSectionIDs(budget)
+        return foldingTable {
+            noMatchingCategories
 
             ForEach(groupedCategories, id: \.id) { group in
-                groupSection(group)
+                // A pinned first header is the bar's until it scrolls away.
+                cleanGroupSection(group, showsHeader: !pinsGroupName || group.id != sectionIDs.first)
             }
 
             // Income group last, matching the bottom of the web UI's
             // budget table.
             if categoryFilter == .all, !displayedIncomeCategories(in: budget).isEmpty {
-                incomeSection(budget)
+                cleanIncomeSection(budget, showsHeader: !pinsGroupName || Self.incomeGroupCollapseID != sectionIDs.first)
             }
         }
-        // Collapse state lives in @AppStorage, and a write to that lands
-        // outside any withAnimation transaction — so the rows have to be
-        // animated from here, off the stored value, rather than at the
-        // call site.
-        .animation(AppAnimation.disclosure, value: collapsedGroupsStorage)
-        .listSectionSpacing(.custom(0))
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, atTop in
-            if atTop {
-                sticky.reset()
-            }
-        }
-        // Edge to edge: the rows sit flush against the summary and the sides.
-        .contentMargins([.horizontal, .top], 0, for: .scrollContent)
-        // Pull-to-refresh belongs to the table alone. Attached to the
-        // container instead, SwiftUI also wires it to the check-in
-        // strip's horizontal ScrollView, so dragging the chips down
-        // fired a sync.
-        .refreshable {
-            await budgetStore.sync()
-        }
-        .listStyle(.plain)
-        // Let short rows (group headers) sit below the stock 44 pt
-        // minimum; tap targets stay fine because the whole row is the
-        // button.
-        .environment(\.defaultMinListRowHeight, 32)
     }
 
-    /// Clean style: each group is a header over one rounded card. The header
-    /// of the group at the top lives in the top bar (`stickyGroupHeader`), so
-    /// rows scroll under it like they do under the summary. A ScrollView
-    /// rather than a List: a context menu can't attach to a List section header.
-    private func cleanTable(_ budget: BudgetMonth) -> some View {
-        let sectionIDs = tableSectionIDs(budget)
-        return ScrollView {
-            LazyVStack(spacing: 0) {
-                if categoryFilter != .all, groupedCategories.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Matching Categories", systemImage: "line.3.horizontal.decrease.circle")
-                    } description: {
-                        Text("Try another category filter.")
-                    } actions: {
-                        Button("Show All Categories") {
-                            categoryFilter = .all
-                        }
-                    }
-                }
-
-                ForEach(groupedCategories, id: \.id) { group in
-                    // The first group's header is the bar's until it scrolls away.
-                    cleanGroupSection(group, showsHeader: group.id != sectionIDs.first)
-                }
-
-                // Income group last, matching the bottom of the web UI's
-                // budget table.
-                if categoryFilter == .all, !displayedIncomeCategories(in: budget).isEmpty {
-                    cleanIncomeSection(budget, showsHeader: Self.incomeGroupCollapseID != sectionIDs.first)
-                }
-            }
-            // Collapse state lives in @AppStorage, and a write to that lands
-            // outside any withAnimation transaction, so animate off the
-            // stored value.
-            .animation(AppAnimation.disclosure, value: collapsedGroupsStorage)
+    /// A budget table whose scrolling folds the header up.
+    private func foldingTable(@ViewBuilder _ sections: () -> some View) -> some View {
+        ScrollView {
+            LazyVStack(spacing: 0, content: sections)
+                // Collapse state lives in @AppStorage, and a write to that lands
+                // outside any withAnimation transaction, so animate off the
+                // stored value.
+                .animation(AppAnimation.disclosure, value: collapsedGroupsStorage)
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, atTop in
             // A header scrolled past without ever being laid out can't report
-            // that it came back, so the top resets them all.
+            // that it came back, so the top resets them all. A new table, for
+            // another filter or after reordering, starts with this too.
             if atTop {
                 sticky.reset()
             }
@@ -1091,6 +1148,19 @@ struct BudgetView: View {
         // Pull-to-refresh belongs to the table alone, not the check-in strip.
         .refreshable {
             await budgetStore.sync()
+        }
+        .foldsHeader(collapse)
+        // Another filter shows other rows, so it starts at the top, with the
+        // header open again.
+        .id(categoryFilter)
+    }
+
+    @ViewBuilder
+    private func stickyHeader(_ budget: BudgetMonth) -> some View {
+        if isCompact {
+            stickyCompactHeader(budget)
+        } else {
+            stickyGroupHeader(budget)
         }
     }
 
@@ -1150,8 +1220,8 @@ struct BudgetView: View {
     }
 
     /// The header of the group at the top of the table, shown in the top bar.
-    /// Always present while there are groups, so the bar's height — and with
-    /// it the table's inset — never changes as the user scrolls.
+    /// Always present while there are groups, so the table's inset never
+    /// changes as the user scrolls.
     @ViewBuilder
     private func stickyGroupHeader(_ budget: BudgetMonth) -> some View {
         // Captured once: the header is rebuilt on every step of a push.
@@ -1167,7 +1237,7 @@ struct BudgetView: View {
 
     /// Reports when a header reaches the top bar, from the table's rows.
     private func tracksScrolledPast(_ id: String) -> some ViewModifier {
-        ScrolledPastTracker(id: id, tracker: sticky)
+        ScrolledPastTracker(id: id, tracker: sticky, isEnabled: pinsGroupName)
     }
 
     @ViewBuilder
@@ -1270,7 +1340,7 @@ struct BudgetView: View {
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(.card)
         .padding(.horizontal, sideMargin)
         .padding(.bottom, 4)
     }
@@ -1342,9 +1412,11 @@ struct BudgetView: View {
     }
 
     /// Entering reorder mode shows every group's categories, so a filter that
-    /// hides some is cleared first.
+    /// hides some is cleared first. Leaving it, the table starts at the top.
     private func toggleReordering() {
-        if !isReordering {
+        if isReordering {
+            collapse.scroll(to: 0, of: .infinity)
+        } else {
             categoryFilter = .all
         }
         withAnimation(.easeInOut(duration: 0.2)) {
@@ -1484,7 +1556,9 @@ struct BudgetView: View {
                 // without changing the user's normal-table visibility setting.
                 let base = isReordering || categoryFilter == .all
                     ? budgetStore.visibleCategoryBudgets(items, includeSpent: isReordering)
-                    : items.filter(categoryFilter.includes)
+                    : items.filter {
+                        categoryFilter.includes($0, hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+                    }
                 let visible = base
                     .sorted { $0.categorySortOrder < $1.categorySortOrder }
                 // A group whose rows are all hidden drops out entirely rather
@@ -1569,12 +1643,12 @@ private struct TwoLineName: View {
     }
 }
 
-/// Status filters stay visible above the category list, so checking the
-/// month never requires opening a menu or scrolling past a large card.
+/// Status filters above the category list, so checking the month never
+/// requires opening a menu or scrolling past a large card.
 struct BudgetCheckInStrip: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
     let budget: BudgetMonth
     @Binding var selection: BudgetCategoryFilter
-    let unselectedFill: Color
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -1589,7 +1663,7 @@ struct BudgetCheckInStrip: View {
                             isTrackingBudget: budget.isTrackingBudget,
                             locale: locale
                         ))
-                        .filterChip(isSelected: selection == filter, unselectedFill: unselectedFill)
+                        .filterChip(isSelected: selection == filter)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(ReportStrings.format("Show %@ categories", filter.title(
@@ -1603,10 +1677,14 @@ struct BudgetCheckInStrip: View {
             }
         }
         .scrollIndicators(.hidden)
+        // In Compact it touches the navigation bar, which drew a line there.
+        .topScrollEdgeEffectHidden()
     }
 
     private func count(for filter: BudgetCategoryFilter) -> Int {
-        budget.categoryBudgets.count(where: filter.includes)
+        budget.categoryBudgets.count {
+            filter.includes($0, hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+        }
     }
 }
 
@@ -1663,7 +1741,9 @@ struct CleanCategoryBudgetRow: View {
                 } label: {
                     HStack(spacing: 6) {
                         if budgetStore.showCategoryStatusDots {
-                            CompactCategoryStatusDot(state: category.statusState)
+                            CompactCategoryStatusDot(
+                                state: category.statusState(hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+                            )
                         }
                         CategoryIcon(id: category.categoryId)
                         Text(category.categoryName)
@@ -1863,9 +1943,14 @@ func balanceColor(
     _ category: CategoryBudget,
     goalsEnabled: Bool,
     isMasked: Bool,
+    hideDecimalPlaces: Bool = false,
     statusColor: (CategoryProgressState) -> Color
 ) -> Color {
-    let tone = balanceTone(category, goalsEnabled: goalsEnabled)
+    let tone = balanceTone(
+        category,
+        goalsEnabled: goalsEnabled,
+        hideDecimalPlaces: hideDecimalPlaces
+    )
     if isMasked {
         return .primary
     }
@@ -1874,7 +1959,11 @@ func balanceColor(
     case .overspent: return statusColor(.overspent)
     case .warning: return statusColor(.goalInProgress)
     case .overfunded: return statusColor(.goalOverfunded)
-    case .positive: return statusColor(goalsEnabled ? category.balancePillState : category.progressState)
+    case .positive:
+        let state = goalsEnabled
+            ? category.balancePillState(hidingDecimalPlaces: hideDecimalPlaces)
+            : category.progressState(hidingDecimalPlaces: hideDecimalPlaces)
+        return statusColor(state)
     }
 }
 
@@ -1883,8 +1972,13 @@ extension BudgetStore {
         visible && !hideBalances ? balanceColor(for: amount, accent: accent) : neutral
     }
 
+    /// The amount as shown, so a total that reads "0" isn't colored by its hidden cents.
+    func displayedCents(_ cents: Int) -> Int {
+        hideDecimalPlaces ? CurrencyAmountFormat.roundedToWholeUnits(cents) : cents
+    }
+
     func compactBalanceColor(_ amount: Int) -> Color {
-        switch CompactBalanceTone(amount: amount, isMasked: hideBalances) {
+        switch CompactBalanceTone(amount: displayedCents(amount), isMasked: hideBalances) {
         case .negative, .positive: balanceColor(for: amount, accent: accent)
         case .zero: .secondary
         case .masked: .primary
@@ -1894,23 +1988,29 @@ extension BudgetStore {
     func categoryBalanceColor(for category: CategoryBudget) -> Color {
         balanceColor(
             category, goalsEnabled: goalTemplatesEnabled, isMasked: hideBalances,
-            statusColor: categoryStatusDotColor(for:)
+            hideDecimalPlaces: hideDecimalPlaces, statusColor: categoryStatusDotColor(for:)
         )
     }
 }
 
 /// What the balance shows, as a tone rather than a color, so the widgets
 /// can be sent the same answer and follow the Budget tab.
-func balanceTone(_ category: CategoryBudget, goalsEnabled: Bool) -> CategoryBalanceTone {
-    if category.isOverspent {
-        return .overspent
-    }
-    switch goalsEnabled ? category.balancePillState : category.progressState {
+func balanceTone(
+    _ category: CategoryBudget,
+    goalsEnabled: Bool,
+    hideDecimalPlaces: Bool = false
+) -> CategoryBalanceTone {
+    let available = category.displayedAvailable(hidingDecimalPlaces: hideDecimalPlaces)
+    let state = goalsEnabled
+        ? category.balancePillState(hidingDecimalPlaces: hideDecimalPlaces)
+        : category.progressState(hidingDecimalPlaces: hideDecimalPlaces)
+    switch state {
+    case .overspent: return .overspent
     case .goalInProgress: return .warning
     case .goalOverfunded: return .overfunded
     // A funded goal stays green at zero, as on the web (GH #909).
     case .goalReached: return .positive
-    default: return CategoryBalanceTone(available: category.available)
+    default: return CategoryBalanceTone(available: available)
     }
 }
 
@@ -1984,9 +2084,10 @@ struct CleanBudgetSummary: View {
     @EnvironmentObject var budgetStore: BudgetStore
     let budget: BudgetMonth
     let showsBudgeted: Bool
+    var collapse: HeaderCollapse?
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             HStack(alignment: .top) {
                 SummaryStat(
                     label: "Income",
@@ -2003,6 +2104,8 @@ struct CleanBudgetSummary: View {
                     )
                 }
             }
+            .padding(.bottom, 12)
+            .foldsAway(.totals, in: collapse)
             HStack(alignment: .top) {
                 SummaryStat(
                     label: "Spent",
@@ -2076,10 +2179,10 @@ struct ReadyToBudgetRow: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
             .glassSurface(
-                in: RoundedRectangle(cornerRadius: 24),
+                in: .card,
                 fill: Color(.secondarySystemGroupedBackground)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 24))
+            .contentShape(.card)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("\(label), \(value)"))
@@ -2209,7 +2312,7 @@ struct BudgetGroupHeader: View {
             } else if let balanceTotal {
                 Text(budgetStore.displayBalance(balanceTotal))
                     .font(.headline.weight(.regular))
-                    .foregroundStyle(budgetStore.signedAmountColor(balanceTotal, when: balanceTotal < 0))
+                    .foregroundStyle(budgetStore.signedAmountColor(balanceTotal, when: budgetStore.displayedCents(balanceTotal) < 0))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -2373,18 +2476,21 @@ extension CategoryProgressState {
 extension CategoryBudget {
     /// What VoiceOver reads for the row's progress bar. The widgets read
     /// the same words, which the app writes into their snapshot.
-    func progressAccessibilityLabel(locale: Locale) -> String {
+    func progressAccessibilityLabel(
+        locale: Locale,
+        hidingDecimalPlaces: Bool = false
+    ) -> String {
         if usesGoalProgress {
             return ReportStrings.format(
                 "%@, %lld percent of goal",
-                statusState.statusText(locale: locale),
+                statusState(hidingDecimalPlaces: hidingDecimalPlaces).statusText(locale: locale),
                 Int64((progressFraction(inverted: false) * 100).rounded()),
                 locale: locale
             )
         }
         return ReportStrings.format(
             "%@, spent %lld percent of available",
-            progressState.statusText(locale: locale),
+            progressState(hidingDecimalPlaces: hidingDecimalPlaces).statusText(locale: locale),
             Int64((progressFraction * 100).rounded()),
             locale: locale
         )
@@ -2403,12 +2509,19 @@ struct CategoryProgressBar: View {
         category.progressFraction(inverted: budgetStore.showInverseBudgetProgressBars)
     }
 
+    private var statusState: CategoryProgressState {
+        category.statusState(hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+    }
+
     private var statusColor: Color {
-        budgetStore.categoryStatusDotColor(for: category.statusState)
+        budgetStore.categoryStatusDotColor(for: statusState)
     }
 
     private var trackTint: Color {
-        category.statusState.trackColor(status: statusColor, inverted: budgetStore.showInverseBudgetProgressBars)
+        statusState.trackColor(
+            status: statusColor,
+            inverted: budgetStore.showInverseBudgetProgressBars
+        )
     }
 
     var body: some View {
@@ -2427,7 +2540,10 @@ struct CategoryProgressBar: View {
         // itself and not only in the pill.
         .animation(AppAnimation.amount, value: fraction)
         .accessibilityElement()
-        .accessibilityLabel(category.progressAccessibilityLabel(locale: locale))
+        .accessibilityLabel(category.progressAccessibilityLabel(
+            locale: locale,
+            hidingDecimalPlaces: budgetStore.hideDecimalPlaces
+        ))
     }
 }
 
@@ -2866,6 +2982,8 @@ struct StickyGroupObserver<Header: View>: View {
 private struct ScrolledPastTracker: ViewModifier {
     let id: String
     @ObservedObject var tracker: StickyGroupTracker
+    /// False where no header is pinned: the tracker would hide the next one.
+    let isEnabled: Bool
 
     func body(content: Content) -> some View {
         content
@@ -2874,7 +2992,9 @@ private struct ScrolledPastTracker: ViewModifier {
             .onGeometryChange(for: CGFloat.self) { proxy in
                 (proxy.frame(in: .global).minY * 2).rounded() / 2
             } action: { top in
-                tracker.setTop(top, for: id)
+                if isEnabled {
+                    tracker.setTop(top, for: id)
+                }
             }
     }
 }

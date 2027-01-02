@@ -150,7 +150,8 @@ struct SmartInboxView: View {
         let updated = SmartInboxItem.suggestions(
             transactions: rows, payees: store.payees,
             categories: store.categoryGroups.filter { !$0.hidden }.flatMap(\.categories),
-            rules: store.rulesSupported ? store.rules : nil
+            rules: store.rulesSupported ? store.rules : nil,
+            context: RuleContext(accounts: store.accounts)
         ).filter { !dismissed.contains($0.id) }
         if updated != items {
             priority = nil

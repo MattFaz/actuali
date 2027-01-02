@@ -78,7 +78,7 @@ struct ReportDetailChart: View {
                 PointMark(x: index(point), y: y(point))
                     .symbol {
                         Circle()
-                            .fill(Color(.systemBackground))
+                            .fill(Color(.systemGroupedBackground))
                             .frame(width: 6, height: 6)
                             .overlay(Circle().stroke(point.color, lineWidth: 1.5))
                     }
@@ -102,7 +102,7 @@ struct ReportDetailChart: View {
                         Circle()
                             .fill(point.color)
                             .frame(width: 10, height: 10)
-                            .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2))
+                            .overlay(Circle().stroke(Color(.systemGroupedBackground), lineWidth: 2))
                     }
             }
         }
