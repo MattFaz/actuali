@@ -306,7 +306,7 @@ struct SignatureWidgetModelTests {
             month: "2026-12",
             balancesHidden: false,
             generatedAt: date(2026, 12, 7),
-            format: { "$\\($0)" },
+            format: { "$\($0)" },
             amountFormat: WidgetAmountFormat(
                 currencyCode: "USD",
                 numberFormat: "comma-dot",
