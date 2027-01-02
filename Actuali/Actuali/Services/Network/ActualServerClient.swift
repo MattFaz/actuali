@@ -948,15 +948,14 @@ actor ActualServerClient {
     }
 
     /// Begin an OpenID login by POSTing to `/account/login` with
-    /// `loginMethod = "openid"`. The server validates `returnURL` (its hostname
-    /// must match the server or be `localhost`), stores a pending request, and
+    /// `loginMethod = "openid"`. The server validates `returnURL` (see
+    /// `OpenIDAuthenticator`), stores a pending request, and
     /// returns the OpenID provider's authorization URL to open in a browser.
     ///
     /// - Parameters:
     ///   - returnURL: where the server should redirect after the OP callback.
-    ///     Use a custom-scheme URL whose host is `localhost` (e.g.
-    ///     `actuali://localhost`) so it passes the server's redirect check and
-    ///     can be intercepted by `ASWebAuthenticationSession`.
+    ///     Pass `OpenIDAuthenticator.returnURL`, which passes the server's
+    ///     redirect check and can be intercepted by `ASWebAuthenticationSession`.
     ///   - firstTimePassword: required only when the server also has password
     ///     auth configured and no named users exist yet (first login).
     /// - Returns: the authorization URL to present to the user.
