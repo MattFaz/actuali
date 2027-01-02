@@ -316,7 +316,9 @@ def build(
         parts.append(RECORD.format(in_text))
     return {
         "commit_id": sha,
-        "event": "COMMENT" if long else "APPROVE" if clean else "REQUEST_CHANGES",
+        # Both workflows post as github-actions[bot], and one account has one
+        # review state. A named trial reviewer must not replace Claude's.
+        "event": "COMMENT" if long or reviewer else "APPROVE" if clean else "REQUEST_CHANGES",
         "body": "\n\n".join(parts),
         "comments": comments,
     }

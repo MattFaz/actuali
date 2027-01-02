@@ -313,9 +313,15 @@ class BuildTests(unittest.TestCase):
         self.assertIn("## 📝 PR Summary (DeepSeek Flash)", payload["body"])
         self.assertIn("a comment that says only `/deepseek-review`.", payload["body"])
         self.assertIn(AI_REVIEW.REVIEWER_TAG.format("deepseek-flash"), payload["body"])
+        self.assertEqual(payload["event"], "COMMENT")
         self.assertEqual(
             payload["comments"][0]["body"].splitlines()[-1], AI_REVIEW.REVIEWER_TAG.format("deepseek-flash")
         )
+
+    def test_a_named_reviewers_clean_review_is_advisory(self):
+        payload = AI_REVIEW.build(review(), HUNKS, 0, "abc123", reviewer="DeepSeek Flash")
+        self.assertEqual(payload["event"], "COMMENT")
+        self.assertIn("Approve ✅", payload["body"])
 
 
 class NewCommitsTests(unittest.TestCase):
@@ -588,7 +594,7 @@ class CommandTests(unittest.TestCase):
         self.assertIn("No verdict ⚪", self.posted()[0]["body"])
         self.assertEqual(len(self.calls), 1)
 
-    def test_post_withdraws_only_its_own_reviewers_requests(self):
+    def test_post_withdraws_only_the_main_reviewers_requests(self):
         self.write_snapshot()
         reviews = listing(
             past_review(id=1, state="CHANGES_REQUESTED"),
@@ -600,12 +606,20 @@ class CommandTests(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, "gh")
             return reviews if "--paginate" in args else ""
 
+        self.post(answer)
+        dismissed = [args[3] for args, stdin in self.calls if "PUT" in args]
+        self.assertEqual(dismissed, ["repos/MattFaz/actuali/pulls/7/reviews/1/dismissals"])
+
+    def test_post_keeps_a_named_reviewers_clean_review_advisory(self):
+        self.write_snapshot()
+        reviews = listing(past_review(id=1, state="CHANGES_REQUESTED"))
         self.run_with_gh(
-            answer, AI_REVIEW.post, "MattFaz/actuali", "7", "abc123", json.dumps(review()),
+            lambda args, stdin: reviews if "--paginate" in args else "",
+            AI_REVIEW.post, "MattFaz/actuali", "7", "abc123", json.dumps(review()),
             reviewer="DeepSeek Flash", command="/deepseek-review",
         )
-        dismissed = [args[3] for args, stdin in self.calls if "PUT" in args]
-        self.assertEqual(dismissed, ["repos/MattFaz/actuali/pulls/7/reviews/2/dismissals"])
+        self.assertEqual([p["event"] for p in self.posted()], ["COMMENT"])
+        self.assertEqual([args for args, stdin in self.calls if "PUT" in args], [])
 
     def test_post_measures_the_file_the_agent_was_told_to_review(self):
         short = "".join(NUMBERED.splitlines(True)[:5])
