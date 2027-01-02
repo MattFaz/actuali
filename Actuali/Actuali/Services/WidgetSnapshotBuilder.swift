@@ -102,6 +102,7 @@ extension WidgetSnapshot {
         amountFormat: WidgetAmountFormat? = nil
     ) -> WidgetSnapshot {
         let comparison = monthToDateSpending.flatMap { $0.lastMonth.isEmpty ? nil : $0 }
+        let hideDecimalPlaces = amountFormat?.hideDecimalPlaces ?? false
         let sortedCategories = budgets
             .sorted { ($0.groupSortOrder, $0.categorySortOrder) < ($1.groupSortOrder, $1.categorySortOrder) }
             .map {
@@ -109,6 +110,10 @@ extension WidgetSnapshot {
                 // a category quiet in either window compares against nothing spent.
                 let id = $0.categoryId
                 let difference = comparison.map { $0.lastMonth[id, default: 0] - $0.thisMonth[id, default: 0] }
+                let amountState = goalsEnabled
+                    ? $0.balancePillState(hidingDecimalPlaces: hideDecimalPlaces)
+                    : $0.progressState(hidingDecimalPlaces: hideDecimalPlaces)
+                let progressState = $0.statusState(hidingDecimalPlaces: hideDecimalPlaces)
                 return WidgetCategoryBalance(
                     id: $0.categoryId,
                     name: $0.categoryName,
@@ -120,15 +125,18 @@ extension WidgetSnapshot {
                     formattedBudgeted: format($0.budgeted),
                     spendingDifference: balancesHidden ? difference.map { _ in 0 } : difference,
                     formattedSpendingDifference: difference.map(format),
-                    amountTone: balanceTone($0, goalsEnabled: goalsEnabled),
-                    amountColor: balancesHidden ? nil : categoryStatusColors[(goalsEnabled ? $0.balancePillState : $0.progressState).rawValue],
+                    amountTone: balanceTone($0, goalsEnabled: goalsEnabled, hideDecimalPlaces: hideDecimalPlaces),
+                    amountColor: balancesHidden ? nil : categoryStatusColors[amountState.rawValue],
                     // The Budget row's own bar (CategoryProgressBar), where it
                     // shows one; none with balances hidden.
                     progress: !balancesHidden && $0.showsProgressBar(hiding: hiddenProgressCategoryIds)
                         ? WidgetCategoryProgress(
                             fill: $0.progressFraction(inverted: progressBarsInverted),
-                            state: $0.statusState,
-                            accessibilityLabel: $0.progressAccessibilityLabel(locale: locale)
+                            state: progressState,
+                            accessibilityLabel: $0.progressAccessibilityLabel(
+                                locale: locale,
+                                hidingDecimalPlaces: hideDecimalPlaces
+                            )
                         )
                         : nil,
                     groupId: $0.groupId,

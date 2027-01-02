@@ -2846,15 +2846,23 @@ final class BudgetDatabase: Sendable {
     /// row has none" without a second round trip or a cached capability flag
     /// that could go stale when the open file changes.
     func fetchNote(id: String) async throws -> EntityNote {
-        try await dbQueue.read { db in
-            guard try db.tableExists("notes") else { return .unsupported }
-            // A row can exist with a NULL note (another client cleared it that
-            // way); that reads as empty, same as no row at all.
-            let note = try String.fetchOne(
-                db, sql: "SELECT note FROM notes WHERE id = ?", arguments: [id]
-            )
-            return EntityNote(supported: true, text: note ?? "")
-        }
+        try await dbQueue.read { db in try Self.note(id: id, in: db) }
+    }
+
+    /// `fetchNote` for `SyncClient`'s write path, which can't suspend between
+    /// reading a note and writing it back.
+    func noteForWrite(id: String) throws -> EntityNote {
+        try dbQueue.read { db in try Self.note(id: id, in: db) }
+    }
+
+    private static func note(id: String, in db: Database) throws -> EntityNote {
+        guard try db.tableExists("notes") else { return .unsupported }
+        // A row can exist with a NULL note (another client cleared it that
+        // way); that reads as empty, same as no row at all.
+        let note = try String.fetchOne(
+            db, sql: "SELECT note FROM notes WHERE id = ?", arguments: [id]
+        )
+        return EntityNote(supported: true, text: note ?? "")
     }
 
     /// Whether this file has the `notes` table, for `SyncClient`'s write guard.

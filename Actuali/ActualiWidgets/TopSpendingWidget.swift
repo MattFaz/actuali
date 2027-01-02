@@ -175,7 +175,7 @@ struct TopSpendingWidgetView: View {
     /// tinted and clear modes. Hidden balances stay neutral so the mask
     /// doesn't leak the sign.
     private func availableText(_ category: WidgetCategoryBalance) -> some View {
-        let overspent = category.isOverspent && !entry.balancesHidden
+        let overspent = category.showsOverspentWarning(balancesHidden: entry.balancesHidden)
         return HStack(spacing: 2) {
             if overspent {
                 Image(systemName: "exclamationmark.triangle.fill")

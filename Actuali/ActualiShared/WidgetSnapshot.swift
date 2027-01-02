@@ -48,6 +48,13 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     var isOverspent: Bool {
         available < 0
     }
+
+    /// The warning glyph follows the amount's display tone. Legacy snapshots
+    /// without a tone retain the original raw-balance behavior.
+    func showsOverspentWarning(balancesHidden: Bool) -> Bool {
+        !balancesHidden
+            && (amountTone ?? CategoryBalanceTone(available: available)) == .overspent
+    }
 }
 
 /// One category group as the widget's edit sheet offers it, derived from
@@ -516,12 +523,12 @@ struct WidgetSnapshot: Codable, Equatable {
 
     /// The Overspent Alerts widget's rows, most spent first. Uncapped, so an
     /// overspent category outside the top spenders (say, one overspent by
-    /// carryover alone) still shows and Small's count matches the Budget
-    /// tab's. When hidden, rankedCategories in budget order instead: available
-    /// keeps its raw cents under the mask, so filtering on it would reveal
-    /// which categories are overspent.
+    /// carryover alone) still shows. When hidden, rankedCategories in budget
+    /// order instead: filtering on raw balances would reveal which are over.
     var overspentCategories: [WidgetCategoryBalance] {
-        balancesHidden ? rankedCategories : categoriesBySpending.filter(\.isOverspent)
+        balancesHidden ? rankedCategories : categoriesBySpending.filter {
+            $0.showsOverspentWarning(balancesHidden: false)
+        }
     }
 
     /// The next bills by due date, capped at `limit`; empty for snapshots

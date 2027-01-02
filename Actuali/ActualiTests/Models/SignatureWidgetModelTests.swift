@@ -287,11 +287,47 @@ struct SignatureWidgetModelTests {
 
     // MARK: - Rounding (4.5)
 
+    @Test func roundedToZeroCarryoverDoesNotShowAnOverspentSignatureBar() throws {
+        let categoryBudget = CategoryBudget(
+            month: "2026-12",
+            categoryId: "carryover",
+            categoryName: "Carryover",
+            groupId: "g1",
+            groupName: "Everyday",
+            groupSortOrder: 0,
+            categorySortOrder: 0,
+            budgeted: 10000,
+            spent: -4000,
+            available: -47,
+            carryover: -6047
+        )
+        let snapshot = WidgetSnapshot.make(
+            from: [categoryBudget],
+            month: "2026-12",
+            balancesHidden: false,
+            generatedAt: date(2026, 12, 7),
+            format: { "$\($0)" },
+            amountFormat: WidgetAmountFormat(
+                currencyCode: "USD",
+                numberFormat: "comma-dot",
+                hideDecimalPlaces: true
+            )
+        )
+        let category = try #require(snapshot.categories.first)
+        let values = try #require(figures(snapshot))
+
+        #expect(category.available == -47)
+        #expect(category.amountTone == .muted)
+        #expect(!category.showsOverspentWarning(balancesHidden: false))
+        #expect(values.overBudget.isEmpty)
+        #expect(values.barFraction(of: category) == 0.4)
+    }
+
     @Test func wholeUnitsRoundHalfUpOnceAtDisplay() {
-        #expect(SignatureMoney.roundedToWholeUnits(128_450) == 128_500)
-        #expect(SignatureMoney.roundedToWholeUnits(128_449) == 128_400)
-        #expect(SignatureMoney.roundedToWholeUnits(-150) == -200)
-        #expect(SignatureMoney.roundedToWholeUnits(-149) == -100)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(128_450) == 128_500)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(128_449) == 128_400)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(-150) == -200)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(-149) == -100)
         let money = SignatureMoney(
             format: WidgetAmountFormat(currencyCode: "USD", numberFormat: "comma-dot", hideDecimalPlaces: false),
             hidden: false, locale: Locale(identifier: "en_US")

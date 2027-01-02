@@ -835,6 +835,25 @@ struct WidgetSnapshotTests {
         #expect(amount.availableColor(hidden: true) == .primary)
     }
 
+    @Test func makeUsesWholeUnitPrecisionForCategoryStatus() {
+        let category = CategoryBudget(
+            month: "2026-08", categoryId: "fractional", categoryName: "Fractional",
+            groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
+            budgeted: 10000, spent: -10047, available: -47, carryover: 0
+        )
+        let snapshot = WidgetSnapshot.make(
+            from: [category],
+            month: "2026-08",
+            balancesHidden: false,
+            generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            format: { "$\($0)" },
+            amountFormat: WidgetAmountFormat(currencyCode: "EUR", numberFormat: "comma-dot", hideDecimalPlaces: true)
+        )
+
+        #expect(snapshot.categories.first?.amountTone == .muted)
+        #expect(snapshot.categories.first?.progress?.state == .spent)
+    }
+
     // MARK: - Category progress bars
 
     /// One of each bar status, plus a category with nothing budgeted or spent
@@ -2063,6 +2082,32 @@ struct WidgetSnapshotTests {
         #expect(snapshot.topSpendingCategories(limit: topSpendingMediumLimit).map(\.id) == ["c5", "c4", "c3"])
     }
 
+    @Test func progressAccessibilityLabelUsesRoundedStatusInWidgetSnapshot() throws {
+        let category = rankedBudget("slightly", order: 0, budgeted: 10000, spent: -10047)
+        let locale = Locale(identifier: "en_US")
+        let snapshot = WidgetSnapshot.make(
+            from: [category],
+            month: "2026-08",
+            balancesHidden: false,
+            generatedAt: Date(),
+            format: { "$\($0)" },
+            locale: locale,
+            amountFormat: WidgetAmountFormat(
+                currencyCode: "USD",
+                numberFormat: "comma-dot",
+                hideDecimalPlaces: true
+            )
+        )
+
+        let progress = try #require(snapshot.categories.first?.progress)
+        #expect(progress.state == .spent)
+        #expect(
+            progress.accessibilityLabel
+                == category.progressAccessibilityLabel(locale: locale, hidingDecimalPlaces: true)
+        )
+        #expect(progress.accessibilityLabel != category.progressAccessibilityLabel(locale: locale))
+    }
+
     @Test func topSpendingSkipsCategoriesWithoutSpending() {
         let budgets = [
             rankedBudget("refunds", order: 0, budgeted: 0, spent: 5000),
@@ -2086,6 +2131,43 @@ struct WidgetSnapshotTests {
             // Snapshots written before spent existed decode with nil.
             #expect(sampleSnapshot().topSpendingCategories(limit: limit).isEmpty)
         }
+    }
+
+    @Test func topSpendingWarningFollowsTheDisplayedAmountTone() throws {
+        let budgets = [
+            rankedBudget("roundedToZero", order: 0, budgeted: 10000, spent: -10047),
+            rankedBudget("stillNegative", order: 1, budgeted: 10000, spent: -10063),
+        ]
+        let snapshot = WidgetSnapshot.make(
+            from: budgets,
+            month: "2026-08",
+            balancesHidden: false,
+            generatedAt: Date(),
+            format: { "$\($0)" },
+            amountFormat: WidgetAmountFormat(
+                currencyCode: "USD",
+                numberFormat: "comma-dot",
+                hideDecimalPlaces: true
+            )
+        )
+
+        let roundedToZero = try #require(snapshot.categories.first { $0.id == "roundedToZero" })
+        let stillNegative = try #require(snapshot.categories.first { $0.id == "stillNegative" })
+        #expect(roundedToZero.available == -47)
+        #expect(roundedToZero.amountTone == .muted)
+        #expect(!roundedToZero.showsOverspentWarning(balancesHidden: false))
+        #expect(stillNegative.amountTone == .overspent)
+        #expect(stillNegative.showsOverspentWarning(balancesHidden: false))
+        #expect(!stillNegative.showsOverspentWarning(balancesHidden: true))
+
+        // Snapshots written before amountTone existed keep their red warning.
+        let legacy = WidgetCategoryBalance(
+            id: "legacy",
+            name: "Legacy",
+            available: -47,
+            formattedAvailable: "$0"
+        )
+        #expect(legacy.showsOverspentWarning(balancesHidden: false))
     }
 
     @Test func hiddenBalancesKeepTopSpendingInBudgetOrderMasked() {
@@ -2184,6 +2266,28 @@ struct WidgetSnapshotTests {
     /// OverspentAlertsWidget's Medium row cap, from the table it reads.
     private let overspentMediumLimit = WidgetRowLimits.overspentAlerts.medium
 
+    @Test func overspentAlertsRespectTheRoundedDisplayTone() {
+        let roundedToZero = rankedBudget("roundedToZero", order: 0, budgeted: 10000, spent: -4000, carryover: -6047)
+        let stillOverspent = rankedBudget("stillOverspent", order: 1, budgeted: 10000, spent: -4000, carryover: -6063)
+        let snapshot = WidgetSnapshot.make(
+            from: [roundedToZero, stillOverspent],
+            month: "2026-08",
+            balancesHidden: false,
+            generatedAt: Date(),
+            format: { _ in "$0" },
+            amountFormat: WidgetAmountFormat(
+                currencyCode: "USD",
+                numberFormat: "comma-dot",
+                hideDecimalPlaces: true
+            )
+        )
+
+        #expect(roundedToZero.available == -47)
+        #expect(stillOverspent.available == -63)
+        #expect(snapshot.overspentCategories.map(\.id) == ["stillOverspent"])
+        #expect(snapshot.overspentCategories.first?.amountTone == .overspent)
+    }
+
     @Test func overspentAlertsKeepOnlyOverspentCategoriesMostSpentFirst() {
         let budgets = [
             rankedBudget("rent", order: 0, budgeted: 150_000, spent: -150_000),
@@ -2264,8 +2368,8 @@ struct WidgetSnapshotTests {
         budgetStore.publishWidgetSnapshot()
 
         let snapshot = try #require(store.read())
-        #expect(month.overspentCount == overspentCount)
-        #expect(snapshot.overspentCategories.count == month.overspentCount)
+        #expect(month.overspentCount() == overspentCount)
+        #expect(snapshot.overspentCategories.count == month.overspentCount())
     }
 
     /// The mask still lists the first `fitted` in budget order, never the

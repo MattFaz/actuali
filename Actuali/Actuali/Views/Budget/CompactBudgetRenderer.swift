@@ -612,7 +612,7 @@ struct CompactCategoryBudgetRow: View {
         } label: {
             HStack(spacing: 6) {
                 if showsStatusDots {
-                    CompactCategoryStatusDot(state: category.statusState)
+                    CompactCategoryStatusDot(state: displayStatusState)
                 }
                 CategoryIcon(id: category.categoryId, compact: true)
                 Text(category.categoryName)
@@ -644,6 +644,10 @@ struct CompactCategoryBudgetRow: View {
         budgetStore.categoryBalanceColor(for: category)
     }
 
+    private var displayStatusState: CategoryProgressState {
+        category.statusState(hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+    }
+
     private var monthTransactionsLabel: String {
         CompactBudgetAccessibility.monthTransactions(
             category: category.categoryName,
@@ -667,7 +671,7 @@ struct CompactCategoryBudgetRow: View {
     private var detailAccessibilityLabel: String {
         CompactBudgetAccessibility.details(
             category: category.categoryName,
-            status: showsStatusDots ? category.statusState.statusText(locale: locale, bundle: .main) : nil,
+            status: showsStatusDots ? displayStatusState.statusText(locale: locale, bundle: .main) : nil,
             locale: locale,
             bundle: .main
         )
@@ -675,7 +679,7 @@ struct CompactCategoryBudgetRow: View {
 
     private var balanceActionLabel: String {
         let tone = CompactBalanceTone(
-            amount: category.available,
+            amount: category.displayedAvailable(hidingDecimalPlaces: budgetStore.hideDecimalPlaces),
             isMasked: budgetStore.hideBalances
         )
         return CompactBudgetAccessibility.balanceAction(

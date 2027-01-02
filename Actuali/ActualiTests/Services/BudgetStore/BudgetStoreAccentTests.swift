@@ -83,6 +83,13 @@ struct BudgetStoreAccentTests {
             #expect(store.signedAmountColor(100, when: false, otherwise: .primary) == .primary)
             #expect(lightHex(store.compactBalanceColor(-100)) == 0xd20f39)
             #expect(store.compactBalanceColor(0) == .secondary)
+            let hidden = store.hideDecimalPlaces
+            defer { store.hideDecimalPlaces = hidden }
+            store.hideDecimalPlaces = false
+            #expect(lightHex(store.compactBalanceColor(-47)) == 0xd20f39)
+            store.hideDecimalPlaces = true
+            #expect(store.compactBalanceColor(-47) == .secondary)
+            #expect(lightHex(store.compactBalanceColor(-50)) == 0xd20f39)
             store.hideBalances = true
             #expect(store.signedAmountColor(-100, when: true) == .secondary)
             #expect(store.compactBalanceColor(100) == .primary)

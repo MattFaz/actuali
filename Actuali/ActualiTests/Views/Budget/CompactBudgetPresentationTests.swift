@@ -361,6 +361,21 @@ struct CompactBudgetPresentationTests {
         #expect(balanceColor(empty, goalsEnabled: true, isMasked: false, statusColor: \.tint) == .secondary)
         #expect(balanceColor(category(budgeted: 5000, spent: -4000, available: 1000), goalsEnabled: false, isMasked: false, statusColor: \.tint) == CategoryProgressState.spending.tint)
         #expect(balanceColor(category(budgeted: 5000, spent: -6000, available: -1000), goalsEnabled: false, isMasked: false, statusColor: \.tint) == CategoryProgressState.overspent.tint)
+        let slightlyOverspent = category(budgeted: 5000, spent: -5047, available: -47)
+        #expect(balanceColor(
+            slightlyOverspent,
+            goalsEnabled: false,
+            isMasked: false,
+            hideDecimalPlaces: true,
+            statusColor: \.tint
+        ) == .secondary)
+        #expect(balanceColor(
+            slightlyOverspent,
+            goalsEnabled: false,
+            isMasked: false,
+            hideDecimalPlaces: false,
+            statusColor: \.tint
+        ) == CategoryProgressState.overspent.tint)
 
         var funded = empty
         funded.goal = 5000

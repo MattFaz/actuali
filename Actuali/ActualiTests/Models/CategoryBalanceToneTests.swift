@@ -33,6 +33,22 @@ struct CategoryBalanceToneTests {
         #expect(balanceTone(underfunded, goalsEnabled: false) == .positive)
     }
 
+    @Test func balanceToneUsesTheRoundedAmountOnlyWhenDecimalsAreHidden() {
+        #expect(
+            balanceTone(category(available: -47), goalsEnabled: false, hideDecimalPlaces: true) == .muted
+        )
+        #expect(balanceTone(category(available: -47), goalsEnabled: false) == .overspent)
+        #expect(
+            balanceTone(category(available: 47), goalsEnabled: false, hideDecimalPlaces: true) == .muted
+        )
+        #expect(
+            balanceTone(category(available: 63), goalsEnabled: false, hideDecimalPlaces: true) == .positive
+        )
+        #expect(
+            balanceTone(category(available: -63), goalsEnabled: false, hideDecimalPlaces: true) == .overspent
+        )
+    }
+
     /// A goal's progress colors the balance as Actua does: amber while it is
     /// funded, blue once past it, and gray at zero unless a goal is still in progress.
     @Test func goalProgressSetsTheTone() {

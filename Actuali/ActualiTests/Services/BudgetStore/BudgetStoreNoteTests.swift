@@ -231,6 +231,24 @@ struct BudgetStoreNoteTests {
         #expect(await store.fetchNote(id: EntityNote.monthNoteId("2026-10")).isEmpty)
     }
 
+    /// Word for word what Actual writes, two-digit day included. Only the
+    /// month's name follows the language, and it stays Gregorian (GH #568).
+    @Test(arguments: [
+        ("en_US", "January 02"),
+        ("de_DE", "Januar 02"),
+        ("fr_FR", "janvier 02"),
+        ("en_US@calendar=buddhist", "January 02"),
+    ])
+    func movementLineMatchesActuals(locale: String, day: String) throws {
+        let date = try #require(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 2)))
+
+        let line = EntityNote.movementLine(
+            amount: "20.00", from: "Groceries", to: "Dining Out", on: date, locale: Locale(identifier: locale)
+        )
+
+        #expect(line == "- Reassigned 20.00 from Groceries → Dining Out on \(day)")
+    }
+
     // MARK: - Unsupported files and misconfiguration
 
     /// A file with no `notes` table must fail loudly rather than queue a

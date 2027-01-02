@@ -46,6 +46,22 @@ struct GoalBadgeTests {
         #expect(GoalBadge.make(for: category(available: 0, goal: 100, longGoal: true), targetSymbol: nil)?.glyph == .ring(0))
     }
 
+    @Test func hiddenDecimalsUseDisplayedPrecisionForGoalBadge() {
+        var almostFunded = category(available: 5000, goal: 10040)
+        almostFunded.budgeted = 10039
+
+        let precise = GoalBadge.make(for: almostFunded, targetSymbol: nil)
+        #expect(precise?.glyph == .ring(Double(10039) / Double(10040)))
+
+        let rounded = GoalBadge.make(
+            for: almostFunded,
+            targetSymbol: nil,
+            hideDecimalPlaces: true
+        )
+        #expect(rounded?.glyph == .symbol("checkmark.circle"))
+        #expect(rounded?.label.key == "Goal reached")
+    }
+
     @Test func aMonthlyGoalMeasuresWhatWasBudgeted() {
         var row = category(available: 900, goal: 100)
         row.budgeted = 25
