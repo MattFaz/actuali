@@ -42,6 +42,9 @@ struct HeaderCollapseTests {
         let collapse = collapse()
         collapse.scroll(to: 100, of: 149)
         #expect(folded(collapse) == [0, 0, 0])
+        #expect(collapse.staysOpen, "rows go behind what is above the summary")
+        collapse.scroll(to: 0, of: 150)
+        #expect(!collapse.staysOpen)
     }
 
     @Test("A table that grows while part way down keeps the header open until it is back at the top")
@@ -50,6 +53,7 @@ struct HeaderCollapseTests {
         collapse.scroll(to: 100, of: 149)
         collapse.scroll(to: 100, of: 2000)
         #expect(folded(collapse) == [0, 0, 0])
+        #expect(collapse.staysOpen)
         #expect(HeaderCollapseSnap.resting(100, distance: collapse.snapDistance) == 100, "the table shouldn't jump")
         collapse.scroll(to: 0, of: 2000)
         collapse.scroll(to: 100, of: 2000)

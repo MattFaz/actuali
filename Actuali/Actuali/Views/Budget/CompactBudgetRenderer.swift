@@ -1,9 +1,9 @@
 import Combine
 import SwiftUI
 
-/// The summary and every group header are rounded cards. Where a pinned header
-/// docks against the summary, before iOS 26, the edge they share goes square so
-/// no gap shows between them (the summary draws the single divider there).
+/// The summary is a rounded card, and before iOS 26 so is every group header.
+/// Where a pinned one docks against the summary, the edge they share goes square
+/// so no gap shows between them (the summary draws the single divider there).
 enum CompactBudgetCard {
     static let cornerRadius: CGFloat = 12
     static let morph = Animation.easeOut(duration: 0.15)

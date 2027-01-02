@@ -19,7 +19,7 @@ final class HeaderCollapse {
 
     @ObservationIgnored private var offset: CGFloat = 0
     @ObservationIgnored private var range = CGFloat.infinity
-    private var staysOpen = false
+    private(set) var staysOpen = false
 
     /// How much shorter the header gets.
     var distance: CGFloat {
@@ -75,8 +75,8 @@ struct CollapsingHeader<Header: View, Table: View>: View {
     /// it and the month. Otherwise the background is solid: for the bare group
     /// name before iOS 26 (GH #1040), and while reordering or without a summary.
     let fadesRows: Bool
-    /// Filters in use stay between the month and the summary. Even faint rows
-    /// would be in the way in the gaps around them.
+    /// Filters in use stay between the month and the summary, as all of a header
+    /// that stays open does. Even faint rows would be in the way in the gaps there.
     let hidesRowsAboveSummary: Bool
     /// Without a collapse for the hidden copy, which stays as it is.
     @ViewBuilder let header: (HeaderCollapse?) -> Header
@@ -121,7 +121,7 @@ struct CollapsingHeader<Header: View, Table: View>: View {
             LinearGradient(
                 stops: [
                     .init(
-                        color: background.opacity(hidesRowsAboveSummary ? 1 : 0.7),
+                        color: background.opacity(hidesRowsAboveSummary || collapse.staysOpen ? 1 : 0.7),
                         location: max(0, 1 - 50 / proxy.size.height)
                     ),
                     .init(color: background.opacity(0), location: 1),

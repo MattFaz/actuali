@@ -357,10 +357,13 @@ final class BudgetSummaryPinUITests: XCTestCase {
         XCTAssertLessThan(groupName.frame.minY, summary.frame.maxY, "the name should go under the summary")
         // A few stops, so that names and amounts pass and not only the space
         // between them.
+        // Folded, the glass starts right under the bar in Compact and 8 pt lower in
+        // Clean. The bar's own buttons end 10 pt above its bottom.
+        let barBottom = app.navigationBars.firstMatch.frame.maxY
         var spreads: [Int] = []
         for _ in 1...4 {
             drag(app, by: -20)
-            try spreads.append(colorSpread(aboveSummaryFrom: app.navigationBars.firstMatch.frame.maxY - 7, in: app))
+            try spreads.append(colorSpread(aboveSummaryFrom: barBottom - 7, in: app))
         }
         XCTAssertLessThanOrEqual(try XCTUnwrap(spreads.max()), 90, "rows don't fade out above the summary: \(spreads)")
         // Behind a solid header there is no more than a soft edge.
@@ -374,12 +377,13 @@ final class BudgetSummaryPinUITests: XCTestCase {
                 .tap()
         }
         let edit = button("Edit budgeted amount for Utilities", in: app)
-        drag(app, by: summary.frame.midY - edit.frame.midY)
-        XCTAssertEqual(edit.frame.midY, summary.frame.midY, accuracy: 15, "the row should be behind the summary")
+        let glass = barBottom + 20
+        drag(app, by: glass - edit.frame.midY)
+        XCTAssertEqual(edit.frame.midY, glass, accuracy: 12, "the row should be behind the summary")
         tap(x: edit.frame.maxX - 6, y: edit.frame.midY)
         XCTAssertFalse(app.textFields.firstMatch.waitForExistence(timeout: 2), "the tap went through the glass")
-        drag(app, by: summary.frame.midY - groupName.frame.midY)
-        XCTAssertEqual(groupName.frame.midY, summary.frame.midY, accuracy: 15, "the name should be behind the summary")
+        drag(app, by: glass - groupName.frame.midY)
+        XCTAssertEqual(groupName.frame.midY, glass, accuracy: 12, "the name should be behind the summary")
         tap(x: app.frame.width / 3, y: groupName.frame.midY)
         XCTAssertFalse(button("Essentials, collapsed", in: app).waitForExistence(timeout: 2), "the tap went through the glass")
         tap(x: edit.frame.maxX - 6, y: edit.frame.midY)
@@ -406,11 +410,15 @@ final class BudgetSummaryPinUITests: XCTestCase {
                 strip.press(forDuration: 0.05, thenDragTo: strip.withOffset(CGVector(dx: -300, dy: 0)))
             }
             tapBudgetFilter(app, "onTrack")
+            // Just below the filters, which are 32 pt high.
+            let gap = all.frame.midY + 23
             drag(app, by: -240)
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Details for Utilities'")).firstMatch
+            XCTAssertLessThan(row.frame.minY, gap, "rows should go past the filters in \(style)")
             var spreads: [Int] = []
             for _ in 1...4 {
                 drag(app, by: -20)
-                try spreads.append(colorSpread(aboveSummaryFrom: all.frame.midY + 23, in: app))
+                try spreads.append(colorSpread(aboveSummaryFrom: gap, in: app))
             }
             XCTAssertLessThanOrEqual(try XCTUnwrap(spreads.max()), 4, "rows show above the summary in \(style): \(spreads)")
         }

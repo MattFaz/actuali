@@ -260,7 +260,7 @@ final class BudgetGroupCollapseUITests: XCTestCase {
     }
 
     @MainActor
-    func testCompactGroupHeaderStaysPinnedBeforeIOS26() {
+    func testCompactGroupHeaderPinsOnlyBeforeIOS26() {
         let app = XCUIApplication()
         app.launchArguments = [
             "-loadDemoData", "-budgetDisplayStyle", "compact",

@@ -375,20 +375,14 @@ struct BudgetView: View {
                     )
                 }
             }
-        }, pinnedHeader: {
+        }, header: {
             DockObserver(dock) { docked in
-                compactGroupHeader(group, docked: docked, tracksDock: true)
+                compactGroupHeader(group, docked: docked)
             }
-        }, rowHeader: {
-            compactGroupHeader(group, docked: nil, tracksDock: false)
         })
     }
 
-    private func compactGroupHeader(
-        _ group: CategoryGroupSection,
-        docked: String?,
-        tracksDock: Bool
-    ) -> some View {
+    private func compactGroupHeader(_ group: CategoryGroupSection, docked: String?) -> some View {
         CompactBudgetGroupHeader(
             name: group.name,
             isCollapsed: collapsedGroups.contains(group.id),
@@ -406,7 +400,7 @@ struct BudgetView: View {
             onToggleCollapse: { toggleCollapsed(group.id) },
             isConnectedToSummary: docked == group.id && budgetStore.showCompactBudgetOverview,
             dockID: group.id,
-            dockTracker: tracksDock ? dock : nil
+            dockTracker: LiquidGlass.isAvailable ? nil : dock
         )
     }
 
@@ -416,14 +410,13 @@ struct BudgetView: View {
     @ViewBuilder
     private func compactSection(
         @ViewBuilder rows: () -> some View,
-        @ViewBuilder pinnedHeader: () -> some View,
-        @ViewBuilder rowHeader: () -> some View
+        @ViewBuilder header: () -> some View
     ) -> some View {
         if LiquidGlass.isAvailable {
-            rowHeader()
+            header()
             rows()
         } else {
-            Section { rows() } header: { pinnedHeader() }
+            Section { rows() } header: { header() }
         }
     }
 
@@ -469,20 +462,14 @@ struct BudgetView: View {
                     )
                 }
             }
-        }, pinnedHeader: {
+        }, header: {
             DockObserver(dock) { docked in
-                compactIncomeHeader(budget, docked: docked, tracksDock: true)
+                compactIncomeHeader(budget, docked: docked)
             }
-        }, rowHeader: {
-            compactIncomeHeader(budget, docked: nil, tracksDock: false)
         })
     }
 
-    private func compactIncomeHeader(
-        _ budget: BudgetMonth,
-        docked: String?,
-        tracksDock: Bool
-    ) -> some View {
+    private func compactIncomeHeader(_ budget: BudgetMonth, docked: String?) -> some View {
         let header = incomeHeader(displayedIncomeCategories(in: budget))
         return CompactIncomeGroupHeader(
             name: header.name,
@@ -500,7 +487,7 @@ struct BudgetView: View {
             },
             isConnectedToSummary: docked == Self.incomeGroupCollapseID && budgetStore.showCompactBudgetOverview,
             dockID: Self.incomeGroupCollapseID,
-            dockTracker: tracksDock ? dock : nil
+            dockTracker: LiquidGlass.isAvailable ? nil : dock
         )
     }
 
