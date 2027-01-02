@@ -532,6 +532,44 @@ struct SchedulePosterTests {
         #expect(advanced.newNextDate == 20_260_815)
     }
 
+    @Test func monthEndSchedulePostsAndAdvancesThroughShortMonths() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try insertSchedule(
+            db,
+            conditions: Self.conditions(date: #"{"frequency":"monthly","start":"2026-01-31"}"#),
+            nextDate: 20_260_131
+        )
+        let (poster, actions, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        _ = await poster.runIfNeeded(budgetId: Self.budgetId, today: Self.today)
+
+        #expect(actions.created.map(\.date)
+            == [20_260_131, 20_260_228, 20_260_331, 20_260_430, 20_260_531, 20_260_630])
+        #expect(actions.advances.map(\.newNextDate)
+            == [20_260_228, 20_260_331, 20_260_430, 20_260_531, 20_260_630, 20_260_731])
+    }
+
+    /// 31 January, 28 February and 31 May 2026 fall on a weekend: a date moved
+    /// back to Friday must not be found again as the next one.
+    @Test func weekendBeforeSchedulePostsAndAdvancesEveryMonth() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try insertSchedule(db, conditions: Self.conditions(
+            date: #"{"frequency":"monthly","start":"2026-01-31","skipWeekend":true,"weekendSolveMode":"before"}"#
+        ), nextDate: 20_260_130)
+        let (poster, actions, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        _ = await poster.runIfNeeded(budgetId: Self.budgetId, today: Self.today)
+
+        #expect(actions.created.map(\.date)
+            == [20_260_130, 20_260_227, 20_260_331, 20_260_430, 20_260_529, 20_260_630])
+        #expect(actions.advances.map(\.newNextDate)
+            == [20_260_227, 20_260_331, 20_260_430, 20_260_529, 20_260_630, 20_260_731])
+    }
+
     @Test func threeMissedMonthsCatchUpWithAdvancesBetweenEach() async throws {
         let (db, url) = try await makeDatabase()
         defer { cleanup(url) }
@@ -871,6 +909,23 @@ struct SchedulePosterTests {
 
     /// The 22nd was skipped and the 29th paid early: the first occurrence from
     /// today on is the 15th, which must not bring the skipped ones back.
+    /// Saturday the 18th moved back to Friday the 17th, paid that day: it moves
+    /// on the day after, as a schedule that is not moved does.
+    @Test func paidScheduleMovedBackToFridayAdvancesTheDayAfter() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try insertSchedule(db, conditions: Self.conditions(
+            date: #"{"frequency":"weekly","start":"2026-07-04","skipWeekend":true,"weekendSolveMode":"before"}"#
+        ), nextDate: 20_260_717, postsTransaction: false)
+        try insertTransaction(db, id: "t-1", schedule: "sched-1", date: 20_260_717)
+        let (poster, _, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(await poster.advancePaidSchedules(today: Self.today.adding(days: 2)) == 0)
+        #expect(await poster.advancePaidSchedules(today: Self.today.adding(days: 3)) == 1)
+        #expect(try await db.fetchSchedules().first?.nextDate?.yyyymmdd == 20_260_724)
+    }
+
     @Test func advancingNeverMovesAScheduleBack() async throws {
         let (db, url) = try await makeDatabase()
         defer { cleanup(url) }

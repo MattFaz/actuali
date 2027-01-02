@@ -73,6 +73,20 @@ struct SubscriptionCandidateTests {
         }
     }
 
+    /// Charge dates newest first, then the next three dates the proposed schedule gives.
+    @Test(arguments: [
+        ([20_260_130, 20_251_230, 20_251_130], ["2026-02-28", "2026-03-30", "2026-04-30"]),
+        ([20_260_430, 20_260_330, 20_260_228], ["2026-05-30", "2026-06-30", "2026-07-30"]),
+        ([20_260_430, 20_260_331, 20_260_228], ["2026-05-31", "2026-06-30", "2026-07-31"]),
+        ([20_260_228, 20_260_131, 20_251_231], ["2026-03-31", "2026-04-30", "2026-05-31"]),
+    ] as [([Int], [String])])
+    func scheduleKeepsTheChargeDayThroughShortMonths(dates: [Int], next: [String]) throws {
+        let charge = try #require(candidate(dates))
+        guard case .recurring(let config) = charge.scheduleFields.date else { Issue.record("no recurrence"); return }
+        let upcoming = ScheduleRecurrence.upcomingDates(for: config, count: 4, from: config.start)
+        #expect(upcoming.map(\.iso) == [config.start.iso] + next)
+    }
+
     @Test func localReadGroupsMappedPayeesAndSkipsNonCharges() async throws {
         let (database, url) = try await makeTestDatabase(TestSchema.core)
         defer { cleanup(url) }

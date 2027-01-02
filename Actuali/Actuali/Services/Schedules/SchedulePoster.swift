@@ -176,9 +176,13 @@ actor SchedulePoster {
                   let rowId = schedule.nextDateRowId,
                   schedule.baseNextDateTs != nil,
                   case .recurring(let config)? = schedule.dateCondition,
-                  let next = ScheduleRecurrence.nextDate(config: config, from: today),
-                  next > current
+                  var next = ScheduleRecurrence.nextDate(config: config, from: today)
             else { continue }
+            // A date moved back to Friday is still found over the weekend.
+            if next <= current, current < today {
+                next = ScheduleRecurrence.nextDate(config: config, after: current) ?? next
+            }
+            guard next > current else { continue }
             do {
                 try await actions.advanceScheduleNextDate(
                     nextDateRowId: rowId,
@@ -254,9 +258,9 @@ actor SchedulePoster {
             // and never advance; completion (or the advance the port can't
             // compute) is left to the web app (loot-core parity — its advance
             // throws on such shapes and the service swallows it after posting).
-            guard case .recurring(let config) = schedule.dateCondition, let next = ScheduleRecurrence.nextOccurrence(config: config, onOrAfter: current.adding(days: 1)),
-                  next > current
-            else { break } // ended, or weekend-solve pinned the date: treat as not-advanced and stop
+            guard case .recurring(let config) = schedule.dateCondition,
+                  let next = ScheduleRecurrence.nextDate(config: config, after: current)
+            else { break } // ended: treat as not-advanced and stop
 
             try await actions.advanceScheduleNextDate(
                 nextDateRowId: schedule.nextDateRowId,

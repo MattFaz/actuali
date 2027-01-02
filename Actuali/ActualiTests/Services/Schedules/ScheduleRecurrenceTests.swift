@@ -155,6 +155,153 @@ struct ScheduleRecurrenceTests {
     }
 }
 
+/// A day a month lacks falls on that month's last day. Cases ported from
+/// loot-core schedules.test.ts ("monthly day-of-month clamping" and "yearly
+/// February 29 clamping"), then combinations it leaves out.
+struct ScheduleShortMonthTests {
+    struct Case: Sendable, CustomTestStringConvertible {
+        var start: String
+        var frequency = RecurConfig.Frequency.monthly
+        var interval = 1
+        var patterns: [RecurConfig.Pattern] = []
+        var count: Int?
+        var endDate: String?
+        var from: String?
+        var expected: [String]
+
+        var testDescription: String {
+            let rules = patterns.map { "\($0.type) \($0.value)" }.joined(separator: ", ")
+            return "\(frequency) \(start) every \(interval) [\(rules)] count \(count ?? 0) until \(endDate ?? "-")"
+        }
+    }
+
+    private static func day(_ value: Int) -> RecurConfig.Pattern {
+        .init(type: "day", value: value)
+    }
+
+    private static func friday(_ nth: Int) -> RecurConfig.Pattern {
+        .init(type: "FR", value: nth)
+    }
+
+    static let upstreamMonthly: [Case] = [
+        Case(start: "2024-01-31", patterns: [day(31)], expected: [
+            "2024-01-31", "2024-02-29", "2024-03-31", "2024-04-30", "2024-05-31", "2024-06-30", "2024-07-31",
+        ]),
+        Case(start: "2023-01-31", patterns: [day(31)], expected: ["2023-01-31", "2023-02-28"]),
+        Case(start: "2024-01-30", patterns: [day(30)], expected: ["2024-01-30", "2024-02-29", "2024-03-30"]),
+        Case(start: "2024-01-29", patterns: [day(29)], expected: ["2024-01-29", "2024-02-29", "2024-03-29"]),
+        Case(start: "2023-01-29", patterns: [day(29)], expected: ["2023-01-29", "2023-02-28"]),
+        Case(start: "2024-01-31", patterns: [day(31)], count: 3, expected: ["2024-01-31", "2024-02-29", "2024-03-31"]),
+        Case(start: "2024-01-30", patterns: [day(30)], count: 12, expected: [
+            "2024-01-30", "2024-02-29", "2024-03-30", "2024-04-30", "2024-05-30", "2024-06-30",
+            "2024-07-30", "2024-08-30", "2024-09-30", "2024-10-30", "2024-11-30", "2024-12-30",
+        ]),
+        Case(start: "2024-01-31", patterns: [day(31)], endDate: "2024-06-15", expected: [
+            "2024-01-31", "2024-02-29", "2024-03-31", "2024-04-30", "2024-05-31",
+        ]),
+        Case(start: "2024-01-01", patterns: [day(15), day(31)], count: 3,
+             expected: ["2024-01-15", "2024-01-31", "2024-02-15"]),
+        Case(start: "2024-01-01", patterns: [day(30), day(31)], endDate: "2024-06-15", expected: [
+            "2024-01-30", "2024-01-31", "2024-02-29", "2024-03-30",
+            "2024-03-31", "2024-04-30", "2024-05-30", "2024-05-31",
+        ]),
+        Case(start: "2024-01-01", patterns: [day(30), day(31)], expected: ["2024-01-30", "2024-01-31", "2024-02-29"]),
+        Case(start: "2024-01-01", patterns: [day(30), day(31)], from: "2024-04-01", expected: ["2024-04-30"]),
+        Case(start: "2023-01-31", patterns: [day(-1)], expected: ["2023-01-31", "2023-02-28"]),
+        Case(start: "2024-01-31", patterns: [day(-1)], expected: ["2024-01-31", "2024-02-29"]),
+        Case(start: "2024-01-29", patterns: [day(29), friday(1)],
+             expected: ["2024-01-29", "2024-02-02", "2024-02-29", "2024-03-01"]),
+        Case(start: "2025-02-15", patterns: [day(30)], expected: ["2025-02-28"]),
+        Case(start: "2023-12-31", interval: 2, patterns: [day(31)], expected: ["2023-12-31", "2024-02-29", "2024-04-30"]),
+        Case(start: "2026-09-30", interval: 2, patterns: [day(30)],
+             expected: ["2026-09-30", "2026-11-30", "2027-01-30", "2027-03-30"]),
+        Case(start: "2027-02-28", interval: 2, patterns: [day(30)], expected: ["2027-02-28", "2027-04-30", "2027-06-30"]),
+        Case(start: "2026-10-31", interval: 2, patterns: [day(31)],
+             expected: ["2026-10-31", "2026-12-31", "2027-02-28", "2027-04-30"]),
+        Case(start: "2026-04-30", interval: 10, patterns: [day(30)],
+             expected: ["2026-04-30", "2027-02-28", "2027-12-30", "2028-10-30"]),
+        Case(start: "2027-04-29", interval: 10, patterns: [day(29)], expected: ["2027-04-29", "2028-02-29", "2028-12-29"]),
+        Case(start: "2026-10-31", expected: ["2026-10-31", "2026-11-30", "2026-12-31", "2027-01-31"]),
+        Case(start: "2024-01-30", expected: ["2024-01-30", "2024-02-29", "2024-03-30"]),
+        Case(start: "2023-02-28", expected: ["2023-02-28", "2023-03-28", "2023-04-28"]),
+        Case(start: "2024-01-30", count: 3, expected: ["2024-01-30", "2024-02-29", "2024-03-30"]),
+        Case(start: "2024-01-31", count: 3, expected: ["2024-01-31", "2024-02-29", "2024-03-31"]),
+        Case(start: "2026-09-30", interval: 5, patterns: [day(30)], count: 3,
+             expected: ["2026-09-30", "2027-02-28", "2027-07-30"]),
+        Case(start: "2024-01-29", patterns: [day(29)], count: 3, expected: ["2024-01-29", "2024-02-29", "2024-03-29"]),
+        Case(start: "2024-01-31", patterns: [friday(1)], expected: ["2024-02-02", "2024-03-01"]),
+    ]
+
+    static let upstreamYearly: [Case] = [
+        Case(start: "2028-02-29", frequency: .yearly,
+             expected: ["2028-02-29", "2029-02-28", "2030-02-28", "2031-02-28"]),
+        Case(start: "2028-02-29", frequency: .yearly, interval: 2, expected: ["2028-02-29", "2030-02-28", "2032-02-29"]),
+        Case(start: "2028-02-29", frequency: .yearly, count: 3, expected: ["2028-02-29", "2029-02-28", "2030-02-28"]),
+        Case(start: "2028-05-15", frequency: .yearly, expected: ["2028-05-15", "2029-05-15", "2030-05-15"]),
+        Case(start: "2028-02-28", frequency: .yearly, expected: ["2028-02-28", "2029-02-28", "2030-02-28"]),
+    ]
+
+    static let combinations: [Case] = [
+        // An occurrence count covers days and weekdays together, not each.
+        Case(start: "2024-01-01", patterns: [day(15), friday(1)], count: 3,
+             expected: ["2024-01-05", "2024-01-15", "2024-02-02"]),
+        // Patterns that land on the same date are one occurrence.
+        Case(start: "2024-01-31", patterns: [day(-1), day(31)], count: 3,
+             expected: ["2024-01-31", "2024-02-29", "2024-03-31"]),
+        Case(start: "2024-01-31", patterns: [day(-1), day(15)], expected: ["2024-01-31", "2024-02-15", "2024-02-29"]),
+        Case(start: "2024-01-01", patterns: [friday(4), friday(-1)], count: 3,
+             expected: ["2024-01-26", "2024-02-23", "2024-03-22"]),
+        Case(start: "2026-02-01", patterns: [day(29), day(30), day(31)],
+             expected: ["2026-02-28", "2026-03-29", "2026-03-30"]),
+        Case(start: "2025-11-30", interval: 3, patterns: [day(30)], expected: ["2025-11-30", "2026-02-28", "2026-05-30"]),
+        Case(start: "2024-02-29", frequency: .yearly, endDate: "2027-02-28",
+             expected: ["2024-02-29", "2025-02-28", "2026-02-28", "2027-02-28"]),
+    ]
+
+    @Test(arguments: upstreamMonthly + upstreamYearly + combinations)
+    func occurrences(_ c: Case) throws {
+        let start = try #require(DayDate(iso: c.start))
+        let end = c.endDate.flatMap { DayDate(iso: $0) }
+        let config = RecurConfig(
+            frequency: c.frequency,
+            interval: c.interval,
+            start: start,
+            patterns: c.patterns,
+            endMode: c.count != nil ? "after_n_occurrences" : end != nil ? "on_date" : "never",
+            endOccurrences: c.count,
+            endDate: end
+        )
+        // One more than expected for a bounded schedule, to see that it stops.
+        let limit = c.expected.count + (c.count != nil || end != nil ? 1 : 0)
+        var cursor = c.from.flatMap { DayDate(iso: $0) } ?? start
+        var dates: [String] = []
+        while dates.count < limit,
+              let next = ScheduleRecurrence.nextOccurrence(config: config, onOrAfter: cursor), next >= cursor {
+            dates.append(next.iso)
+            cursor = next.adding(days: 1)
+        }
+        #expect(dates == c.expected)
+    }
+
+    /// 31 January and 28 February 2026 are both Saturdays: the clamped date moves
+    /// off the weekend like any other, and a skip gets past it.
+    @Test(arguments: [
+        ("after", "2026-02-02", "2026-03-02"),
+        ("before", "2026-01-30", "2026-02-27"),
+    ])
+    func weekendMoveAppliesToClampedDate(mode: String, january: String, february: String) throws {
+        let config = try RecurConfig(
+            frequency: .monthly,
+            start: #require(DayDate(iso: "2026-01-31")),
+            skipWeekend: true,
+            weekendSolveMode: mode
+        )
+        let current = try #require(DayDate(iso: january))
+        let skipped = ScheduleRecurrence.nextDate(config: config, after: current)
+        #expect(skipped?.iso == february)
+    }
+}
+
 struct DayDateTests {
     @Test func invalidInputsReturnNil() {
         #expect(DayDate(iso: "not-a-date") == nil)

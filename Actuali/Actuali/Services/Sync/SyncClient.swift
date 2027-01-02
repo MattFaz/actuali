@@ -2168,20 +2168,14 @@ actor SyncClient {
         scheduleAutomaticSync()
     }
 
-    /// Skip the current occurrence. Port of loot-core `skipNextDate`: search
-    /// for the next occurrence starting the day AFTER the current one, and
-    /// move only the local override.
+    /// Skip the current occurrence. Port of loot-core `skipNextDate`: take the
+    /// next date after the current one, and move only the local override.
     func skipScheduleNextDate(_ schedule: ScheduleSummary) async throws {
         guard let currentNextDate = schedule.nextDate,
               case .recurring(let config)? = schedule.dateCondition
         else { throw ScheduleWriteError.notRecurring }
 
-        guard let next = ScheduleRecurrence.nextOccurrence(
-            config: config,
-            onOrAfter: ScheduleRecurrence.skipSearchStart(from: currentNextDate, config: config)
-        ),
-            next != currentNextDate
-        else { return }
+        guard let next = ScheduleRecurrence.nextDate(config: config, after: currentNextDate) else { return }
 
         try await setScheduleNextDate(schedule, to: next, reset: false)
     }

@@ -241,4 +241,15 @@ struct ScheduleConditionsTests {
         )
         #expect(next == DayDate(yyyymmdd: 20_260_815))
     }
+
+    /// Saturday 31 January 2026 moves to Monday 2 February, so on Sunday it is
+    /// still the next date (loot-core `getNextDateFrom`).
+    @Test func nextDateKeepsADateMovedPastTheWeekend() {
+        let config = RecurConfig(
+            frequency: .monthly, start: DayDate(year: 2026, month: 1, day: 31),
+            skipWeekend: true, weekendSolveMode: "after"
+        )
+        #expect(ScheduleConditions.nextDate(for: .recurring(config), from: DayDate(year: 2026, month: 2, day: 1))
+            == DayDate(year: 2026, month: 2, day: 2))
+    }
 }
