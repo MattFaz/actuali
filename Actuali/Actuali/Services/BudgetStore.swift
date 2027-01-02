@@ -1841,7 +1841,7 @@ final class BudgetStore: ObservableObject {
            let renewalDate = config?.annualFeeRenewalDate,
            let anchor = DayDate(yyyymmdd: renewalDate) {
             let name = accounts.first { $0.id == accountId }?.name ?? String(localized: "Credit Card")
-            // Yearly recurrence skips Feb 29 in short years. Use February's last day instead.
+            // Actual before 27.1.0 skips Feb 29 in short years. Use February's last day instead.
             let recurrence = anchor.month == 2 && anchor.day == 29
                 ? RecurConfig(frequency: .monthly, interval: 12, start: anchor, patterns: [.init(type: "day", value: -1)])
                 : RecurConfig(frequency: .yearly, start: anchor)

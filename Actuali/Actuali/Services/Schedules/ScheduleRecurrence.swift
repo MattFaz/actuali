@@ -87,81 +87,47 @@ enum ScheduleRecurrence {
         return dates.filter { $0 >= today }.min() ?? dates.last
     }
 
-    /// Monthly day-patterns and weekday-patterns are SEPARATE unioned rrules,
-    /// each carrying the full count/endDate independently (matches recurConfigToRSchedule).
-    private struct SubRule {
-        let config: RecurConfig
-        let kind: Kind
-        enum Kind { case plain; case daysOfMonth([Int]); case weekdays([(weekday: Int, nth: Int)]) }
-    }
-
-    private static func subRules(_ c: RecurConfig) -> [SubRule] {
-        guard c.frequency == .monthly, !c.patterns.isEmpty else { return [SubRule(config: c, kind: .plain)] }
-        var rules: [SubRule] = []
-        let days = c.patterns.filter { $0.type == "day" }.map(\.value)
-        let weekdays = c.patterns.filter { $0.type != "day" }.map { (weekday: weekdayNumber[$0.type]!, nth: $0.value) }
-        if !days.isEmpty {
-            rules.append(SubRule(config: c, kind: .daysOfMonth(days)))
-        }
-        if !weekdays.isEmpty {
-            rules.append(SubRule(config: c, kind: .weekdays(weekdays)))
-        }
-        return rules
-    }
-
     private static func rawNext(config: RecurConfig, onOrAfter target: DayDate) -> DayDate? {
-        subRules(config).compactMap { firstOccurrence(of: $0, where: { $0 >= target }) }.min()
-    }
-
-    private static func rawLast(config: RecurConfig) -> DayDate? {
-        subRules(config).compactMap { lastOccurrence(of: $0) }.max()
-    }
-
-    private static func firstOccurrence(of rule: SubRule, where predicate: (DayDate) -> Bool) -> DayDate? {
-        var count = 0
         var result: DayDate?
-        enumerate(rule) { date in
-            count += 1
-            if let cap = rule.config.endOccurrences, rule.config.endMode == "after_n_occurrences", count > cap {
-                return false
-            }
-            if let end = rule.config.endDate, rule.config.endMode == "on_date", date > end {
-                return false
-            }
-            if predicate(date) {
-                result = date; return false
-            }
-            return true
+        enumerate(config) { date in
+            guard date >= target else { return true }
+            result = date
+            return false
         }
         return result
     }
 
-    private static func lastOccurrence(of rule: SubRule) -> DayDate? {
-        guard rule.config.endMode == "after_n_occurrences" || rule.config.endMode == "on_date" else { return nil }
-        var count = 0
+    private static func rawLast(config: RecurConfig) -> DayDate? {
+        guard config.endMode == "after_n_occurrences" || config.endMode == "on_date" else { return nil }
         var last: DayDate?
-        enumerate(rule) { date in
-            if let end = rule.config.endDate, rule.config.endMode == "on_date", date > end {
-                return false
-            }
-            count += 1
-            if let cap = rule.config.endOccurrences, rule.config.endMode == "after_n_occurrences", count > cap {
-                return false
-            }
+        enumerate(config) { date in
             last = date
             return true
         }
         return last
     }
 
-    /// Yields occurrences chronologically; body returns false to stop.
-    private static func enumerate(_ rule: SubRule, _ body: (DayDate) -> Bool) {
-        let c = rule.config
+    /// Yields each date of the schedule once, in order; body returns false to
+    /// stop. Days and weekday patterns form one list, so an occurrence count
+    /// covers them together (upstream `withCombinedOccurrenceEnd`).
+    private static func enumerate(_ c: RecurConfig, _ body: (DayDate) -> Bool) {
+        var count = 0
+        func emit(_ date: DayDate) -> Bool {
+            if c.endMode == "on_date", let end = c.endDate, date > end {
+                return false
+            }
+            count += 1
+            if c.endMode == "after_n_occurrences", let cap = c.endOccurrences, count > cap {
+                return false
+            }
+            return body(date)
+        }
+
         switch c.frequency {
         case .daily:
             var d = c.start
             for _ in 0..<periodCap {
-                if !body(d) {
+                if !emit(d) {
                     return
                 }
                 d = d.adding(days: c.interval)
@@ -169,7 +135,7 @@ enum ScheduleRecurrence {
         case .weekly:
             var d = c.start
             for _ in 0..<periodCap {
-                if !body(d) {
+                if !emit(d) {
                     return
                 }
                 d = d.adding(days: 7 * c.interval)
@@ -177,8 +143,9 @@ enum ScheduleRecurrence {
         case .yearly:
             for k in 0..<periodCap {
                 let y = c.start.year + k * c.interval
-                guard c.start.day <= DayDate.lastDay(year: y, month: c.start.month) else { continue }
-                if !body(DayDate(year: y, month: c.start.month, day: c.start.day)) {
+                // 29 February falls on the 28th in other years.
+                let day = min(c.start.day, DayDate.lastDay(year: y, month: c.start.month))
+                if !emit(DayDate(year: y, month: c.start.month, day: day)) {
                     return
                 }
             }
@@ -188,28 +155,22 @@ enum ScheduleRecurrence {
                 let y = c.start.year + totalMonths / 12
                 let m = totalMonths % 12 + 1
                 let lastDay = DayDate.lastDay(year: y, month: m)
-                var candidates: [DayDate] = []
-                switch rule.kind {
-                case .plain:
-                    if c.start.day <= lastDay {
-                        candidates.append(DayDate(year: y, month: m, day: c.start.day))
-                    }
-                case .daysOfMonth(let days):
-                    for v in days {
-                        let day = v > 0 ? v : lastDay + 1 + v
-                        if (1...lastDay).contains(day) {
-                            candidates.append(DayDate(year: y, month: m, day: day))
+                // A day of the month that this month lacks falls on its last
+                // day (upstream `recurConfigToRSchedule`).
+                var days: Set<Int> = c.patterns.isEmpty ? [min(c.start.day, lastDay)] : []
+                for pattern in c.patterns {
+                    if pattern.type == "day" {
+                        let day = pattern.value > 0 ? min(pattern.value, lastDay) : lastDay + 1 + pattern.value
+                        if day >= 1 {
+                            days.insert(day)
                         }
-                    }
-                case .weekdays(let pairs):
-                    for (weekday, nth) in pairs {
-                        if let d = nthWeekday(year: y, month: m, weekday: weekday, nth: nth) {
-                            candidates.append(d)
-                        }
+                    } else if let date = nthWeekday(year: y, month: m, weekday: weekdayNumber[pattern.type]!, nth: pattern.value) {
+                        days.insert(date.day)
                     }
                 }
-                for d in candidates.sorted() where d >= c.start {
-                    if !body(d) {
+                for day in days.sorted() {
+                    let date = DayDate(year: y, month: m, day: day)
+                    if date >= c.start, !emit(date) {
                         return
                     }
                 }

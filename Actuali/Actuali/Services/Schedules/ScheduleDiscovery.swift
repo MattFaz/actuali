@@ -126,9 +126,9 @@ enum ScheduleDiscovery {
                 RecurConfig(frequency: .weekly, interval: 2, start: start)
             },
             Sweep(start: latest.adding(months: -4), dayCount: 62) { start in
-                // 28 is the highest day every month is guaranteed to have;
-                // past that a monthly schedule would skip short months. The
-                // last-day sweep below covers month ends instead.
+                // 28 is the highest day every month is guaranteed to have
+                // (upstream find-schedules). The last-day sweep below covers
+                // month ends instead.
                 guard start.day <= 28 else { return nil }
                 return RecurConfig(frequency: .monthly, start: start)
             },

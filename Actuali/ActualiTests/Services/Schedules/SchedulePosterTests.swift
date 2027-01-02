@@ -532,6 +532,25 @@ struct SchedulePosterTests {
         #expect(advanced.newNextDate == 20_260_815)
     }
 
+    @Test func monthEndSchedulePostsAndAdvancesThroughShortMonths() async throws {
+        let (db, url) = try await makeDatabase()
+        defer { cleanup(url) }
+        try insertSchedule(
+            db,
+            conditions: Self.conditions(date: #"{"frequency":"monthly","start":"2026-01-31"}"#),
+            nextDate: 20_260_131
+        )
+        let (poster, actions, defaults, suite) = makePoster(db)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        _ = await poster.runIfNeeded(budgetId: Self.budgetId, today: Self.today)
+
+        #expect(actions.created.map(\.date)
+            == [20_260_131, 20_260_228, 20_260_331, 20_260_430, 20_260_531, 20_260_630])
+        #expect(actions.advances.map(\.newNextDate)
+            == [20_260_228, 20_260_331, 20_260_430, 20_260_531, 20_260_630, 20_260_731])
+    }
+
     @Test func threeMissedMonthsCatchUpWithAdvancesBetweenEach() async throws {
         let (db, url) = try await makeDatabase()
         defer { cleanup(url) }

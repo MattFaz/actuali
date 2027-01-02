@@ -60,9 +60,9 @@ struct SubscriptionCandidate: Identifiable {
     /// A schedule for this charge: its payee, account and cadence, from the latest charge's date and amount.
     var scheduleFields: ScheduleFormFields {
         let start = DayDate(yyyymmdd: latest.date)!
-        // A plain monthly rule skips months without the start day, so past the 28th the charge recurs on
-        // the last day instead, as ScheduleDiscovery's month-end sweep does. Yearly, only 29 February is
-        // missing from some years; any other day keeps its exact yearly rule.
+        // Past the 28th the charge recurs on the last day, as ScheduleDiscovery's month-end sweep does:
+        // Actual before 27.1.0 skips months without the start day. Yearly, only 29 February is missing
+        // from some years; any other day keeps its exact yearly rule.
         let config = switch cadence {
         case .weekly: RecurConfig(frequency: .weekly, start: start)
         case .yearly where !(start.month == 2 && start.day == 29): RecurConfig(frequency: .yearly, start: start)
