@@ -277,6 +277,7 @@ final class BudgetSummaryPinUITests: XCTestCase {
             "-showBudgetCheckInStrip", "YES",
             "-showCleanBudgetOverview", "YES",
             "-showCompactBudgetOverview", "YES",
+            "-showBudgetedAmounts", "YES",
         ] + (keepsGroupsExpanded ? ["-collapsedBudgetGroups", ""] : [])
         app.launch()
         return app
@@ -327,16 +328,28 @@ final class BudgetSummaryPinUITests: XCTestCase {
     /// summary rather than come back between it and the month.
     @MainActor
     func testCleanRowsAndTheirGroupNameGoUnderTheSummary() throws {
+        try assertRowsAndTheirGroupNameGoUnderTheSummary(style: "clean", summaryID: "budget.topBox")
+    }
+
+    @MainActor
+    func testCompactRowsAndTheirGroupNameGoUnderTheSummary() throws {
+        try assertRowsAndTheirGroupNameGoUnderTheSummary(style: "compact", summaryID: "compactBudgetOverview")
+    }
+
+    @MainActor
+    private func assertRowsAndTheirGroupNameGoUnderTheSummary(style: String, summaryID: String) throws {
         guard #available(iOS 26, *) else {
             throw XCTSkip("the summary is glass on iOS 26 and later")
         }
-        let app = launchCleanWithUncategorized()
-        let summary = app.descendants(matching: .any)["budget.topBox"]
-        let groupName = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Essentials, '")).firstMatch
+        func button(_ label: String, in app: XCUIApplication) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        }
+        let app = launchWithUncategorized(style: style)
+        let summary = app.descendants(matching: .any)[summaryID]
+        let groupName = button("Essentials, ", in: app)
         XCTAssertTrue(groupName.waitForExistence(timeout: 15))
-        let row = app.buttons["Details for Utilities"].firstMatch
+        let row = button("Details for Utilities", in: app)
         let toRow = row.frame.minY - groupName.frame.minY
-        let month = app.navigationBars.firstMatch
 
         // Past where the header folds: until then no row goes under it.
         drag(app, by: -240)
@@ -344,27 +357,64 @@ final class BudgetSummaryPinUITests: XCTestCase {
         XCTAssertLessThan(groupName.frame.minY, summary.frame.maxY, "the name should go under the summary")
         // A few stops, so that names and amounts pass and not only the space
         // between them.
-        for stop in 1...4 {
+        var spreads: [Int] = []
+        for _ in 1...4 {
             drag(app, by: -20)
-            XCTAssertLessThanOrEqual(try colorSpread(below: month, in: app), 90, "rows come back above the summary at stop \(stop)")
+            try spreads.append(colorSpread(above: summary, in: app))
         }
+        XCTAssertLessThanOrEqual(try XCTUnwrap(spreads.max()), 90, "rows don't fade out above the summary: \(spreads)")
+        // A solid header measures 3: the glass has a soft edge.
+        XCTAssertGreaterThan(try XCTUnwrap(spreads.max()), 6, "the glass has nothing to show: \(spreads)")
 
-        // A tap on the summary is not for the row right behind it: beside the
-        // amounts, where only the glass is, and where it works in the open.
-        let edit = app.buttons["Edit budgeted amount for Utilities"]
-        func tapEdit() {
+        // A tap on the summary is not for what is right behind it, and works in
+        // the open.
+        func tap(x: CGFloat, y: CGFloat) {
             app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: edit.frame.maxX - 6, dy: edit.frame.midY))
+                .withOffset(CGVector(dx: x, dy: y))
                 .tap()
         }
-        XCTAssertGreaterThan(edit.frame.maxX - 6, summary.staticTexts["Spent"].frame.maxX)
+        let edit = button("Edit budgeted amount for Utilities", in: app)
         drag(app, by: summary.frame.midY - edit.frame.midY)
         XCTAssertEqual(edit.frame.midY, summary.frame.midY, accuracy: 15, "the row should be behind the summary")
-        tapEdit()
+        tap(x: edit.frame.maxX - 6, y: edit.frame.midY)
         XCTAssertFalse(app.textFields.firstMatch.waitForExistence(timeout: 2), "the tap went through the glass")
-        drag(app, by: 120)
-        tapEdit()
+        drag(app, by: summary.frame.midY - groupName.frame.midY)
+        XCTAssertEqual(groupName.frame.midY, summary.frame.midY, accuracy: 15, "the name should be behind the summary")
+        tap(x: app.frame.width / 3, y: groupName.frame.midY)
+        XCTAssertFalse(button("Essentials, collapsed", in: app).waitForExistence(timeout: 2), "the tap went through the glass")
+        tap(x: edit.frame.maxX - 6, y: edit.frame.midY)
         XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5), "the same tap should work in the open")
+    }
+
+    /// With a filter in use the filters stay above the summary, and rows would be
+    /// in the way around them, however faint.
+    @MainActor
+    func testRowsStayHiddenAroundFiltersInUse() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("the summary is glass on iOS 26 and later")
+        }
+        for (style, summaryID) in [("clean", "budget.topBox"), ("compact", "compactBudgetOverview")] {
+            let app = launchWithUncategorized(style: style)
+            let all = app.buttons["budgetFilter-all"]
+            XCTAssertTrue(all.waitForExistence(timeout: 15))
+            // By position: on iOS 26 the first scroll view is the table. Again if
+            // needed, as the simulator can lose the first swipe after a launch.
+            let onTrack = app.buttons["budgetFilter-onTrack"]
+            let strip = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: app.frame.maxX - 40, dy: all.frame.midY))
+            for _ in 1...3 where onTrack.frame.maxX > app.frame.maxX {
+                strip.press(forDuration: 0.05, thenDragTo: strip.withOffset(CGVector(dx: -300, dy: 0)))
+            }
+            tapBudgetFilter(app, "onTrack")
+            drag(app, by: -240)
+            let summary = app.descendants(matching: .any)[summaryID]
+            var spreads: [Int] = []
+            for _ in 1...4 {
+                drag(app, by: -20)
+                try spreads.append(colorSpread(above: summary, in: app))
+            }
+            XCTAssertLessThanOrEqual(try XCTUnwrap(spreads.max()), 4, "rows show above the summary in \(style): \(spreads)")
+        }
     }
 
     /// Scrolls the table and lets go at rest.
@@ -402,18 +452,24 @@ final class BudgetSummaryPinUITests: XCTestCase {
     }
 
     /// The color spread in the left margin around the bottom of a bar, clear of
-    /// its buttons and of what is under it.
+    /// its buttons and of what is under it. Between rows of pixels, as a line is:
+    /// a see-through header is a step or two uneven from pixel to pixel.
     @MainActor
     private func colorSpread(besideBottomOf bar: XCUIElement, in app: XCUIApplication) throws -> Int {
         let bottom = bar.frame.maxY
         let image = try XCTUnwrap(app.screenshot().image.cgImage)
         let scale = CGFloat(image.width) / app.frame.width
-        return try colorSpread(in: XCTUnwrap(image.cropping(to: CGRect(
+        let crop = try XCTUnwrap(image.cropping(to: CGRect(
             x: 0,
             y: (bottom - 4) * scale,
             width: 8 * scale,
             height: 8 * scale
-        ))))
+        )))
+        let gray = try grayscale(crop)
+        let rows = stride(from: 0, to: gray.count, by: crop.width).map { start in
+            gray[start..<start + crop.width].reduce(0) { $0 + Int($1) } / crop.width
+        }
+        return try XCTUnwrap(rows.max()) - XCTUnwrap(rows.min())
     }
 
     /// The color spread along the bottom of a group's header, below its text.
@@ -428,14 +484,14 @@ final class BudgetSummaryPinUITests: XCTestCase {
         ))))
     }
 
-    /// The color spread in the gap right below a bar.
+    /// The color spread in a strip across the screen right above an element.
     @MainActor
-    private func colorSpread(below bar: XCUIElement, in app: XCUIApplication) throws -> Int {
+    private func colorSpread(above element: XCUIElement, in app: XCUIApplication) throws -> Int {
         let image = try XCTUnwrap(app.screenshot().image.cgImage)
         let scale = CGFloat(image.width) / app.frame.width
         return try colorSpread(in: XCTUnwrap(image.cropping(to: CGRect(
             x: 0,
-            y: (bar.frame.maxY + 1) * scale,
+            y: (element.frame.minY - 7) * scale,
             width: app.frame.width * scale,
             height: 5 * scale
         ))))
@@ -443,6 +499,11 @@ final class BudgetSummaryPinUITests: XCTestCase {
 
     /// How far apart the darkest and lightest pixels are, 0 to 255.
     private func colorSpread(in crop: CGImage) throws -> Int {
+        let gray = try grayscale(crop)
+        return try Int(XCTUnwrap(gray.max())) - Int(XCTUnwrap(gray.min()))
+    }
+
+    private func grayscale(_ crop: CGImage) throws -> [UInt8] {
         var gray = [UInt8](repeating: 0, count: crop.width * crop.height)
         let context = try XCTUnwrap(CGContext(
             data: &gray,
@@ -454,7 +515,7 @@ final class BudgetSummaryPinUITests: XCTestCase {
             bitmapInfo: CGImageAlphaInfo.none.rawValue
         ))
         context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
-        return try Int(XCTUnwrap(gray.max())) - Int(XCTUnwrap(gray.min()))
+        return gray
     }
 
     @MainActor

@@ -71,10 +71,13 @@ final class HeaderCollapse {
 struct CollapsingHeader<Header: View, Table: View>: View {
     let collapse: HeaderCollapse
     let background: Color
-    /// Behind a glass header the rows fade out, so they don't come back between
-    /// it and the month. Otherwise the background is solid, so they don't show
-    /// through the group name (GH #1040).
+    /// Behind a glass summary the rows fade out, so they don't come back between
+    /// it and the month. Otherwise the background is solid: for the bare group
+    /// name before iOS 26 (GH #1040), and while reordering or without a summary.
     let fadesRows: Bool
+    /// Filters in use stay between the month and the summary. Even faint rows
+    /// would be in the way in the gaps around them.
+    let hidesRowsAboveSummary: Bool
     /// Without a collapse for the hidden copy, which stays as it is.
     @ViewBuilder let header: (HeaderCollapse?) -> Header
     /// Its scroll view says so with `foldsHeader(_:)`.
@@ -96,23 +99,37 @@ struct CollapsingHeader<Header: View, Table: View>: View {
                         VStack(spacing: 0) { header(collapse) }
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity)
-                            .background(fadesRows ? AnyShapeStyle(fade) : AnyShapeStyle(background))
+                            .background {
+                                Group {
+                                    if fadesRows {
+                                        fade
+                                    } else {
+                                        background
+                                    }
+                                }
+                                .ignoresSafeArea()
+                            }
                             .onPreferenceChange(FoldHeights.self) { collapse.heights = $0 }
                     }
             }
     }
 
-    /// Behind the navigation bar too, where a background goes by itself. Not
-    /// fully opaque: a little of the rows is what the glass has to show.
-    private var fade: LinearGradient {
-        LinearGradient(
-            stops: [
-                .init(color: background.opacity(0.7), location: 0.7),
-                .init(color: background.opacity(0), location: 1),
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+    /// Over the height of a one-row summary, at the bottom of the header. Not
+    /// fully opaque above it: a little of the rows is what the glass has to show.
+    private var fade: some View {
+        GeometryReader { proxy in
+            LinearGradient(
+                stops: [
+                    .init(
+                        color: background.opacity(hidesRowsAboveSummary ? 1 : 0.7),
+                        location: max(0, 1 - 50 / proxy.size.height)
+                    ),
+                    .init(color: background.opacity(0), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
     }
 }
 

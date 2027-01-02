@@ -19,9 +19,8 @@ Glass is for what floats: it stays put while content scrolls under it. Content i
 | The one card a screen leads with | Flat, accent tint | `.heroCard()` |
 
 - Don't put glass on glass.
-- One exception: the Compact budget's group headers are glass in the table too, because each one slides into the pinned bar as you scroll and must not change look on the way.
-- If a pinned bar has bare text in it, put the page's background behind the bar, so rows can't show through the text. The Compact budget's header does this behind its group name.
-- Don't do that behind a glass card: with nothing to show through it, glass is a gray box. Rows that would come back above the card fade out behind it instead. The Clean budget does this under its summary, and its group names scroll along with their rows.
+- If a pinned bar has bare text in it, put the page's background behind the bar, so rows can't show through the text. Before iOS 26 the Budget header does this behind its group name.
+- Don't do that behind glass: with nothing to show through it, glass is a gray box. Rows that would come back above the glass fade to a faint tint behind it instead, as under the Budget summary, or to nothing when there are other controls above it, as with a budget filter in use. Its group names would be bare text over those rows, so they scroll along with them.
 - Tint glass only for the selected or main action.
 - Go through these helpers (`Views/Components/GlassBackground.swift`) instead of calling `glassEffect` in a screen. They carry the iOS 18 look.
 
@@ -29,7 +28,7 @@ Glass is for what floats: it stays put while content scrolls under it. Content i
 
 - Every page is `systemGroupedBackground` (gray in light mode). A `List` or `Form` does this itself; a `ScrollView` needs `.background(Color(.systemGroupedBackground))`. So do loading and empty states. The welcome page is the exception: it is plain white, like iOS's own.
 - Every card is `.card()` (`Views/Components/Card.swift`): white in light mode, 24 pt corners.
-- The Compact budget is an edge-to-edge table, so its rows are white (`CompactBudgetCard.fill`) across the full width instead of in cards, and its summary and group headers have 12 pt corners.
+- The Compact budget is an edge-to-edge table, so its rows are white (`CompactBudgetCard.fill`) across the full width instead of in cards, its group headers are the page's gray, and its summary has 12 pt corners.
 - Use `.card` as the shape wherever a card needs its outline, such as `contentShape`. Don't write a card's corner size by hand. Small things inside a card, such as chips, badges and calendar tiles, keep their own smaller corners.
 - Check light mode. In dark mode, the plain and grouped colors are nearly the same, so a wrong page color doesn't show there.
 

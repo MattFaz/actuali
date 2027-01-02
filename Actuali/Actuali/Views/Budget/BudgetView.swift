@@ -349,7 +349,7 @@ struct BudgetView: View {
     @ViewBuilder
     private func groupSection(_ group: CategoryGroupSection) -> some View {
         let isCollapsed = collapsedGroups.contains(group.id)
-        compactSection(id: group.id, hidesHeader: group.id == groupedCategories.first?.id, rows: {
+        compactSection(rows: {
             if !isCollapsed {
                 compactRows(group.categories, hasStatusDots: budgetStore.showCategoryStatusDots) { row in
                     let category = budgetStore.categoryForProgress(row)
@@ -411,22 +411,16 @@ struct BudgetView: View {
     }
 
     /// One Compact section. Before iOS 26 its header is the List's own pinned
-    /// header, docking against the summary. On iOS 26 the current group's header
-    /// lives in the top panel instead (`stickyCompactHeader`), and the header
-    /// here is just the section's first row, scrolling with it.
+    /// header, docking against the summary. After that it is the section's first
+    /// row, scrolling with the others as in Clean (`pinsGroupName`).
     @ViewBuilder
     private func compactSection(
-        id: String,
-        hidesHeader: Bool,
         @ViewBuilder rows: () -> some View,
         @ViewBuilder pinnedHeader: () -> some View,
         @ViewBuilder rowHeader: () -> some View
     ) -> some View {
         if LiquidGlass.isAvailable {
-            if !hidesHeader {
-                rowHeader()
-                    .modifier(tracksScrolledPast(id))
-            }
+            rowHeader()
             rows()
         } else {
             Section { rows() } header: { pinnedHeader() }
@@ -456,7 +450,7 @@ struct BudgetView: View {
     private func incomeSection(_ budget: BudgetMonth) -> some View {
         let isCollapsed = collapsedGroups.contains(Self.incomeGroupCollapseID)
         let categories = displayedIncomeCategories(in: budget)
-        compactSection(id: Self.incomeGroupCollapseID, hidesHeader: groupedCategories.isEmpty, rows: {
+        compactSection(rows: {
             if !isCollapsed {
                 compactRows(categories) { income in
                     CompactIncomeCategoryRow(
@@ -860,8 +854,7 @@ struct BudgetView: View {
                     CompactBudgetSummary(
                         budget: budget,
                         showsSpent: budgetStore.showCompactSpentColumn,
-                        showsBudgeted: budgetStore.showBudgetedAmounts,
-                        isHeaderDocked: !isReordering && !tableSectionIDs(budget).isEmpty
+                        showsBudgeted: budgetStore.showBudgetedAmounts
                     )
                 }
             } else if isCompact
@@ -919,11 +912,19 @@ struct BudgetView: View {
         }
     }
 
-    /// Clean's summary is glass over the rows on iOS 26. A group name pinned
-    /// under it would be bare text over them (GH #1040), and in the glass it
-    /// comes apart from its own rows, so there it scrolls along with them.
+    /// The summary is glass over the rows on iOS 26. A group name pinned under it
+    /// would be bare text over them (GH #1040), and in the glass it comes apart
+    /// from its own rows, so there it scrolls along with them.
     private var pinsGroupName: Bool {
-        isCompact || !LiquidGlass.isAvailable
+        !LiquidGlass.isAvailable
+    }
+
+    /// Whether a summary is pinned above the table. Clean has a single row left
+    /// with its overview hidden, but not for a tracking budget.
+    private func showsSummary(_ budget: BudgetMonth) -> Bool {
+        isCompact
+            ? budgetStore.showCompactBudgetOverview
+            : budgetStore.showCleanBudgetOverview || budget.toBudget != nil
     }
 
     /// The pinned summary plus the scrolling budget table, shown once a
@@ -956,11 +957,9 @@ struct BudgetView: View {
                 CollapsingHeader(
                     collapse: collapse,
                     background: backdrop,
-                    // Only glass has use for the rows behind it: not reordering,
-                    // or a tracking budget without its overview. Compact's two
-                    // panels would mirror them where they meet.
-                    fadesRows: !pinsGroupName && !isReordering
-                        && (budgetStore.showCleanBudgetOverview || budget.toBudget != nil)
+                    // Only glass has use for the rows behind it.
+                    fadesRows: LiquidGlass.isAvailable && !isReordering && showsSummary(budget),
+                    hidesRowsAboveSummary: categoryFilter != .all
                 ) { collapse in
                     // Reordering needs the room more than Clean's tall header.
                     // Compact's stays, and open: that list doesn't fold it.
@@ -969,7 +968,7 @@ struct BudgetView: View {
                     }
                     if !isReordering, pinsGroupName {
                         if collapse != nil {
-                            stickyHeader(budget)
+                            stickyGroupHeader(budget)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stickyHeaderHeight = $0 }
                         } else if !sectionIDs.isEmpty {
                             // Drawn once: it reports where it is to `sticky`.
@@ -1131,30 +1130,6 @@ struct BudgetView: View {
         .id(categoryFilter)
     }
 
-    @ViewBuilder
-    private func stickyHeader(_ budget: BudgetMonth) -> some View {
-        if isCompact {
-            stickyCompactHeader(budget)
-        } else {
-            stickyGroupHeader(budget)
-        }
-    }
-
-    /// Always present while there are groups, so the panel's height never
-    /// changes as the user scrolls and the table doesn't jump.
-    @ViewBuilder
-    private func stickyCompactHeader(_ budget: BudgetMonth) -> some View {
-        // Captured once: the header is rebuilt on every step of a push.
-        let groups = groupedCategories
-        StickyGroupObserver(sticky, first: tableSectionIDs(budget).first) { id, isIncoming in
-            if id == Self.incomeGroupCollapseID {
-                compactIncomeHeader(budget, docked: isIncoming ? nil : id, tracksDock: false)
-            } else if let group = groups.first(where: { $0.id == id }) {
-                compactGroupHeader(group, docked: isIncoming ? nil : id, tracksDock: false)
-            }
-        }
-    }
-
     /// Every section in table order, which is what the top bar steps through.
     private func tableSectionIDs(_ budget: BudgetMonth) -> [String] {
         groupedCategories.map(\.id)
@@ -1202,7 +1177,7 @@ struct BudgetView: View {
     private func stickyGroupHeader(_ budget: BudgetMonth) -> some View {
         // Captured once: the header is rebuilt on every step of a push.
         let groups = groupedCategories
-        StickyGroupObserver(sticky, first: tableSectionIDs(budget).first) { id, _ in
+        StickyGroupObserver(sticky, first: tableSectionIDs(budget).first) { id in
             if id == Self.incomeGroupCollapseID {
                 cleanIncomeHeader(budget)
             } else if let group = groups.first(where: { $0.id == id }) {
@@ -2870,11 +2845,10 @@ struct StickyGroupObserver<Header: View>: View {
     @ObservedObject var tracker: StickyGroupTracker
     /// Shown until the first measurement says otherwise.
     let first: String?
-    /// The Bool is true for the incoming header, still sliding in.
-    let header: (String, Bool) -> Header
+    let header: (String) -> Header
     @State private var height: CGFloat = 44
 
-    init(_ tracker: StickyGroupTracker, first: String?, @ViewBuilder header: @escaping (String, Bool) -> Header) {
+    init(_ tracker: StickyGroupTracker, first: String?, @ViewBuilder header: @escaping (String) -> Header) {
         self.tracker = tracker
         self.first = first
         self.header = header
@@ -2884,7 +2858,7 @@ struct StickyGroupObserver<Header: View>: View {
         let state = tracker.state
         if let current = state.current ?? first {
             // The hidden copy sizes the bar, so its height never changes.
-            header(current, false)
+            header(current)
                 .hidden()
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                     height = $0.height
@@ -2893,18 +2867,16 @@ struct StickyGroupObserver<Header: View>: View {
                 }
                 .overlay(alignment: .top) {
                     ZStack(alignment: .top) {
-                        header(current, false)
+                        header(current)
                             .offset(y: -state.push)
                         if let next = state.next {
-                            header(next, true)
+                            header(next)
                                 .offset(y: height - state.push)
                         }
                     }
                 }
-                // A mask, not `clipped()`: Liquid Glass draws outside a plain clip.
-                // Open at the bottom, so the incoming panel is drawn whole here
-                // while the table's own copy of it is hidden: one piece of
-                // glass, not two tones meeting at the bar's edge.
+                // A mask, not `clipped()`: open at the bottom, so the incoming
+                // header is drawn whole here while the table's own copy is hidden.
                 .mask { Rectangle().padding(.bottom, -height) }
         }
     }
