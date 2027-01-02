@@ -32,8 +32,8 @@ THREADS = Path("review-threads.json")
 # model wrote after reading an untrusted diff cannot stand in for it.
 RECORD = "<!-- ai-review:no-thread={} -->"
 RECORDED = re.compile(r"<!-- ai-review:no-thread=(\d+) -->\s*\Z")
-# Namespaces a second reviewer's history. The last thing in a body is the
-# current marker, so an untrusted finding cannot fake one earlier in its text.
+# Namespaces a second reviewer's history. The marker is at the end of a review
+# (before its no-thread record), so a finding cannot fake one earlier in its text.
 REVIEWER_TAG = "<!-- ai-review:reviewer={} -->"
 REVIEWER_TAGGED = re.compile(
     r"<!-- ai-review:reviewer=([a-z0-9-]+) -->(?:\s*<!-- ai-review:no-thread=\d+ -->)?\s*\Z"
@@ -300,9 +300,12 @@ def build(
     if not clean:
         # A push does not start a review; the comment is the workflow's
         # issue_comment trigger, which takes a comment that starts with this text.
+        # A review with no inline comment owns no thread, so it has none to ask
+        # about: only earlier findings (still_open) can need a thread resolved.
+        resolve = "resolve the threads of the fixed findings, and " if comments or still_open else ""
         parts.append(
-            "For a new review, push your fixes, resolve the threads of the fixed "
-            f"findings, and then add a comment that says only `{command}`."
+            f"For a new review, push your fixes, {resolve}"
+            f"then add a comment that says only `{command}`."
         )
     if marker := reviewer_tag(reviewer):
         parts.append(marker)
