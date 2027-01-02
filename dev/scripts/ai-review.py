@@ -143,7 +143,7 @@ def hunks(numbered: str) -> dict[str, list[range]]:
     return result
 
 
-def threads(graphql: dict, reviewer: str = "") -> list[dict]:
+def threads(graphql: dict) -> list[dict]:
     """The reviewer's own earlier findings, each with the state of its thread.
 
     Other people's threads and all replies stay out. The agent skips an issue
@@ -162,7 +162,6 @@ def threads(graphql: dict, reviewer: str = "") -> list[dict]:
         for first in node["comments"]["nodes"][:1]
         # A deleted account has no author.
         if (first["author"] or {}).get("login") in BOT_LOGINS
-        and belongs(first["body"], reviewer)
     ]
 
 
@@ -217,20 +216,17 @@ def new_commits(repo: str, reviews: list[dict], sha: str) -> tuple[str, str] | N
         return None
 
 
-def place(finding: dict, file_hunks: dict[str, list[range]], reviewer: str = "") -> dict | None:
+def place(finding: dict, file_hunks: dict[str, list[range]]) -> dict | None:
     """The inline comment for a finding, or None when its line is not in the diff."""
     line = finding.get("line")
     hunk = next((h for h in file_hunks.get(finding["path"], []) if line in h), None)
     if hunk is None:
         return None
-    body = f"**{SECTIONS[finding['severity']]}: {finding['title']}**\n\n{finding['body']}"
-    if marker := reviewer_tag(reviewer):
-        body += "\n\n" + marker
     comment = {
         "path": finding["path"],
         "line": line,
         "side": "RIGHT",
-        "body": body,
+        "body": f"**{SECTIONS[finding['severity']]}: {finding['title']}**\n\n{finding['body']}",
     }
     start = finding.get("start_line")
     # GitHub refuses a range that leaves the hunk, so such a finding gets its last line only.
@@ -271,7 +267,7 @@ def build(
                 continue
             where = finding["path"] + (f" (Line {finding['line']})" if finding.get("line") else "")
             entry = f"- **{where}:** {finding['title']}"
-            comment = place(finding, file_hunks, reviewer) if inline else None
+            comment = place(finding, file_hunks) if inline else None
             if comment:
                 comments.append(comment)
             else:
@@ -354,7 +350,7 @@ def snapshot(repo: str, pr: str, reviewer: str = "") -> None:
     DIFF.write_bytes(number(pr_diff(repo, pr, refs["baseRefName"], sha)).encode())
     fields = ["-f", f"query={THREADS_QUERY}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"pr={pr}"]
     graphql = gh("api", "graphql", *fields)
-    THREADS.write_text(json.dumps(threads(json.loads(graphql), reviewer), indent=2))
+    THREADS.write_text(json.dumps(threads(json.loads(graphql)), indent=2))
     since = ""
     if short := new_commits(repo, own_reviews(repo, pr, reviewer), sha):
         since, diff = short
@@ -384,8 +380,11 @@ def post(
     # The length of the file the agent was told to review.
     lines = (NEW_COMMITS if since else DIFF).read_bytes().count(b"\n")
 
+    # A trial reviewer's findings stay in the review text: an inline comment
+    # opens a thread, and Merge Ready waits for every thread to be resolved.
     wanted = build(
-        review, file_hunks, still_open, sha, since=since, lines=lines, reviewer=reviewer, command=command
+        review, file_hunks, still_open, sha, inline=not reviewer, since=since, lines=lines,
+        reviewer=reviewer, command=command,
     )
     in_text = build(
         review, file_hunks, still_open, sha, inline=False, since=since, lines=lines,
@@ -412,10 +411,10 @@ def post(
     else:
         sys.exit("GitHub refused every form of the review, so none was posted.")
     if wanted["event"] == "APPROVE" and payload["event"] != "APPROVE":
-        withdraw_requests(repo, pr, reviewer)
+        withdraw_requests(repo, pr)
 
 
-def withdraw_requests(repo: str, pr: str, reviewer: str = "") -> None:
+def withdraw_requests(repo: str, pr: str) -> None:
     """Dismiss this reviewer's standing requests for changes.
 
     An approval replaces them by itself. A comment does not, so without this a
@@ -423,7 +422,7 @@ def withdraw_requests(repo: str, pr: str, reviewer: str = "") -> None:
     wherever the workflow may not approve.
     """
     refused = 0
-    for review in own_reviews(repo, pr, reviewer):
+    for review in own_reviews(repo, pr):
         if review["state"] == "CHANGES_REQUESTED":
             try:
                 gh(

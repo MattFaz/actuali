@@ -24,26 +24,22 @@ on:
   issue_comment:
     types: [created]
   workflow_call:
+    # Direct triggers get no inputs, so every read in the job falls back itself.
     inputs:
       model:
         required: false
         type: string
-        default: claude-opus-5
       base_url:
         required: false
         type: string
-        default: ""
       reviewer:
         required: false
         type: string
-        default: ""
       command:
         required: false
         type: string
-        default: /ai-review
     secrets:
-      claude_code_oauth_token:
-        required: false
+      # Only the trial caller passes a key; direct triggers read repo secrets.
       api_key:
         required: false
 

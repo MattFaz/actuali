@@ -167,17 +167,6 @@ class ThreadTests(unittest.TestCase):
     def test_asks_only_for_the_first_comment_so_no_reply_reaches_the_agent(self):
         self.assertIn("comments(first: 1)", AI_REVIEW.THREADS_QUERY)
 
-    def test_reviewers_keep_their_threads_separate(self):
-        claude = thread_node("github-actions[bot]")
-        opencode = thread_node(
-            "github-actions[bot]", body="Wrong total\n\n" + AI_REVIEW.REVIEWER_TAG.format("deepseek-flash")
-        )
-        answer = graphql(claude, opencode)
-        self.assertEqual(AI_REVIEW.threads(answer), [AI_REVIEW.threads(graphql(claude))[0]])
-        self.assertEqual(AI_REVIEW.threads(answer, "DeepSeek Flash"), [AI_REVIEW.threads(graphql(opencode), "DeepSeek Flash")[0]])
-        self.assertEqual(len(AI_REVIEW.threads(answer, "DeepSeek Flash")), 1)
-
-
 class BuildTests(unittest.TestCase):
     def build(self, *findings, still_open=0, inline=True, lines=0):
         return AI_REVIEW.build(review(*findings), HUNKS, still_open, "abc123", inline, lines=lines)
@@ -308,15 +297,15 @@ class BuildTests(unittest.TestCase):
 
     def test_a_named_reviewer_gets_its_own_header_marker_and_command(self):
         payload = AI_REVIEW.build(
-            review(finding(line=41)), HUNKS, 0, "abc123", reviewer="DeepSeek Flash", command="/deepseek-review"
+            review(finding(line=41)), HUNKS, 0, "abc123", inline=False,
+            reviewer="DeepSeek Flash", command="/deepseek-review",
         )
         self.assertIn("## 📝 PR Summary (DeepSeek Flash)", payload["body"])
         self.assertIn("a comment that says only `/deepseek-review`.", payload["body"])
         self.assertIn(AI_REVIEW.REVIEWER_TAG.format("deepseek-flash"), payload["body"])
+        self.assertIn("    **Impact:** The total is wrong.", payload["body"])
         self.assertEqual(payload["event"], "COMMENT")
-        self.assertEqual(
-            payload["comments"][0]["body"].splitlines()[-1], AI_REVIEW.REVIEWER_TAG.format("deepseek-flash")
-        )
+        self.assertEqual(payload["comments"], [])
 
     def test_a_named_reviewers_clean_review_is_advisory(self):
         payload = AI_REVIEW.build(review(), HUNKS, 0, "abc123", reviewer="DeepSeek Flash")
@@ -620,6 +609,18 @@ class CommandTests(unittest.TestCase):
         )
         self.assertEqual([p["event"] for p in self.posted()], ["COMMENT"])
         self.assertEqual([args for args, stdin in self.calls if "PUT" in args], [])
+
+    def test_post_puts_a_named_reviewers_findings_in_the_review_text(self):
+        self.write_snapshot()
+        self.run_with_gh(
+            lambda args, stdin: "", AI_REVIEW.post, "MattFaz/actuali", "7", "abc123",
+            json.dumps(review(finding(line=41))), reviewer="DeepSeek Flash", command="/deepseek-review",
+        )
+        payload = self.posted()[0]
+        self.assertEqual(payload["event"], "COMMENT")
+        self.assertEqual(payload["comments"], [])
+        self.assertIn("**App/Budget.swift (Line 41):** Wrong total", payload["body"])
+        self.assertIn("    **Impact:** The total is wrong.", payload["body"])
 
     def test_post_measures_the_file_the_agent_was_told_to_review(self):
         short = "".join(NUMBERED.splitlines(True)[:5])
