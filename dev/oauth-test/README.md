@@ -66,7 +66,7 @@ Run the app on the **iOS Simulator** (it shares the Mac's network + `/etc/hosts`
 2. A **Sign in with OpenID** button appears → tap it.
 3. Log in to Dex with `test@example.com` / `password`.
 4. Dex → Actual → the app is redirected back via
-   `actuali://localhost/openid-cb?token=…` and lands connected.
+   `actualbudget://localhost/openid-cb?token=…` and lands connected.
 
 > **HTTP note:** the app's API calls run through `URLSession`, which is subject
 > to App Transport Security. The **Debug** build includes an ATS exception for
