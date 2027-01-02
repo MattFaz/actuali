@@ -112,6 +112,19 @@ struct CategoryBudgetProgressTests {
         #expect(makeCategory(budgeted: 10000, spent: -12000, available: -2000).progressState == .overspent)
     }
 
+    @Test func progressAccessibilityLabelUsesTheDisplayedStatus() {
+        let slightlyOverspent = makeCategory(budgeted: 10000, spent: -10047, available: -47)
+        let locale = Locale(identifier: "en_US")
+
+        #expect(slightlyOverspent.progressAccessibilityLabel(locale: locale).hasPrefix("Overspent"))
+        #expect(
+            slightlyOverspent.progressAccessibilityLabel(
+                locale: locale,
+                hidingDecimalPlaces: true
+            ).hasPrefix("Fully spent")
+        )
+    }
+
     @Test func displayProgressStateUsesWholeUnitsWithoutChangingFinancialState() {
         let slightlyOverspent = makeCategory(budgeted: 10000, spent: -10047, available: -47)
         #expect(slightlyOverspent.isOverspent)

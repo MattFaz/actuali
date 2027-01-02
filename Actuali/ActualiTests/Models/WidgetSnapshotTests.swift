@@ -2082,6 +2082,32 @@ struct WidgetSnapshotTests {
         #expect(snapshot.topSpendingCategories(limit: topSpendingMediumLimit).map(\.id) == ["c5", "c4", "c3"])
     }
 
+    @Test func progressAccessibilityLabelUsesRoundedStatusInWidgetSnapshot() throws {
+        let category = rankedBudget("slightly", order: 0, budgeted: 10000, spent: -10047)
+        let locale = Locale(identifier: "en_US")
+        let snapshot = WidgetSnapshot.make(
+            from: [category],
+            month: "2026-08",
+            balancesHidden: false,
+            generatedAt: Date(),
+            format: { "$\($0)" },
+            locale: locale,
+            amountFormat: WidgetAmountFormat(
+                currencyCode: "USD",
+                numberFormat: "comma-dot",
+                hideDecimalPlaces: true
+            )
+        )
+
+        let progress = try #require(snapshot.categories.first?.progress)
+        #expect(progress.state == .spent)
+        #expect(
+            progress.accessibilityLabel
+                == category.progressAccessibilityLabel(locale: locale, hidingDecimalPlaces: true)
+        )
+        #expect(progress.accessibilityLabel != category.progressAccessibilityLabel(locale: locale))
+    }
+
     @Test func topSpendingSkipsCategoriesWithoutSpending() {
         let budgets = [
             rankedBudget("refunds", order: 0, budgeted: 0, spent: 5000),
@@ -2105,6 +2131,43 @@ struct WidgetSnapshotTests {
             // Snapshots written before spent existed decode with nil.
             #expect(sampleSnapshot().topSpendingCategories(limit: limit).isEmpty)
         }
+    }
+
+    @Test func topSpendingWarningFollowsTheDisplayedAmountTone() throws {
+        let budgets = [
+            rankedBudget("roundedToZero", order: 0, budgeted: 10000, spent: -10047),
+            rankedBudget("stillNegative", order: 1, budgeted: 10000, spent: -10063),
+        ]
+        let snapshot = WidgetSnapshot.make(
+            from: budgets,
+            month: "2026-08",
+            balancesHidden: false,
+            generatedAt: Date(),
+            format: { "$\($0)" },
+            amountFormat: WidgetAmountFormat(
+                currencyCode: "USD",
+                numberFormat: "comma-dot",
+                hideDecimalPlaces: true
+            )
+        )
+
+        let roundedToZero = try #require(snapshot.categories.first { $0.id == "roundedToZero" })
+        let stillNegative = try #require(snapshot.categories.first { $0.id == "stillNegative" })
+        #expect(roundedToZero.available == -47)
+        #expect(roundedToZero.amountTone == .muted)
+        #expect(!roundedToZero.showsOverspentWarning(balancesHidden: false))
+        #expect(stillNegative.amountTone == .overspent)
+        #expect(stillNegative.showsOverspentWarning(balancesHidden: false))
+        #expect(!stillNegative.showsOverspentWarning(balancesHidden: true))
+
+        // Snapshots written before amountTone existed keep their red warning.
+        let legacy = WidgetCategoryBalance(
+            id: "legacy",
+            name: "Legacy",
+            available: -47,
+            formattedAvailable: "$0"
+        )
+        #expect(legacy.showsOverspentWarning(balancesHidden: false))
     }
 
     @Test func hiddenBalancesKeepTopSpendingInBudgetOrderMasked() {

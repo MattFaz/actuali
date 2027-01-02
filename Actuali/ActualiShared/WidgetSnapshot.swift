@@ -48,6 +48,13 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     var isOverspent: Bool {
         available < 0
     }
+
+    /// The warning glyph follows the amount's display tone. Legacy snapshots
+    /// without a tone retain the original raw-balance behavior.
+    func showsOverspentWarning(balancesHidden: Bool) -> Bool {
+        !balancesHidden
+            && (amountTone ?? CategoryBalanceTone(available: available)) == .overspent
+    }
 }
 
 /// One category group as the widget's edit sheet offers it, derived from

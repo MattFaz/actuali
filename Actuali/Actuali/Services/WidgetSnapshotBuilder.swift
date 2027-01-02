@@ -133,7 +133,10 @@ extension WidgetSnapshot {
                         ? WidgetCategoryProgress(
                             fill: $0.progressFraction(inverted: progressBarsInverted),
                             state: progressState,
-                            accessibilityLabel: $0.progressAccessibilityLabel(locale: locale)
+                            accessibilityLabel: $0.progressAccessibilityLabel(
+                                locale: locale,
+                                hidingDecimalPlaces: hideDecimalPlaces
+                            )
                         )
                         : nil,
                     groupId: $0.groupId,

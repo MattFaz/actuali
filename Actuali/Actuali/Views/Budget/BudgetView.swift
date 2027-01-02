@@ -2442,18 +2442,21 @@ extension CategoryProgressState {
 extension CategoryBudget {
     /// What VoiceOver reads for the row's progress bar. The widgets read
     /// the same words, which the app writes into their snapshot.
-    func progressAccessibilityLabel(locale: Locale) -> String {
+    func progressAccessibilityLabel(
+        locale: Locale,
+        hidingDecimalPlaces: Bool = false
+    ) -> String {
         if usesGoalProgress {
             return ReportStrings.format(
                 "%@, %lld percent of goal",
-                statusState.statusText(locale: locale),
+                statusState(hidingDecimalPlaces: hidingDecimalPlaces).statusText(locale: locale),
                 Int64((progressFraction(inverted: false) * 100).rounded()),
                 locale: locale
             )
         }
         return ReportStrings.format(
             "%@, spent %lld percent of available",
-            progressState.statusText(locale: locale),
+            progressState(hidingDecimalPlaces: hidingDecimalPlaces).statusText(locale: locale),
             Int64((progressFraction * 100).rounded()),
             locale: locale
         )
@@ -2503,7 +2506,10 @@ struct CategoryProgressBar: View {
         // itself and not only in the pill.
         .animation(AppAnimation.amount, value: fraction)
         .accessibilityElement()
-        .accessibilityLabel(category.progressAccessibilityLabel(locale: locale))
+        .accessibilityLabel(category.progressAccessibilityLabel(
+            locale: locale,
+            hidingDecimalPlaces: budgetStore.hideDecimalPlaces
+        ))
     }
 }
 
