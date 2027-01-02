@@ -36,7 +36,7 @@ Glass is for what floats: it stays put while content scrolls under it. Content i
 ## Color
 
 - The accent color means "you can tap this" or "this is selected".
-- Icons in a toolbar or a pinned top bar are neutral (`.primary`), not accent. Before iOS 26, the system tints some toolbar icons with the accent, and that is fine.
+- Icons in a toolbar or a pinned top bar are neutral (`.primary`), not accent. Before iOS 26, the system tints some toolbar icons with the accent, and that is fine. The arrows beside the Budget month are `.secondary`, so the month itself stands out.
 - Never rely on color alone to carry meaning.
 
 ## Buttons

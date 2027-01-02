@@ -510,14 +510,37 @@ struct BudgetView: View {
         )
     }
 
-    /// The principal toolbar item opens the month-and-year picker.
+    /// The principal toolbar item: the month opens the month-and-year picker,
+    /// and the arrows beside it go one month back or on.
     private var monthStepper: some View {
-        MonthPicker(selectedMonth: $selectedMonth, dates: budgetStore.budgetMonths.datesText(selectedMonth, locale: locale))
-            .buttonStyle(.plain)
-            .foregroundStyle(.primary)
-            .tint(.primary)
-            .fixedSize(horizontal: true, vertical: false)
+        HStack(spacing: 0) {
+            monthArrow("Previous Month", systemImage: "chevron.left", offset: -1)
+                .accessibilityIdentifier("budget.previousMonth")
+            MonthPicker(
+                selectedMonth: $selectedMonth,
+                dates: budgetStore.budgetMonths.datesText(selectedMonth, locale: locale),
+                showsChevron: false
+            )
             .accessibilityIdentifier("budget.monthStepper")
+            monthArrow("Next Month", systemImage: "chevron.right", offset: 1)
+                .accessibilityIdentifier("budget.nextMonth")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .tint(.primary)
+    }
+
+    private func monthArrow(_ label: LocalizedStringKey, systemImage: String, offset: Int) -> some View {
+        Button {
+            selectedMonth = Self.shiftMonth(selectedMonth, by: offset)
+        } label: {
+            Image(systemName: systemImage)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel(label)
     }
 
     /// The screen's toolbar, extracted from `body` so the whole screen stays
@@ -2648,6 +2671,8 @@ struct MonthPicker: View {
     @Binding var selectedMonth: String
     /// The days the month covers, when it isn't a calendar month.
     var dates: String?
+    /// Off where arrows beside the month already say it can be changed.
+    var showsChevron = true
     @Environment(\.locale) private var locale
     @State private var isShowingMonthGrid = false
     @State private var displayedYear = Calendar.current.component(.year, from: Date())
@@ -2662,8 +2687,10 @@ struct MonthPicker: View {
                     Text(Self.shortTitle(for: selectedMonth, locale: locale))
                         .font(.headline)
                         .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.caption.weight(.semibold))
+                    if showsChevron {
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.semibold))
+                    }
                 }
                 if let dates {
                     Text(dates)
@@ -2672,6 +2699,8 @@ struct MonthPicker: View {
                         .lineLimit(1)
                 }
             }
+            // Dates that cross a year can be wider than the toolbar has room for.
+            .minimumScaleFactor(0.6)
             .contentShape(.rect)
         }
         // Keep the month fully spoken even though the toolbar uses an abbreviation.

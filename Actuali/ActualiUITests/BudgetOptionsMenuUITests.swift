@@ -537,6 +537,23 @@ final class BudgetOptionsMenuUITests: XCTestCase {
     }
 
     @MainActor
+    func testArrowsStepOneMonthBackAndOn() {
+        let app = XCUIApplication()
+        launchBudgetTab(app)
+        XCTAssertTrue(app.descendants(matching: .any)["budget.topBox"].firstMatch.waitForExistence(timeout: 15),
+                      "the budget did not load")
+
+        let month = app.buttons["budget.monthStepper"]
+        XCTAssertEqual(month.label, monthTitle(offset: 0))
+        app.buttons["budget.nextMonth"].tap()
+        XCTAssertEqual(month.label, monthTitle(offset: 1))
+        app.buttons["budget.previousMonth"].tap()
+        XCTAssertEqual(month.label, monthTitle(offset: 0))
+        app.buttons["budget.previousMonth"].tap()
+        XCTAssertEqual(month.label, monthTitle(offset: -1))
+    }
+
+    @MainActor
     func testMonthPickerShowsYearAndTwelveMonthGrid() throws {
         let app = XCUIApplication()
         launchBudgetTab(app)
