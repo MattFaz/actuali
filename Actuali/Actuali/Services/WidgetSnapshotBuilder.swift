@@ -32,7 +32,8 @@ extension BudgetStore {
             hiddenProgressCategoryIds: hiddenBudgetProgressCategoryIDs,
             categoryStatusColors: customCategoryStatusColors,
             amountFormat: WidgetAmountFormat(
-                currencyCode: currencyCode, numberFormat: numberFormat.rawValue, hideDecimalPlaces: hideDecimalPlaces
+                currencyCode: currencyCode, numberFormat: numberFormat.rawValue,
+                hideDecimalPlaces: hideDecimalPlaces, narrowSymbol: useNarrowCurrencySymbol
             )
         )
         // Keep the footer's refresh time current without reloading unchanged balances.

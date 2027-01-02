@@ -59,17 +59,20 @@ extension SpendingSummaryEntry {
         if snapshot.hasCategories(inGroupIds: groupIds), let amountFormat = snapshot.amountFormat {
             let totals = snapshot.totals(forGroupIds: groupIds)
             let categories = snapshot.categories(inGroupIds: groupIds, limit: limit)
-            let money = SignatureMoney(
-                format: amountFormat, hidden: snapshot.balancesHidden, locale: .autoupdatingCurrent
-            )
             return SpendingSummaryEntry(
                 date: snapshot.generatedAt,
                 balancesHidden: snapshot.balancesHidden,
-                spentFraction: totals.spentFraction(balancesHidden: snapshot.balancesHidden),
-                isOverbudget: totals.isOverbudget(balancesHidden: snapshot.balancesHidden),
-                formattedTotalSpent: money.amount(totals.spent),
-                formattedTotalBudgeted: money.amount(totals.budgeted),
-                formattedTotalBudgetedWholeUnits: money.wholeUnits(totals.budgeted),
+                spentFraction: totals.spentFraction,
+                isOverbudget: totals.isOverbudget,
+                formattedTotalSpent: amountFormat.formatted(
+                    totals.spent, hidden: snapshot.balancesHidden, locale: .autoupdatingCurrent
+                ),
+                formattedTotalBudgeted: amountFormat.formatted(
+                    totals.budgeted, hidden: snapshot.balancesHidden, locale: .autoupdatingCurrent
+                ),
+                formattedTotalBudgetedWholeUnits: amountFormat.formattedWholeUnits(
+                    totals.budgeted, hidden: snapshot.balancesHidden, locale: .autoupdatingCurrent
+                ),
                 formattedTotalIncome: nil,
                 categories: categories,
                 hasSnapshot: true,

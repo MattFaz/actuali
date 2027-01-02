@@ -171,20 +171,20 @@ struct WidgetSnapshotTests {
         let snapshot = groupedSnapshot()
 
         let variable = snapshot.totals(forGroupIds: ["variable"])
-        #expect(variable == WidgetCategoryGroupTotals(spent: -80000, budgeted: 85000))
-        #expect(variable.spentFraction(balancesHidden: false) == 80000.0 / 85000.0)
-        #expect(!variable.isOverbudget(balancesHidden: false))
+        #expect(variable == WidgetCategoryGroupTotals(spent: -80000, budgeted: 85000, balancesHidden: false))
+        #expect(variable.spentFraction == 80000.0 / 85000.0)
+        #expect(!variable.isOverbudget)
 
         let both = snapshot.totals(forGroupIds: ["fixed", "variable"])
-        #expect(both == WidgetCategoryGroupTotals(spent: -280_000, budgeted: 285_000))
+        #expect(both == WidgetCategoryGroupTotals(spent: -280_000, budgeted: 285_000, balancesHidden: false))
 
-        #expect(snapshot.totals(forGroupIds: []) == WidgetCategoryGroupTotals(spent: 0, budgeted: 0))
+        #expect(snapshot.totals(forGroupIds: []) == WidgetCategoryGroupTotals(spent: 0, budgeted: 0, balancesHidden: false))
 
-        let overspent = WidgetCategoryGroupTotals(spent: -90000, budgeted: 85000)
-        #expect(overspent.spentFraction(balancesHidden: false) == 1)
-        #expect(overspent.isOverbudget(balancesHidden: false))
-        #expect(WidgetCategoryGroupTotals(spent: -100, budgeted: 0).spentFraction(balancesHidden: false) == 0)
-        #expect(!WidgetCategoryGroupTotals(spent: -100, budgeted: 0).isOverbudget(balancesHidden: false))
+        let overspent = WidgetCategoryGroupTotals(spent: -90000, budgeted: 85000, balancesHidden: false)
+        #expect(overspent.spentFraction == 1)
+        #expect(overspent.isOverbudget)
+        #expect(WidgetCategoryGroupTotals(spent: -100, budgeted: 0, balancesHidden: false).spentFraction == 0)
+        #expect(!WidgetCategoryGroupTotals(spent: -100, budgeted: 0, balancesHidden: false).isOverbudget)
     }
 
     @Test func groupSelectionMatchingNothingDoesNotApply() {
@@ -201,8 +201,26 @@ struct WidgetSnapshotTests {
         let totals = groupedSnapshot(balancesHidden: true).totals(forGroupIds: ["variable"])
 
         #expect(totals.spent == 0)
-        #expect(totals.spentFraction(balancesHidden: true) == 0)
-        #expect(!totals.isOverbudget(balancesHidden: true))
+        #expect(totals.spentFraction == 0)
+        #expect(!totals.isOverbudget)
+    }
+
+    /// A group-filtered total must read like the app-formatted rows under
+    /// it: Symbol Only honored, mask and whole units included.
+    @Test func groupTotalsFormatLikeTheAppRows() {
+        let enUS = Locale(identifier: "en_US")
+        let standard = WidgetAmountFormat(
+            currencyCode: "NZD", numberFormat: "comma-dot", hideDecimalPlaces: false, narrowSymbol: false
+        )
+        let symbolOnly = WidgetAmountFormat(
+            currencyCode: "NZD", numberFormat: "comma-dot", hideDecimalPlaces: false, narrowSymbol: true
+        )
+
+        #expect(standard.formatted(123_450, hidden: false, locale: enUS) == "NZ$1,234.50")
+        #expect(symbolOnly.formatted(123_450, hidden: false, locale: enUS) == "$1,234.50")
+        #expect(symbolOnly.formattedWholeUnits(123_460, hidden: false, locale: enUS) == "$1,235")
+        #expect(symbolOnly.formatted(123_450, hidden: true, locale: enUS) == SignatureMoney.mask)
+        #expect(symbolOnly.formattedWholeUnits(123_450, hidden: true, locale: enUS) == SignatureMoney.mask)
     }
 
     @Test func snapshotWithoutGroupFieldsStillDecodes() throws {

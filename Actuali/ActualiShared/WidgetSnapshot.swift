@@ -62,15 +62,18 @@ struct WidgetCategoryGroupTotals: Equatable {
     /// spent under the mask.
     let spent: Int
     let budgeted: Int
+    /// Carried, not passed per call, so no caller can unmask the figures
+    /// below by handing them the wrong flag.
+    let balancesHidden: Bool
 
     /// 0 when hidden, so the fill can't leak the ratio.
-    func spentFraction(balancesHidden: Bool) -> Double {
+    var spentFraction: Double {
         guard !balancesHidden, budgeted > 0 else { return 0 }
         return min(Double(abs(spent)) / Double(budgeted), 1.0)
     }
 
     /// False when hidden, so the red tint can't leak through the mask.
-    func isOverbudget(balancesHidden: Bool) -> Bool {
+    var isOverbudget: Bool {
         !balancesHidden && budgeted > 0 && abs(spent) > budgeted
     }
 }
@@ -151,6 +154,30 @@ struct WidgetAmountFormat: Codable, Equatable {
     /// ActualNumberFormat raw value.
     let numberFormat: String
     let hideDecimalPlaces: Bool
+    /// The app's Symbol Only setting. nil in snapshots written before it
+    /// was carried — the Signature widgets ignore it either way.
+    var narrowSymbol: Bool?
+
+    /// BudgetStore.displayBalance, for a sum the app didn't preformat:
+    /// same mask, decimal and Symbol Only handling as the rows beside it.
+    func formatted(_ cents: Int, hidden: Bool, locale: Locale) -> String {
+        guard !hidden else { return SignatureMoney.mask }
+        return CurrencyAmountFormat.string(
+            cents: cents, currencyCode: currencyCode, narrowSymbol: narrowSymbol ?? false,
+            wholeUnits: hideDecimalPlaces,
+            numberFormat: ActualNumberFormat(rawValue: numberFormat) ?? .commaDot, locale: locale
+        )
+    }
+
+    /// BudgetStore.displayBalanceWholeUnits, likewise.
+    func formattedWholeUnits(_ cents: Int, hidden: Bool, locale: Locale) -> String {
+        guard !hidden else { return SignatureMoney.mask }
+        return CurrencyAmountFormat.string(
+            cents: cents, currencyCode: currencyCode, narrowSymbol: narrowSymbol ?? false,
+            wholeUnits: true,
+            numberFormat: ActualNumberFormat(rawValue: numberFormat) ?? .commaDot, locale: locale
+        )
+    }
 }
 
 /// The next income schedule's date and the account it pays into.
@@ -375,7 +402,8 @@ struct WidgetSnapshot: Codable, Equatable {
         let selected = categories.filter { $0.groupId.map(chosen.contains) == true }
         return WidgetCategoryGroupTotals(
             spent: selected.reduce(0) { $0 + ($1.spent ?? 0) },
-            budgeted: selected.reduce(0) { $0 + ($1.budgeted ?? 0) }
+            budgeted: selected.reduce(0) { $0 + ($1.budgeted ?? 0) },
+            balancesHidden: balancesHidden
         )
     }
 
@@ -393,16 +421,18 @@ struct WidgetSnapshot: Codable, Equatable {
     /// the mask, and the fill would leak the ratio — or with nothing to
     /// measure against.
     var spentFraction: Double {
-        totals.spentFraction(balancesHidden: balancesHidden)
+        totals.spentFraction
     }
 
     /// False when hidden, so the red tint can't leak through the mask.
     var isOverbudget: Bool {
-        totals.isOverbudget(balancesHidden: balancesHidden)
+        totals.isOverbudget
     }
 
     private var totals: WidgetCategoryGroupTotals {
-        WidgetCategoryGroupTotals(spent: totalSpent ?? 0, budgeted: totalBudgeted ?? 0)
+        WidgetCategoryGroupTotals(
+            spent: totalSpent ?? 0, budgeted: totalBudgeted ?? 0, balancesHidden: balancesHidden
+        )
     }
 
     /// Share of the month gone, today included (1 on the last day). Days
