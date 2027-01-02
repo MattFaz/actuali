@@ -11,6 +11,7 @@ struct RuleSummary {
         var categories: [String: String] = [:]
         var categoryGroups: [String: String] = [:]
         var accounts: [String: String] = [:]
+        var accountGroups: [String: String] = [:]
 
         static let empty = Names()
     }
@@ -133,6 +134,7 @@ struct RuleSummary {
             case "category": return names.categories[text] ?? text
             case "category_group": return names.categoryGroups[text] ?? text
             case "account": return names.accounts[text] ?? text
+            case "account_group": return names.accountGroups[text] ?? text
             default:
                 return text.isEmpty
                     ? ReportStrings.text("nothing", locale: locale, bundle: bundle)

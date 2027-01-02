@@ -10,6 +10,11 @@ struct ServerVersionTests {
         #expect(ServerVersion.supportsAccountGroups(version) == expected)
     }
 
+    @Test(arguments: [("27.1.0", true), ("28.0.0", true), ("27.0.0", false), ("26.12.0", false)])
+    func actual271ConditionsGate(version: String, expected: Bool) {
+        #expect(ServerVersion.supportsActual271Conditions(version) == expected)
+    }
+
     @Test func accountGroupsGateTreatsNilAsUnsupported() {
         #expect(ServerVersion.supportsAccountGroups(nil) == false)
     }

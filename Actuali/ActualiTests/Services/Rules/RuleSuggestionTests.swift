@@ -43,6 +43,32 @@ struct RuleSuggestionTests {
         #expect(RuleSuggestion.candidates(edits: edits, live: rows, rules: [broader]).count == 1)
     }
 
+    /// A rule on the account's group or budget covers a charge only in those accounts.
+    @Test(arguments: [
+        ("is", "account_group", "daily", true),
+        ("is", "account_group", "savings", false),
+        ("isNot", "account_group", "daily", false),
+        ("offBudget", "account", "", true),
+    ])
+    func accountRulesCoverTheirAccounts(op: String, field: String, value: String, covered: Bool) {
+        var rule = RuleSuggestion.draft(payee: "shop", categoryId: "food")
+        rule.conditions = [.init(op: op, field: field, value: .string(value))]
+        let context = RuleContext(accounts: [
+            Account(id: "a", name: "A", type: .checking, offBudget: true, closed: false,
+                    sortOrder: 0, groupId: "daily", balance: 0),
+        ])
+        let food = Category(id: "food", name: "Food", groupId: "g", isIncome: false, hidden: false, sortOrder: 0)
+        let suggestions = RuleSuggestion.candidates(
+            edits: RuleSuggestion.corrections(in: [edit(rows)]), live: rows, rules: [rule], context: context
+        )
+        let inbox = SmartInboxItem.suggestions(
+            transactions: rows, payees: [Payee(id: "shop", name: "Market")], categories: [food],
+            rules: [rule], context: context
+        )
+        #expect(suggestions.isEmpty == covered)
+        #expect(inbox.isEmpty == covered)
+    }
+
     @Test func requiresDistinctLiveConsistentCorrections() {
         var undone = edit(rows)
         undone.status = .undone

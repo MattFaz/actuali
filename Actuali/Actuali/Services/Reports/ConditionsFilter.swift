@@ -8,6 +8,8 @@ enum ConditionsFilter {
         var accountNames: [String: String] = [:] // account id -> name
         var categoryGroupIds: [String: String] = [:] // category id -> group id
         var categoryGroupNames: [String: String] = [:] // group id -> name
+        var accountGroupIds: [String: String] = [:] // account id -> group id
+        var accountGroupNames: [String: String] = [:] // group id -> name
 
         static let empty = Context()
     }
@@ -46,7 +48,7 @@ enum ConditionsFilter {
 
     private static func fieldType(_ field: String) -> FieldType? {
         switch field {
-        case "category", "category_group", "account", "payee", "description": .id
+        case "category", "category_group", "account", "account_group", "payee", "description": .id
         case "notes", "imported_payee": .string
         case "amount", "amount-inflow", "amount-outflow": .number
         case "date": .date
@@ -156,6 +158,7 @@ enum ConditionsFilter {
         // Upstream rewrites category_group to category.group (transaction-rules.ts).
         case "category_group": tx.categoryId.flatMap { context.categoryGroupIds[$0] }
         case "account": tx.accountId
+        case "account_group": context.accountGroupIds[tx.accountId]
         default: tx.payeeId // "payee" / legacy "description"
         }
 
@@ -194,6 +197,7 @@ enum ConditionsFilter {
             case "category": tx.categoryName
             case "category_group": txId.flatMap { context.categoryGroupNames[$0] }
             case "account": context.accountNames[tx.accountId]
+            case "account_group": txId.flatMap { context.accountGroupNames[$0] }
             default: tx.payeeName
             }
             return matchText(name, op: c.op, value: decodeString(c.value))
@@ -211,6 +215,12 @@ enum ConditionsFilter {
     private static func matchString(_ tx: Transaction, _ c: WidgetRuleCondition) -> Bool {
         // Notes conditions read the user's text, not a purchase-details block.
         let txValue = c.field == "notes" ? tx.notes.map { PurchaseNote($0).userText } : tx.importedPayee
+        // A split child also matches on its parent's note (upstream #9836), and
+        // a missing one is empty text there: a positive op needs either note to
+        // match, a negative one needs both to. Upstream leaves isNot, oneOf and
+        // notOneOf on the line's own note.
+        let parentValue = c.field == "notes" && tx.parentId != nil
+            ? PurchaseNote(tx.parentNotes ?? "").userText : nil
 
         switch c.op {
         case "is":
@@ -218,7 +228,7 @@ enum ConditionsFilter {
             if condValue == nil || condValue == "" {
                 return (txValue ?? "").isEmpty
             }
-            return txValue?.lowercased() == condValue?.lowercased()
+            return [txValue, parentValue].contains { $0?.lowercased() == condValue?.lowercased() }
         case "isNot":
             let condValue = decodeString(c.value)
             if condValue == nil || condValue == "" {
@@ -233,22 +243,39 @@ enum ConditionsFilter {
             guard let list = decodeStringArray(c.value), !list.isEmpty else { return false }
             guard let txValue else { return true }
             return !list.map { $0.lowercased() }.contains(txValue.lowercased())
-        case "contains", "doesNotContain", "matches":
-            return matchText(txValue, op: c.op, value: decodeString(c.value))
-        case "hasTags", "hasAnyTag":
-            let tags = TagFilter.extractTags(decodeString(c.value) ?? "")
-            guard !tags.isEmpty, let notes = txValue else { return false }
-            let hit = { (tag: String) in
-                TagFilter.notesContainTag(notes, tag: tag, caseSensitive: true)
+        case "contains", "matches":
+            let value = decodeString(c.value)
+            return matchText(txValue, op: c.op, value: value)
+                || parentValue.map { matchText($0, op: c.op, value: value) } == true
+        case "doesNotContain":
+            let value = decodeString(c.value)
+            return matchText(txValue, op: c.op, value: value)
+                && parentValue.map { matchText($0, op: c.op, value: value) } != false
+        case "hasTags", "hasAnyTag", "hasNoneOfTags":
+            // Upstream doesn't allow this one on the imported payee, and drops
+            // the condition.
+            if c.op == "hasNoneOfTags", c.field != "notes" {
+                return true
             }
-            return c.op == "hasTags" ? tags.allSatisfy(hit) : tags.contains(where: hit)
+            let tags = TagFilter.extractTags(decodeString(c.value) ?? "")
+            guard !tags.isEmpty else { return false }
+            let hit = { (tag: String) in
+                [txValue, parentValue].compactMap(\.self)
+                    .contains { TagFilter.notesContainTag($0, tag: tag, caseSensitive: true) }
+            }
+            switch c.op {
+            case "hasTags": return tags.allSatisfy(hit)
+            case "hasAnyTag": return tags.contains(where: hit)
+            // A split parent's own note can be untagged when its lines aren't.
+            default: return !tx.isParent && !tags.contains(where: hit)
+            }
         default:
             return true
         }
     }
 
-    /// contains / doesNotContain / matches share NULL semantics with SQL:
-    /// `NOT LIKE` and negated regex let NULL rows through.
+    /// contains / doesNotContain share NULL semantics with SQL: `NOT LIKE`
+    /// lets NULL rows through.
     private static func matchText(_ haystack: String?, op: String, value: String?) -> Bool {
         guard let value, !value.isEmpty else { return true }
         switch op {
@@ -259,7 +286,8 @@ enum ConditionsFilter {
             guard let haystack else { return true }
             return !haystack.localizedCaseInsensitiveContains(value)
         case "matches":
-            guard let haystack else { return false }
+            // Upstream's REGEXP reads NULL as empty text.
+            let haystack = haystack ?? ""
             guard let regex = try? NSRegularExpression(pattern: value, options: [.caseInsensitive]) else {
                 // Upstream would fail the whole query on a bad regex; be
                 // permissive instead of blanking the widget.
@@ -312,5 +340,21 @@ enum ConditionsFilter {
             return AmountOptions(inflow: nil, outflow: nil)
         }
         return opts
+    }
+}
+
+extension ConditionsFilter.Context {
+    init(accounts: [Account], categoryGroups: [CategoryGroup], accountGroups: [AccountGroup]) {
+        func lookup(_ pairs: [(String, String)]) -> [String: String] {
+            Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+        }
+        self.init(
+            offBudgetAccountIds: Set(accounts.filter(\.offBudget).map(\.id)),
+            accountNames: lookup(accounts.map { ($0.id, $0.name) }),
+            categoryGroupIds: lookup(categoryGroups.flatMap(\.categories).map { ($0.id, $0.groupId) }),
+            categoryGroupNames: lookup(categoryGroups.map { ($0.id, $0.name) }),
+            accountGroupIds: lookup(accounts.compactMap { account in account.groupId.map { (account.id, $0) } }),
+            accountGroupNames: lookup(accountGroups.map { ($0.id, $0.name) })
+        )
     }
 }

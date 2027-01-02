@@ -27,6 +27,9 @@ func ruleChoices(for field: String, in store: BudgetStore) -> [(id: String, name
         store.accounts
             .filter { !$0.closed }
             .map { ($0.id, $0.name) }
+    case "account_group":
+        store.accountGroups
+            .map { ($0.id, $0.name) }
     default:
         []
     }
@@ -36,6 +39,7 @@ func ruleChoices(for field: String, in store: BudgetStore) -> [(id: String, name
 /// type. Field/op lists come from `RuleSchema`, which is the same metadata the
 /// engine validates against.
 struct RuleConditionEditor: View {
+    @EnvironmentObject var budgetStore: BudgetStore
     @Environment(\.locale) private var locale
     @Binding var condition: Rule.Condition
 
@@ -43,7 +47,10 @@ struct RuleConditionEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Picker("Field", selection: fieldBinding) {
-                    ForEach(RuleSchema.conditionFields, id: \.self) { field in
+                    ForEach(RuleSchema.editorFields(
+                        current: condition.field,
+                        offersActual271: budgetStore.offersActual271Conditions
+                    ), id: \.self) { field in
                         Text(RuleValueEditorLocalization.fieldLabel(
                             field, locale: locale
                         )).tag(field)
@@ -52,7 +59,10 @@ struct RuleConditionEditor: View {
                 .labelsHidden()
 
                 Picker("Operator", selection: opBinding) {
-                    ForEach(RuleSchema.validOps(for: condition.field), id: \.self) { op in
+                    ForEach(RuleSchema.editorOps(
+                        field: condition.field, current: condition.op,
+                        offersActual271: budgetStore.offersActual271Conditions
+                    ), id: \.self) { op in
                         Text(RuleValueEditorLocalization.operatorLabel(
                             op, field: condition.field, locale: locale
                         )).tag(op)

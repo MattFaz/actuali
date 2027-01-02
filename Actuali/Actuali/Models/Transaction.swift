@@ -39,6 +39,9 @@ struct Transaction: Identifiable, Hashable, Codable {
     /// exclude them the way the WebUI does. Not synced (it lives on the payee,
     /// not the transaction).
     var transferAcct: String? = nil
+    /// The split parent's note, which report filters match on as well as the
+    /// child's own. Populated by the reports fetch only.
+    var parentNotes: String? = nil
     /// One entry per live child of a split parent, in entry order. Populated
     /// by fetchAllLiveTransactions for History's caption. Display-only, not synced.
     var splitPortions: [SplitPortion]? = nil

@@ -115,6 +115,25 @@ struct BudgetDatabaseRulesTests {
         #expect(context.payeeNames["payee-1"] == "Woolworths")
     }
 
+    @Test func ruleContextMapsAccountGroups() async throws {
+        let (database, path) = try await makeDatabase(seedSQL: """
+        CREATE TABLE accounts
+          (id TEXT PRIMARY KEY, offbudget INTEGER DEFAULT 0, account_group_id TEXT);
+        INSERT INTO accounts (id, account_group_id) VALUES ('acct-1', 'grp-savings'), ('acct-2', NULL);
+        INSERT INTO rules (id, conditions_op, conditions, actions) VALUES ('r-1', 'and', '[]', '[]');
+        """)
+        defer { cleanup(path) }
+
+        let before = try database.prepareRulesSnapshot()
+        #expect(before.context.accountGroupIds == ["acct-1": "grp-savings"])
+
+        // Moving an account between groups has to invalidate prepared rules.
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: "UPDATE accounts SET account_group_id = 'grp-cards' WHERE id = 'acct-2'")
+        }
+        #expect(try database.prepareRulesSnapshot().fingerprint != before.fingerprint)
+    }
+
     /// `payee(named:)` backs the `set payee_name` action, which must reuse an
     /// existing payee rather than creating a second one that differs by case.
     @Test func findsPayeeByNameCaseInsensitively() async throws {

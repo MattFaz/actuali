@@ -11,7 +11,8 @@ struct RuleSummaryTests {
             payees: ["payee-1": "Woolworths"],
             categories: ["cat-1": "Groceries"],
             categoryGroups: ["grp-1": "Daily"],
-            accounts: ["acct-1": "Checking"]
+            accounts: ["acct-1": "Checking"],
+            accountGroups: ["grp-sav": "Savings"]
         ),
         formatAmount: { cents, _ in "$\(Double(cents) / 100)" }
     )
@@ -24,6 +25,15 @@ struct RuleSummaryTests {
         let condition = Rule.Condition(op: "is", field: "payee",
                                        value: .string("payee-1"), options: nil)
         #expect(summary.condition(condition, locale: englishLocale) == "payee is Woolworths")
+    }
+
+    @Test func describesAccountGroupAndHasNoneOfTags() {
+        let group = Rule.Condition(op: "isNot", field: "account_group",
+                                   value: .string("grp-sav"), options: nil)
+        #expect(summary.condition(group, locale: englishLocale, bundle: appBundle) == "account group is not Savings")
+        let tags = Rule.Condition(op: "hasNoneOfTags", field: "notes",
+                                  value: .string("#work"), options: nil)
+        #expect(summary.condition(tags, locale: englishLocale, bundle: appBundle) == "notes has none of tags #work")
     }
 
     @Test func labelsAmountDirectionFromOptions() {

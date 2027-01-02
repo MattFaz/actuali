@@ -3506,7 +3506,8 @@ final class BudgetDatabase: Sendable {
                 COALESCE(pm.targetId, t.description) AS payee_id,
                 COALESCE(pa.name, p.name) as payee_name,
                 p.transfer_acct as transfer_acct,
-                c.name as category_name
+                c.name as category_name,
+                par.notes AS parent_notes
             FROM transactions t
             LEFT JOIN payee_mapping pm ON pm.id = t.description
             LEFT JOIN payees p ON p.id = pm.targetId
@@ -3548,7 +3549,8 @@ final class BudgetDatabase: Sendable {
                     importedPayee: row["imported_description"],
                     schedule: row["schedule"],
                     startingBalanceFlag: (row["starting_balance_flag"] ?? 0) == 1,
-                    transferAcct: row["transfer_acct"]
+                    transferAcct: row["transfer_acct"],
+                    parentNotes: row["parent_notes"]
                 )
             }
         }
@@ -5069,7 +5071,7 @@ final class BudgetDatabase: Sendable {
                     actionsJSON: row["actions"]
                 )
             }
-            let (offBudgetAccountIds, categoryRows, payeeRows) = try Self.rulesContextRows(
+            let (offBudgetAccountIds, categoryRows, payeeRows, accountGroupRows) = try Self.rulesContextRows(
                 db, hasRules: !ruleRows.isEmpty
             )
 
@@ -5077,6 +5079,12 @@ final class BudgetDatabase: Sendable {
             for row in categoryRows {
                 if let id: String = row["id"], let group: String = row["cat_group"] {
                     categoryGroupIds[id] = group
+                }
+            }
+            var accountGroupIds: [String: String] = [:]
+            for row in accountGroupRows {
+                if let id: String = row["id"], let group: String = row["account_group_id"] {
+                    accountGroupIds[id] = group
                 }
             }
             var payeeNames: [String: String] = [:]
@@ -5091,14 +5099,16 @@ final class BudgetDatabase: Sendable {
                 context: RuleContext(
                     offBudgetAccountIds: Set(offBudgetAccountIds),
                     categoryGroupIds: categoryGroupIds,
-                    payeeNames: payeeNames
+                    payeeNames: payeeNames,
+                    accountGroupIds: accountGroupIds
                 ),
                 fingerprint: Self.makeRulesFingerprint(
                     rulesTableExists: rulesTableExists,
                     ruleRows: ruleRows,
                     offBudgetAccountIds: offBudgetAccountIds,
                     categoryRows: categoryRows,
-                    payeeRows: payeeRows
+                    payeeRows: payeeRows,
+                    accountGroupRows: accountGroupRows
                 )
             )
         }
@@ -5112,7 +5122,7 @@ final class BudgetDatabase: Sendable {
         WHERE tombstone = 0 OR tombstone IS NULL
         ORDER BY id
         """) : []
-        let (offBudgetAccountIds, categoryRows, payeeRows) = try rulesContextRows(
+        let (offBudgetAccountIds, categoryRows, payeeRows, accountGroupRows) = try rulesContextRows(
             db, hasRules: !ruleRows.isEmpty
         )
 
@@ -5121,15 +5131,16 @@ final class BudgetDatabase: Sendable {
             ruleRows: ruleRows,
             offBudgetAccountIds: offBudgetAccountIds,
             categoryRows: categoryRows,
-            payeeRows: payeeRows
+            payeeRows: payeeRows,
+            accountGroupRows: accountGroupRows
         )
     }
 
     private static func rulesContextRows(
         _ db: Database,
         hasRules: Bool
-    ) throws -> (offBudgetAccountIds: [String], categoryRows: [Row], payeeRows: [Row]) {
-        guard hasRules else { return ([], [], []) }
+    ) throws -> (offBudgetAccountIds: [String], categoryRows: [Row], payeeRows: [Row], accountGroupRows: [Row]) {
+        guard hasRules else { return ([], [], [], []) }
         func hasColumns(_ required: Set<String>, in table: String) throws -> Bool {
             guard try db.tableExists(table) else { return false }
             return try Set(db.columns(in: table).map(\.name)).isSuperset(of: required)
@@ -5147,7 +5158,13 @@ final class BudgetDatabase: Sendable {
         WHERE tombstone = 0 OR tombstone IS NULL
         ORDER BY id
         """) : []
-        return (offBudgetAccountIds, categoryRows, payeeRows)
+        // Budgets from before Actual 26.9.0 have no account groups.
+        let accountGroupRows = try hasColumns(["id", "account_group_id"], in: "accounts") ? Row.fetchAll(db, sql: """
+        SELECT id, account_group_id FROM accounts
+        WHERE account_group_id IS NOT NULL
+        ORDER BY id
+        """) : []
+        return (offBudgetAccountIds, categoryRows, payeeRows, accountGroupRows)
     }
 
     private static func makeRulesFingerprint(
@@ -5155,7 +5172,8 @@ final class BudgetDatabase: Sendable {
         ruleRows: [Row],
         offBudgetAccountIds: [String],
         categoryRows: [Row],
-        payeeRows: [Row]
+        payeeRows: [Row],
+        accountGroupRows: [Row]
     ) -> BankSyncRulesFingerprint {
         var data = Data([rulesTableExists ? 1 : 0])
         func appendField(_ value: String?) {
@@ -5195,6 +5213,11 @@ final class BudgetDatabase: Sendable {
         for row in payeeRows {
             appendField(row["id"])
             appendField(row["name"])
+        }
+        appendSection(5, count: accountGroupRows.count)
+        for row in accountGroupRows {
+            appendField(row["id"])
+            appendField(row["account_group_id"])
         }
         return BankSyncRulesFingerprint(data: data)
     }
