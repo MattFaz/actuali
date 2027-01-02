@@ -43,6 +43,17 @@ extension View {
         }
     }
 
+    /// Fades what passes under the navigation bar. On iOS 27 the automatic
+    /// effect is a lighter band with a line under it there.
+    @ViewBuilder
+    func softTopScrollEdgeEffect() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
+        }
+    }
+
     /// Without what iOS 26 draws where a scroll view meets the bar above it.
     @ViewBuilder
     func topScrollEdgeEffectHidden() -> some View {
@@ -87,7 +98,7 @@ extension View {
 
 extension View {
     /// A pinned section header: an opaque bar before iOS 26. On iOS 26 just the
-    /// title, as the pinned bar around it softens or hides the rows under it.
+    /// title, as the pinned bar's scroll edge effect softens the rows under it.
     @ViewBuilder
     func glassSectionBar(fill: Color) -> some View {
         let padded = padding(.horizontal, 16)

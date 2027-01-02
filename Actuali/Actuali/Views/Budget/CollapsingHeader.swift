@@ -70,8 +70,11 @@ final class HeaderCollapse {
 /// table's inset: if it did, the table would move under the finger.
 struct CollapsingHeader<Header: View, Table: View>: View {
     let collapse: HeaderCollapse
-    /// Solid, so the rows don't show through the group name (GH #1040).
     let background: Color
+    /// Behind a glass header the rows fade out, so they don't come back between
+    /// it and the month. Otherwise the background is solid, so they don't show
+    /// through the group name (GH #1040).
+    let fadesRows: Bool
     /// Without a collapse for the hidden copy, which stays as it is.
     @ViewBuilder let header: (HeaderCollapse?) -> Header
     /// Its scroll view says so with `foldsHeader(_:)`.
@@ -79,6 +82,9 @@ struct CollapsingHeader<Header: View, Table: View>: View {
 
     var body: some View {
         table
+            .softTopScrollEdgeEffect()
+            // Not a `pinnedBar`: its scroll edge effect reaches down to where the
+            // header ends at full height, over the rows below a folded one.
             .safeAreaInset(edge: .top, spacing: 0) {
                 // Full width without a header too: the background still goes
                 // behind the navigation bar then.
@@ -90,10 +96,23 @@ struct CollapsingHeader<Header: View, Table: View>: View {
                         VStack(spacing: 0) { header(collapse) }
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity)
-                            .background(background)
+                            .background(fadesRows ? AnyShapeStyle(fade) : AnyShapeStyle(background))
                             .onPreferenceChange(FoldHeights.self) { collapse.heights = $0 }
                     }
             }
+    }
+
+    /// Behind the navigation bar too, where a background goes by itself. Not
+    /// fully opaque: a little of the rows is what the glass has to show.
+    private var fade: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: background.opacity(0.7), location: 0.7),
+                .init(color: background.opacity(0), location: 1),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 }
 
