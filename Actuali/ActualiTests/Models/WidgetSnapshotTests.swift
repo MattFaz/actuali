@@ -2266,6 +2266,29 @@ struct WidgetSnapshotTests {
     /// OverspentAlertsWidget's Medium row cap, from the table it reads.
     private let overspentMediumLimit = WidgetRowLimits.overspentAlerts.medium
 
+    @Test func overspentAlertsRespectTheRoundedDisplayTone() throws {
+        let roundedToZero = rankedBudget("roundedToZero", order: 0, budgeted: 10000, spent: -4000, carryover: -6047)
+        let stillOverspent = rankedBudget("stillOverspent", order: 1, budgeted: 10000, spent: -4000, carryover: -6063)
+        let snapshot = WidgetSnapshot.make(
+            from: [roundedToZero, stillOverspent],
+            month: "2026-08",
+            balancesHidden: false,
+            generatedAt: Date(),
+            format: { _ in "$0" },
+            amountFormat: WidgetAmountFormat(
+                currencyCode: "USD",
+                numberFormat: "comma-dot",
+                hideDecimalPlaces: true
+            )
+        )
+
+        #expect(roundedToZero.available == -47)
+        #expect(roundedToZero.available < 0)
+        #expect(stillOverspent.available == -63)
+        #expect(snapshot.overspentCategories.map(\\.id) == ["stillOverspent"])
+        #expect(snapshot.overspentCategories.first?.amountTone == .overspent)
+    }
+
     @Test func overspentAlertsKeepOnlyOverspentCategoriesMostSpentFirst() {
         let budgets = [
             rankedBudget("rent", order: 0, budgeted: 150_000, spent: -150_000),

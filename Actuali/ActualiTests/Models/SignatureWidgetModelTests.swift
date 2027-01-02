@@ -319,6 +319,7 @@ struct SignatureWidgetModelTests {
         #expect(category.available == -47)
         #expect(category.amountTone == .muted)
         #expect(!category.showsOverspentWarning(balancesHidden: false))
+        #expect(values.overBudget.isEmpty)
         #expect(values.barFraction(of: category) == 0.4)
     }
 

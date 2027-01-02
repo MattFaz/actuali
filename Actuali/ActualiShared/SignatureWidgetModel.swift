@@ -248,10 +248,12 @@ struct SignatureFigures: Equatable {
 
     // MARK: - Budget
 
-    /// Categories over budget, worst first. Empty when hidden: available
-    /// keeps its raw cents under the mask, and the count would reveal which.
+    /// Categories shown as over budget at the amount's display precision,
+    /// worst first. Empty when hidden so the count can't reveal their balances.
     var overBudget: [WidgetCategoryBalance] {
-        balancesHidden ? [] : categories.filter(\.isOverspent).sorted { $0.available < $1.available }
+        balancesHidden ? [] : categories.filter {
+            $0.showsOverspentWarning(balancesHidden: false)
+        }.sorted { $0.available < $1.available }
     }
 
     /// Spending against the month's budget for the spending bar, capped at
