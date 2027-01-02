@@ -48,6 +48,8 @@ enum SyncState: Equatable {
     case syncing
     case offline
     case error(String)
+    /// This copy can no longer sync: only downloading the budget again helps.
+    case needsRedownload
 }
 
 /// Main sync orchestrator
@@ -72,6 +74,9 @@ actor SyncClient {
     private var activeSyncTask: Task<Bool, Never>?
     private var activeSyncID: UUID?
     private var retryDelay: TimeInterval = 5
+    /// Set when this copy can no longer sync (the server reset it, or its key is
+    /// missing), until the budget is downloaded again and gets a new client.
+    private var needsRedownload = false
     private let maxRetryDelay: TimeInterval = 300 // 5 min cap
     /// How long after a successful sync a pull-only `automaticSync()` is
     /// skipped (see `shouldSkipAutomaticSync`). Injectable so tests aren't
@@ -151,6 +156,12 @@ actor SyncClient {
         self.groupId = groupId
         self.encryptKeyId = keyId
         self.encoder = SyncEncoder(encryptionKey: encryptionKey)
+        // An encrypted budget without its key must never sync: its changes would
+        // leave in the clear. Only downloading it again gets a key back.
+        needsRedownload = keyId != nil && encryptionKey == nil
+        if needsRedownload {
+            stateSubject.send(.needsRedownload)
+        }
         diagnosticSessionID = await diagnosticLog.currentSessionID()
         await diagnosticLog.recordSyncConfiguration(sessionID: diagnosticSessionID)
 
@@ -2610,7 +2621,7 @@ actor SyncClient {
                 activeSyncID = nil
             }
         }
-        guard !Task.isCancelled else { return false }
+        guard !Task.isCancelled, !needsRedownload else { return false }
 
         let id = UUID()
         let task = Task { [weak self] in
@@ -2656,6 +2667,16 @@ actor SyncClient {
             await diagnosticLog.recordSyncFinished(.offline, sessionID: diagnosticSessionID)
             stateSubject.send(.offline)
             scheduleRetry()
+            return false
+        } catch let error as ActualServerError where error.isSyncReset {
+            guard !Task.isCancelled else {
+                await diagnosticLog.recordSyncFinished(.cancelled, sessionID: diagnosticSessionID)
+                return false
+            }
+            logger.error("performSync() stopped, the server reset this file: \(error.localizedDescription, privacy: .public)")
+            needsRedownload = true
+            await diagnosticLog.recordSyncFinished(.failed, sessionID: diagnosticSessionID)
+            stateSubject.send(.needsRedownload)
             return false
         } catch {
             guard !Task.isCancelled else {

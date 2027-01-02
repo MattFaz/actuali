@@ -27,6 +27,7 @@ struct ContentView: View {
     @State private var metrics = WindowMetrics()
 
     @State private var showingClientCertificate = false
+    @State private var budgetToUnlock: BudgetStore.RemoteBudget?
     @State private var activeStatementURL: URL?
 
     private nonisolated static func host(ofDeepLink url: URL) -> String {
@@ -80,6 +81,17 @@ struct ContentView: View {
             try? fm.removeItem(at: url)
         }
         return dest
+    }
+
+    private var redownloadAlertBinding: Binding<Bool> {
+        Binding(
+            get: { budgetStore.budgetIdToRedownload != nil },
+            set: {
+                if !$0 {
+                    budgetStore.budgetIdToRedownload = nil
+                }
+            }
+        )
     }
 
     /// Presents whenever the store publishes an error; dismissing clears it
@@ -160,6 +172,21 @@ struct ContentView: View {
                 Button("OK") {}
             } message: {
                 Text(budgetStore.error ?? "")
+            }
+            .alert(
+                "Budget Reset on Server",
+                isPresented: redownloadAlertBinding,
+                presenting: budgetStore.budgetIdToRedownload
+            ) { budgetId in
+                Button("Download Again", role: .destructive) {
+                    Task { budgetToUnlock = await budgetStore.downloadAgain(budgetId) }
+                }
+                Button("Not Now", role: .cancel) {}
+            } message: { _ in
+                Text("This budget was reset on the server, for example by a new encryption key. Sync has stopped. Download it again to continue. Any changes on this device that haven't synced will be lost. A backup is saved first.")
+            }
+            .sheet(item: $budgetToUnlock) { budget in
+                EncryptionPasswordSheet(budget: budget, budgetStore: budgetStore)
             }
             .sheet(isPresented: $showingClientCertificate) {
                 NavigationStack {

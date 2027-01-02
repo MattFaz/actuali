@@ -1,6 +1,98 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Budget Reset on Server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget auf dem Server zurückgesetzt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget Reset on Server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presupuesto restablecido en el servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget réinitialisé sur le serveur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget reimpostato sul server"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budget gereset op de server"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orçamento redefinido no servidor"
+          }
+        }
+      }
+    },
+    "Download Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut laden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download Again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargar de nuevo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécharger à nouveau"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scarica di nuovo"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opnieuw downloaden"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixar novamente"
+          }
+        }
+      }
+    },
     "Last 12 months" : {
       "localizations" : {
         "de" : {
@@ -135,6 +227,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escolha até quatro páginas. Mais fica sempre por último e leva às páginas que você deixar de fora."
+          }
+        }
+      }
+    },
+    "Not Now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt nicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora no"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas maintenant"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ora"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niet nu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora não"
           }
         }
       }
@@ -871,6 +1009,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Barra de abas"
+          }
+        }
+      }
+    },
+    "This budget was reset on the server, for example by a new encryption key. Sync has stopped. Download it again to continue. Any changes on this device that haven't synced will be lost. A backup is saved first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Budget wurde auf dem Server zurückgesetzt, zum Beispiel durch einen neuen Verschlüsselungsschlüssel. Die Synchronisierung wurde angehalten. Laden Sie es erneut, um fortzufahren. Alle nicht synchronisierten Änderungen auf diesem Gerät gehen verloren. Vorher wird eine Sicherung gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This budget was reset on the server, for example by a new encryption key. Sync has stopped. Download it again to continue. Any changes on this device that haven't synced will be lost. A backup is saved first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este presupuesto se restableció en el servidor, por ejemplo con una nueva clave de cifrado. La sincronización se ha detenido. Descárgalo de nuevo para continuar. Se perderán los cambios de este dispositivo que no se hayan sincronizado. Antes se guarda una copia de seguridad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce budget a été réinitialisé sur le serveur, par exemple avec une nouvelle clé de chiffrement. La synchronisation est arrêtée. Téléchargez-le à nouveau pour continuer. Les modifications non synchronisées sur cet appareil seront perdues. Une sauvegarde est d’abord enregistrée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo budget è stato reimpostato sul server, ad esempio con una nuova chiave di crittografia. La sincronizzazione si è interrotta. Scaricalo di nuovo per continuare. Le modifiche non sincronizzate su questo dispositivo andranno perse. Prima viene salvato un backup."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit budget is op de server gereset, bijvoorbeeld door een nieuwe versleutelingssleutel. De synchronisatie is gestopt. Download het opnieuw om verder te gaan. Niet-gesynchroniseerde wijzigingen op dit apparaat gaan verloren. Eerst wordt een back-up opgeslagen."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este orçamento foi redefinido no servidor, por exemplo por uma nova chave de criptografia. A sincronização parou. Baixe-o novamente para continuar. As alterações não sincronizadas neste dispositivo serão perdidas. Um backup é salvo antes."
           }
         }
       }
@@ -106050,6 +106234,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A chave de criptografia deste orçamento mudou. Digite a senha novamente."
+          }
+        }
+      }
+    },
+    "This version of Actuali doesn't support this budget's encryption key. Update the app and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Version von Actuali unterstützt den Verschlüsselungsschlüssel dieses Budgets nicht. Aktualisieren Sie die App und versuchen Sie es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of Actuali doesn't support this budget's encryption key. Update the app and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versión de Actuali no es compatible con la clave de cifrado de este presupuesto. Actualiza la app e inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette version d’Actuali ne prend pas en charge la clé de chiffrement de ce budget. Mettez l’app à jour et réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa versione di Actuali non supporta la chiave di crittografia di questo budget. Aggiorna l’app e riprova."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze versie van Actuali ondersteunt de versleutelingssleutel van dit budget niet. Werk de app bij en probeer het opnieuw."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versão do Actuali não é compatível com a chave de criptografia deste orçamento. Atualize o app e tente novamente."
           }
         }
       }

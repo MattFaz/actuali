@@ -38,6 +38,15 @@ enum ActualServerError: LocalizedError {
         }
     }
 
+    /// The server reset this file's sync (upstream's `file-has-reset` and
+    /// `file-has-new-key`), so it will never accept this copy again.
+    var isSyncReset: Bool {
+        if case .httpError(400, let reason) = self {
+            return reason == "file-has-reset" || reason == "file-has-new-key"
+        }
+        return false
+    }
+
     /// Whether the server couldn't be reached at all, as opposed to answering
     /// with something unusable. Callers that fall back to a degraded mode on
     /// failure use this to tell "old server" apart from "no server".
