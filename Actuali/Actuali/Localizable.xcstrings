@@ -105960,6 +105960,52 @@
         }
       }
     },
+    "This version of Actuali doesn't support this budget's encryption key. Update the app and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Version von Actuali unterstützt den Verschlüsselungsschlüssel dieses Budgets nicht. Aktualisieren Sie die App und versuchen Sie es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of Actuali doesn't support this budget's encryption key. Update the app and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versión de Actuali no es compatible con la clave de cifrado de este presupuesto. Actualiza la app e inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette version d’Actuali ne prend pas en charge la clé de chiffrement de ce budget. Mettez l’app à jour et réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa versione di Actuali non supporta la chiave di crittografia di questo budget. Aggiorna l’app e riprova."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze versie van Actuali ondersteunt de versleutelingssleutel van dit budget niet. Werk de app bij en probeer het opnieuw."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versão do Actuali não é compatível com a chave de criptografia deste orçamento. Atualize o app e tente novamente."
+          }
+        }
+      }
+    },
     "This category has template lines the visual editor can't represent. Fix or remove them in the category note first." : {
       "extractionState" : "stale",
       "localizations" : {

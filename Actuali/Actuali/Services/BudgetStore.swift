@@ -4239,7 +4239,7 @@ final class BudgetStore: ObservableObject {
     func unlockAndOpen(_ remoteBudget: RemoteBudget, password: String) async -> String? {
         do {
             let keyInfo = try await serverClient.getKeyInfo(fileId: remoteBudget.id)
-            let loaded = try EncryptionKeyManager.deriveAndValidate(password: password, keyInfo: keyInfo)
+            let loaded = try await EncryptionKeyManager.deriveAndValidate(password: password, keyInfo: keyInfo)
             try EncryptionKeyManager.store(loaded, fileId: remoteBudget.id)
         } catch let e as EncryptionKeyError {
             return e.errorDescription
