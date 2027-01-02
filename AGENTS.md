@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI coding agents (and humans) working in this repository. `CLAUDE.md` is a symlink to this file. See also [CONTRIBUTING.md](CONTRIBUTING.md).
+Guidance for AI coding agents (and humans) working in this repository. `CLAUDE.md` is a symlink to this file. See also [CONTRIBUTING.md](CONTRIBUTING.md). Before changing how a screen looks, read [DESIGN.md](DESIGN.md).
 
 ## Project Overview
 

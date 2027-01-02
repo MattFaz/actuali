@@ -42,8 +42,7 @@ struct SankeyWidgetView: View {
             }
         }
         .padding()
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .card()
     }
 
     private var hasDrawableFlows: Bool {

@@ -53,7 +53,9 @@ enum TopBoxLayout {
 }
 
 struct BudgetView: View {
-    nonisolated static let uncategorizedFill = UIColor.systemBackground
+    /// The banner is a card on the grouped page, so it takes the card fill: in
+    /// dark mode a plain background would vanish into the page.
+    nonisolated static let uncategorizedFill = UIColor.secondarySystemGroupedBackground
     nonisolated static let incomeGroupCollapseID = "__income_group__"
 
     /// IDs controlled by Expand/Collapse All for the budget currently shown.
@@ -171,7 +173,7 @@ struct BudgetView: View {
     /// corners since its rows sit edge-to-edge with no rounding.
     private var uncategorizedShape: AnyShape {
         switch budgetStore.budgetDisplayStyle {
-        case .clean: AnyShape(RoundedRectangle(cornerRadius: 24))
+        case .clean: AnyShape(RoundedRectangle.card)
         case .compact: AnyShape(Rectangle())
         }
     }
@@ -188,8 +190,12 @@ struct BudgetView: View {
                         systemImage: "chart.pie",
                         description: Text(ReportStrings.text("Go to More → Connection & Data to connect to your Actual Budget server", locale: locale, bundle: .main))
                     )
+                } else {
+                    // Something for the page's gray to fill while it loads.
+                    Color.clear
                 }
             }
+            .background(Color(.systemGroupedBackground))
             .quickAddButton()
             // Keep the toolbar a fixed height above the pinned summary.
             .navigationBarTitleDisplayMode(.inline)
@@ -788,22 +794,18 @@ struct BudgetView: View {
     }
 
     private var backdrop: Color {
-        Color(isCompact ? CompactBudgetCard.backdrop : .systemGroupedBackground)
+        Color(.systemGroupedBackground)
     }
 
     /// The filters, the uncategorized row and the summary, above the table.
     /// They fold up with `collapse`, except Compact's summary, which is a single
     /// row already; without one they stay as they are.
     private func topPanel(_ budget: BudgetMonth, collapse: HeaderCollapse? = nil) -> some View {
-        // The Compact backdrop is white in light mode, so surfaces that sit
-        // directly on it take the card fill to stay visible.
-        let headerFill = Color(isCompact ? CompactBudgetCard.fill : .secondarySystemGroupedBackground)
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             if budgetStore.showBudgetCheckInStrip {
                 BudgetCheckInStrip(
                     budget: budget,
-                    selection: $categoryFilter,
-                    unselectedFill: headerFill
+                    selection: $categoryFilter
                 )
                 // Since GH #546 the strip is the top surface whenever it's
                 // shown, so it carries the standardized top gutter (GH #542).
@@ -876,7 +878,7 @@ struct BudgetView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .glassSurface(
-                            in: RoundedRectangle(cornerRadius: 24),
+                            in: .card,
                             fill: Color(.secondarySystemGroupedBackground)
                         )
                         .accessibilityElement(children: .contain)
@@ -1020,6 +1022,8 @@ struct BudgetView: View {
                     await budgetStore.sync()
                 }
                 .listStyle(.plain)
+                // The plain style's own backdrop is white; the page's gray shows instead.
+                .scrollContentBackground(.hidden)
                 // Let short rows (group headers) sit below the stock 44 pt
                 // minimum; tap targets stay fine because the whole row is the
                 // button.
@@ -1296,7 +1300,7 @@ struct BudgetView: View {
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(.card)
         .padding(.horizontal, sideMargin)
         .padding(.bottom, 4)
     }
@@ -1602,7 +1606,6 @@ private struct TwoLineName: View {
 struct BudgetCheckInStrip: View {
     let budget: BudgetMonth
     @Binding var selection: BudgetCategoryFilter
-    let unselectedFill: Color
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -1617,7 +1620,7 @@ struct BudgetCheckInStrip: View {
                             isTrackingBudget: budget.isTrackingBudget,
                             locale: locale
                         ))
-                        .filterChip(isSelected: selection == filter, unselectedFill: unselectedFill)
+                        .filterChip(isSelected: selection == filter)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(ReportStrings.format("Show %@ categories", filter.title(
@@ -2109,10 +2112,10 @@ struct ReadyToBudgetRow: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
             .glassSurface(
-                in: RoundedRectangle(cornerRadius: 24),
+                in: .card,
                 fill: Color(.secondarySystemGroupedBackground)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 24))
+            .contentShape(.card)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("\(label), \(value)"))

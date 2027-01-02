@@ -1853,11 +1853,10 @@ actor SyncClient {
     }
 
     /// Store parsed goal templates into `categories.goal_def` (optimistic
-    /// local-first). Mirrors upstream `storeTemplates` (goal-template.ts): the
-    /// JSON template array plus a `template_settings` source marker, batched
-    /// into one message set. nil goalDef clears the column (a UI-managed
-    /// category being handed back to notes).
-    func storeGoalDefs(_ updates: [(categoryId: String, goalDef: String?, source: String)]) async throws {
+    /// local-first). Mirrors upstream `storeNoteTemplates`: only the JSON
+    /// template array, batched into one message set. `template_settings` stays
+    /// as it is, so a category's `autoMigrate: false` survives a refresh.
+    func storeGoalDefs(_ updates: [(categoryId: String, goalDef: String?)]) async throws {
         guard let database else { throw SyncError.notConfigured }
         guard !updates.isEmpty else { return }
 
@@ -1865,12 +1864,9 @@ actor SyncClient {
 
         var messages: [CRDTMessage] = []
         for update in updates {
-            let fields: [(column: String, value: (any Sendable)?)] = [
-                ("goal_def", update.goalDef),
-                ("template_settings", "{\"source\": \"\(update.source)\"}"),
-            ]
             messages += try await messageGenerator.messages(
-                dataset: "categories", row: update.categoryId, fields: fields
+                dataset: "categories", row: update.categoryId,
+                fields: [("goal_def", update.goalDef)]
             )
         }
 
@@ -1907,7 +1903,9 @@ actor SyncClient {
     /// Store one category's automations from the editor UI — goal_def,
     /// cleanup_def and the template_settings source marker in one message
     /// batch (upstream `budget/set-category-automations`). nil defs clear
-    /// the columns.
+    /// the columns. Handing a category back to notes also sets
+    /// `autoMigrate: false`, or Actual would move its note templates into
+    /// automations again (upstream `unmigrateCategoryAutomations`).
     func storeCategoryAutomations(
         categoryId: String,
         goalDef: String?,
@@ -1918,10 +1916,13 @@ actor SyncClient {
 
         logger.debug("storeCategoryAutomations() - source: \(source, privacy: .public)")
 
+        let settings = source == "notes"
+            ? #"{"source": "notes", "autoMigrate": false}"#
+            : "{\"source\": \"\(source)\"}"
         let fields: [(column: String, value: (any Sendable)?)] = [
             ("goal_def", goalDef),
             ("cleanup_def", cleanupDef),
-            ("template_settings", "{\"source\": \"\(source)\"}"),
+            ("template_settings", settings),
         ]
         let messages = try await messageGenerator.messages(
             dataset: "categories", row: categoryId, fields: fields

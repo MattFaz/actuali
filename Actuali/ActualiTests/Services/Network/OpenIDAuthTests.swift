@@ -36,42 +36,44 @@ struct OpenIDAuthTests {
     // MARK: - Callback token extraction
 
     @Test func extractsTokenFromCallbackURL() throws {
-        let url = URL(string: "actuali://localhost/openid-cb?token=abc123")!
+        let url = URL(string: "actualbudget://localhost/openid-cb?token=abc123")!
         let token = try OpenIDAuthenticator.extractToken(from: url)
         #expect(token == "abc123")
     }
 
     @Test func extractsTokenIgnoringOtherQueryItems() throws {
-        let url = URL(string: "actuali://localhost/openid-cb?foo=bar&token=xyz&baz=1")!
+        let url = URL(string: "actualbudget://localhost/openid-cb?foo=bar&token=xyz&baz=1")!
         let token = try OpenIDAuthenticator.extractToken(from: url)
         #expect(token == "xyz")
     }
 
     @Test func throwsServerErrorWhenCallbackHasError() {
-        let url = URL(string: "actuali://localhost/openid-cb?error=access_denied")!
+        let url = URL(string: "actualbudget://localhost/openid-cb?error=access_denied")!
         #expect(throws: OpenIDAuthError.self) {
             try OpenIDAuthenticator.extractToken(from: url)
         }
     }
 
     @Test func throwsMissingTokenWhenAbsent() {
-        let url = URL(string: "actuali://localhost/openid-cb")!
+        let url = URL(string: "actualbudget://localhost/openid-cb")!
         #expect(throws: OpenIDAuthError.self) {
             try OpenIDAuthenticator.extractToken(from: url)
         }
     }
 
     @Test func throwsMissingTokenWhenEmpty() {
-        let url = URL(string: "actuali://localhost/openid-cb?token=")!
+        let url = URL(string: "actualbudget://localhost/openid-cb?token=")!
         #expect(throws: OpenIDAuthError.self) {
             try OpenIDAuthenticator.extractToken(from: url)
         }
     }
 
-    /// The returnURL we send must have host `localhost` so the server's
-    /// isValidRedirectUrl check passes, and its scheme must match the callback scheme.
-    @Test func returnURLUsesLocalhostHostAndMatchingScheme() throws {
+    /// Actual 27.1.0's `isValidRedirectUrl` accepts a `localhost` returnURL only
+    /// with the `http:` or `actualbudget:` scheme, and the auth session can only
+    /// catch the latter.
+    @Test func returnURLPassesTheServerRedirectCheck() throws {
         let url = try #require(URL(string: OpenIDAuthenticator.returnURL))
+        #expect(url.scheme == "actualbudget")
         #expect(url.host == "localhost")
         #expect(url.scheme == OpenIDAuthenticator.callbackScheme)
     }

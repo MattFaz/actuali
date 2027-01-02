@@ -175,6 +175,7 @@ struct BillsCalendarView: View {
             }
             .padding(.vertical, 8)
         }
+        .background(Color(.systemGroupedBackground))
         // Lays out its own edges, so it opts out of the root side margin.
         .contentMargins(.horizontal, 0, for: .scrollContent)
         .navigationTitle("Bills")
@@ -321,7 +322,7 @@ struct BillsCalendarView: View {
         .frame(maxWidth: Self.gridMaxWidth)
         .padding(12)
         .frame(maxWidth: .infinity)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .card()
     }
 
     // MARK: - Summary Strip
@@ -385,7 +386,7 @@ struct BillsCalendarView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
         .padding(.horizontal, 16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .card()
     }
 
     private func upcomingBreakdownPopover(summary: BillsMonthSummary) -> some View {
@@ -482,7 +483,7 @@ struct BillsCalendarView: View {
                     activeFilter = filter
                 } label: {
                     Text(filter.label)
-                        .filterChip(isSelected: activeFilter == filter, unselectedFill: Color(uiColor: .tertiarySystemFill))
+                        .filterChip(isSelected: activeFilter == filter)
                 }
                 .buttonStyle(.plain)
             }
@@ -537,7 +538,7 @@ struct BillsCalendarView: View {
                         .frame(maxWidth: 160)
                 }
             }
-            .filterChip(isSelected: isActive, unselectedFill: Color(uiColor: .tertiarySystemFill))
+            .filterChip(isSelected: isActive)
         }
         .accessibilityLabel("Account")
         .accessibilityValue(accountFilterLabel ?? String(localized: "All Accounts"))
@@ -785,7 +786,7 @@ struct BillCardView: View {
                 .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
             }
             .padding(12)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .card()
         }
         .buttonStyle(.plain)
         .contextMenu {
