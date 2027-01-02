@@ -43,7 +43,9 @@ struct RuleSuggestion: Identifiable {
         return edits
     }
 
-    static func candidates(edits: [String: Transaction], live: [Transaction], rules: [Rule]) -> [RuleSuggestion] {
+    static func candidates(
+        edits: [String: Transaction], live: [Transaction], rules: [Rule], context: RuleContext = .empty
+    ) -> [RuleSuggestion] {
         let rows = live.filter {
             !$0.tombstone && !$0.startingBalanceFlag && !$0.isParent &&
                 $0.transferId == nil && $0.transferAcct == nil
@@ -55,7 +57,7 @@ struct RuleSuggestion: Identifiable {
             guard let payee, !payee.isEmpty, group.count >= 3, let category = group.first?.categoryId,
                   group.allSatisfy({ $0.categoryId == category && edits[$0.id]?.categoryId == category }),
                   history.allSatisfy({ $0.categoryId == nil || $0.categoryId == category }),
-                  !isCovered(group, by: categoryRules) else { return nil }
+                  !isCovered(group, by: categoryRules, context: context) else { return nil }
             return RuleSuggestion(id: payee, categoryId: category, examples: Array(group.prefix(3)))
         }.sorted { $0.id < $1.id }
     }
@@ -64,7 +66,7 @@ struct RuleSuggestion: Identifiable {
         rules.filter { !$0.tombstone && $0.actions.contains { $0.field == "category" } }
     }
 
-    static func isCovered(_ examples: [Transaction], by categoryRules: [Rule]) -> Bool {
+    static func isCovered(_ examples: [Transaction], by categoryRules: [Rule], context: RuleContext) -> Bool {
         guard !categoryRules.isEmpty, let payee = examples.first?.payeeId else { return false }
         // A schedule targets the next occurrence, so past rows can miss its date.
         if categoryRules.contains(where: { rule in
@@ -75,7 +77,7 @@ struct RuleSuggestion: Identifiable {
         return examples.contains { row in
             var incoming = row
             incoming.categoryId = nil
-            let bag = TransactionBag(incoming)
+            let bag = TransactionBag(incoming, context: context)
             return categoryRules.contains { RulesEngine.evalConditions($0, bag: bag) }
         }
     }

@@ -320,8 +320,11 @@ struct BudgetDatabaseReportsFetchTests {
         ([("is", "mine")], -4073),
         ([("matches", "^kro")], -14073),
         ([("contains", "kro"), ("doesNotContain", "mine")], -10000),
-        // An unsplit row has no parent note, not an empty one that "" matches.
-        ([("matches", "^(mine)?$")], -4073),
+        // A missing note is empty text to a pattern, on the line and on its
+        // parent, but an unsplit row has no parent to match on.
+        ([("matches", "^(mine)?$")], -114_073),
+        // Upstream checks the parent for the ops above only.
+        ([("isNot", "#test-tag")], -114_073),
     ] as [([(String, String)], Int)])
     func splitLinesMatchTheirParentsNote(conditions: [(String, String)], total: Int) async throws {
         let (db, url) = try await makeDatabase()

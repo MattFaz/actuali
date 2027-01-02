@@ -15,6 +15,19 @@ struct RuleContext {
     static let empty = RuleContext()
 }
 
+extension RuleContext {
+    /// What rules read from a transaction's account.
+    init(accounts: [Account]) {
+        self.init(
+            offBudgetAccountIds: Set(accounts.filter(\.offBudget).map(\.id)),
+            accountGroupIds: Dictionary(
+                accounts.compactMap { account in account.groupId.map { (account.id, $0) } },
+                uniquingKeysWith: { first, _ in first }
+            )
+        )
+    }
+}
+
 /// What a rules pass produced.
 struct RuleRunResult {
     var transaction: Transaction

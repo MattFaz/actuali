@@ -12038,7 +12038,9 @@ final class BudgetStore: ObservableObject {
         let validPayees = Set(payees.filter { !$0.tombstone && $0.transferAccountId == nil }.map(\.id))
         let validCategories = Set(categoryGroups.filter { !$0.hidden }.flatMap(\.categories).filter { !$0.hidden }.map(\.id))
         let dismissed = SmartInboxItem.dismissed(in: budgetId)
-        return RuleSuggestion.candidates(edits: edits, live: live, rules: existing).filter {
+        return RuleSuggestion.candidates(
+            edits: edits, live: live, rules: existing, context: RuleContext(accounts: accounts)
+        ).filter {
             validPayees.contains($0.id) && validCategories.contains($0.categoryId) &&
                 !dismissed.contains($0.dismissalId)
         }

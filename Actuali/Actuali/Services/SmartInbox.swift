@@ -61,7 +61,8 @@ struct SmartInboxItem: Identifiable, Equatable {
     }
 
     static func suggestions(
-        transactions: [Transaction], payees: [Payee], categories: [Category], rules: [Rule]?
+        transactions: [Transaction], payees: [Payee], categories: [Category], rules: [Rule]?,
+        context: RuleContext = .empty
     ) -> [Self] {
         let rows = transactions.filter {
             !$0.tombstone && !$0.isParent && $0.parentId == nil && $0.transferId == nil &&
@@ -107,7 +108,7 @@ struct SmartInboxItem: Identifiable, Equatable {
             for row in purchases where row.categoryId == nil && !row.reconciled {
                 items.append(Self(transaction: row, suggestion: .category(category)))
             }
-            if categorized.count >= 3, let categoryRules, !RuleSuggestion.isCovered(categorized, by: categoryRules) {
+            if categorized.count >= 3, let categoryRules, !RuleSuggestion.isCovered(categorized, by: categoryRules, context: context) {
                 items.append(Self(transaction: latest, suggestion: .rule(category)))
             }
         }

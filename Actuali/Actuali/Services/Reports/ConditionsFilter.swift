@@ -215,8 +215,10 @@ enum ConditionsFilter {
     private static func matchString(_ tx: Transaction, _ c: WidgetRuleCondition) -> Bool {
         // Notes conditions read the user's text, not a purchase-details block.
         let txValue = c.field == "notes" ? tx.notes.map { PurchaseNote($0).userText } : tx.importedPayee
-        // A split child also matches on its parent's note (upstream #9836): a
-        // positive op needs either note to match, a negative one needs both to.
+        // A split child also matches on its parent's note (upstream #9836), and
+        // a missing one is empty text there: a positive op needs either note to
+        // match, a negative one needs both to. Upstream leaves isNot, oneOf and
+        // notOneOf on the line's own note.
         let parentValue = c.field == "notes" && tx.parentId != nil
             ? PurchaseNote(tx.parentNotes ?? "").userText : nil
 
@@ -272,8 +274,8 @@ enum ConditionsFilter {
         }
     }
 
-    /// contains / doesNotContain / matches share NULL semantics with SQL:
-    /// `NOT LIKE` and negated regex let NULL rows through.
+    /// contains / doesNotContain share NULL semantics with SQL: `NOT LIKE`
+    /// lets NULL rows through.
     private static func matchText(_ haystack: String?, op: String, value: String?) -> Bool {
         guard let value, !value.isEmpty else { return true }
         switch op {
@@ -284,7 +286,8 @@ enum ConditionsFilter {
             guard let haystack else { return true }
             return !haystack.localizedCaseInsensitiveContains(value)
         case "matches":
-            guard let haystack else { return false }
+            // Upstream's REGEXP reads NULL as empty text.
+            let haystack = haystack ?? ""
             guard let regex = try? NSRegularExpression(pattern: value, options: [.caseInsensitive]) else {
                 // Upstream would fail the whole query on a bad regex; be
                 // permissive instead of blanking the widget.
