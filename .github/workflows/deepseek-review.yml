@@ -1,0 +1,29 @@
+name: DeepSeek AI Code Review (trial)
+
+# Manual trial only: comment `/deepseek-review` on a pull request. The existing
+# ai-review.yml stays the Claude reviewer and shares its prompt and schema with
+# this caller. A named REVIEWER keeps the two reviewers' history separate.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    if: >-
+      github.repository == 'MattFaz/actuali' &&
+      github.event.issue.pull_request != null &&
+      startsWith(github.event.comment.body, '/deepseek-review') &&
+      (github.event.comment.user.login == github.event.issue.user.login ||
+       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    uses: ./.github/workflows/ai-review.yml
+    with:
+      model: deepseek-flash
+      base_url: https://api.deepseek.com/anthropic
+      reviewer: DeepSeek Flash
+      command: /deepseek-review
+    secrets:
+      api_key: ${{ secrets.DEEPSEEK_API_KEY }}
