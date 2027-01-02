@@ -350,7 +350,11 @@ def snapshot(repo: str, pr: str, reviewer: str = "") -> None:
     DIFF.write_bytes(number(pr_diff(repo, pr, refs["baseRefName"], sha)).encode())
     fields = ["-f", f"query={THREADS_QUERY}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"pr={pr}"]
     graphql = gh("api", "graphql", *fields)
-    THREADS.write_text(json.dumps(threads(json.loads(graphql)), indent=2))
+    # A named reviewer posts no inline comments, so it owns no thread. The main
+    # reviewer's threads would tell the trial agent to skip the issues it is
+    # meant to compare, and post() would count them as open against the trial.
+    own = [] if reviewer else threads(json.loads(graphql))
+    THREADS.write_text(json.dumps(own, indent=2))
     since = ""
     if short := new_commits(repo, own_reviews(repo, pr, reviewer), sha):
         since, diff = short

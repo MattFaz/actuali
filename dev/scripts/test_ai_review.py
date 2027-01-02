@@ -452,7 +452,7 @@ class CommandTests(unittest.TestCase):
             AI_REVIEW.pr_diff("MattFaz/actuali", "7", "base", "head")
         self.assertIs(raised.exception, error)
 
-    def snapshot(self, reviews="", shape=SHAPE_ON_TOP):
+    def snapshot(self, reviews="", shape=SHAPE_ON_TOP, reviewer=""):
         def answer(args, stdin):
             if args[:2] == ("pr", "view"):
                 return json.dumps({"baseRefName": "main", "headRefOid": "abc123"})
@@ -468,7 +468,7 @@ class CommandTests(unittest.TestCase):
 
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            self.run_with_gh(answer, AI_REVIEW.snapshot, "MattFaz/actuali", "7")
+            self.run_with_gh(answer, AI_REVIEW.snapshot, "MattFaz/actuali", "7", reviewer)
         return output.getvalue()
 
     def test_a_first_snapshot_writes_the_pr_and_the_threads_and_prints_the_head(self):
@@ -480,6 +480,10 @@ class CommandTests(unittest.TestCase):
         self.assertIn("owner=MattFaz", query_args)
         self.assertIn("name=actuali", query_args)
         self.assertIn("pr=7", query_args)
+
+    def test_a_named_reviewer_snapshot_ignores_the_main_reviewers_threads(self):
+        self.assertEqual(self.snapshot(reviewer="DeepSeek Flash"), "sha=abc123\nsince=\n")
+        self.assertEqual(json.loads(AI_REVIEW.THREADS.read_text()), [])
 
     def test_a_follow_up_snapshot_adds_the_numbered_diff_of_the_new_commits(self):
         reviews = listing(past_review("older0", login="MattFaz"), past_review("old111"))
