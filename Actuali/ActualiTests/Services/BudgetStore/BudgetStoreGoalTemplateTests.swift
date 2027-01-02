@@ -203,6 +203,63 @@ struct BudgetStoreGoalTemplateTests {
         #expect(synced.isSuperset(of: ["cleanup_groups", "categories", "zero_budgets"]))
     }
 
+    // MARK: - template_settings, which Actual 27.1.0 reads before moving note templates
+
+    private func databasePath(_ store: BudgetStore, _ root: URL) throws -> URL {
+        try BudgetFileManager(rootDirectoryForTesting: root)
+            .databasePath(for: #require(store.currentBudgetId))
+    }
+
+    /// `template_settings` values sent to other devices, oldest first.
+    private func sentTemplateSettings(_ path: URL) throws -> [String] {
+        try messageRows(path: path)
+            .filter { $0["column"] == "template_settings" }
+            .map { $0["value"] }
+    }
+
+    @Test func switchingBackToNotesStopsActualMovingTheCategoryAgain() async throws {
+        let (store, root) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = try databasePath(store, root)
+        let template = try GoalTemplateParser.parse("#template 10")
+
+        try await store.saveAutomations(categoryId: "cat_a", templates: [template], cleanup: [], cleanupGroups: [])
+        try await store.unmigrateAutomations(categoryId: "cat_a", note: "#template 10")
+        try await store.saveAutomations(categoryId: "cat_a", templates: [template], cleanup: [], cleanupGroups: [])
+
+        #expect(try sentTemplateSettings(path) == [
+            #"S:{"source": "ui"}"#,
+            #"S:{"source": "notes", "autoMigrate": false}"#,
+            #"S:{"source": "ui"}"#,
+        ])
+    }
+
+    @Test func applyingAnEditedNoteKeepsTheOptOutSetInActual() async throws {
+        let (store, root) = try await makeStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = try databasePath(store, root)
+        let optedOut = #"{"source":"notes","autoMigrate":false}"#
+        let database = try DatabaseQueue(path: path.path)
+        try await database.write {
+            try $0.execute(
+                sql: "UPDATE categories SET template_settings = ? WHERE id = 'cat_a'",
+                arguments: [optedOut]
+            )
+        }
+        try await store.saveNote(id: "cat_a", note: "#template 15")
+
+        #expect(await store.runGoalTemplates(
+            month: "2026-09", action: .apply, categoryId: "cat_a"
+        ) == .applied(1))
+
+        let stored = try await database.read {
+            try String.fetchOne($0, sql: "SELECT template_settings FROM categories WHERE id = 'cat_a'")
+        }
+        #expect(stored == optedOut)
+        #expect(try sentTemplateSettings(path).isEmpty)
+        #expect(try messageRows(path: path).contains { $0["column"] == "goal_def" })
+    }
+
     // MARK: - The synced feature flags
 
     /// A store whose sync client was never configured, so every preference
