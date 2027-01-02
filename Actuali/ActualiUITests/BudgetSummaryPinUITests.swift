@@ -282,9 +282,13 @@ final class BudgetSummaryPinUITests: XCTestCase {
         return app
     }
 
-    /// The rows showed through the pinned group name (GH #1040).
+    /// The rows under the glass header show as a soft tint: readable, they
+    /// run into the pinned group name (GH #1040).
     @MainActor
-    func testCleanHeaderHidesTheRowsUnderIt() throws {
+    func testCleanHeaderSoftensTheRowsUnderIt() throws {
+        guard #available(iOS 26, *) else {
+            throw XCTSkip("the header is solid before iOS 26")
+        }
         let app = XCUIApplication()
         app.launchArguments = [
             "-loadDemoData", "-initialTab", "1", "-budgetDisplayStyle", "clean",
@@ -307,15 +311,19 @@ final class BudgetSummaryPinUITests: XCTestCase {
         )
         // A few stops, so that names and amounts pass under the strip and not
         // only the space between them.
-        for stop in 1...4 {
+        var spreads: [Int] = []
+        for _ in 1...4 {
             start.press(
                 forDuration: 0.05,
                 thenDragTo: start.withOffset(CGVector(dx: 0, dy: -30)),
                 withVelocity: .slow,
                 thenHoldForDuration: 0.3
             )
-            XCTAssertLessThanOrEqual(try colorSpread(alongBottomOf: groupName), 2, "rows show through the header at stop \(stop)")
+            try spreads.append(colorSpread(alongBottomOf: groupName))
         }
+        // Text straight on the page spreads over 200.
+        XCTAssertLessThan(try XCTUnwrap(spreads.max()), 80, "rows are readable through the header: \(spreads)")
+        XCTAssertGreaterThan(try XCTUnwrap(spreads.max()), 2, "the header is solid: \(spreads)")
         XCTAssertLessThan(row.frame.minY, rowY - 30, "the category rows should scroll")
     }
 

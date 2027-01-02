@@ -1193,6 +1193,16 @@ struct BudgetView: View {
                 cleanGroupHeader(group)
             }
         }
+        // One capsule that the names slide through, so rows passing under the
+        // bar can't show through a name (GH #1040).
+        .background {
+            if collapse.coversRows, LiquidGlass.isAvailable {
+                Color.clear
+                    .glassSurface(in: .capsule, fill: .clear)
+                    .padding(.horizontal, sideMargin)
+            }
+        }
+        .animation(AppAnimation.appearance, value: collapse.coversRows)
     }
 
     /// Reports when a header reaches the top bar, from the table's rows.
@@ -2234,7 +2244,6 @@ struct BudgetGroupHeader: View {
                 .foregroundStyle(.primary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-                .padding(.leading, 8)
             Spacer(minLength: 8)
             if let receivedTotal {
                 Text("Received \(budgetStore.displayBalance(receivedTotal))")
@@ -2253,6 +2262,8 @@ struct BudgetGroupHeader: View {
                 .frame(width: 12, height: 20)
                 .accessibilityHidden(true)
         }
+        // In line with the summary card's text, inside the pinned capsule.
+        .padding(.horizontal, 16)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
     }

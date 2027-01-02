@@ -12,6 +12,8 @@ final class HeaderCollapse {
     }
 
     private(set) var scrolled: CGFloat = 0
+    /// Whether rows are passing under the header, as small as it gets.
+    private(set) var coversRows = false
     /// What there is to fold, at full height.
     var heights: [Part: CGFloat] = [:] {
         didSet { recompute() }
@@ -53,6 +55,10 @@ final class HeaderCollapse {
         if stays != staysOpen {
             staysOpen = stays
         }
+        let covers = offset > snapDistance + 1
+        if covers != coversRows {
+            coversRows = covers
+        }
         let new = staysOpen ? 0 : min(max(offset, 0), distance)
         // Only while it folds: past that, scrolling shouldn't redraw the header.
         guard new != scrolled else { return }
@@ -66,11 +72,11 @@ final class HeaderCollapse {
 }
 
 /// A table under a header that folds up as it scrolls. A hidden copy of the
-/// header at full height holds its place, so scrolling never changes the
-/// table's inset: if it did, the table would move under the finger.
+/// header holds its place, so scrolling never changes the table's inset: if it
+/// did, the table would move under the finger.
 struct CollapsingHeader<Header: View, Table: View>: View {
     let collapse: HeaderCollapse
-    /// Solid, so the rows don't show through the group name (GH #1040).
+    /// Behind the header before iOS 26, where nothing softens the rows under it.
     let background: Color
     /// Without a collapse for the hidden copy, which stays as it is.
     @ViewBuilder let header: (HeaderCollapse?) -> Header
@@ -78,21 +84,29 @@ struct CollapsingHeader<Header: View, Table: View>: View {
     @ViewBuilder let table: Table
 
     var body: some View {
+        // The bar is as tall as the folded header, since the system softens
+        // whatever is under the bar. The table gets the rest as padding. Neither
+        // follows the scroll: a bar that shrinks with it never stops laying out.
         table
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .safeAreaPadding(.top, collapse.snapDistance)
+            .pinnedBar(edge: .top, fallback: AnyShapeStyle(background)) {
                 // Full width without a header too: the background still goes
                 // behind the navigation bar then.
                 VStack(spacing: 0) { header(nil) }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
+                    .padding(.bottom, -collapse.snapDistance)
                     .hidden()
-                    .overlay(alignment: .top) {
-                        VStack(spacing: 0) { header(collapse) }
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity)
-                            .background(background)
-                            .onPreferenceChange(FoldHeights.self) { collapse.heights = $0 }
-                    }
+                    // A bar with nothing drawn in it gets no edge effect.
+                    .overlay { Color.black.opacity(0.001) }
+            }
+            // Over the bar rather than in it: the edge effect takes the touches
+            // of a group header still sliding in from below.
+            .overlay(alignment: .top) {
+                VStack(spacing: 0) { header(collapse) }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .onPreferenceChange(FoldHeights.self) { collapse.heights = $0 }
             }
     }
 }

@@ -30,6 +30,18 @@ struct HeaderCollapseTests {
         #expect(expected.reduce(0, +) == collapse.scrolled)
     }
 
+    @Test("Rows pass under the header only once it is at its smallest")
+    func coversRows() {
+        let collapse = collapse()
+        for (offset, covers) in [(-80, false), (0, false), (150, false), (160, true), (100, false)] as [(CGFloat, Bool)] {
+            collapse.scroll(to: offset, of: 2000)
+            #expect(collapse.coversRows == covers, "at \(offset)")
+        }
+        // Too short to fold: they pass under the open header right away.
+        collapse.scroll(to: 20, of: 149)
+        #expect(collapse.coversRows)
+    }
+
     @Test("Pulling to refresh doesn't stretch the header")
     func overscroll() {
         let collapse = collapse()
