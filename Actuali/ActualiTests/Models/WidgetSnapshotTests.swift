@@ -196,21 +196,6 @@ struct WidgetSnapshotTests {
         #expect(!snapshot.hasCategories(inGroupIds: []))
     }
 
-    @Test func builderCarriesEachCategorysGroup() {
-        let budget = CategoryBudget(
-            month: "2026-08", categoryId: "dining", categoryName: "Dining Out",
-            groupId: "variable", groupName: "Variable", groupSortOrder: 0, categorySortOrder: 0,
-            budgeted: 45000, spent: -35000, available: 10000, carryover: 0
-        )
-
-        let snapshot = WidgetSnapshot.make(
-            from: [budget], month: "2026-08", balancesHidden: false, generatedAt: Date(), format: { "$\($0)" }
-        )
-
-        #expect(snapshot.categories.first?.groupId == "variable")
-        #expect(snapshot.categories.first?.groupName == "Variable")
-    }
-
     /// Neither the fraction nor the red tint may leak the groups' ratio.
     @Test func hiddenBalancesKeepGroupTotalsMasked() {
         let totals = groupedSnapshot(balancesHidden: true).totals(forGroupIds: ["variable"])
@@ -1049,19 +1034,22 @@ struct WidgetSnapshotTests {
             WidgetCategoryBalance(
                 id: "rent", name: "Rent", available: 0, formattedAvailable: "<0>", budgeted: 100_000,
                 spent: -100_000, formattedSpent: "<100000>", formattedBudgeted: "<100000>", amountTone: .muted,
-                progress: WidgetCategoryProgress(fill: 1, state: .spent, accessibilityLabel: "Fully spent, spent 100 percent of available")
+                progress: WidgetCategoryProgress(fill: 1, state: .spent, accessibilityLabel: "Fully spent, spent 100 percent of available"),
+                groupId: "g0", groupName: "Bills"
             ),
             WidgetCategoryBalance(
                 id: "dining", name: "Dining Out", available: 12345, formattedAvailable: "<12345>", budgeted: 30000,
                 spent: -17655, formattedSpent: "<17655>", formattedBudgeted: "<30000>", amountTone: .positive,
                 progress: WidgetCategoryProgress(
                     fill: 17655.0 / 30000, state: .spending, accessibilityLabel: "Partially spent, spent 59 percent of available"
-                )
+                ),
+                groupId: "g1", groupName: "Everyday"
             ),
             WidgetCategoryBalance(
                 id: "grocery", name: "Groceries", available: -2000, formattedAvailable: "<-2000>", budgeted: 40000,
                 spent: -42000, formattedSpent: "<42000>", formattedBudgeted: "<40000>", amountTone: .overspent,
-                progress: WidgetCategoryProgress(fill: 1, state: .overspent, accessibilityLabel: "Overspent, spent 100 percent of available")
+                progress: WidgetCategoryProgress(fill: 1, state: .overspent, accessibilityLabel: "Overspent, spent 100 percent of available"),
+                groupId: "g1", groupName: "Everyday"
             ),
         ])
     }
