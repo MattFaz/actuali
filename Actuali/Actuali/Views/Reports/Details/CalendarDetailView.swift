@@ -61,8 +61,7 @@ struct CalendarDetailView: View {
                         onSelect: { selected = CalendarData.DayRef(month: month, cell: $0) }
                     )
                     .padding()
-                    .background(Color(.secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .card()
                     .loadingPlaceholder()
                 }
             }

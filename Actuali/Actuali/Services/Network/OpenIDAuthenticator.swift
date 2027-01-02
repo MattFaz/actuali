@@ -51,18 +51,19 @@ enum OpenIDAuthError: LocalizedError {
 
 /// Drives the OpenID/OAuth browser flow using `ASWebAuthenticationSession`.
 ///
-/// The Actual server validates the `returnUrl` we hand it: its host must equal
-/// the server's host or be `localhost`. A custom URL scheme whose host is
-/// `localhost` (`actuali://localhost`) satisfies that check while remaining a
-/// scheme that `ASWebAuthenticationSession` can intercept. After the provider
-/// callback, the server redirects to `actuali://localhost/openid-cb?token=…`,
-/// which this class captures to extract the Actual session token.
+/// The Actual server validates the `returnUrl` we hand it (`isValidRedirectUrl`):
+/// it must be the server itself, or `localhost` with the `http:` or
+/// `actualbudget:` scheme. Servers before 27.1.0 accept any scheme on
+/// `localhost`. We send `actualbudget://localhost`, which
+/// `ASWebAuthenticationSession` intercepts without the scheme being registered,
+/// even with the official app installed. After the provider callback, the server
+/// redirects to `actualbudget://localhost/openid-cb?token=…`, which this class
+/// captures to extract the Actual session token.
 @MainActor
 final class OpenIDAuthenticator: NSObject, ASWebAuthenticationPresentationContextProviding {
     /// Scheme used for the callback URL. Must match the scheme in `returnURL`.
-    nonisolated static let callbackScheme = "actuali"
-    /// `returnUrl` sent to the server. Host is `localhost` so it passes the
-    /// server's `isValidRedirectUrl` check.
+    nonisolated static let callbackScheme = "actualbudget"
+    /// `returnUrl` sent to the server.
     nonisolated static let returnURL = "\(callbackScheme)://localhost"
 
     private var session: ASWebAuthenticationSession?
@@ -167,7 +168,7 @@ final class OpenIDAuthenticator: NSObject, ASWebAuthenticationPresentationContex
     }
 
     /// Parse the `token` (or `error`) query item out of the server's callback URL,
-    /// e.g. `actuali://localhost/openid-cb?token=…`.
+    /// e.g. `actualbudget://localhost/openid-cb?token=…`.
     nonisolated static func extractToken(from url: URL) throws -> String {
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let items = components?.queryItems ?? []

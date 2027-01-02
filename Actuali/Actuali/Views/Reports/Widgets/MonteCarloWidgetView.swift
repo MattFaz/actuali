@@ -70,7 +70,6 @@ struct MonteCarloWidgetView: View {
             .frame(height: 140)
         }
         .padding()
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .card()
     }
 }

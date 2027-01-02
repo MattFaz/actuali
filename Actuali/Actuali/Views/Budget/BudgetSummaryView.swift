@@ -144,7 +144,7 @@ struct BudgetSummarySheet: View {
             glassCard
                 .padding(.horizontal, 24)
                 .frame(maxWidth: 390)
-                .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .contentShape(.card)
                 .onTapGesture {}
         }
         .presentationBackground(.clear)
@@ -279,16 +279,7 @@ struct BudgetSummarySheet: View {
             }
         }
         .padding(22)
-        .background {
-            if #available(iOS 26.0, *) {
-                Color.clear
-            } else {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(.ultraThinMaterial)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .modifier(BudgetSummaryGlassModifier())
+        .floatingGlass(in: .card)
     }
 
     private func summaryRow(
@@ -329,19 +320,6 @@ struct BudgetSummarySheet: View {
             } catch {
                 bufferErrorMessage = error.localizedDescription
             }
-        }
-    }
-}
-
-private struct BudgetSummaryGlassModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: .rect(cornerRadius: 28))
-        } else {
-            content.background(
-                .ultraThinMaterial,
-                in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-            )
         }
     }
 }

@@ -35,6 +35,10 @@ Recommended: auto-format on every commit by installing the bundled hook (git doe
 bash dev/scripts/install-hooks.sh
 ```
 
+## Design
+
+[DESIGN.md](DESIGN.md) has the rules for Liquid Glass, pages, cards, colors and buttons. Read it before you add or restyle a screen.
+
 ## UI tests
 
 - New views must set `.accessibilityIdentifier()` on the elements UI tests attach to (buttons, text fields, rows, key containers), using a stable, feature-scoped name such as `categoryEditor.name` or `transactionRow.<id>`. UI tests target these identifiers instead of localized labels, which change with copy and locale.
