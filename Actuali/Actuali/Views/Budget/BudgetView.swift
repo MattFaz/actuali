@@ -528,7 +528,6 @@ struct BudgetView: View {
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .tint(.primary)
-        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func monthArrow(_ label: LocalizedStringKey, systemImage: String, offset: Int) -> some View {
@@ -2700,6 +2699,8 @@ struct MonthPicker: View {
                         .lineLimit(1)
                 }
             }
+            // Dates that cross a year can be wider than the toolbar has room for.
+            .minimumScaleFactor(0.6)
             .contentShape(.rect)
         }
         // Keep the month fully spoken even though the toolbar uses an abbreviation.
