@@ -90,9 +90,13 @@ def graphql(*nodes):
     return {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": list(nodes)}}}}}
 
 
-def past_review(commit="old111", in_text=0, login="github-actions[bot]", state="COMMENTED", id=1):
+def past_review(
+    commit="old111", in_text=0, login="github-actions[bot]", state="COMMENTED", id=1, reviewer=""
+):
     """A review as own_reviews() returns it; `in_text` None is a review without the record."""
     body = "## 📝 PR Summary\n\nEarlier."
+    if reviewer:
+        body += "\n\n" + AI_REVIEW.REVIEWER_TAG.format(reviewer)
     if in_text is not None:
         body += "\n\n" + AI_REVIEW.RECORD.format(in_text)
     return {"id": id, "state": state, "commit_id": commit, "body": body, "login": login}
@@ -162,7 +166,6 @@ class ThreadTests(unittest.TestCase):
 
     def test_asks_only_for_the_first_comment_so_no_reply_reaches_the_agent(self):
         self.assertIn("comments(first: 1)", AI_REVIEW.THREADS_QUERY)
-
 
 class BuildTests(unittest.TestCase):
     def build(self, *findings, still_open=0, inline=True, lines=0):
@@ -236,9 +239,14 @@ class BuildTests(unittest.TestCase):
 
     def test_a_review_that_requests_changes_says_how_to_ask_for_a_new_one(self):
         hint = "## Review Decision: Requires Changes 🔁\n\nFor a new review, push your fixes"
-        for payload in (self.build(finding(line=41)), self.build(finding(), inline=False), self.build(still_open=1)):
+        for payload in (self.build(finding(line=41)), self.build(still_open=1)):
             self.assertIn(hint, payload["body"])
             self.assertIn("a comment that says only `/ai-review`.", payload["body"])
+            self.assertIn("resolve the threads of the fixed findings", payload["body"])
+        text_only = self.build(finding(), inline=False)
+        self.assertIn(hint, text_only["body"])
+        self.assertIn("a comment that says only `/ai-review`.", text_only["body"])
+        self.assertNotIn("resolve the threads", text_only["body"])
         self.assertNotIn("/ai-review", self.build()["body"])
 
     def recorded(self, payload):
@@ -291,6 +299,24 @@ class BuildTests(unittest.TestCase):
         body = AI_REVIEW.build(review(), HUNKS, 0, "abc123", since="0123456789abcdef")["body"]
         self.assertIn("Adds a total.\n\nThis review covers the commits since `0123456`.\n\n", body)
         self.assertNotIn("covers the commits", self.build()["body"])
+
+    def test_a_named_reviewer_gets_its_own_header_marker_and_command(self):
+        payload = AI_REVIEW.build(
+            review(finding(line=41)), HUNKS, 0, "abc123", inline=False,
+            reviewer="DeepSeek Flash", command="/deepseek-review",
+        )
+        self.assertIn("## 📝 PR Summary (DeepSeek Flash)", payload["body"])
+        self.assertIn("a comment that says only `/deepseek-review`.", payload["body"])
+        self.assertNotIn("resolve the threads", payload["body"])
+        self.assertIn(AI_REVIEW.REVIEWER_TAG.format("deepseek-flash"), payload["body"])
+        self.assertIn("    **Impact:** The total is wrong.", payload["body"])
+        self.assertEqual(payload["event"], "COMMENT")
+        self.assertEqual(payload["comments"], [])
+
+    def test_a_named_reviewers_clean_review_is_advisory(self):
+        payload = AI_REVIEW.build(review(), HUNKS, 0, "abc123", reviewer="DeepSeek Flash")
+        self.assertEqual(payload["event"], "COMMENT")
+        self.assertIn("Approve ✅", payload["body"])
 
 
 class NewCommitsTests(unittest.TestCase):
@@ -350,13 +376,13 @@ class CommandTests(unittest.TestCase):
         os.chdir(directory.name)
         self.calls = []
 
-    def run_with_gh(self, answer, function, *args):
+    def run_with_gh(self, answer, function, *args, **kwargs):
         def gh(*gh_args, stdin=""):
             self.calls.append((gh_args, stdin))
             return answer(gh_args, stdin)
 
         with mock.patch.object(AI_REVIEW, "gh", gh):
-            return function(*args)
+            return function(*args, **kwargs)
 
     def write_snapshot(self, threads=(), new_commits=None):
         AI_REVIEW.DIFF.write_bytes(NUMBERED.encode())
@@ -432,7 +458,7 @@ class CommandTests(unittest.TestCase):
             AI_REVIEW.pr_diff("MattFaz/actuali", "7", "base", "head")
         self.assertIs(raised.exception, error)
 
-    def snapshot(self, reviews="", shape=SHAPE_ON_TOP):
+    def snapshot(self, reviews="", shape=SHAPE_ON_TOP, reviewer=""):
         def answer(args, stdin):
             if args[:2] == ("pr", "view"):
                 return json.dumps({"baseRefName": "main", "headRefOid": "abc123"})
@@ -448,7 +474,7 @@ class CommandTests(unittest.TestCase):
 
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            self.run_with_gh(answer, AI_REVIEW.snapshot, "MattFaz/actuali", "7")
+            self.run_with_gh(answer, AI_REVIEW.snapshot, "MattFaz/actuali", "7", reviewer)
         return output.getvalue()
 
     def test_a_first_snapshot_writes_the_pr_and_the_threads_and_prints_the_head(self):
@@ -460,6 +486,10 @@ class CommandTests(unittest.TestCase):
         self.assertIn("owner=MattFaz", query_args)
         self.assertIn("name=actuali", query_args)
         self.assertIn("pr=7", query_args)
+
+    def test_a_named_reviewer_snapshot_ignores_the_main_reviewers_threads(self):
+        self.assertEqual(self.snapshot(reviewer="DeepSeek Flash"), "sha=abc123\nsince=\n")
+        self.assertEqual(json.loads(AI_REVIEW.THREADS.read_text()), [])
 
     def test_a_follow_up_snapshot_adds_the_numbered_diff_of_the_new_commits(self):
         reviews = listing(past_review("older0", login="MattFaz"), past_review("old111"))
@@ -481,6 +511,17 @@ class CommandTests(unittest.TestCase):
         found = self.run_with_gh(lambda args, stdin: listing(*reviews), AI_REVIEW.own_reviews, "MattFaz/actuali", "7")
         self.assertEqual([r["id"] for r in found], [1, 3])
         self.assertEqual(found[1]["body"], "line one\nline two\u2028still two")
+
+    def test_own_reviews_keeps_reviewers_apart(self):
+        reviews = [
+            past_review("a", id=1),
+            past_review("b", id=2, reviewer="deepseek-flash"),
+            past_review("c", id=3, login="MattFaz", reviewer="deepseek-flash"),
+        ]
+        found = self.run_with_gh(
+            lambda args, stdin: listing(*reviews), AI_REVIEW.own_reviews, "MattFaz/actuali", "7", "DeepSeek Flash"
+        )
+        self.assertEqual([r["id"] for r in found], [2])
 
     def test_post_sends_one_review_with_its_inline_comments(self):
         self.write_snapshot(AI_REVIEW.threads(graphql(thread_node("github-actions"), thread_node("github-actions", resolved=True))))
@@ -551,6 +592,45 @@ class CommandTests(unittest.TestCase):
         self.assertEqual([p["event"] for p in self.posted()], ["COMMENT"])
         self.assertIn("No verdict ⚪", self.posted()[0]["body"])
         self.assertEqual(len(self.calls), 1)
+
+    def test_post_withdraws_only_the_main_reviewers_requests(self):
+        self.write_snapshot()
+        reviews = listing(
+            past_review(id=1, state="CHANGES_REQUESTED"),
+            past_review(id=2, state="CHANGES_REQUESTED", reviewer="deepseek-flash"),
+        )
+
+        def answer(args, stdin):
+            if "--input" in args and json.loads(stdin)["event"] == "APPROVE":
+                raise subprocess.CalledProcessError(1, "gh")
+            return reviews if "--paginate" in args else ""
+
+        self.post(answer)
+        dismissed = [args[3] for args, stdin in self.calls if "PUT" in args]
+        self.assertEqual(dismissed, ["repos/MattFaz/actuali/pulls/7/reviews/1/dismissals"])
+
+    def test_post_keeps_a_named_reviewers_clean_review_advisory(self):
+        self.write_snapshot()
+        reviews = listing(past_review(id=1, state="CHANGES_REQUESTED"))
+        self.run_with_gh(
+            lambda args, stdin: reviews if "--paginate" in args else "",
+            AI_REVIEW.post, "MattFaz/actuali", "7", "abc123", json.dumps(review()),
+            reviewer="DeepSeek Flash", command="/deepseek-review",
+        )
+        self.assertEqual([p["event"] for p in self.posted()], ["COMMENT"])
+        self.assertEqual([args for args, stdin in self.calls if "PUT" in args], [])
+
+    def test_post_puts_a_named_reviewers_findings_in_the_review_text(self):
+        self.write_snapshot()
+        self.run_with_gh(
+            lambda args, stdin: "", AI_REVIEW.post, "MattFaz/actuali", "7", "abc123",
+            json.dumps(review(finding(line=41))), reviewer="DeepSeek Flash", command="/deepseek-review",
+        )
+        payload = self.posted()[0]
+        self.assertEqual(payload["event"], "COMMENT")
+        self.assertEqual(payload["comments"], [])
+        self.assertIn("**App/Budget.swift (Line 41):** Wrong total", payload["body"])
+        self.assertIn("    **Impact:** The total is wrong.", payload["body"])
 
     def test_post_measures_the_file_the_agent_was_told_to_review(self):
         short = "".join(NUMBERED.splitlines(True)[:5])
