@@ -382,7 +382,9 @@ final class BudgetFileManager: @unchecked Sendable {
             groupId: groupId,
             resetClock: extracted.metadata.resetClock,
             lastUploaded: extracted.metadata.lastUploaded,
-            encryptKeyId: encryptionKeyId ?? extracted.metadata.encryptKeyId
+            // The server decides (as upstream's download does): a stale id from
+            // the archive would stop an unencrypted budget syncing.
+            encryptKeyId: encryptionKeyId
         )
 
         // Replace only the live files — deleting the whole directory here used to be harmless,

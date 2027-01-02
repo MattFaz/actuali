@@ -669,6 +669,11 @@ struct BudgetStoreInitialSyncTests {
         let downloads = Mutex(0)
         let downloadFails = Mutex(false)
         let keyId = Mutex<String?>(nil)
+        let syncRequests = Mutex<[Data]>([])
+
+        func sentMessages() throws -> [MessageEnvelope] {
+            try syncRequests.withLock { $0 }.flatMap { try SyncRequest(serializedData: $0).messages }
+        }
     }
 
     private func makeResetStore(
@@ -687,6 +692,7 @@ struct BudgetStoreInitialSyncTests {
         return try await makeStore(root: root) { request in
             let path = request.url?.path ?? ""
             if path.hasSuffix("/sync/sync") {
+                server.syncRequests.withLock { $0.append(request.bodyData) }
                 return StubTransport.Response(status: 400, body: Data(refusal.utf8))
             }
             if path.hasSuffix("get-user-file-info") {
@@ -769,6 +775,100 @@ struct BudgetStoreInitialSyncTests {
 
         #expect(store.error != nil)
         #expect(store.accounts.map(\.name) == ["Renamed"])
+    }
+
+    enum LostKey: CaseIterable {
+        case failedDownload, keyChanged, relaunch
+    }
+
+    @Test(.timeLimit(.minutes(5)), arguments: LostKey.allCases)
+    func anEncryptedBudgetWithoutItsKeySendsNothing(lost: LostKey) async throws {
+        let savedBudgetId = UserDefaults.standard.string(forKey: "currentBudgetId")
+        let root = try makeRootDirectory()
+        let budgetId = "test-sync-reset-\(UUID().uuidString)"
+        let fileId = "cloud-file-\(UUID().uuidString)"
+        defer {
+            try? EncryptionKeyManager.remove(fileId: fileId)
+            cleanUp(root: root, budgetId: budgetId, savedBudgetId: savedBudgetId)
+        }
+        let fixtureURL = try #require(
+            Bundle(for: BundleToken.self).url(forResource: "encryption-key-fixture", withExtension: "json")
+        )
+        let fixture = try JSONDecoder().decode(KeyFixture.self, from: Data(contentsOf: fixtureURL))
+        let key = try SymmetricKey(data: #require(Data(base64Encoded: fixture.derivedKeyBase64)))
+        let server = ResetServer()
+        server.keyId.withLock { $0 = fixture.keyId }
+        var store = try await makeResetStore(
+            root: root, budgetId: budgetId, fileId: fileId, server: server, key: key, fixture: fixture
+        )
+        let budget = BudgetStore.RemoteBudget(id: fileId, name: "Test Budget", groupId: "group-1", isEncrypted: true)
+        let opened = await store.unlockAndOpen(budget, password: fixture.password)
+        try #require(opened == nil, "the budget never opened: \(opened ?? "")")
+        _ = try await budgetIdToRedownload(in: store)
+
+        switch lost {
+        case .failedDownload:
+            server.downloadFails.withLock { $0 = true }
+            #expect(await store.unlockAndOpen(budget, password: fixture.password) != nil)
+        case .keyChanged:
+            server.keyId.withLock { $0 = "new-key" }
+            await store.downloadBudget(budget)
+        case .relaunch:
+            try EncryptionKeyManager.remove(fileId: fileId)
+            store = try await makeResetStore(
+                root: root, budgetId: budgetId, fileId: fileId, server: server, key: key, fixture: fixture
+            )
+            store.currentBudgetId = budgetId
+            await store.loadLocalBudget(budgetId)
+        }
+        try #require(EncryptionKeyManager.load(fileId: fileId) == nil)
+
+        try await store.renameAccount(id: "acct-1", name: "Renamed")
+        await store.sync()
+        // The Shortcuts and Wallet path, which opens its own sync client.
+        let sentByTheApp = server.syncRequests.withLock(\.count)
+        let serverClient = ActualServerClient(session: StubTransport.session { request in
+            server.syncRequests.withLock { $0.append(request.bodyData) }
+            return StubTransport.Response(status: 400, body: Data("file-has-reset".utf8))
+        })
+        try await serverClient.configure(serverURL: "https://budget.example.com")
+        await serverClient.setToken("test-token")
+        let writer = try await BudgetTransactionWriter.open(
+            metadata: #require(store.currentLocalBudget),
+            fileManager: BudgetFileManager(rootDirectoryForTesting: root),
+            serverClient: serverClient, nodeId: "0123456789abcdef",
+            cachedCurrencyCode: nil, suggestCategoryFromPayeeHistory: false
+        )
+        _ = await writer.catchUpDownloadedBudget()
+        await writer.close()
+
+        #expect(server.syncRequests.withLock(\.count) == sentByTheApp, "the headless client synced")
+        #expect(try server.sentMessages().filter { !$0.isEncrypted }.isEmpty)
+        #expect(try await budgetIdToRedownload(in: store) == budgetId)
+        while store.syncStatus.state != .needsRedownload {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.accounts.map(\.name) == ["Renamed"])
+    }
+
+    @Test(.timeLimit(.minutes(5)))
+    func anUnencryptedBudgetStillSyncsAfterARelaunch() async throws {
+        let savedBudgetId = UserDefaults.standard.string(forKey: "currentBudgetId")
+        let root = try makeRootDirectory()
+        let budgetId = "test-sync-reset-\(UUID().uuidString)"
+        let fileId = "cloud-file-\(UUID().uuidString)"
+        defer { cleanUp(root: root, budgetId: budgetId, savedBudgetId: savedBudgetId) }
+        let server = ResetServer()
+        let first = try await makeResetStore(root: root, budgetId: budgetId, fileId: fileId, server: server)
+        await first.downloadBudget(.init(id: fileId, name: "Test Budget", groupId: "group-1", isEncrypted: false))
+        let store = try await makeResetStore(root: root, budgetId: budgetId, fileId: fileId, server: server)
+        store.currentBudgetId = budgetId
+        await store.loadLocalBudget(budgetId)
+
+        try await store.renameAccount(id: "acct-1", name: "Renamed")
+        await store.sync()
+
+        #expect(try server.sentMessages().contains { !$0.isEncrypted })
     }
 
     @Test(.timeLimit(.minutes(5)))

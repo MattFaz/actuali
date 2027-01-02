@@ -4661,11 +4661,13 @@ final class BudgetStore: ObservableObject {
             let metadataPath = fileManager.metadataPath(for: budgetId)
             var groupId = ""
             var fileId: String = budgetId
+            var encryptKeyId: String?
 
             if let metadataData = try? Data(contentsOf: metadataPath),
                let metadata = try? JSONDecoder().decode(BudgetMetadata.self, from: metadataData) {
                 fileId = metadata.cloudFileId ?? budgetId
                 groupId = metadata.groupId ?? ""
+                encryptKeyId = metadata.encryptKeyId
                 syncDetachedByRestore = (metadata.cloudFileId != nil && groupId.isEmpty)
             } else {
                 syncDetachedByRestore = false
@@ -4699,7 +4701,7 @@ final class BudgetStore: ObservableObject {
                         fileId: fileId,
                         groupId: groupId,
                         encryptionKey: loadedKey?.key,
-                        keyId: loadedKey?.keyId
+                        keyId: loadedKey?.keyId ?? encryptKeyId
                     )
                     guard database === openedDb, self.syncClient === syncClient else {
                         return

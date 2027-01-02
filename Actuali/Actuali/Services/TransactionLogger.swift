@@ -284,7 +284,7 @@ actor BudgetTransactionWriter {
             fileId: fileId,
             groupId: metadata.groupId ?? "",
             encryptionKey: loadedKey?.key,
-            keyId: loadedKey?.keyId
+            keyId: loadedKey?.keyId ?? metadata.encryptKeyId
         )
         let writer = BudgetTransactionWriter(
             database: database,

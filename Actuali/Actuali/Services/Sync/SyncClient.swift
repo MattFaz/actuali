@@ -48,7 +48,7 @@ enum SyncState: Equatable {
     case syncing
     case offline
     case error(String)
-    /// The server reset this budget's sync: only downloading it again helps.
+    /// This copy can no longer sync: only downloading the budget again helps.
     case needsRedownload
 }
 
@@ -74,8 +74,8 @@ actor SyncClient {
     private var activeSyncTask: Task<Bool, Never>?
     private var activeSyncID: UUID?
     private var retryDelay: TimeInterval = 5
-    /// Set once the server refuses this copy for good, which ends all syncing
-    /// until the budget is downloaded again and gets a new client.
+    /// Set when this copy can no longer sync (the server reset it, or its key is
+    /// missing), until the budget is downloaded again and gets a new client.
     private var needsRedownload = false
     private let maxRetryDelay: TimeInterval = 300 // 5 min cap
     /// How long after a successful sync a pull-only `automaticSync()` is
@@ -156,6 +156,12 @@ actor SyncClient {
         self.groupId = groupId
         self.encryptKeyId = keyId
         self.encoder = SyncEncoder(encryptionKey: encryptionKey)
+        // An encrypted budget without its key must never sync: its changes would
+        // leave in the clear. Only downloading it again gets a key back.
+        needsRedownload = keyId != nil && encryptionKey == nil
+        if needsRedownload {
+            stateSubject.send(.needsRedownload)
+        }
         diagnosticSessionID = await diagnosticLog.currentSessionID()
         await diagnosticLog.recordSyncConfiguration(sessionID: diagnosticSessionID)
 
