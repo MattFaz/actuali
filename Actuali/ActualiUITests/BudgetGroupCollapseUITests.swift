@@ -38,7 +38,10 @@ final class BudgetGroupCollapseUITests: XCTestCase {
     }
 
     @MainActor
-    func testCleanIncomingHeaderTogglesWhilePushingTheCurrentOne() {
+    func testCleanIncomingHeaderTogglesWhilePushingTheCurrentOne() throws {
+        if #available(iOS 26, *) {
+            throw XCTSkip("Clean only pins a group name before iOS 26")
+        }
         assertIncomingHeaderToggles(displayStyle: "clean")
     }
 

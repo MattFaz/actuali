@@ -20,7 +20,8 @@ Glass is for what floats: it stays put while content scrolls under it. Content i
 
 - Don't put glass on glass.
 - One exception: the Compact budget's group headers are glass in the table too, because each one slides into the pinned bar as you scroll and must not change look on the way.
-- If a pinned bar has bare text in it, put the page's background behind the bar, so rows can't show through the text. The Budget header does this behind its group name.
+- If a pinned bar has bare text in it, put the page's background behind the bar, so rows can't show through the text. The Compact budget's header does this behind its group name.
+- Don't do that behind a glass card: with nothing to show through it, glass is a gray box. Rows that would come back above the card fade out behind it instead. The Clean budget does this under its summary, and its group names scroll along with their rows.
 - Tint glass only for the selected or main action.
 - Go through these helpers (`Views/Components/GlassBackground.swift`) instead of calling `glassEffect` in a screen. They carry the iOS 18 look.
 

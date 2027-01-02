@@ -919,6 +919,13 @@ struct BudgetView: View {
         }
     }
 
+    /// Clean's summary is glass over the rows on iOS 26. A group name pinned
+    /// under it would be bare text over them (GH #1040), and in the glass it
+    /// comes apart from its own rows, so there it scrolls along with them.
+    private var pinsGroupName: Bool {
+        isCompact || !LiquidGlass.isAvailable
+    }
+
     /// The pinned summary plus the scrolling budget table, shown once a
     /// budget month has loaded. Extracted from `body` so the whole screen
     /// stays within the compiler's type-check budget.
@@ -946,13 +953,21 @@ struct BudgetView: View {
                     table
                 }
             } else {
-                CollapsingHeader(collapse: collapse, background: backdrop) { collapse in
+                CollapsingHeader(
+                    collapse: collapse,
+                    background: backdrop,
+                    // Only glass has use for the rows behind it: not reordering,
+                    // or a tracking budget without its overview. Compact's two
+                    // panels would mirror them where they meet.
+                    fadesRows: !pinsGroupName && !isReordering
+                        && (budgetStore.showCleanBudgetOverview || budget.toBudget != nil)
+                ) { collapse in
                     // Reordering needs the room more than Clean's tall header.
                     // Compact's stays, and open: that list doesn't fold it.
                     if showsMonth {
                         topPanel(budget, collapse: isReordering ? nil : collapse)
                     }
-                    if !isReordering {
+                    if !isReordering, pinsGroupName {
                         if collapse != nil {
                             stickyHeader(budget)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stickyHeaderHeight = $0 }
@@ -1062,24 +1077,25 @@ struct BudgetView: View {
         }
     }
 
-    /// Clean style: each group is a header over one rounded card. The header
-    /// of the group at the top lives in the top bar (`stickyGroupHeader`), so
-    /// rows scroll under it like they do under the summary. A ScrollView
-    /// rather than a List: a context menu can't attach to a List section header.
+    /// Clean style: each group is a header over one rounded card. Before iOS 26
+    /// the header of the group at the top lives in the top bar
+    /// (`stickyGroupHeader`), so rows scroll under it like they do under the
+    /// summary. A ScrollView rather than a List: a context menu can't attach to
+    /// a List section header.
     private func cleanTable(_ budget: BudgetMonth) -> some View {
         let sectionIDs = tableSectionIDs(budget)
         return foldingTable {
             noMatchingCategories
 
             ForEach(groupedCategories, id: \.id) { group in
-                // The first group's header is the bar's until it scrolls away.
-                cleanGroupSection(group, showsHeader: group.id != sectionIDs.first)
+                // A pinned first header is the bar's until it scrolls away.
+                cleanGroupSection(group, showsHeader: !pinsGroupName || group.id != sectionIDs.first)
             }
 
             // Income group last, matching the bottom of the web UI's
             // budget table.
             if categoryFilter == .all, !displayedIncomeCategories(in: budget).isEmpty {
-                cleanIncomeSection(budget, showsHeader: Self.incomeGroupCollapseID != sectionIDs.first)
+                cleanIncomeSection(budget, showsHeader: !pinsGroupName || Self.incomeGroupCollapseID != sectionIDs.first)
             }
         }
     }
@@ -1197,7 +1213,7 @@ struct BudgetView: View {
 
     /// Reports when a header reaches the top bar, from the table's rows.
     private func tracksScrolledPast(_ id: String) -> some ViewModifier {
-        ScrolledPastTracker(id: id, tracker: sticky)
+        ScrolledPastTracker(id: id, tracker: sticky, isEnabled: pinsGroupName)
     }
 
     @ViewBuilder
@@ -2898,6 +2914,8 @@ struct StickyGroupObserver<Header: View>: View {
 private struct ScrolledPastTracker: ViewModifier {
     let id: String
     @ObservedObject var tracker: StickyGroupTracker
+    /// False where no header is pinned: the tracker would hide the next one.
+    let isEnabled: Bool
 
     func body(content: Content) -> some View {
         content
@@ -2906,7 +2924,9 @@ private struct ScrolledPastTracker: ViewModifier {
             .onGeometryChange(for: CGFloat.self) { proxy in
                 (proxy.frame(in: .global).minY * 2).rounded() / 2
             } action: { top in
-                tracker.setTop(top, for: id)
+                if isEnabled {
+                    tracker.setTop(top, for: id)
+                }
             }
     }
 }
