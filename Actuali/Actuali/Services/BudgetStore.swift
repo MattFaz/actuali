@@ -744,6 +744,15 @@ final class BudgetStore: ObservableObject {
     /// `payeeLocationWritesEnabled`.
     @Published private(set) var accountGroupWritesEnabled = false
 
+    /// Whether the rule editor offers the conditions added in Actual 27.1.0.
+    /// Probed and persisted like `payeeLocationWritesEnabled`.
+    @Published private(set) var actual271ConditionsEnabled = false
+
+    /// Demo data has no server that could fail to understand them.
+    var offersActual271Conditions: Bool {
+        actual271ConditionsEnabled || currentBudgetId == DemoDataSeeder.budgetId
+    }
+
     /// Demo data is local-only, so its reorder controls persist directly to SQLite
     /// instead of going through the server-gated CRDT write path.
     var canReorderAccountGroups: Bool {
@@ -4777,8 +4786,10 @@ final class BudgetStore: ObservableObject {
         let capturedURL = serverURL
         let key = "payeeLocationWritesEnabled_\(capturedURL)"
         let groupsKey = "accountGroupWritesEnabled_\(capturedURL)"
+        let conditionsKey = "actual271ConditionsEnabled_\(capturedURL)"
         payeeLocationWritesEnabled = UserDefaults.standard.bool(forKey: key)
         accountGroupWritesEnabled = UserDefaults.standard.bool(forKey: groupsKey)
+        actual271ConditionsEnabled = UserDefaults.standard.bool(forKey: conditionsKey)
         Task { [weak self] in
             guard let self else { return }
             guard let version = await self.serverClient.fetchServerVersion() else {
@@ -4794,6 +4805,9 @@ final class BudgetStore: ObservableObject {
             let groupsSupported = ServerVersion.supportsAccountGroups(version)
             self.accountGroupWritesEnabled = groupsSupported
             UserDefaults.standard.set(groupsSupported, forKey: groupsKey)
+            let conditionsSupported = ServerVersion.supportsActual271Conditions(version)
+            self.actual271ConditionsEnabled = conditionsSupported
+            UserDefaults.standard.set(conditionsSupported, forKey: conditionsKey)
         }
     }
 
@@ -12112,7 +12126,7 @@ final class BudgetStore: ObservableObject {
                         throw BudgetStoreError.ruleEmptyValue(field: condition.field)
                     }
                 }
-                if ["contains", "doesNotContain", "matches", "hasTags", "hasAnyTag"].contains(condition.op) {
+                if ["contains", "doesNotContain", "matches", "hasTags", "hasAnyTag", "hasNoneOfTags"].contains(condition.op) {
                     guard let text = condition.value.stringValue, !text.isEmpty else {
                         throw BudgetStoreError.ruleEmptyValue(field: condition.field)
                     }
@@ -12153,7 +12167,8 @@ final class BudgetStore: ObservableObject {
                 payees: Dictionary(payees.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }),
                 categories: Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }),
                 categoryGroups: Dictionary(categoryGroups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }),
-                accounts: Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+                accounts: Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }),
+                accountGroups: Dictionary(accountGroups.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             ),
             formatAmount: { [weak self] cents, locale in
                 self?.formatCurrency(cents, locale: locale) ?? "\(cents)"

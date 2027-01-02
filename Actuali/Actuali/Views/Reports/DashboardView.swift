@@ -297,19 +297,9 @@ struct DashboardView: View {
     /// matching) that isn't derivable from the transaction rows themselves.
     private var conditionsContext: ConditionsFilter.Context {
         ConditionsFilter.Context(
-            offBudgetAccountIds: Set(budgetStore.accounts.filter(\.offBudget).map(\.id)),
-            accountNames: Dictionary(
-                budgetStore.accounts.map { ($0.id, $0.name) },
-                uniquingKeysWith: { first, _ in first }
-            ),
-            categoryGroupIds: Dictionary(
-                budgetStore.categoryGroups.flatMap(\.categories).map { ($0.id, $0.groupId) },
-                uniquingKeysWith: { first, _ in first }
-            ),
-            categoryGroupNames: Dictionary(
-                budgetStore.categoryGroups.map { ($0.id, $0.name) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            accounts: budgetStore.accounts,
+            categoryGroups: budgetStore.categoryGroups,
+            accountGroups: budgetStore.accountGroups
         )
     }
 

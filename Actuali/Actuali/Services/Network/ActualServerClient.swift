@@ -324,6 +324,12 @@ enum ServerVersion {
         isAtLeast(version, major: 26, minor: 9)
     }
 
+    /// The `account_group` condition and the `hasNoneOfTags` op arrived in
+    /// Actual 27.1.0. Older clients can't load a rule that uses either.
+    static func supportsActual271Conditions(_ version: String?) -> Bool {
+        isAtLeast(version, major: 27, minor: 1)
+    }
+
     private static func isAtLeast(_ version: String?, major wantMajor: Int, minor wantMinor: Int) -> Bool {
         guard let version else { return false }
         let parts = version.split(separator: ".").map { Int($0) }

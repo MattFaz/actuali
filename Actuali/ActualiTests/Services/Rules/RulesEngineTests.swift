@@ -439,6 +439,84 @@ struct RulesEngineTests {
         #expect(applied(tx, rules: [rule]).0.notes == nil)
     }
 
+    // MARK: - Account groups (upstream #9766)
+
+    private static let savings = RuleContext(accountGroupIds: ["acct-1": "grp-savings", "acct-3": "grp-cards"])
+
+    private func matches(_ condition: String, account: String, context: RuleContext = savings) -> Bool {
+        let rule = parseRule(
+            conditions: "[\(condition)]",
+            actions: #"[{"op":"set","field":"notes","value":"hit"}]"#
+        )
+        var tx = makeTransaction()
+        tx.accountId = account
+        return applied(tx, rules: [rule], context: context).0.notes == "hit"
+    }
+
+    /// acct-1 is in Savings, acct-2 has no group, acct-3 is in Cards.
+    @Test(arguments: [
+        (#""is","value":"grp-savings""#, [true, false, false]),
+        (#""isNot","value":"grp-savings""#, [false, true, true]),
+        (#""is","value":null"#, [false, true, false]),
+        (#""isNot","value":null"#, [true, false, true]),
+        (#""oneOf","value":["grp-savings","grp-cards"]"#, [true, false, true]),
+        // `condition.ts` rejects a null value before `notOneOf` looks at the list.
+        (#""notOneOf","value":["grp-savings"]"#, [false, false, true]),
+        // The rule engine compares the id itself, not the group's name.
+        (#""contains","value":"savings""#, [true, false, false]),
+        (#""doesNotContain","value":"savings""#, [false, false, true]),
+        (#""matches","value":"^grp-c""#, [false, false, true]),
+    ])
+    func accountGroupCondition(condition: String, expected: [Bool]) {
+        let actual = ["acct-1", "acct-2", "acct-3"].map {
+            matches(#"{"field":"account_group","op":\#(condition),"type":"id"}"#, account: $0)
+        }
+        #expect(actual == expected)
+    }
+
+    @Test func accountGroupFollowsAnAccountSetByAnEarlierRule() {
+        let move = parseRule(
+            id: "move", stage: "pre",
+            conditions: #"[{"op":"is","field":"amount","value":-500,"type":"number"}]"#,
+            actions: #"[{"op":"set","field":"acct","value":"acct-1"}]"#
+        )
+        let tag = parseRule(
+            id: "tag", stage: "post",
+            conditions: #"[{"op":"is","field":"account_group","value":"grp-savings","type":"id"}]"#,
+            actions: #"[{"op":"set","field":"notes","value":"saved"}]"#
+        )
+        var tx = makeTransaction()
+        tx.accountId = "acct-2"
+
+        let (updated, changed) = applied(tx, rules: [move, tag], context: Self.savings)
+
+        #expect(updated.accountId == "acct-1")
+        #expect(updated.notes == "saved")
+        #expect(changed == ["account", "notes"])
+    }
+
+    // MARK: - has none of tags (upstream #10031)
+
+    @Test(arguments: [
+        ("plain note", true), (nil, true), ("", true), ("lunch #work", false),
+        ("#trip #other", false), ("lunch #WORK", false), ("#workshop", true), ("##work", true),
+    ] as [(String?, Bool)])
+    func hasNoneOfTags(notes: String?, expected: Bool) {
+        let rule = parseRule(
+            conditions: ##"[{"op":"hasNoneOfTags","field":"notes","value":"#work #trip","type":"string"}]"##,
+            actions: #"[{"op":"set","field":"category","value":"cat-1"}]"#
+        )
+        #expect((applied(makeTransaction(notes: notes), rules: [rule]).0.categoryId == "cat-1") == expected)
+    }
+
+    @Test func hasNoneOfTagsWithoutAnyTagMatchesNothing() {
+        let rule = parseRule(
+            conditions: ##"[{"op":"hasNoneOfTags","field":"notes","value":"#","type":"string"}]"##,
+            actions: #"[{"op":"set","field":"category","value":"cat-1"}]"#
+        )
+        #expect(applied(makeTransaction(notes: "plain note"), rules: [rule]).0.categoryId == nil)
+    }
+
     @Test func payeeNameConditionUsesContext() {
         let rule = parseRule(
             conditions: #"[{"op":"contains","field":"payee_name","value":"wool","type":"string"}]"#,

@@ -123,6 +123,59 @@ struct BudgetStoreRulesTests {
         }
     }
 
+    @Test func acceptsAccountGroupAndHasNoneOfTags() throws {
+        try BudgetStore.validate(rule(conditions: [
+            .init(op: "is", field: "account_group", value: .null, options: nil),
+            .init(op: "notOneOf", field: "account_group", value: .list([.string("g")]), options: nil),
+            .init(op: "hasNoneOfTags", field: "notes", value: .string("#work"), options: nil),
+        ]))
+    }
+
+    @Test func rejectsWhatUpstreamRejectsForTheNewConditions() {
+        #expect(throws: BudgetStoreError.ruleInvalidCondition(field: "account_group", op: "onBudget")) {
+            try BudgetStore.validate(rule(conditions: [
+                .init(op: "onBudget", field: "account_group", value: .null, options: nil),
+            ]))
+        }
+        #expect(throws: BudgetStoreError.ruleInvalidCondition(field: "imported_payee", op: "hasNoneOfTags")) {
+            try BudgetStore.validate(rule(conditions: [
+                .init(op: "hasNoneOfTags", field: "imported_payee", value: .string("#a"), options: nil),
+            ]))
+        }
+        #expect(throws: BudgetStoreError.ruleEmptyValue(field: "notes")) {
+            try BudgetStore.validate(rule(conditions: [
+                .init(op: "hasNoneOfTags", field: "notes", value: .string(""), options: nil),
+            ]))
+        }
+    }
+
+    /// The web app reads `type` back; a field this app doesn't know loses it.
+    @Test func savingKeepsAnAccountGroupCondition() throws {
+        let json = #"[{"field":"account_group","op":"is","type":"id","value":"g"}]"#
+        let rule = try Rule.parse(id: "r", stage: nil, conditionsOp: "and", conditionsJSON: json, actionsJSON: "[]")
+        #expect(rule.conditionsJSON == json)
+    }
+
+    /// An op the ranker doesn't know resets the score gathered before it.
+    @Test func hasNoneOfTagsIsRanked() {
+        let ranked = rule(conditions: [
+            .init(op: "is", field: "payee", value: .string("p"), options: nil),
+            .init(op: "hasNoneOfTags", field: "notes", value: .string("#a"), options: nil),
+        ])
+        #expect(RuleRanker.score(ranked) == 10)
+    }
+
+    @Test func editorOffersNewConditionsOnlyWhereTheServerKnowsThem() {
+        #expect(RuleSchema.editorFields(current: "payee", offersActual271: true).contains("account_group"))
+        #expect(!RuleSchema.editorFields(current: "payee", offersActual271: false).contains("account_group"))
+        #expect(RuleSchema.editorOps(field: "notes", current: "is", offersActual271: true).contains("hasNoneOfTags"))
+        #expect(!RuleSchema.editorOps(field: "notes", current: "is", offersActual271: false).contains("hasNoneOfTags"))
+        // A synced rule keeps showing what it says.
+        #expect(RuleSchema.editorFields(current: "account_group", offersActual271: false).contains("account_group"))
+        #expect(RuleSchema.editorOps(field: "notes", current: "hasNoneOfTags", offersActual271: false)
+            .contains("hasNoneOfTags"))
+    }
+
     @Test func rejectsSetAccountToNothing() {
         #expect(throws: BudgetStoreError.ruleEmptyValue(field: "account")) {
             try BudgetStore.validate(rule(

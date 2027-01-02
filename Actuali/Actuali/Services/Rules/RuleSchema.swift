@@ -22,6 +22,7 @@ enum RuleSchema {
         "category": .id,
         "category_group": .id,
         "account": .id,
+        "account_group": .id,
         "cleared": .boolean,
         "reconciled": .boolean,
         "transfer": .boolean,
@@ -33,16 +34,17 @@ enum RuleSchema {
         .id: ["is", "isNot", "oneOf", "notOneOf", "contains", "doesNotContain",
               "matches", "onBudget", "offBudget"],
         .string: ["is", "isNot", "oneOf", "notOneOf", "contains", "doesNotContain",
-                  "matches", "hasTags", "hasAnyTag"],
+                  "matches", "hasTags", "hasAnyTag", "hasNoneOfTags"],
         .number: ["is", "isapprox", "isbetween", "gt", "gte", "lt", "lte"],
         .boolean: ["is"],
     ]
 
     private static let disallowedOps: [String: Set<String>] = [
-        "imported_payee": ["hasTags", "hasAnyTag"],
+        "imported_payee": ["hasTags", "hasAnyTag", "hasNoneOfTags"],
         "payee": ["onBudget", "offBudget"],
         "category": ["onBudget", "offBudget"],
         "category_group": ["onBudget", "offBudget"],
+        "account_group": ["onBudget", "offBudget"],
         "notes": ["oneOf", "notOneOf"],
     ]
 
@@ -67,6 +69,19 @@ enum RuleSchema {
         "imported_payee", "account", "category", "category_group",
         "date", "payee", "notes", "amount",
     ]
+
+    /// The editor's fields and ops for one condition. The ones Actual added in
+    /// 27.1.0 are offered only when the server knows them (an older one ignores
+    /// the whole rule), but stay listed on a condition that already uses them.
+    static func editorFields(current: String, offersActual271: Bool) -> [String] {
+        offersActual271 || current == "account_group"
+            ? conditionFields.flatMap { $0 == "account" ? [$0, "account_group"] : [$0] }
+            : conditionFields
+    }
+
+    static func editorOps(field: String, current: String, offersActual271: Bool) -> [String] {
+        validOps(for: field).filter { offersActual271 || $0 != "hasNoneOfTags" || current == $0 }
+    }
 
     static let actionFields = [
         "category", "payee", "payee_name", "notes", "cleared", "account", "date", "amount",
@@ -116,6 +131,7 @@ enum RuleSchema {
             }
             return ReportStrings.text("rule.field.amount", locale: locale, bundle: bundle)
         case "category_group": return ReportStrings.text("rule.field.categoryGroup", locale: locale, bundle: bundle)
+        case "account_group": return ReportStrings.text("rule.field.accountGroup", locale: locale, bundle: bundle)
         case "payee": return ReportStrings.text("rule.field.payee", locale: locale, bundle: bundle)
         case "category": return ReportStrings.text("rule.field.category", locale: locale, bundle: bundle)
         case "account": return ReportStrings.text("rule.field.account", locale: locale, bundle: bundle)
@@ -168,6 +184,7 @@ enum RuleSchema {
         case "matches": key = "rule.op.matches"
         case "hasTags": key = "rule.op.hasAllTags"
         case "hasAnyTag": key = "rule.op.hasAnyTag"
+        case "hasNoneOfTags": key = "rule.op.hasNoneOfTags"
         case "onBudget": key = "rule.op.isOnBudget"
         case "offBudget": key = "rule.op.isOffBudget"
         case "gt": key = type == .date ? "rule.op.isAfter" : "rule.op.isGreaterThan"
