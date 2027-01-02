@@ -90,9 +90,13 @@ def graphql(*nodes):
     return {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": list(nodes)}}}}}
 
 
-def past_review(commit="old111", in_text=0, login="github-actions[bot]", state="COMMENTED", id=1):
+def past_review(
+    commit="old111", in_text=0, login="github-actions[bot]", state="COMMENTED", id=1, reviewer=""
+):
     """A review as own_reviews() returns it; `in_text` None is a review without the record."""
     body = "## 📝 PR Summary\n\nEarlier."
+    if reviewer:
+        body += "\n\n" + AI_REVIEW.REVIEWER_TAG.format(reviewer)
     if in_text is not None:
         body += "\n\n" + AI_REVIEW.RECORD.format(in_text)
     return {"id": id, "state": state, "commit_id": commit, "body": body, "login": login}
@@ -162,6 +166,16 @@ class ThreadTests(unittest.TestCase):
 
     def test_asks_only_for_the_first_comment_so_no_reply_reaches_the_agent(self):
         self.assertIn("comments(first: 1)", AI_REVIEW.THREADS_QUERY)
+
+    def test_reviewers_keep_their_threads_separate(self):
+        claude = thread_node("github-actions[bot]")
+        opencode = thread_node(
+            "github-actions[bot]", body="Wrong total\n\n" + AI_REVIEW.REVIEWER_TAG.format("deepseek-flash")
+        )
+        answer = graphql(claude, opencode)
+        self.assertEqual(AI_REVIEW.threads(answer), [AI_REVIEW.threads(graphql(claude))[0]])
+        self.assertEqual(AI_REVIEW.threads(answer, "DeepSeek Flash"), [AI_REVIEW.threads(graphql(opencode), "DeepSeek Flash")[0]])
+        self.assertEqual(len(AI_REVIEW.threads(answer, "DeepSeek Flash")), 1)
 
 
 class BuildTests(unittest.TestCase):
@@ -292,6 +306,17 @@ class BuildTests(unittest.TestCase):
         self.assertIn("Adds a total.\n\nThis review covers the commits since `0123456`.\n\n", body)
         self.assertNotIn("covers the commits", self.build()["body"])
 
+    def test_a_named_reviewer_gets_its_own_header_marker_and_command(self):
+        payload = AI_REVIEW.build(
+            review(finding(line=41)), HUNKS, 0, "abc123", reviewer="DeepSeek Flash", command="/deepseek-review"
+        )
+        self.assertIn("## 📝 PR Summary (DeepSeek Flash)", payload["body"])
+        self.assertIn("a comment that says only `/deepseek-review`.", payload["body"])
+        self.assertIn(AI_REVIEW.REVIEWER_TAG.format("deepseek-flash"), payload["body"])
+        self.assertEqual(
+            payload["comments"][0]["body"].splitlines()[-1], AI_REVIEW.REVIEWER_TAG.format("deepseek-flash")
+        )
+
 
 class NewCommitsTests(unittest.TestCase):
     """new_commits(): when a follow-up may look at the new commits only."""
@@ -350,13 +375,13 @@ class CommandTests(unittest.TestCase):
         os.chdir(directory.name)
         self.calls = []
 
-    def run_with_gh(self, answer, function, *args):
+    def run_with_gh(self, answer, function, *args, **kwargs):
         def gh(*gh_args, stdin=""):
             self.calls.append((gh_args, stdin))
             return answer(gh_args, stdin)
 
         with mock.patch.object(AI_REVIEW, "gh", gh):
-            return function(*args)
+            return function(*args, **kwargs)
 
     def write_snapshot(self, threads=(), new_commits=None):
         AI_REVIEW.DIFF.write_bytes(NUMBERED.encode())
@@ -482,6 +507,17 @@ class CommandTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in found], [1, 3])
         self.assertEqual(found[1]["body"], "line one\nline two\u2028still two")
 
+    def test_own_reviews_keeps_reviewers_apart(self):
+        reviews = [
+            past_review("a", id=1),
+            past_review("b", id=2, reviewer="deepseek-flash"),
+            past_review("c", id=3, login="MattFaz", reviewer="deepseek-flash"),
+        ]
+        found = self.run_with_gh(
+            lambda args, stdin: listing(*reviews), AI_REVIEW.own_reviews, "MattFaz/actuali", "7", "DeepSeek Flash"
+        )
+        self.assertEqual([r["id"] for r in found], [2])
+
     def test_post_sends_one_review_with_its_inline_comments(self):
         self.write_snapshot(AI_REVIEW.threads(graphql(thread_node("github-actions"), thread_node("github-actions", resolved=True))))
         self.post(lambda args, stdin: "", finding(line=41))
@@ -551,6 +587,25 @@ class CommandTests(unittest.TestCase):
         self.assertEqual([p["event"] for p in self.posted()], ["COMMENT"])
         self.assertIn("No verdict ⚪", self.posted()[0]["body"])
         self.assertEqual(len(self.calls), 1)
+
+    def test_post_withdraws_only_its_own_reviewers_requests(self):
+        self.write_snapshot()
+        reviews = listing(
+            past_review(id=1, state="CHANGES_REQUESTED"),
+            past_review(id=2, state="CHANGES_REQUESTED", reviewer="deepseek-flash"),
+        )
+
+        def answer(args, stdin):
+            if "--input" in args and json.loads(stdin)["event"] == "APPROVE":
+                raise subprocess.CalledProcessError(1, "gh")
+            return reviews if "--paginate" in args else ""
+
+        self.run_with_gh(
+            answer, AI_REVIEW.post, "MattFaz/actuali", "7", "abc123", json.dumps(review()),
+            reviewer="DeepSeek Flash", command="/deepseek-review",
+        )
+        dismissed = [args[3] for args, stdin in self.calls if "PUT" in args]
+        self.assertEqual(dismissed, ["repos/MattFaz/actuali/pulls/7/reviews/2/dismissals"])
 
     def test_post_measures_the_file_the_agent_was_told_to_review(self):
         short = "".join(NUMBERED.splitlines(True)[:5])

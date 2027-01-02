@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fetch a pull request for the AI reviewer, then post its findings as one review.
 
-.github/workflows/ai-review.yml runs this on both sides of the review agent:
+.github/workflows/ai-review.yml and deepseek-review.yml run this on both sides
+of their review agents. REVIEWER namespaces a workflow's own review history:
 
     PR=123 ai-review.py snapshot    # writes pr.diff, review-threads.json and, for a
                                     # follow-up, new-commits.diff; prints sha= and since=
@@ -31,6 +32,12 @@ THREADS = Path("review-threads.json")
 # model wrote after reading an untrusted diff cannot stand in for it.
 RECORD = "<!-- ai-review:no-thread={} -->"
 RECORDED = re.compile(r"<!-- ai-review:no-thread=(\d+) -->\s*\Z")
+# Namespaces a second reviewer's history. The last thing in a body is the
+# current marker, so an untrusted finding cannot fake one earlier in its text.
+REVIEWER_TAG = "<!-- ai-review:reviewer={} -->"
+REVIEWER_TAGGED = re.compile(
+    r"<!-- ai-review:reviewer=([a-z0-9-]+) -->(?:\s*<!-- ai-review:no-thread=\d+ -->)?\s*\Z"
+)
 HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 # GraphQL and REST name the workflow token's account differently.
 BOT_LOGINS = {"github-actions", "github-actions[bot]"}
@@ -106,6 +113,20 @@ def number(diff: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def reviewer_id(reviewer: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", reviewer.lower()).strip("-")
+
+
+def reviewer_tag(reviewer: str) -> str:
+    return REVIEWER_TAG.format(reviewer_id(reviewer)) if reviewer else ""
+
+
+def belongs(body: str, reviewer: str) -> bool:
+    """Whether a bot body is this reviewer's, keeping legacy Claude reviews separate."""
+    match = REVIEWER_TAGGED.search(body)
+    return (match[1] if match else "") == reviewer_id(reviewer)
+
+
 def hunks(numbered: str) -> dict[str, list[range]]:
     """Each file's hunks as ranges of new-file lines. GitHub takes a comment only inside one."""
     result: dict[str, list[range]] = {}
@@ -122,7 +143,7 @@ def hunks(numbered: str) -> dict[str, list[range]]:
     return result
 
 
-def threads(graphql: dict) -> list[dict]:
+def threads(graphql: dict, reviewer: str = "") -> list[dict]:
     """The reviewer's own earlier findings, each with the state of its thread.
 
     Other people's threads and all replies stay out. The agent skips an issue
@@ -141,17 +162,22 @@ def threads(graphql: dict) -> list[dict]:
         for first in node["comments"]["nodes"][:1]
         # A deleted account has no author.
         if (first["author"] or {}).get("login") in BOT_LOGINS
+        and belongs(first["body"], reviewer)
     ]
 
 
-def own_reviews(repo: str, pr: str) -> list[dict]:
+def own_reviews(repo: str, pr: str, reviewer: str = "") -> list[dict]:
     """This reviewer's reviews on the pull request, oldest first."""
     listed = gh(
         "api", "--paginate", f"repos/{repo}/pulls/{pr}/reviews",
         "--jq", ".[] | {id, state, commit_id, body, login: .user.login} | @json",
     )
     reviews = [json.loads(line) for line in listed.split("\n") if line]
-    return [review for review in reviews if review["login"] in BOT_LOGINS]
+    return [
+        review
+        for review in reviews
+        if review["login"] in BOT_LOGINS and belongs(review["body"], reviewer)
+    ]
 
 
 def new_commits(repo: str, reviews: list[dict], sha: str) -> tuple[str, str] | None:
@@ -191,17 +217,20 @@ def new_commits(repo: str, reviews: list[dict], sha: str) -> tuple[str, str] | N
         return None
 
 
-def place(finding: dict, file_hunks: dict[str, list[range]]) -> dict | None:
+def place(finding: dict, file_hunks: dict[str, list[range]], reviewer: str = "") -> dict | None:
     """The inline comment for a finding, or None when its line is not in the diff."""
     line = finding.get("line")
     hunk = next((h for h in file_hunks.get(finding["path"], []) if line in h), None)
     if hunk is None:
         return None
+    body = f"**{SECTIONS[finding['severity']]}: {finding['title']}**\n\n{finding['body']}"
+    if marker := reviewer_tag(reviewer):
+        body += "\n\n" + marker
     comment = {
         "path": finding["path"],
         "line": line,
         "side": "RIGHT",
-        "body": f"**{SECTIONS[finding['severity']]}: {finding['title']}**\n\n{finding['body']}",
+        "body": body,
     }
     start = finding.get("start_line")
     # GitHub refuses a range that leaves the hunk, so such a finding gets its last line only.
@@ -218,6 +247,8 @@ def build(
     inline: bool = True,
     since: str = "",
     lines: int = 0,
+    reviewer: str = "",
+    command: str = "/ai-review",
 ) -> dict:
     """The body for GitHub's "create a review" call.
 
@@ -229,7 +260,8 @@ def build(
     """
     comments = []
     in_text = 0
-    parts = ["## 📝 PR Summary", review["summary"]]
+    title = f"## 📝 PR Summary ({reviewer})" if reviewer else "## 📝 PR Summary"
+    parts = [title, review["summary"]]
     if since:
         parts.append(f"This review covers the commits since `{since[:7]}`.")
     for severity, label in SECTIONS.items():
@@ -239,7 +271,7 @@ def build(
                 continue
             where = finding["path"] + (f" (Line {finding['line']})" if finding.get("line") else "")
             entry = f"- **{where}:** {finding['title']}"
-            comment = place(finding, file_hunks) if inline else None
+            comment = place(finding, file_hunks, reviewer) if inline else None
             if comment:
                 comments.append(comment)
             else:
@@ -274,8 +306,10 @@ def build(
         # issue_comment trigger, which takes a comment that starts with this text.
         parts.append(
             "For a new review, push your fixes, resolve the threads of the fixed "
-            "findings, and then add a comment that says only `/ai-review`."
+            f"findings, and then add a comment that says only `{command}`."
         )
+    if marker := reviewer_tag(reviewer):
+        parts.append(marker)
     if not long:
         # Without the record the next review covers the whole PR again. A short
         # follow-up could otherwise approve what this review read only in part.
@@ -308,7 +342,7 @@ def pr_diff(repo: str, pr: str, base_branch: str, head: str) -> str:
     return diff.decode(errors="replace")
 
 
-def snapshot(repo: str, pr: str) -> None:
+def snapshot(repo: str, pr: str, reviewer: str = "") -> None:
     owner, name = repo.split("/")
     # ponytail: the head can move between these two calls. The comments then
     # carry line numbers from a newer diff than `sha`; GitHub either refuses
@@ -318,15 +352,23 @@ def snapshot(repo: str, pr: str) -> None:
     DIFF.write_bytes(number(pr_diff(repo, pr, refs["baseRefName"], sha)).encode())
     fields = ["-f", f"query={THREADS_QUERY}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"pr={pr}"]
     graphql = gh("api", "graphql", *fields)
-    THREADS.write_text(json.dumps(threads(json.loads(graphql)), indent=2))
+    THREADS.write_text(json.dumps(threads(json.loads(graphql), reviewer), indent=2))
     since = ""
-    if short := new_commits(repo, own_reviews(repo, pr), sha):
+    if short := new_commits(repo, own_reviews(repo, pr, reviewer), sha):
         since, diff = short
         NEW_COMMITS.write_bytes(number(diff).encode())
     print(f"sha={sha}\nsince={since}")
 
 
-def post(repo: str, pr: str, sha: str, raw: str, since: str = "") -> None:
+def post(
+    repo: str,
+    pr: str,
+    sha: str,
+    raw: str,
+    since: str = "",
+    reviewer: str = "",
+    command: str = "/ai-review",
+) -> None:
     try:
         review = json.loads(raw)
     except ValueError:
@@ -340,8 +382,13 @@ def post(repo: str, pr: str, sha: str, raw: str, since: str = "") -> None:
     # The length of the file the agent was told to review.
     lines = (NEW_COMMITS if since else DIFF).read_bytes().count(b"\n")
 
-    wanted = build(review, file_hunks, still_open, sha, since=since, lines=lines)
-    in_text = build(review, file_hunks, still_open, sha, inline=False, since=since, lines=lines)
+    wanted = build(
+        review, file_hunks, still_open, sha, since=since, lines=lines, reviewer=reviewer, command=command
+    )
+    in_text = build(
+        review, file_hunks, still_open, sha, inline=False, since=since, lines=lines,
+        reviewer=reviewer, command=command,
+    )
     # Each form asks less of GitHub than the one before. It drops a whole
     # review for one comment it cannot place (HTTP 422), and it refuses an
     # approval from a workflow unless the repo setting "Allow GitHub Actions to
@@ -363,10 +410,10 @@ def post(repo: str, pr: str, sha: str, raw: str, since: str = "") -> None:
     else:
         sys.exit("GitHub refused every form of the review, so none was posted.")
     if wanted["event"] == "APPROVE" and payload["event"] != "APPROVE":
-        withdraw_requests(repo, pr)
+        withdraw_requests(repo, pr, reviewer)
 
 
-def withdraw_requests(repo: str, pr: str) -> None:
+def withdraw_requests(repo: str, pr: str, reviewer: str = "") -> None:
     """Dismiss this reviewer's standing requests for changes.
 
     An approval replaces them by itself. A comment does not, so without this a
@@ -374,7 +421,7 @@ def withdraw_requests(repo: str, pr: str) -> None:
     wherever the workflow may not approve.
     """
     refused = 0
-    for review in own_reviews(repo, pr):
+    for review in own_reviews(repo, pr, reviewer):
         if review["state"] == "CHANGES_REQUESTED":
             try:
                 gh(
@@ -394,9 +441,18 @@ def withdraw_requests(repo: str, pr: str) -> None:
 
 if __name__ == "__main__":
     repo, pr = os.environ["GITHUB_REPOSITORY"], os.environ["PR"]
+    reviewer = os.environ.get("REVIEWER", "")
     if sys.argv[1:] == ["snapshot"]:
-        snapshot(repo, pr)
+        snapshot(repo, pr, reviewer)
     elif sys.argv[1:] == ["post"]:
-        post(repo, pr, os.environ["HEAD_SHA"], os.environ.get("REVIEW", ""), os.environ.get("SINCE", ""))
+        post(
+            repo,
+            pr,
+            os.environ["HEAD_SHA"],
+            os.environ.get("REVIEW", ""),
+            os.environ.get("SINCE", ""),
+            reviewer,
+            os.environ.get("REVIEW_COMMAND", "/ai-review"),
+        )
     else:
         sys.exit(__doc__)
