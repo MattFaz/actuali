@@ -73,7 +73,7 @@ struct UnusualSpendingView: View {
             .font(.subheadline)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            .card()
         }
     }
 }

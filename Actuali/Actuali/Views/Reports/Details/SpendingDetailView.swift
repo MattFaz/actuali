@@ -65,8 +65,7 @@ struct SpendingDetailView: View {
                         row(labels[index], comparisons.byMode[index])
                     }
                 }
-                .background(Color(.secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .card()
             }
             .padding()
         }

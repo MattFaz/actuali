@@ -130,8 +130,7 @@ struct DashboardView: View {
                                 ForEach(row, id: \.id) { widget in
                                     widgetView(for: widget)
                                         .frame(maxHeight: .infinity, alignment: .top)
-                                        .background(Color(.secondarySystemBackground))
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .card()
                                 }
                             }
                             .fixedSize(horizontal: false, vertical: true)
@@ -743,8 +742,7 @@ private struct WidgetCard<Value: Sendable, Content: View>: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, minHeight: loadingHeight)
                     .padding()
-                    .background(Color(.secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .card()
             }
         }
         .task(id: WidgetComputationRequest(

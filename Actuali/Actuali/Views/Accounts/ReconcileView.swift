@@ -156,7 +156,7 @@ struct ReconcileView: View {
                     .padding(.vertical, 16)
                     .background(
                         Color(uiColor: .secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        in: .card
                     )
 
                     Text(reconciliationMessage)
@@ -187,7 +187,7 @@ struct ReconcileView: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
-            .background(Color(uiColor: .systemBackground))
+            .background(Color(.systemGroupedBackground))
             .background(alignment: .topLeading) {
                 Color.clear
                     .accessibilityElement()

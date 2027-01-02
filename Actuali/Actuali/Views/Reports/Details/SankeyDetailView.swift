@@ -109,8 +109,7 @@ struct SankeyDetailView: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .card()
         .accessibilityIdentifier("reportDetail.sankey.\(section.layer.rawValue)")
     }
 }
