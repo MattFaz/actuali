@@ -363,4 +363,26 @@ struct ScheduleRegisterProjectionTests {
         #expect(inverted.account == "Checking")
         #expect(inverted.payee == "Card")
     }
+
+    /// The window opens on Saturday 31 January, whose occurrence is the next
+    /// date itself once moved back to Friday the 30th.
+    @Test func weekendMovedNextDateDoesNotHideTheLaterOccurrences() {
+        let next = DayDate(year: 2026, month: 1, day: 30)
+        let weekly = schedule("weekly", date: next, amount: -100, repeats: RecurConfig(
+            frequency: .weekly, start: DayDate(year: 2026, month: 1, day: 3),
+            skipWeekend: true, weekendSolveMode: "before"
+        ))
+
+        let entries = ScheduleRegisterProjection.upcomingEntries(
+            schedules: [weekly],
+            statuses: ["weekly": .missed],
+            accountId: "account-1",
+            activeAccountIds: ["account-1"],
+            startingBalance: 1000,
+            upcomingLength: "7",
+            today: DayDate(year: 2026, month: 2, day: 7)
+        )
+
+        #expect(entries.map(\.date.iso).sorted() == ["2026-01-30", "2026-02-06", "2026-02-13"])
+    }
 }

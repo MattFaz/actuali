@@ -297,10 +297,7 @@ struct ScheduleShortMonthTests {
             weekendSolveMode: mode
         )
         let current = try #require(DayDate(iso: january))
-        let skipped = ScheduleRecurrence.nextOccurrence(
-            config: config,
-            onOrAfter: ScheduleRecurrence.skipSearchStart(from: current, config: config)
-        )
+        let skipped = ScheduleRecurrence.nextDate(config: config, after: current)
         #expect(skipped?.iso == february)
     }
 }

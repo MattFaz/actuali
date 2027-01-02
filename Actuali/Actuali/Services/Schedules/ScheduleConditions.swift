@@ -244,7 +244,7 @@ enum ScheduleConditions {
     }
 
     /// The next occurrence a date condition implies, port of loot-core
-    /// `getNextDate`. A one-off date is returned as-is even when it is in the
+    /// `getNextDateFrom`. A one-off date is returned as-is even when it is in the
     /// past — upstream does the same, and the status engine renders that as
     /// `missed` rather than silently moving it.
     static func nextDate(
@@ -255,7 +255,7 @@ enum ScheduleConditions {
         case .fixed(let day):
             day
         case .recurring(let config):
-            ScheduleRecurrence.nextOccurrence(config: config, onOrAfter: today)
+            ScheduleRecurrence.nextDate(config: config, from: today)
         case .unsupported:
             // Can't advance a shape we can't model; the poster already treats
             // these like one-offs and leaves the advance to the web app.

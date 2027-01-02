@@ -72,11 +72,29 @@ enum ScheduleRecurrence {
     /// the final result only (may move it before `target`).
     static func nextOccurrence(config: RecurConfig, onOrAfter target: DayDate) -> DayDate? {
         let raw = rawNext(config: config, onOrAfter: target) ?? rawLast(config: config)
-        guard var date = raw else { return nil }
-        if config.skipWeekend, date.isWeekend {
-            date = config.weekendSolveMode == "before" ? previousFriday(from: date) : nextMonday(from: date)
+        return raw.map { solveWeekend($0, config) }
+    }
+
+    /// Port of loot-core `getNextDateAfter`: the first date later than `date`
+    /// once moved off the weekend, or nil when there is none. Step with this
+    /// from one date to the next: searching from the day after a date moved
+    /// back to Friday finds the same occurrence again.
+    static func nextDate(config: RecurConfig, after date: DayDate) -> DayDate? {
+        var start = date.adding(days: -1)
+        for _ in 0..<7 {
+            guard let raw = rawNext(config: config, onOrAfter: start) else { return nil }
+            let next = solveWeekend(raw, config)
+            if next > date {
+                return next
+            }
+            start = raw.adding(days: 1)
         }
-        return date
+        return nil
+    }
+
+    private static func solveWeekend(_ date: DayDate, _ config: RecurConfig) -> DayDate {
+        guard config.skipWeekend, date.isWeekend else { return date }
+        return config.weekendSolveMode == "before" ? previousFriday(from: date) : nextMonday(from: date)
     }
 
     /// Port of loot-core getNextDateFrom: like `nextOccurrence`, but a weekend
@@ -193,23 +211,6 @@ enum ScheduleRecurrence {
         }
     }
 
-    /// Where a skip starts searching, port of loot-core `skipNextDate`'s
-    /// `start` callback plus its `skipRequested` weekend branch.
-    ///
-    /// The weekend special case is upstream's and is load-bearing. With
-    /// `weekendSolveMode: "before"`, an occurrence that lands on a weekend has
-    /// already been pulled back to the Friday, so searching from "Friday + 1"
-    /// finds the same occurrence again and the skip does nothing. Jumping to
-    /// the following Monday first steps clear of it.
-    static func skipSearchStart(from nextDate: DayDate, config: RecurConfig) -> DayDate {
-        var from = nextDate
-        if config.skipWeekend, config.weekendSolveMode == "before",
-           from.weekday == 6 || from.isWeekend {
-            from = nextMonday(from: from)
-        }
-        return from.adding(days: 1)
-    }
-
     static func nextMonday(from d: DayDate) -> DayDate {
         var x = d
         while x.weekday != 2 {
@@ -294,27 +295,14 @@ extension ScheduleRecurrence {
         from today: DayDate = .today()
     ) -> [DayDate] {
         var dates: [DayDate] = []
-        var cursor = today
-
-        while dates.count < count {
-            guard let next = nextOccurrence(config: config, onOrAfter: cursor) else { break }
-            // `nextOccurrence` falls back to the LAST occurrence once a
-            // bounded schedule has run out, which shows up here as a date that
-            // stops advancing. Stop rather than repeat it forever.
-            //
-            // The guard below needs a previous date, so the FIRST iteration is
-            // unprotected — and `nextOccurrence` returns the last occurrence
-            // once a bounded recurrence is exhausted, rendering a past date as
-            // "next". Weekend solving can legitimately pull a date two days
-            // earlier; allow that much and no more.
-            if dates.isEmpty, next < today.adding(days: -2) {
-                break
+        enumerate(config) { raw in
+            guard raw >= today else { return true }
+            let date = solveWeekend(raw, config)
+            // Neighbouring days can move onto the same one: list it once.
+            if date != dates.last {
+                dates.append(date)
             }
-            if let previous = dates.last, next <= previous {
-                break
-            }
-            dates.append(next)
-            cursor = next.adding(days: 1)
+            return dates.count < count
         }
         return dates
     }

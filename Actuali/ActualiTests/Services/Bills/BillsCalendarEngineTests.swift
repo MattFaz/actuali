@@ -854,4 +854,62 @@ struct BillsCalendarEngineTests {
         #expect(aprilItems[0].status == .upcoming)
         #expect(aprilItems[0].amount == -30000)
     }
+
+    private func weekendBill(
+        start: DayDate, patterns: [RecurConfig.Pattern] = [], mode: String, nextDate: DayDate? = nil
+    ) -> ScheduleSummary {
+        ScheduleSummary(
+            id: "sch-1",
+            name: "Rent",
+            nextDate: nextDate,
+            amount: .fixed(-1000),
+            amountOp: .isExactly,
+            dateCondition: .recurring(RecurConfig(
+                frequency: .monthly, start: start, patterns: patterns,
+                skipWeekend: true, weekendSolveMode: mode
+            )),
+            postsTransaction: false,
+            completed: false,
+            isCustom: false
+        )
+    }
+
+    /// The month shows the dates that land in it after the weekend move, as
+    /// loot-core `getOccurrencesBetween`.
+    @Test(arguments: [
+        // 1 February, 15 February and 1 March 2026 are Sundays.
+        ("before", [1, 15], 2, [13, 27]),
+        // 31 January and 28 February are Saturdays, so January's rent is due on 2 February.
+        ("after", [31], 1, []),
+        ("after", [31], 2, [2]),
+        ("after", [31], 3, [2, 31]),
+        ("before", [31], 1, [30]),
+        ("before", [31], 2, [27]),
+    ])
+    func weekendMovedBillsShowInTheMonthTheyLandIn(mode: String, days: [Int], month: Int, expected: [Int]) {
+        let schedule = weekendBill(
+            start: DayDate(year: 2026, month: 1, day: 1),
+            patterns: days.map { .init(type: "day", value: $0) },
+            mode: mode
+        )
+        let items = BillsCalendarEngine.itemsForSchedules(
+            schedules: [schedule], statuses: [:], accounts: [], payees: [], categoryGroups: [],
+            year: 2026, month: month, today: DayDate(year: 2026, month: 1, day: 1)
+        )
+        #expect(items.map(\.date.day) == expected)
+    }
+
+    /// March's payment must not mark the weekend-moved February bill as paid.
+    @Test func paymentForTheNextBillDoesNotCoverAWeekendMovedOne() {
+        let schedule = weekendBill(
+            start: DayDate(year: 2026, month: 1, day: 31), mode: "before",
+            nextDate: DayDate(year: 2026, month: 4, day: 30)
+        )
+        let items = BillsCalendarEngine.itemsForSchedules(
+            schedules: [schedule], statuses: [:], paymentDates: ["sch-1": [DayDate(year: 2026, month: 3, day: 31)]],
+            accounts: [], payees: [], categoryGroups: [],
+            year: 2026, month: 2, today: DayDate(year: 2026, month: 4, day: 15)
+        )
+        #expect(items.map(\.status) == [.missed])
+    }
 }
