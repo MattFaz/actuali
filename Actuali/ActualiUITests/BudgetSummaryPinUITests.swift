@@ -360,10 +360,10 @@ final class BudgetSummaryPinUITests: XCTestCase {
         var spreads: [Int] = []
         for _ in 1...4 {
             drag(app, by: -20)
-            try spreads.append(colorSpread(above: summary, in: app))
+            try spreads.append(colorSpread(aboveSummaryFrom: app.navigationBars.firstMatch.frame.maxY - 7, in: app))
         }
         XCTAssertLessThanOrEqual(try XCTUnwrap(spreads.max()), 90, "rows don't fade out above the summary: \(spreads)")
-        // A solid header measures 3: the glass has a soft edge.
+        // Behind a solid header there is no more than a soft edge.
         XCTAssertGreaterThan(try XCTUnwrap(spreads.max()), 6, "the glass has nothing to show: \(spreads)")
 
         // A tap on the summary is not for what is right behind it, and works in
@@ -393,7 +393,7 @@ final class BudgetSummaryPinUITests: XCTestCase {
         guard #available(iOS 26, *) else {
             throw XCTSkip("the summary is glass on iOS 26 and later")
         }
-        for (style, summaryID) in [("clean", "budget.topBox"), ("compact", "compactBudgetOverview")] {
+        for style in ["clean", "compact"] {
             let app = launchWithUncategorized(style: style)
             let all = app.buttons["budgetFilter-all"]
             XCTAssertTrue(all.waitForExistence(timeout: 15))
@@ -407,11 +407,10 @@ final class BudgetSummaryPinUITests: XCTestCase {
             }
             tapBudgetFilter(app, "onTrack")
             drag(app, by: -240)
-            let summary = app.descendants(matching: .any)[summaryID]
             var spreads: [Int] = []
             for _ in 1...4 {
                 drag(app, by: -20)
-                try spreads.append(colorSpread(above: summary, in: app))
+                try spreads.append(colorSpread(aboveSummaryFrom: all.frame.midY + 23, in: app))
             }
             XCTAssertLessThanOrEqual(try XCTUnwrap(spreads.max()), 4, "rows show above the summary in \(style): \(spreads)")
         }
@@ -484,17 +483,25 @@ final class BudgetSummaryPinUITests: XCTestCase {
         ))))
     }
 
-    /// The color spread in a strip across the screen right above an element.
+    /// The color spread from left to right in the gap above the summary, as rows
+    /// give and the shadow around the glass doesn't. Not placed by the summary's own
+    /// frame: on iOS 26 that is the one around its texts, with the folded ones.
     @MainActor
-    private func colorSpread(above element: XCUIElement, in app: XCUIApplication) throws -> Int {
+    private func colorSpread(aboveSummaryFrom top: CGFloat, in app: XCUIApplication) throws -> Int {
         let image = try XCTUnwrap(app.screenshot().image.cgImage)
         let scale = CGFloat(image.width) / app.frame.width
-        return try colorSpread(in: XCTUnwrap(image.cropping(to: CGRect(
+        let crop = try XCTUnwrap(image.cropping(to: CGRect(
             x: 0,
-            y: (element.frame.minY - 7) * scale,
+            y: top * scale,
             width: app.frame.width * scale,
             height: 5 * scale
-        ))))
+        )))
+        let gray = try grayscale(crop)
+        let spreads = try stride(from: 0, to: gray.count, by: crop.width).map { start in
+            let pixels = gray[start..<start + crop.width]
+            return try Int(XCTUnwrap(pixels.max())) - Int(XCTUnwrap(pixels.min()))
+        }
+        return try XCTUnwrap(spreads.max())
     }
 
     /// How far apart the darkest and lightest pixels are, 0 to 255.
