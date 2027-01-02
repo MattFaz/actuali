@@ -76,7 +76,7 @@ struct SignatureDarkConfigurationIntent: WidgetConfigurationIntent {
     @Parameter(title: "Categories")
     var balanceCategories: [WidgetCategoryEntity]?
 
-    /// Category Balances' groups; when picked, they win over Categories.
+    /// Category Balances' own groups, likewise.
     @Parameter(title: "Category Groups")
     var balanceCategoryGroups: [WidgetCategoryGroupEntity]?
 

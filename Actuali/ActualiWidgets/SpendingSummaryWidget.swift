@@ -14,6 +14,8 @@ struct SpendingSummaryEntry: TimelineEntry {
     /// The budget's first categories in budget order, capped per family.
     let categories: [WidgetCategoryBalance]
     let hasSnapshot: Bool
+    /// The one picked group's name, for the header; nil otherwise.
+    var groupName: String?
 
     static let sample = SpendingSummaryEntry(
         date: .now,
@@ -30,8 +32,7 @@ struct SpendingSummaryEntry: TimelineEntry {
 }
 
 extension SpendingSummaryEntry {
-    /// `groupIds` is the edit sheet's Category Groups choice; empty shows
-    /// the whole budget, as before groups could be picked.
+    /// `groupIds` is the edit sheet's Category Groups choice.
     static func current(for family: WidgetFamily, groupIds: [String] = []) -> SpendingSummaryEntry {
         // Small and Medium show totals only.
         let limit = WidgetRowLimits.spendingSummary.rows(for: family)
@@ -50,16 +51,14 @@ extension SpendingSummaryEntry {
                 hasSnapshot: false
             )
         }
-        // Pointed at groups, every figure is over their categories only.
-        // The totals are summed from raw cents and formatted here — the
-        // snapshot's preformatted totals cover the whole budget — with
-        // SignatureMoney masking them when balances are hidden. Income
-        // isn't group-scoped, so a filtered widget drops that block.
-        // Without an amount format (a snapshot from before it existed)
-        // there is no way to format a sum, so the whole-budget figures
-        // stand until the app writes a fresh snapshot.
-        if !groupIds.isEmpty, let amountFormat = snapshot.amountFormat {
+        // The snapshot's preformatted totals cover the whole budget, so a
+        // group-filtered widget sums raw cents and formats them here.
+        // Income isn't group-scoped, so that block drops. A selection
+        // matching nothing, or no amount format to format a sum with,
+        // falls through to the whole-budget figures below.
+        if snapshot.hasCategories(inGroupIds: groupIds), let amountFormat = snapshot.amountFormat {
             let totals = snapshot.totals(forGroupIds: groupIds)
+            let categories = snapshot.categories(inGroupIds: groupIds, limit: limit)
             let money = SignatureMoney(
                 format: amountFormat, hidden: snapshot.balancesHidden, locale: .autoupdatingCurrent
             )
@@ -72,8 +71,9 @@ extension SpendingSummaryEntry {
                 formattedTotalBudgeted: money.amount(totals.budgeted),
                 formattedTotalBudgetedWholeUnits: money.wholeUnits(totals.budgeted),
                 formattedTotalIncome: nil,
-                categories: snapshot.categories(inGroupIds: groupIds, limit: limit),
-                hasSnapshot: true
+                categories: categories,
+                hasSnapshot: true,
+                groupName: groupIds.count == 1 ? categories.first?.groupName : nil
             )
         }
         return SpendingSummaryEntry(
@@ -139,7 +139,7 @@ struct SpendingSummaryWidgetView: View {
     /// Small.
     private var header: some View {
         WidgetHeader(
-            title: String(localized: "Monthly Spending"),
+            title: entry.groupName ?? String(localized: "Monthly Spending"),
             icon: "creditcard",
             figure: entry.formattedTotalSpent ?? "—",
             figureColor: spendingColor

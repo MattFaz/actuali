@@ -121,8 +121,6 @@ struct WidgetSnapshotTests {
 
     // MARK: - Category groups (#989)
 
-    /// Two groups in budget order, plus a category from a snapshot written
-    /// before groups were carried, which belongs to none.
     private func groupedSnapshot(balancesHidden: Bool = false) -> WidgetSnapshot {
         WidgetSnapshot(
             month: "2026-08",
@@ -181,22 +179,39 @@ struct WidgetSnapshotTests {
         #expect(both == WidgetCategoryGroupTotals(spent: -280_000, budgeted: 285_000))
 
         #expect(snapshot.totals(forGroupIds: []) == WidgetCategoryGroupTotals(spent: 0, budgeted: 0))
-    }
 
-    @Test func groupTotalsCapTheFractionAndFlagOverbudget() {
-        let totals = groupedSnapshot().totals(forGroupIds: ["fixed", "variable", "deleted"])
         let overspent = WidgetCategoryGroupTotals(spent: -90000, budgeted: 85000)
-
-        #expect(totals.spentFraction(balancesHidden: false) < 1)
         #expect(overspent.spentFraction(balancesHidden: false) == 1)
         #expect(overspent.isOverbudget(balancesHidden: false))
         #expect(WidgetCategoryGroupTotals(spent: -100, budgeted: 0).spentFraction(balancesHidden: false) == 0)
         #expect(!WidgetCategoryGroupTotals(spent: -100, budgeted: 0).isOverbudget(balancesHidden: false))
     }
 
-    /// Under the mask the app zeroes each category's spent, and the
-    /// fraction and red tint stay off even though budgeted rides along
-    /// raw — neither may leak the groups' ratio.
+    @Test func groupSelectionMatchingNothingDoesNotApply() {
+        let snapshot = groupedSnapshot()
+
+        #expect(snapshot.hasCategories(inGroupIds: ["variable"]))
+        #expect(snapshot.hasCategories(inGroupIds: ["deleted", "fixed"]))
+        #expect(!snapshot.hasCategories(inGroupIds: ["deleted"]))
+        #expect(!snapshot.hasCategories(inGroupIds: []))
+    }
+
+    @Test func builderCarriesEachCategorysGroup() {
+        let budget = CategoryBudget(
+            month: "2026-08", categoryId: "dining", categoryName: "Dining Out",
+            groupId: "variable", groupName: "Variable", groupSortOrder: 0, categorySortOrder: 0,
+            budgeted: 45000, spent: -35000, available: 10000, carryover: 0
+        )
+
+        let snapshot = WidgetSnapshot.make(
+            from: [budget], month: "2026-08", balancesHidden: false, generatedAt: Date(), format: { "$\($0)" }
+        )
+
+        #expect(snapshot.categories.first?.groupId == "variable")
+        #expect(snapshot.categories.first?.groupName == "Variable")
+    }
+
+    /// Neither the fraction nor the red tint may leak the groups' ratio.
     @Test func hiddenBalancesKeepGroupTotalsMasked() {
         let totals = groupedSnapshot(balancesHidden: true).totals(forGroupIds: ["variable"])
 
@@ -205,8 +220,6 @@ struct WidgetSnapshotTests {
         #expect(!totals.isOverbudget(balancesHidden: true))
     }
 
-    /// A snapshot written before group fields existed still decodes, with
-    /// its categories in no group.
     @Test func snapshotWithoutGroupFieldsStillDecodes() throws {
         let json = """
         {"month":"2026-08","generatedAt":1750000000,"balancesHidden":false,\

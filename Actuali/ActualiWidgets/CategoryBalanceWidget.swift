@@ -8,6 +8,8 @@ struct CategoryBalanceEntry: TimelineEntry {
     let hasSnapshot: Bool
     /// nil with Budget Progress Bars switched off in the widget's settings.
     var barStyle: WidgetProgressBarStyle?
+    /// The one picked group's name, for the header; nil otherwise.
+    var groupName: String?
 
     static let sample = CategoryBalanceEntry(
         date: .now,
@@ -37,10 +39,8 @@ struct CategoryBalanceEntry: TimelineEntry {
 
 extension CategoryBalanceEntry {
     /// `categoryIds` is the edit sheet's Categories choice for this type;
-    /// empty falls back to the budget's first categories. `groupIds` is
-    /// its Category Groups choice: when groups are picked they win, so
-    /// the rows follow the groups as categories move between them instead
-    /// of a hand-kept category list.
+    /// empty falls back to the budget's first categories. Picked groups
+    /// win over it, so rows follow categories as they move between groups.
     static func current(
         categoryIds: [String], groupIds: [String] = [], showsProgressBars: Bool, family: WidgetFamily
     ) -> CategoryBalanceEntry {
@@ -49,14 +49,16 @@ extension CategoryBalanceEntry {
               snapshot.isForMonth(containing: .now) else {
             return CategoryBalanceEntry(date: .now, balancesHidden: false, categories: [], hasSnapshot: false)
         }
+        let categories = groupIds.isEmpty
+            ? snapshot.categories(matching: categoryIds, limit: limit)
+            : snapshot.categories(inGroupIds: groupIds, limit: limit)
         return CategoryBalanceEntry(
             date: snapshot.generatedAt,
             balancesHidden: snapshot.balancesHidden,
-            categories: groupIds.isEmpty
-                ? snapshot.categories(matching: categoryIds, limit: limit)
-                : snapshot.categories(inGroupIds: groupIds, limit: limit),
+            categories: categories,
             hasSnapshot: true,
-            barStyle: showsProgressBars ? snapshot.progressBarStyle : nil
+            barStyle: showsProgressBars ? snapshot.progressBarStyle : nil,
+            groupName: groupIds.count == 1 ? categories.first?.groupName : nil
         )
     }
 }
@@ -124,7 +126,7 @@ struct CategoryBalanceWidgetView: View {
     /// larger families as many of the chosen categories as fit.
     private var listLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
-            WidgetHeader(title: String(localized: "Category Balances"), icon: "chart.pie")
+            WidgetHeader(title: entry.groupName ?? String(localized: "Category Balances"), icon: "chart.pie")
             // With the header above them, Medium's four rows fall a few
             // points short at standard spacing, so Medium packs them a little
             // closer and the rows, not a Spacer with its extra stack spacing,

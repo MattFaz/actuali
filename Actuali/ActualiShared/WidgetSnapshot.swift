@@ -40,10 +40,8 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     /// leak what the mask hides. The app's Budget Progress Bars setting
     /// doesn't count: the widget has its own switch (showsProgressBars).
     var progress: WidgetCategoryProgress?
-    /// The category's group, so widgets can be pointed at a whole group
-    /// instead of picking its categories one by one. nil in snapshots
-    /// written before these existed; such a category belongs to no group
-    /// until the app writes a fresh snapshot.
+    /// nil in snapshots written before these existed; such a category
+    /// belongs to no group until the app writes a fresh snapshot.
     var groupId: String?
     var groupName: String?
 
@@ -59,18 +57,13 @@ struct WidgetCategoryGroup: Equatable, Identifiable {
     let name: String
 }
 
-/// Spent and budgeted summed over a selection of category groups, for the
-/// Monthly Spending widget pointed at those groups.
 struct WidgetCategoryGroupTotals: Equatable {
-    /// Net activity in cents (negative = spending), as each category's
-    /// spent is signed. Zero when balances are hidden, because the app
-    /// zeroes every category's spent under the mask.
+    /// Zero when balances are hidden: the app zeroes every category's
+    /// spent under the mask.
     let spent: Int
     let budgeted: Int
 
-    /// Share of the groups' budget spent, capped at 1, on the same terms
-    /// as WidgetSnapshot.spentFraction: 0 when hidden, so the progress
-    /// bar's fill can't leak the ratio, or with nothing to measure against.
+    /// 0 when hidden, so the fill can't leak the ratio.
     func spentFraction(balancesHidden: Bool) -> Double {
         guard !balancesHidden, budgeted > 0 else { return 0 }
         return min(Double(abs(spent)) / Double(budgeted), 1.0)
@@ -353,8 +346,6 @@ struct WidgetSnapshot: Codable, Equatable {
 
     /// The budget's category groups in budget order — categories arrive
     /// sorted by group, so a group's first category fixes its place.
-    /// Categories from a snapshot written before groups were carried have
-    /// none and contribute nothing.
     var categoryGroups: [WidgetCategoryGroup] {
         var seen: Set<String> = []
         return categories.compactMap { category in
@@ -364,19 +355,21 @@ struct WidgetSnapshot: Codable, Equatable {
         }
     }
 
-    /// The chosen groups' categories in budget order, capped at what the
-    /// widget family can display. Unlike categories(matching:), an empty
-    /// selection matches nothing: callers treat it as "no group filter"
-    /// and fall back to their unfiltered rows themselves.
+    /// Unlike categories(matching:), an empty selection matches nothing:
+    /// callers treat it as "no group filter" themselves.
     func categories(inGroupIds groupIds: [String], limit: Int) -> [WidgetCategoryBalance] {
         let chosen = Set(groupIds)
         return Array(categories.filter { $0.groupId.map(chosen.contains) == true }.prefix(limit))
     }
 
-    /// Spent and budgeted over every category in the chosen groups, not
-    /// just the rows a family can display. A category whose spent or
-    /// budgeted is unknown (a snapshot from before those fields) counts
-    /// as nothing, as it does everywhere else.
+    /// False when the picked groups are gone or emptied — that selection
+    /// must fall back, not render as a real zero month.
+    func hasCategories(inGroupIds groupIds: [String]) -> Bool {
+        let chosen = Set(groupIds)
+        return categories.contains { $0.groupId.map(chosen.contains) == true }
+    }
+
+    /// Over every category in the chosen groups, not just displayed rows.
     func totals(forGroupIds groupIds: [String]) -> WidgetCategoryGroupTotals {
         let chosen = Set(groupIds)
         let selected = categories.filter { $0.groupId.map(chosen.contains) == true }
@@ -400,14 +393,16 @@ struct WidgetSnapshot: Codable, Equatable {
     /// the mask, and the fill would leak the ratio — or with nothing to
     /// measure against.
     var spentFraction: Double {
-        guard !balancesHidden, let totalSpent, let totalBudgeted, totalBudgeted > 0 else { return 0 }
-        return min(Double(abs(totalSpent)) / Double(totalBudgeted), 1.0)
+        totals.spentFraction(balancesHidden: balancesHidden)
     }
 
     /// False when hidden, so the red tint can't leak through the mask.
     var isOverbudget: Bool {
-        guard !balancesHidden, let totalSpent, let totalBudgeted, totalBudgeted > 0 else { return false }
-        return abs(totalSpent) > totalBudgeted
+        totals.isOverbudget(balancesHidden: balancesHidden)
+    }
+
+    private var totals: WidgetCategoryGroupTotals {
+        WidgetCategoryGroupTotals(spent: totalSpent ?? 0, budgeted: totalBudgeted ?? 0)
     }
 
     /// Share of the month gone, today included (1 on the last day). Days
