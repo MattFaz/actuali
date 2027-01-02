@@ -439,6 +439,23 @@ struct CompactBudgetGroupHeader: View {
     }
 }
 
+private extension View {
+    /// A category row's margins and fill. They go inside its menu's view, so
+    /// that the whole row opens the menu and lifts, not only what is drawn in
+    /// it. Before iOS 26 the List's cell does that.
+    @ViewBuilder
+    func compactRowSurface() -> some View {
+        if LiquidGlass.isAvailable {
+            padding(.horizontal, 16)
+                .background(Color(CompactBudgetCard.fill))
+                .contentShape(Rectangle())
+        } else {
+            listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .listRowBackground(Color(CompactBudgetCard.fill))
+        }
+    }
+}
+
 struct CompactCategoryBudgetRow: View {
     @EnvironmentObject private var budgetStore: BudgetStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -475,10 +492,9 @@ struct CompactCategoryBudgetRow: View {
         }
         .padding(.vertical, CompactBudgetTableLayout.categoryRowVerticalPadding)
         .frame(minHeight: CompactBudgetTableLayout.categoryRowMinimumHeight)
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        .listRowBackground(Color(CompactBudgetCard.fill))
         .accessibilityIdentifier("compactBudgetCategory.\(category.categoryId)")
         .opacity(isDimmed ? 0.5 : 1)
+        .compactRowSurface()
         .modifier(CategoryRowContextMenu(
             category: category,
             isHidden: isHidden,
@@ -902,10 +918,9 @@ struct CompactIncomeCategoryRow: View {
         }
         .padding(.vertical, CompactBudgetTableLayout.categoryRowVerticalPadding)
         .frame(minHeight: CompactBudgetTableLayout.categoryRowMinimumHeight)
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        .listRowBackground(Color(CompactBudgetCard.fill))
         .accessibilityIdentifier("compactIncomeCategory.\(income.categoryId)")
         .opacity(isDimmed ? 0.5 : 1)
+        .compactRowSurface()
         .contextMenu {
             PickCategoryIconButton(id: income.categoryId)
             if let onSetHidden {

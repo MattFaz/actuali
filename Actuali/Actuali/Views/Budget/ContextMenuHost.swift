@@ -59,7 +59,7 @@ struct ContextMenuHostAction {
 /// and a tap to the SwiftUI content beneath it, so a long-press lifts the
 /// whole row like any other context menu. SwiftUI's `.contextMenu` doesn't
 /// present from a `List` section header, which is where the Compact group
-/// rows live and must stay pinned.
+/// rows live before iOS 26 and must stay pinned.
 ///
 /// The content stays in the List's own SwiftUI graph rather than inside a
 /// nested `UIHostingController`: hosting each pinned header separately meant
