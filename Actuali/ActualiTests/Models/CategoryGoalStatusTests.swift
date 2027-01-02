@@ -39,14 +39,14 @@ struct CategoryGoalStatusTests {
 
         let part = category(goal, budgeted: 0, available: 25000)
         #expect(part.usesGoalProgress)
-        #expect(part.statusState == .goalInProgress)
+        #expect(part.statusState() == .goalInProgress)
         #expect(part.progressFraction(inverted: false) == 0.25)
         // A goal bar fills as it is funded, so inverting never applies.
         #expect(part.progressFraction(inverted: true) == 0.25)
 
-        #expect(category(goal, budgeted: 0, available: 100_000).statusState == .goalReached)
-        #expect(category(goal, budgeted: 0, available: 120_000).statusState == .goalOverfunded)
-        #expect(category(goal, budgeted: 0, available: -1).statusState == .overspent)
+        #expect(category(goal, budgeted: 0, available: 100_000).statusState() == .goalReached)
+        #expect(category(goal, budgeted: 0, available: 120_000).statusState() == .goalOverfunded)
+        #expect(category(goal, budgeted: 0, available: -1).statusState() == .overspent)
     }
 
     @Test func byDateAndScheduleTargetsTrackTheMonthsRequest() {
@@ -57,20 +57,28 @@ struct CategoryGoalStatusTests {
         // The bar fills toward the full target; the colors follow this month's request.
         let behind = category(both, budgeted: 5000, available: 40000, goal: 10000)
         #expect(behind.progressFraction(inverted: false) == 0.5)
-        #expect(behind.statusState == .goalInProgress)
-        #expect(category(both, budgeted: 10000, available: 40000, goal: 10000).statusState == .goalReached)
-        #expect(category(both, budgeted: 12000, available: 40000, goal: 10000).statusState == .goalOverfunded)
+        #expect(behind.statusState() == .goalInProgress)
+        #expect(category(both, budgeted: 10000, available: 40000, goal: 10000).statusState() == .goalReached)
+        #expect(category(both, budgeted: 12000, available: 40000, goal: 10000).statusState() == .goalOverfunded)
+    }
+
+    @Test func hiddenDecimalsUseDisplayedPrecisionForGoalStatus() {
+        let byDate = target([template(.by, amount: 100.40)])
+        let almostFunded = category(byDate, budgeted: 10049, available: 5000, goal: 10040)
+        #expect(almostFunded.statusState() == .goalOverfunded)
+        #expect(almostFunded.statusState(hidingDecimalPlaces: true) == .goalReached)
+        #expect(almostFunded.balancePillState(hidingDecimalPlaces: true) == .goalReached)
     }
 
     @Test func missingMonthlyRequestUsesTheBalanceTarget() {
         let byDate = target([template(.by, amount: 300)])
         for request: Int? in [nil, 0] {
-            #expect(category(byDate, budgeted: 500, available: 500, goal: request).statusState == .goalInProgress)
-            #expect(category(byDate, budgeted: 500, available: 30000, goal: request).statusState == .goalReached)
-            #expect(category(byDate, budgeted: 500, available: 30001, goal: request).statusState == .goalOverfunded)
+            #expect(category(byDate, budgeted: 500, available: 500, goal: request).statusState() == .goalInProgress)
+            #expect(category(byDate, budgeted: 500, available: 30000, goal: request).statusState() == .goalReached)
+            #expect(category(byDate, budgeted: 500, available: 30001, goal: request).statusState() == .goalOverfunded)
         }
         let missing = target([template(.schedule)])
-        #expect(category(missing, budgeted: 500, available: 500).statusState == .goalInProgress)
+        #expect(category(missing, budgeted: 500, available: 500).statusState() == .goalInProgress)
     }
 
     @Test func oversizedNotesCannotOverflowProgress() throws {
@@ -89,7 +97,7 @@ struct CategoryGoalStatusTests {
         #expect(mixed.mode == .spending)
         let row = category(mixed, budgeted: 10000, available: 5000, spent: -5000, longGoal: true)
         #expect(!row.usesGoalProgress)
-        #expect(row.statusState == .spending)
+        #expect(row.statusState() == .spending)
         #expect(row.progressFraction(inverted: false) == 0.5)
     }
 

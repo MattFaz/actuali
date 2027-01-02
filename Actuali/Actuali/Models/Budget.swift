@@ -61,8 +61,9 @@ struct BudgetMonth: Identifiable, Hashable {
     }
 
     /// Number of expense categories in the red — drives the Budget tab badge.
-    var overspentCount: Int {
-        categoryBudgets.count(where: \.isOverspent)
+    /// At the displayed precision, so it matches the rows it counts.
+    func overspentCount(hidingDecimalPlaces: Bool = false) -> Int {
+        categoryBudgets.count { $0.displayedAvailable(hidingDecimalPlaces: hidingDecimalPlaces) < 0 }
     }
 
     var totalBudgeted: Int {
@@ -193,6 +194,16 @@ struct CategoryBudget: Identifiable, Hashable {
         available < 0
     }
 
+    /// The balance shown to the user, for presentation-only status decisions.
+    /// Financial rules continue to use `available` and `isOverspent`.
+    private func displayedAmount(_ cents: Int, hidingDecimalPlaces: Bool) -> Int {
+        hidingDecimalPlaces ? CurrencyAmountFormat.roundedToWholeUnits(cents) : cents
+    }
+
+    func displayedAvailable(hidingDecimalPlaces: Bool) -> Int {
+        displayedAmount(available, hidingDecimalPlaces: hidingDecimalPlaces)
+    }
+
     /// Overspending carried in from earlier months (negative, or 0 when the
     /// carryover is a credit). Actual's web UI doesn't surface this either,
     /// so a category can sit in the red with no visible cause in the current
@@ -269,19 +280,19 @@ struct CategoryBudget: Identifiable, Hashable {
         return min(max(Double(available) / Double(effectiveGoal), 0), 1)
     }
 
-    var statusState: CategoryProgressState {
-        guard usesGoalProgress else { return progressState }
-        guard !isOverspent else { return .overspent }
+    func statusState(hidingDecimalPlaces: Bool = false) -> CategoryProgressState {
+        guard usesGoalProgress else { return progressState(hidingDecimalPlaces: hidingDecimalPlaces) }
+        guard displayedAvailable(hidingDecimalPlaces: hidingDecimalPlaces) >= 0 else { return .overspent }
         // Until templates have run this month, use the same balance target
         // as the bar. The budgeted amount alone cannot prove a goal was met.
         let tracked: Int
         let target: Int
         if goalTarget?.mode == .monthlyRequest, let goal, goal > 0 {
-            tracked = budgeted
-            target = goal
+            tracked = displayedAmount(budgeted, hidingDecimalPlaces: hidingDecimalPlaces)
+            target = displayedAmount(goal, hidingDecimalPlaces: hidingDecimalPlaces)
         } else if let effectiveGoal {
-            tracked = available
-            target = effectiveGoal
+            tracked = displayedAmount(available, hidingDecimalPlaces: hidingDecimalPlaces)
+            target = displayedAmount(effectiveGoal, hidingDecimalPlaces: hidingDecimalPlaces)
         } else {
             return .goalInProgress
         }
@@ -294,39 +305,46 @@ struct CategoryBudget: Identifiable, Hashable {
     /// How far the month's target is funded, for the goal icon beside the
     /// balance (Actua's `balanceGoalProgress`): nil without a target or while
     /// overspent. Balance goals measure the balance; others, what was budgeted.
-    var balanceGoalProgress: BalanceGoalProgress? {
-        guard available >= 0 else { return nil }
+    func balanceGoalProgress(hidingDecimalPlaces: Bool = false) -> BalanceGoalProgress? {
+        guard displayedAvailable(hidingDecimalPlaces: hidingDecimalPlaces) >= 0 else { return nil }
         let request = goal.flatMap { $0 > 0 ? $0 : nil }
-        let target: Int
-        let funded: Int
+        let targetValue: Int
+        let fundedValue: Int
         if usesGoalProgress, goalTarget?.mode != .monthlyRequest {
             guard let effectiveGoal else { return nil }
-            (target, funded) = (effectiveGoal, available)
+            (targetValue, fundedValue) = (effectiveGoal, available)
         } else {
             guard let request else { return nil }
-            (target, funded) = (request, budgeted)
+            (targetValue, fundedValue) = (request, budgeted)
         }
+        let target = displayedAmount(targetValue, hidingDecimalPlaces: hidingDecimalPlaces)
+        let funded = displayedAmount(fundedValue, hidingDecimalPlaces: hidingDecimalPlaces)
         if funded > target {
             return BalanceGoalProgress(status: .goalOverfunded, unfinishedFraction: nil)
         }
         if funded >= target {
             return BalanceGoalProgress(status: .goalReached, unfinishedFraction: nil)
         }
-        return BalanceGoalProgress(status: .goalInProgress, unfinishedFraction: Double(max(funded, 0)) / Double(target))
+        return BalanceGoalProgress(
+            status: .goalInProgress,
+            unfinishedFraction: Double(max(fundedValue, 0)) / Double(targetValue)
+        )
     }
 
     /// The state that colors the balance pill (Actua's `balancePillStatus`):
     /// overspent, else the target's progress, else the bar's own state.
-    var balancePillState: CategoryProgressState {
-        if available < 0 {
+    func balancePillState(hidingDecimalPlaces: Bool = false) -> CategoryProgressState {
+        if displayedAvailable(hidingDecimalPlaces: hidingDecimalPlaces) < 0 {
             return .overspent
         }
-        return balanceGoalProgress?.status ?? statusState
+        return balanceGoalProgress(hidingDecimalPlaces: hidingDecimalPlaces)?.status
+            ?? statusState(hidingDecimalPlaces: hidingDecimalPlaces)
     }
 
     /// A compact, mode-neutral description of where this category stands.
     /// Views translate it into envelope or tracking language as needed.
-    var progressState: CategoryProgressState {
+    func progressState(hidingDecimalPlaces: Bool = false) -> CategoryProgressState {
+        let available = displayedAvailable(hidingDecimalPlaces: hidingDecimalPlaces)
         if available < 0 {
             return .overspent
         }

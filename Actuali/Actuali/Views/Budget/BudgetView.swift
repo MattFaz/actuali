@@ -1532,7 +1532,9 @@ struct BudgetView: View {
                 // without changing the user's normal-table visibility setting.
                 let base = isReordering || categoryFilter == .all
                     ? budgetStore.visibleCategoryBudgets(items, includeSpent: isReordering)
-                    : items.filter(categoryFilter.includes)
+                    : items.filter {
+                        categoryFilter.includes($0, hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+                    }
                 let visible = base
                     .sorted { $0.categorySortOrder < $1.categorySortOrder }
                 // A group whose rows are all hidden drops out entirely rather
@@ -1620,6 +1622,7 @@ private struct TwoLineName: View {
 /// Status filters above the category list, so checking the month never
 /// requires opening a menu or scrolling past a large card.
 struct BudgetCheckInStrip: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
     let budget: BudgetMonth
     @Binding var selection: BudgetCategoryFilter
     @Environment(\.locale) private var locale
@@ -1655,7 +1658,9 @@ struct BudgetCheckInStrip: View {
     }
 
     private func count(for filter: BudgetCategoryFilter) -> Int {
-        budget.categoryBudgets.count(where: filter.includes)
+        budget.categoryBudgets.count {
+            filter.includes($0, hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+        }
     }
 }
 
@@ -1712,7 +1717,9 @@ struct CleanCategoryBudgetRow: View {
                 } label: {
                     HStack(spacing: 6) {
                         if budgetStore.showCategoryStatusDots {
-                            CompactCategoryStatusDot(state: category.statusState)
+                            CompactCategoryStatusDot(
+                                state: category.statusState(hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+                            )
                         }
                         CategoryIcon(id: category.categoryId)
                         Text(category.categoryName)
@@ -1912,9 +1919,14 @@ func balanceColor(
     _ category: CategoryBudget,
     goalsEnabled: Bool,
     isMasked: Bool,
+    hideDecimalPlaces: Bool = false,
     statusColor: (CategoryProgressState) -> Color
 ) -> Color {
-    let tone = balanceTone(category, goalsEnabled: goalsEnabled)
+    let tone = balanceTone(
+        category,
+        goalsEnabled: goalsEnabled,
+        hideDecimalPlaces: hideDecimalPlaces
+    )
     if isMasked {
         return .primary
     }
@@ -1923,7 +1935,11 @@ func balanceColor(
     case .overspent: return statusColor(.overspent)
     case .warning: return statusColor(.goalInProgress)
     case .overfunded: return statusColor(.goalOverfunded)
-    case .positive: return statusColor(goalsEnabled ? category.balancePillState : category.progressState)
+    case .positive:
+        let state = goalsEnabled
+            ? category.balancePillState(hidingDecimalPlaces: hideDecimalPlaces)
+            : category.progressState(hidingDecimalPlaces: hideDecimalPlaces)
+        return statusColor(state)
     }
 }
 
@@ -1932,8 +1948,13 @@ extension BudgetStore {
         visible && !hideBalances ? balanceColor(for: amount, accent: accent) : neutral
     }
 
+    /// The amount as shown, so a total that reads "0" isn't colored by its hidden cents.
+    func displayedCents(_ cents: Int) -> Int {
+        hideDecimalPlaces ? CurrencyAmountFormat.roundedToWholeUnits(cents) : cents
+    }
+
     func compactBalanceColor(_ amount: Int) -> Color {
-        switch CompactBalanceTone(amount: amount, isMasked: hideBalances) {
+        switch CompactBalanceTone(amount: displayedCents(amount), isMasked: hideBalances) {
         case .negative, .positive: balanceColor(for: amount, accent: accent)
         case .zero: .secondary
         case .masked: .primary
@@ -1943,23 +1964,29 @@ extension BudgetStore {
     func categoryBalanceColor(for category: CategoryBudget) -> Color {
         balanceColor(
             category, goalsEnabled: goalTemplatesEnabled, isMasked: hideBalances,
-            statusColor: categoryStatusDotColor(for:)
+            hideDecimalPlaces: hideDecimalPlaces, statusColor: categoryStatusDotColor(for:)
         )
     }
 }
 
 /// What the balance shows, as a tone rather than a color, so the widgets
 /// can be sent the same answer and follow the Budget tab.
-func balanceTone(_ category: CategoryBudget, goalsEnabled: Bool) -> CategoryBalanceTone {
-    if category.isOverspent {
-        return .overspent
-    }
-    switch goalsEnabled ? category.balancePillState : category.progressState {
+func balanceTone(
+    _ category: CategoryBudget,
+    goalsEnabled: Bool,
+    hideDecimalPlaces: Bool = false
+) -> CategoryBalanceTone {
+    let available = category.displayedAvailable(hidingDecimalPlaces: hideDecimalPlaces)
+    let state = goalsEnabled
+        ? category.balancePillState(hidingDecimalPlaces: hideDecimalPlaces)
+        : category.progressState(hidingDecimalPlaces: hideDecimalPlaces)
+    switch state {
+    case .overspent: return .overspent
     case .goalInProgress: return .warning
     case .goalOverfunded: return .overfunded
     // A funded goal stays green at zero, as on the web (GH #909).
     case .goalReached: return .positive
-    default: return CategoryBalanceTone(available: category.available)
+    default: return CategoryBalanceTone(available: available)
     }
 }
 
@@ -2261,7 +2288,7 @@ struct BudgetGroupHeader: View {
             } else if let balanceTotal {
                 Text(budgetStore.displayBalance(balanceTotal))
                     .font(.headline.weight(.regular))
-                    .foregroundStyle(budgetStore.signedAmountColor(balanceTotal, when: balanceTotal < 0))
+                    .foregroundStyle(budgetStore.signedAmountColor(balanceTotal, when: budgetStore.displayedCents(balanceTotal) < 0))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -2425,18 +2452,21 @@ extension CategoryProgressState {
 extension CategoryBudget {
     /// What VoiceOver reads for the row's progress bar. The widgets read
     /// the same words, which the app writes into their snapshot.
-    func progressAccessibilityLabel(locale: Locale) -> String {
+    func progressAccessibilityLabel(
+        locale: Locale,
+        hidingDecimalPlaces: Bool = false
+    ) -> String {
         if usesGoalProgress {
             return ReportStrings.format(
                 "%@, %lld percent of goal",
-                statusState.statusText(locale: locale),
+                statusState(hidingDecimalPlaces: hidingDecimalPlaces).statusText(locale: locale),
                 Int64((progressFraction(inverted: false) * 100).rounded()),
                 locale: locale
             )
         }
         return ReportStrings.format(
             "%@, spent %lld percent of available",
-            progressState.statusText(locale: locale),
+            progressState(hidingDecimalPlaces: hidingDecimalPlaces).statusText(locale: locale),
             Int64((progressFraction * 100).rounded()),
             locale: locale
         )
@@ -2455,12 +2485,19 @@ struct CategoryProgressBar: View {
         category.progressFraction(inverted: budgetStore.showInverseBudgetProgressBars)
     }
 
+    private var statusState: CategoryProgressState {
+        category.statusState(hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+    }
+
     private var statusColor: Color {
-        budgetStore.categoryStatusDotColor(for: category.statusState)
+        budgetStore.categoryStatusDotColor(for: statusState)
     }
 
     private var trackTint: Color {
-        category.statusState.trackColor(status: statusColor, inverted: budgetStore.showInverseBudgetProgressBars)
+        statusState.trackColor(
+            status: statusColor,
+            inverted: budgetStore.showInverseBudgetProgressBars
+        )
     }
 
     var body: some View {
@@ -2479,7 +2516,10 @@ struct CategoryProgressBar: View {
         // itself and not only in the pill.
         .animation(AppAnimation.amount, value: fraction)
         .accessibilityElement()
-        .accessibilityLabel(category.progressAccessibilityLabel(locale: locale))
+        .accessibilityLabel(category.progressAccessibilityLabel(
+            locale: locale,
+            hidingDecimalPlaces: budgetStore.hideDecimalPlaces
+        ))
     }
 }
 

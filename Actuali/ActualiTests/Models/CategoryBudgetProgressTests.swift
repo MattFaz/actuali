@@ -105,11 +105,39 @@ struct CategoryBudgetProgressTests {
     }
 
     @Test func progressStatesDistinguishActionableCategoryConditions() {
-        #expect(makeCategory(budgeted: 0, spent: 0, available: 0).progressState == .unassigned)
-        #expect(makeCategory(budgeted: 10000, spent: 0, available: 10000).progressState == .funded)
-        #expect(makeCategory(budgeted: 10000, spent: -4000, available: 6000).progressState == .spending)
-        #expect(makeCategory(budgeted: 10000, spent: -10000, available: 0).progressState == .spent)
-        #expect(makeCategory(budgeted: 10000, spent: -12000, available: -2000).progressState == .overspent)
+        #expect(makeCategory(budgeted: 0, spent: 0, available: 0).progressState() == .unassigned)
+        #expect(makeCategory(budgeted: 10000, spent: 0, available: 10000).progressState() == .funded)
+        #expect(makeCategory(budgeted: 10000, spent: -4000, available: 6000).progressState() == .spending)
+        #expect(makeCategory(budgeted: 10000, spent: -10000, available: 0).progressState() == .spent)
+        #expect(makeCategory(budgeted: 10000, spent: -12000, available: -2000).progressState() == .overspent)
+    }
+
+    @Test func progressAccessibilityLabelUsesTheDisplayedStatus() {
+        let slightlyOverspent = makeCategory(budgeted: 10000, spent: -10047, available: -47)
+        let locale = Locale(identifier: "en_US")
+
+        #expect(slightlyOverspent.progressAccessibilityLabel(locale: locale).hasPrefix("Overspent"))
+        #expect(
+            slightlyOverspent.progressAccessibilityLabel(
+                locale: locale,
+                hidingDecimalPlaces: true
+            ).hasPrefix("Fully spent")
+        )
+    }
+
+    @Test func displayProgressStateUsesWholeUnitsWithoutChangingFinancialState() {
+        let slightlyOverspent = makeCategory(budgeted: 10000, spent: -10047, available: -47)
+        #expect(slightlyOverspent.isOverspent)
+        #expect(slightlyOverspent.progressState() == .overspent)
+        #expect(slightlyOverspent.progressState(hidingDecimalPlaces: true) == .spent)
+        #expect(slightlyOverspent.statusState(hidingDecimalPlaces: true) == .spent)
+
+        let roundingBoundary = makeCategory(budgeted: 10000, spent: -10050, available: -50)
+        #expect(roundingBoundary.progressState(hidingDecimalPlaces: true) == .overspent)
+
+        let positiveBoundary = makeCategory(budgeted: 10000, spent: 0, available: 50)
+        #expect(positiveBoundary.progressState(hidingDecimalPlaces: true) == .funded)
+        #expect(positiveBoundary.displayedAvailable(hidingDecimalPlaces: true) == 100)
     }
 
     @Test func progressStatusesStayLocalizedAcrossSupportedLocales() {
@@ -179,6 +207,22 @@ struct CategoryBudgetProgressTests {
         #expect(BudgetCategoryFilter.approachingLimit.includes(approaching))
         #expect(!BudgetCategoryFilter.approachingLimit.includes(funded))
         #expect(!BudgetCategoryFilter.approachingLimit.includes(overspent))
+    }
+
+    @Test func filterFollowsTheDisplayedAmountWhenDecimalsAreHidden() {
+        let overByCents = makeCategory(budgeted: 10000, spent: -10047, available: -47)
+        #expect(BudgetCategoryFilter.overspent.includes(overByCents))
+        #expect(!BudgetCategoryFilter.overspent.includes(overByCents, hidingDecimalPlaces: true))
+
+        let overByHalf = makeCategory(budgeted: 10000, spent: -10050, available: -50)
+        #expect(BudgetCategoryFilter.overspent.includes(overByHalf, hidingDecimalPlaces: true))
+
+        // Shows "0" and "Fully spent", so neither chip for money left may list it.
+        let centsLeft = makeCategory(budgeted: 10000, spent: -9953, available: 47)
+        for filter in [BudgetCategoryFilter.approachingLimit, .onTrack] {
+            #expect(filter.includes(centsLeft))
+            #expect(!filter.includes(centsLeft, hidingDecimalPlaces: true))
+        }
     }
 
     @Test(arguments: ["fr_FR", "pt_BR", "it_IT"])
