@@ -75,6 +75,15 @@ struct BudgetTransferContext: Identifiable {
         min(abs(amount), coverLimit(fromCategoryId: id))
     }
 
+    /// What the move is in the month's note. Nil for handing out To Budget's
+    /// surplus, which Actual doesn't note (upstream `transferAvailable`).
+    var notedMove: BudgetStore.NotedBudgetMove? {
+        if amount < 0 {
+            return .cover
+        }
+        return category == nil ? nil : .transfer
+    }
+
     var canUseToBudget: Bool {
         guard let category, let toBudget = budget.toBudget else { return false }
         return amount < 0 ? toBudget > 0 : true
@@ -296,7 +305,8 @@ struct BudgetTransferSheet: View {
                     month: context.budget.month,
                     fromCategoryId: from,
                     toCategoryId: to,
-                    amountCents: cents
+                    amountCents: cents,
+                    notedMove: context.notedMove
                 )
                 dismiss()
             } catch {

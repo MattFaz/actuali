@@ -11415,11 +11415,26 @@ final class BudgetStore: ObservableObject {
         await fetchBudgetMonth(month)
     }
 
+    /// The moves Actual records in the month's note (GH #568): covering an
+    /// overspent category or an overbudgeted month, and moving money out of a
+    /// category. Handing out To Budget's own surplus isn't one of them.
+    enum NotedBudgetMove {
+        case cover
+        case transfer
+    }
+
     /// Move budgeted funds between categories (GH #128), nil meaning the
     /// month's "To Budget" pool on that side. Writes through the sync engine
     /// (optimistic local-first), then refetches the month so both categories'
-    /// published Available figures recompute.
-    func transferBudget(month: String, fromCategoryId: String?, toCategoryId: String?, amountCents: Int) async throws {
+    /// published Available figures recompute. A `notedMove` also adds its line
+    /// to the month's note.
+    func transferBudget(
+        month: String,
+        fromCategoryId: String?,
+        toCategoryId: String?,
+        amountCents: Int,
+        notedMove: NotedBudgetMove? = nil
+    ) async throws {
         guard let syncClient else {
             throw BudgetStoreError.syncNotConfigured
         }
@@ -11434,9 +11449,42 @@ final class BudgetStore: ObservableObject {
             month: month,
             fromCategoryId: fromCategoryId,
             toCategoryId: toCategoryId,
-            amount: amountCents
+            amount: amountCents,
+            monthNoteLine: notedMove.flatMap {
+                movementNoteLine($0, fromCategoryId: fromCategoryId, toCategoryId: toCategoryId, amountCents: amountCents)
+            }
         )
+        if notedMove != nil {
+            dataVersion += 1
+            await refreshGoalProgress()
+        }
         await fetchBudgetMonth(month)
+    }
+
+    private func movementNoteLine(
+        _ move: NotedBudgetMove,
+        fromCategoryId: String?,
+        toCategoryId: String?,
+        amountCents: Int
+    ) -> String? {
+        let categories = categoryGroups.flatMap(\.categories)
+        func name(_ id: String?, orPool pool: String) -> String? {
+            guard let id else { return pool }
+            return categories.first { $0.id == id }?.name
+        }
+        guard let from = name(fromCategoryId, orPool: "To Budget"),
+              let to = name(toCategoryId, orPool: move == .cover ? "Overbudgeted" : "To Budget")
+        else { return nil }
+        // Actual writes the bare number, always with the decimals of the
+        // currency: none for these three in its currencies list.
+        let amount = CurrencyAmountFormat.string(
+            cents: amountCents,
+            currencyCode: "",
+            narrowSymbol: false,
+            wholeUnits: ["IRR", "JPY", "KRW"].contains(currencyCode),
+            numberFormat: numberFormat
+        )
+        return EntityNote.movementLine(amount: amount, from: from, to: to, on: Date())
     }
 
     // MARK: - Goal Templates (budget goals, GH #371)
