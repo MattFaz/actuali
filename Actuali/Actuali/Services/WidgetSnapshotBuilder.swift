@@ -129,7 +129,9 @@ extension WidgetSnapshot {
                             state: $0.statusState,
                             accessibilityLabel: $0.progressAccessibilityLabel(locale: locale)
                         )
-                        : nil
+                        : nil,
+                    groupId: $0.groupId,
+                    groupName: $0.groupName
                 )
             }
 

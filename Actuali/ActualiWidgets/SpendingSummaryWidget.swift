@@ -30,7 +30,9 @@ struct SpendingSummaryEntry: TimelineEntry {
 }
 
 extension SpendingSummaryEntry {
-    static func current(for family: WidgetFamily) -> SpendingSummaryEntry {
+    /// `groupIds` is the edit sheet's Category Groups choice; empty shows
+    /// the whole budget, as before groups could be picked.
+    static func current(for family: WidgetFamily, groupIds: [String] = []) -> SpendingSummaryEntry {
         // Small and Medium show totals only.
         let limit = WidgetRowLimits.spendingSummary.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
@@ -46,6 +48,32 @@ extension SpendingSummaryEntry {
                 formattedTotalIncome: nil,
                 categories: [],
                 hasSnapshot: false
+            )
+        }
+        // Pointed at groups, every figure is over their categories only.
+        // The totals are summed from raw cents and formatted here — the
+        // snapshot's preformatted totals cover the whole budget — with
+        // SignatureMoney masking them when balances are hidden. Income
+        // isn't group-scoped, so a filtered widget drops that block.
+        // Without an amount format (a snapshot from before it existed)
+        // there is no way to format a sum, so the whole-budget figures
+        // stand until the app writes a fresh snapshot.
+        if !groupIds.isEmpty, let amountFormat = snapshot.amountFormat {
+            let totals = snapshot.totals(forGroupIds: groupIds)
+            let money = SignatureMoney(
+                format: amountFormat, hidden: snapshot.balancesHidden, locale: .autoupdatingCurrent
+            )
+            return SpendingSummaryEntry(
+                date: snapshot.generatedAt,
+                balancesHidden: snapshot.balancesHidden,
+                spentFraction: totals.spentFraction(balancesHidden: snapshot.balancesHidden),
+                isOverbudget: totals.isOverbudget(balancesHidden: snapshot.balancesHidden),
+                formattedTotalSpent: money.amount(totals.spent),
+                formattedTotalBudgeted: money.amount(totals.budgeted),
+                formattedTotalBudgetedWholeUnits: money.wholeUnits(totals.budgeted),
+                formattedTotalIncome: nil,
+                categories: snapshot.categories(inGroupIds: groupIds, limit: limit),
+                hasSnapshot: true
             )
         }
         return SpendingSummaryEntry(

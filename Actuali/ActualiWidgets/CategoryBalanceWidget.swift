@@ -37,8 +37,13 @@ struct CategoryBalanceEntry: TimelineEntry {
 
 extension CategoryBalanceEntry {
     /// `categoryIds` is the edit sheet's Categories choice for this type;
-    /// empty falls back to the budget's first categories.
-    static func current(categoryIds: [String], showsProgressBars: Bool, family: WidgetFamily) -> CategoryBalanceEntry {
+    /// empty falls back to the budget's first categories. `groupIds` is
+    /// its Category Groups choice: when groups are picked they win, so
+    /// the rows follow the groups as categories move between them instead
+    /// of a hand-kept category list.
+    static func current(
+        categoryIds: [String], groupIds: [String] = [], showsProgressBars: Bool, family: WidgetFamily
+    ) -> CategoryBalanceEntry {
         let limit = WidgetRowLimits.categoryBalance.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
               snapshot.isForMonth(containing: .now) else {
@@ -47,7 +52,9 @@ extension CategoryBalanceEntry {
         return CategoryBalanceEntry(
             date: snapshot.generatedAt,
             balancesHidden: snapshot.balancesHidden,
-            categories: snapshot.categories(matching: categoryIds, limit: limit),
+            categories: groupIds.isEmpty
+                ? snapshot.categories(matching: categoryIds, limit: limit)
+                : snapshot.categories(inGroupIds: groupIds, limit: limit),
             hasSnapshot: true,
             barStyle: showsProgressBars ? snapshot.progressBarStyle : nil
         )

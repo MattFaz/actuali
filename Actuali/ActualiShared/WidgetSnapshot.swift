@@ -40,9 +40,45 @@ struct WidgetCategoryBalance: Codable, Equatable, Identifiable {
     /// leak what the mask hides. The app's Budget Progress Bars setting
     /// doesn't count: the widget has its own switch (showsProgressBars).
     var progress: WidgetCategoryProgress?
+    /// The category's group, so widgets can be pointed at a whole group
+    /// instead of picking its categories one by one. nil in snapshots
+    /// written before these existed; such a category belongs to no group
+    /// until the app writes a fresh snapshot.
+    var groupId: String?
+    var groupName: String?
 
     var isOverspent: Bool {
         available < 0
+    }
+}
+
+/// One category group as the widget's edit sheet offers it, derived from
+/// the categories carrying it — the snapshot has no group list of its own.
+struct WidgetCategoryGroup: Equatable, Identifiable {
+    let id: String
+    let name: String
+}
+
+/// Spent and budgeted summed over a selection of category groups, for the
+/// Monthly Spending widget pointed at those groups.
+struct WidgetCategoryGroupTotals: Equatable {
+    /// Net activity in cents (negative = spending), as each category's
+    /// spent is signed. Zero when balances are hidden, because the app
+    /// zeroes every category's spent under the mask.
+    let spent: Int
+    let budgeted: Int
+
+    /// Share of the groups' budget spent, capped at 1, on the same terms
+    /// as WidgetSnapshot.spentFraction: 0 when hidden, so the progress
+    /// bar's fill can't leak the ratio, or with nothing to measure against.
+    func spentFraction(balancesHidden: Bool) -> Double {
+        guard !balancesHidden, budgeted > 0 else { return 0 }
+        return min(Double(abs(spent)) / Double(budgeted), 1.0)
+    }
+
+    /// False when hidden, so the red tint can't leak through the mask.
+    func isOverbudget(balancesHidden: Bool) -> Bool {
+        !balancesHidden && budgeted > 0 && abs(spent) > budgeted
     }
 }
 
@@ -313,6 +349,41 @@ struct WidgetSnapshot: Codable, Equatable {
         guard !ids.isEmpty else { return Array(categories.prefix(limit)) }
         let byId = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return Array(ids.compactMap { byId[$0] }.prefix(limit))
+    }
+
+    /// The budget's category groups in budget order — categories arrive
+    /// sorted by group, so a group's first category fixes its place.
+    /// Categories from a snapshot written before groups were carried have
+    /// none and contribute nothing.
+    var categoryGroups: [WidgetCategoryGroup] {
+        var seen: Set<String> = []
+        return categories.compactMap { category in
+            guard let id = category.groupId, let name = category.groupName,
+                  seen.insert(id).inserted else { return nil }
+            return WidgetCategoryGroup(id: id, name: name)
+        }
+    }
+
+    /// The chosen groups' categories in budget order, capped at what the
+    /// widget family can display. Unlike categories(matching:), an empty
+    /// selection matches nothing: callers treat it as "no group filter"
+    /// and fall back to their unfiltered rows themselves.
+    func categories(inGroupIds groupIds: [String], limit: Int) -> [WidgetCategoryBalance] {
+        let chosen = Set(groupIds)
+        return Array(categories.filter { $0.groupId.map(chosen.contains) == true }.prefix(limit))
+    }
+
+    /// Spent and budgeted over every category in the chosen groups, not
+    /// just the rows a family can display. A category whose spent or
+    /// budgeted is unknown (a snapshot from before those fields) counts
+    /// as nothing, as it does everywhere else.
+    func totals(forGroupIds groupIds: [String]) -> WidgetCategoryGroupTotals {
+        let chosen = Set(groupIds)
+        let selected = categories.filter { $0.groupId.map(chosen.contains) == true }
+        return WidgetCategoryGroupTotals(
+            spent: selected.reduce(0) { $0 + ($1.spent ?? 0) },
+            budgeted: selected.reduce(0) { $0 + ($1.budgeted ?? 0) }
+        )
     }
 
     /// Categories with nothing budgeted this month, in budget order, capped
