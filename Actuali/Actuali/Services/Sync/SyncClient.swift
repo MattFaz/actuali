@@ -1769,8 +1769,15 @@ actor SyncClient {
     /// (loot-core budget/actions.ts): the source cell's amount shrinks, the
     /// destination cell's grows, and the To Budget figure — being derived —
     /// needs no write at all. Both cells go out in one message batch so a
-    /// failure can't strand half the transfer.
-    func transferBudget(month: String, fromCategoryId: String?, toCategoryId: String?, amount: Int) async throws {
+    /// failure can't strand half the transfer, and `monthNoteLine` goes with
+    /// them onto the end of the month's note (upstream addMovementNotes).
+    func transferBudget(
+        month: String,
+        fromCategoryId: String?,
+        toCategoryId: String?,
+        amount: Int,
+        monthNoteLine: String? = nil
+    ) async throws {
         guard let database else { throw SyncError.notConfigured }
 
         logger.debug("transferBudget() - month: \(month, privacy: .public), from: \(fromCategoryId ?? "to-budget", privacy: .private), to: \(toCategoryId ?? "to-budget", privacy: .private), amount: \(amount, privacy: .private)")
@@ -1790,6 +1797,18 @@ actor SyncClient {
             }
             fields.append(("amount", cell.amount + delta))
             messages += try await messageGenerator.messages(dataset: cell.table, row: cell.rowId, fields: fields)
+        }
+        if let monthNoteLine {
+            let noteId = EntityNote.monthNoteId(month)
+            let note = try await database.fetchNote(id: noteId)
+            // A file without the `notes` table still gets its money moved.
+            if note.supported {
+                messages += try await messageGenerator.messages(
+                    dataset: "notes",
+                    row: noteId,
+                    fields: [("note", note.isEmpty ? monthNoteLine : "\(note.text)\n\(monthNoteLine)")]
+                )
+            }
         }
         logger.debug("Generated \(messages.count, privacy: .public) CRDT messages")
 

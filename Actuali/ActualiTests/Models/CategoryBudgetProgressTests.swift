@@ -356,4 +356,26 @@ struct CategoryBudgetProgressTests {
         #expect(context.rankedCategories.map(\.categoryId) == ["small", "large", "partial"])
         #expect(!context.canUseToBudget)
     }
+
+    /// Actual notes covering and moves out of a category, but not handing out
+    /// To Budget's surplus.
+    @Test func onlyToBudgetsOwnSurplusGoesUnnoted() {
+        func context(available: Int, topUp: Int? = nil) -> BudgetTransferContext {
+            let category = makeCategory(id: "cat", groupId: "home", budgeted: 0, spent: 0, available: available)
+            return BudgetTransferContext(
+                category: category,
+                budget: BudgetMonth(month: category.month, categoryBudgets: [category], toBudget: 1000),
+                topUp: topUp
+            )
+        }
+        func toBudgetContext(_ toBudget: Int) -> BudgetTransferContext {
+            BudgetTransferContext(toBudgetIn: BudgetMonth(month: "2026-07", categoryBudgets: [], toBudget: toBudget))
+        }
+
+        #expect(context(available: -5000).notedMove == .cover)
+        #expect(context(available: 1200, topUp: 800).notedMove == .cover)
+        #expect(context(available: 5000).notedMove == .transfer)
+        #expect(toBudgetContext(-5000).notedMove == .cover)
+        #expect(toBudgetContext(5000).notedMove == nil)
+    }
 }

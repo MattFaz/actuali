@@ -61,6 +61,141 @@ struct BudgetStoreTransferBudgetTests {
         #expect(dining.budgeted == 2500)
     }
 
+    // MARK: - Month note (GH #568)
+
+    /// A store whose file can hold notes, with the category names loaded.
+    private func makeNotedStore(notes: String? = nil) async throws -> (BudgetStore, URL) {
+        let (database, path) = try await makeDatabase()
+        try await database.dbQueueForTesting.write { db in
+            try db.execute(sql: TestSchema.notes)
+            if let notes {
+                try db.execute(sql: "INSERT INTO notes (id, note) VALUES ('budget-2026-07', ?)", arguments: [notes])
+            }
+        }
+        let store = try await makeTestStore(database: database)
+        store.categoryGroups = [CategoryGroup(
+            id: "grp-1", name: "Daily", isIncome: false, hidden: false, sortOrder: 0,
+            categories: [("cat-groceries", "Groceries"), ("cat-dining", "Dining Out")].map { id, name in
+                Category(id: id, name: name, groupId: "grp-1", isIncome: false, hidden: false, sortOrder: 0)
+            }
+        )]
+        return (store, path)
+    }
+
+    private func monthNote(_ store: BudgetStore) async -> String {
+        await store.fetchNote(id: EntityNote.monthNoteId("2026-07")).text
+    }
+
+    private func line(_ move: String) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "MMMM dd"
+        return "- Reassigned \(move) on \(formatter.string(from: Date()))"
+    }
+
+    /// Each move adds one line below what the note already says, and goes out
+    /// with the two cells so Actual gets it too.
+    @Test func notedMovesAddLinesToTheMonthNote() async throws {
+        let (store, path) = try await makeNotedStore(notes: "Car rego due")
+        defer { cleanup(path) }
+        let version = store.dataVersion
+
+        try await store.transferBudget(
+            month: "2026-07", fromCategoryId: "cat-groceries", toCategoryId: "cat-dining",
+            amountCents: 2000, notedMove: .transfer
+        )
+        #expect(await monthNote(store) == "Car rego due\n" + line("20.00 from Groceries → Dining Out"))
+        // The open budget screen rereads the note on a new data version.
+        #expect(store.dataVersion > version)
+
+        try await store.transferBudget(
+            month: "2026-07", fromCategoryId: nil, toCategoryId: "cat-dining",
+            amountCents: 150, notedMove: .cover
+        )
+        let note = await monthNote(store)
+        #expect(note.split(separator: "\n").map(String.init) == [
+            "Car rego due",
+            line("20.00 from Groceries → Dining Out"),
+            line("1.50 from To Budget → Dining Out"),
+        ])
+
+        let sent = try messageRows(path: path).filter { $0["dataset"] == "notes" }
+        #expect(sent.count == 2)
+        #expect(sent.allSatisfy { $0["row"] == "budget-2026-07" && $0["column"] == "note" })
+        #expect(sent.contains { $0["value"] == "S:\(note)" })
+    }
+
+    /// With no category on the receiving side, Actual names the pool by what
+    /// the move does: it covers an overbudgeted month or gives money back.
+    @Test(arguments: [
+        (BudgetStore.NotedBudgetMove.cover, "Overbudgeted"),
+        (.transfer, "To Budget"),
+    ])
+    func toBudgetIsNamedByTheMove(move: BudgetStore.NotedBudgetMove, pool: String) async throws {
+        let (store, path) = try await makeNotedStore()
+        defer { cleanup(path) }
+
+        try await store.transferBudget(
+            month: "2026-07", fromCategoryId: "cat-groceries", toCategoryId: nil,
+            amountCents: 2000, notedMove: move
+        )
+
+        #expect(await monthNote(store) == line("20.00 from Groceries → \(pool)"))
+    }
+
+    /// The amount is Actual's bare number: its separators, no symbol, and the
+    /// currency's own decimals.
+    @Test(arguments: [
+        ("EUR", ActualNumberFormat.dotComma, "1.234,00"),
+        ("JPY", .commaDot, "1,234"),
+        ("", .spaceComma, "1\u{202F}234,00"),
+    ])
+    func noteAmountFollowsActualsNumberFormat(currency: String, format: ActualNumberFormat, amount: String) async throws {
+        let (store, path) = try await makeNotedStore()
+        defer { cleanup(path) }
+        store.currencyCode = currency
+        store.numberFormat = format
+
+        try await store.transferBudget(
+            month: "2026-07", fromCategoryId: "cat-groceries", toCategoryId: "cat-dining",
+            amountCents: 123_400, notedMove: .transfer
+        )
+
+        #expect(await monthNote(store) == line("\(amount) from Groceries → Dining Out"))
+    }
+
+    @Test func unnotedMoveLeavesTheMonthNoteAlone() async throws {
+        let (store, path) = try await makeNotedStore(notes: "Car rego due")
+        defer { cleanup(path) }
+
+        try await store.transferBudget(
+            month: "2026-07", fromCategoryId: nil, toCategoryId: "cat-dining", amountCents: 1500
+        )
+
+        #expect(await monthNote(store) == "Car rego due")
+        #expect(try messageRows(path: path).allSatisfy { $0["dataset"] == "zero_budgets" })
+    }
+
+    /// A file without the `notes` table still moves the money.
+    @Test func notedMoveWithoutNotesTableStillMovesTheMoney() async throws {
+        let (database, path) = try await makeDatabase()
+        defer { cleanup(path) }
+        let store = try await makeTestStore(database: database)
+        store.categoryGroups = [CategoryGroup(
+            id: "grp-1", name: "Daily", isIncome: false, hidden: false, sortOrder: 0,
+            categories: [Category(id: "cat-groceries", name: "Groceries", groupId: "grp-1", isIncome: false, hidden: false, sortOrder: 0)]
+        )]
+
+        try await store.transferBudget(
+            month: "2026-07", fromCategoryId: "cat-groceries", toCategoryId: nil,
+            amountCents: 2000, notedMove: .transfer
+        )
+
+        let month = try #require(store.currentBudgetMonth)
+        #expect(month.categoryBudgets.first { $0.categoryId == "cat-groceries" }?.budgeted == 3000)
+        #expect(try messageRows(path: path).allSatisfy { $0["dataset"] == "zero_budgets" })
+    }
+
     @Test func rejectsNonPositiveAmount() async throws {
         let (database, path) = try await makeDatabase()
         defer { cleanup(path) }
