@@ -243,8 +243,7 @@ struct ReportChartDetailView: View {
                 }
             }
         }
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .card()
     }
 
     private func seriesRow(_ index: Int, isHidden: Bool) -> some View {
@@ -283,8 +282,7 @@ struct ReportChartDetailView: View {
                     .fontWeight(interval == shownInterval ? .semibold : .regular)
             }
         }
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .card()
     }
 
     private var statsList: some View {
@@ -299,8 +297,7 @@ struct ReportChartDetailView: View {
                 }
             }
         }
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .card()
         .accessibilityIdentifier("reportDetail.stats")
     }
 
@@ -331,8 +328,7 @@ struct ReportChartDetailView: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .card()
         .accessibilityIdentifier("reportDetail.events")
     }
 

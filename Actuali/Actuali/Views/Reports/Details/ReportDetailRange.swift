@@ -175,6 +175,7 @@ struct ReportRangedDetail<Value: Sendable, Content: View>: View {
     var body: some View {
         let pending = Self.isPending(ranged: ranged, range: range)
         content(Self.shown(initial: initial, ranged: ranged, range: range))
+            .background(Color(.systemGroupedBackground))
             // Placeholders until the picked range's numbers replace the
             // card's, so they aren't read as the new range. The pages mark
             // what to cover with `loadingPlaceholder`, which leaves the

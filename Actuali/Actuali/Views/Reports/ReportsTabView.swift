@@ -100,6 +100,8 @@ struct ReportsTabView: View {
                                 }
                                 .accessibilityIdentifier("reports.subscriptions")
                             }
+                            // Neutral, like a toolbar's icons.
+                            .tint(.primary)
                             // Lined up with the dashboard cards below.
                             .padding(.horizontal, sideMargin)
                             .padding(.vertical, 8)
@@ -110,6 +112,7 @@ struct ReportsTabView: View {
                 AskActualiView()
                     .id(currentLoadRequest.databaseID)
             }
+            .background(Color(.systemGroupedBackground))
             .quickAddButton()
             .toolbar(.hidden, for: .navigationBar)
             // Keyed to the open database so the initial load re-runs when
@@ -178,15 +181,9 @@ struct ReportsTabView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            // Before iOS 26, the same fill and radius as the widget cards
-            // it sits above.
-            .glassOnIOS26(in: Capsule()) {
-                $0.background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color(.secondarySystemBackground))
-                )
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            // Before iOS 26, a card like the widgets it sits above.
+            .glassOnIOS26(in: Capsule()) { $0.card() }
+            .contentShape(.card)
         }
         .disabled(pages.isEmpty)
         .accessibilityLabel("Switch dashboard")

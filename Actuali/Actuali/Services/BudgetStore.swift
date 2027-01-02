@@ -11523,12 +11523,12 @@ final class BudgetStore: ObservableObject {
             // Store the parsed notes into goal_def (upstream storeTemplates),
             // skipping unchanged categories to avoid CRDT churn — the end
             // state is identical.
-            var storeUpdates: [(categoryId: String, goalDef: String?, source: String)] = []
+            var storeUpdates: [(categoryId: String, goalDef: String?)] = []
             for row in rows where scope(row.id) {
                 guard let templates = parsedNotes[row.id] else { continue }
                 let stored = row.goalDef.flatMap(GoalTemplate.decodeArray(fromJSON:))
                 if stored != templates, let encoded = GoalTemplate.encodeArray(templates) {
-                    storeUpdates.append((row.id, encoded, "notes"))
+                    storeUpdates.append((row.id, encoded))
                 }
             }
             try await syncClient.storeGoalDefs(storeUpdates)

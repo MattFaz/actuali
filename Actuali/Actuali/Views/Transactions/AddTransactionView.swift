@@ -1634,11 +1634,7 @@ enum SplitEntryMath {
 /// own colour carries the meaning, and a material before that.
 private struct HeaderGlassCircle: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: Circle())
-        } else {
-            content.background(.regularMaterial, in: Circle())
-        }
+        content.glassOnIOS26(in: Circle()) { $0.background(.regularMaterial, in: Circle()) }
     }
 }
 

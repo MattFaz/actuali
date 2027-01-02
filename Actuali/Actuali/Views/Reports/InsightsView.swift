@@ -385,13 +385,13 @@ extension View {
     func insightsCard() -> some View {
         padding()
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            .card()
     }
 
     func insightsHero() -> some View {
         padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .heroGlass()
+            .heroCard()
     }
 }
 

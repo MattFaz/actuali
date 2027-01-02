@@ -111,7 +111,7 @@ jobs:
       - if: inputs.base_url != ''
         env:
           BASE_URL: ${{ inputs.base_url }}
-          MODEL: ${{ inputs.model || 'claude-opus-5' }}
+          MODEL: ${{ inputs.model || 'claude-opus-5-5' }}
         run: |
           {
             echo "ANTHROPIC_BASE_URL=$BASE_URL"
@@ -201,7 +201,8 @@ jobs:
           # Read-only tools: the agent returns JSON in this shape and the next
           # step posts it. The schema stays on one line, as in the action's docs.
           claude_args: |
-            --model ${{ inputs.model || 'claude-opus-5' }}
+            --model ${{ inputs.model || 'claude-opus-5-5' }}
+            --effort high
             --allowedTools "Read,Skill,Bash(gh pr view:*)"
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["P1","P2"]},"title":{"type":"string"},"path":{"type":"string"},"line":{"type":"integer"},"start_line":{"type":"integer"},"body":{"type":"string"}},"required":["severity","title","path","body"],"additionalProperties":false}}},"required":["summary","findings"],"additionalProperties":false}'
 

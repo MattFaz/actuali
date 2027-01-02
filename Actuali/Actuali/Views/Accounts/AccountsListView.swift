@@ -805,7 +805,7 @@ struct AccountsListView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .glassSurface(
-                in: RoundedRectangle(cornerRadius: 24),
+                in: .card,
                 fill: Color(.secondarySystemGroupedBackground)
             )
     }
@@ -819,10 +819,7 @@ struct AccountsListView: View {
             AccountsMonthStats(monthTotals: monthSummary)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 24)
-                        .fill(Color(.secondarySystemGroupedBackground))
-                )
+                .card()
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)

@@ -17,9 +17,9 @@ private struct FloatingGlass<S: Shape>: ViewModifier {
         if #available(iOS 26.0, *) {
             content.glassEffect(.regular, in: shape)
         } else {
-            content
-                .background(fallback, in: shape)
-                .shadow(radius: 4)
+            // On the fill, not the view: a view's shadow also falls behind the
+            // text, which shows through the translucent material.
+            content.background(fallback.shadow(.drop(radius: 4)), in: shape)
         }
     }
 }
@@ -81,26 +81,6 @@ extension View {
             } else {
                 buttonStyle(.bordered)
             }
-        }
-    }
-}
-
-extension View {
-    /// A hero card: accent-tinted Liquid Glass on iOS 26, standing in for
-    /// Actua's tinted container, and the same tint as a fill before that.
-    func heroGlass() -> some View {
-        modifier(HeroGlass())
-    }
-}
-
-private struct HeroGlass: ViewModifier {
-    private let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.tint(Color.accentColor.opacity(0.18)), in: shape)
-        } else {
-            content.background(Color.accentColor.opacity(0.12), in: shape)
         }
     }
 }

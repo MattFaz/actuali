@@ -171,8 +171,7 @@ struct ReportBreakdownDetailView: View {
             }
         }
         .padding(.horizontal)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .card()
     }
 
     private func row(_ row: ReportBreakdown.Row, rank: Int? = nil) -> some View {
