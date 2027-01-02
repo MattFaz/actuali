@@ -48,6 +48,8 @@ enum SyncState: Equatable {
     case syncing
     case offline
     case error(String)
+    /// The server reset this budget's sync: only downloading it again helps.
+    case needsRedownload
 }
 
 /// Main sync orchestrator
@@ -72,6 +74,9 @@ actor SyncClient {
     private var activeSyncTask: Task<Bool, Never>?
     private var activeSyncID: UUID?
     private var retryDelay: TimeInterval = 5
+    /// Set once the server refuses this copy for good, which ends all syncing
+    /// until the budget is downloaded again and gets a new client.
+    private var needsRedownload = false
     private let maxRetryDelay: TimeInterval = 300 // 5 min cap
     /// How long after a successful sync a pull-only `automaticSync()` is
     /// skipped (see `shouldSkipAutomaticSync`). Injectable so tests aren't
@@ -2615,7 +2620,7 @@ actor SyncClient {
                 activeSyncID = nil
             }
         }
-        guard !Task.isCancelled else { return false }
+        guard !Task.isCancelled, !needsRedownload else { return false }
 
         let id = UUID()
         let task = Task { [weak self] in
@@ -2661,6 +2666,16 @@ actor SyncClient {
             await diagnosticLog.recordSyncFinished(.offline, sessionID: diagnosticSessionID)
             stateSubject.send(.offline)
             scheduleRetry()
+            return false
+        } catch let error as ActualServerError where error.isSyncReset {
+            guard !Task.isCancelled else {
+                await diagnosticLog.recordSyncFinished(.cancelled, sessionID: diagnosticSessionID)
+                return false
+            }
+            logger.error("performSync() stopped, the server reset this file: \(error.localizedDescription, privacy: .public)")
+            needsRedownload = true
+            await diagnosticLog.recordSyncFinished(.failed, sessionID: diagnosticSessionID)
+            stateSubject.send(.needsRedownload)
             return false
         } catch {
             guard !Task.isCancelled else {

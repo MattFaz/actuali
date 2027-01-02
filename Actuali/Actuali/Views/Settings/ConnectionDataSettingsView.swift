@@ -613,7 +613,7 @@ private struct SyncSettingsSection: View {
                     }
                 case .offline:
                     Text("Offline").foregroundStyle(.orange)
-                case .error:
+                case .error, .needsRedownload:
                     Text("Error").foregroundStyle(.red)
                 }
             }
@@ -684,10 +684,22 @@ private struct SyncSettingsSection: View {
                     .textSelection(.enabled)
             }
 
-            Button("Sync Now") {
-                Task { await budgetStore.sync() }
+            if syncStatus.state == .needsRedownload {
+                Text("This budget was reset on the server, for example by a new encryption key. Sync has stopped. Download it again to continue. Any changes on this device that haven't synced will be lost. A backup is saved first.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                Button("Download Again") {
+                    budgetStore.budgetIdToRedownload = budgetStore.currentBudgetId
+                }
+                .disabled(budgetStore.downloadingBudgetId != nil)
+                .accessibilityIdentifier("sync.downloadAgain")
+            } else {
+                Button("Sync Now") {
+                    Task { await budgetStore.sync() }
+                }
+                .disabled(syncStatus.state == .syncing)
             }
-            .disabled(syncStatus.state == .syncing)
 
             if case .error = syncStatus.state {
                 Button("Reset Sync State", role: .destructive) {

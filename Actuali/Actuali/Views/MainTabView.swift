@@ -86,7 +86,7 @@ struct MainTabView: View {
             Button {
                 // The shortcut still fires under a sheet or alert, and presenting
                 // from here would replace that sheet, dropping an unsaved edit.
-                guard !Self.keyWindowIsPresenting else { return }
+                guard !UIApplication.shared.isPresentingModally else { return }
                 notificationRouter.pendingAddTransaction = true
             } label: { EmptyView() }
                 .keyboardShortcut("n", modifiers: .command)
@@ -101,12 +101,6 @@ struct MainTabView: View {
             }
         }
         #endif
-    }
-
-    private static var keyWindowIsPresenting: Bool {
-        UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
-            .first(where: \.isKeyWindow)?.rootViewController?.presentedViewController != nil
     }
 
     /// Not one of the places the other tabs go to: picking it opens the form.
@@ -266,4 +260,14 @@ struct AddTransactionSheet: View {
 #Preview {
     MainTabView()
         .environmentObject(BudgetStore.previewInstance())
+}
+
+extension UIApplication {
+    /// Whether a sheet or alert is up. Presenting from the root then would
+    /// replace it, dropping an unsaved edit.
+    var isPresentingModally: Bool {
+        connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first(where: \.isKeyWindow)?.rootViewController?.presentedViewController != nil
+    }
 }
