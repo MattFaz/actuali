@@ -282,13 +282,10 @@ final class BudgetSummaryPinUITests: XCTestCase {
         return app
     }
 
-    /// The rows under the glass header show as a soft tint: readable, they
-    /// run into the pinned group name (GH #1040).
+    /// Readable rows under the header run into the pinned group name (GH #1040).
+    /// The glass one shows them as a soft tint, the solid one not at all.
     @MainActor
-    func testCleanHeaderSoftensTheRowsUnderIt() throws {
-        guard #available(iOS 26, *) else {
-            throw XCTSkip("the header is solid before iOS 26")
-        }
+    func testCleanHeaderHidesTheRowsUnderIt() throws {
         let app = XCUIApplication()
         app.launchArguments = [
             "-loadDemoData", "-initialTab", "1", "-budgetDisplayStyle", "clean",
@@ -321,9 +318,14 @@ final class BudgetSummaryPinUITests: XCTestCase {
             )
             try spreads.append(colorSpread(alongBottomOf: groupName))
         }
-        // Text straight on the page spreads over 200.
-        XCTAssertLessThan(try XCTUnwrap(spreads.max()), 80, "rows are readable through the header: \(spreads)")
-        XCTAssertGreaterThan(try XCTUnwrap(spreads.max()), 2, "the header is solid: \(spreads)")
+        let widest = try XCTUnwrap(spreads.max())
+        if #available(iOS 26, *) {
+            // Text straight on the page spreads over 200.
+            XCTAssertLessThan(widest, 80, "rows are readable through the header: \(spreads)")
+            XCTAssertGreaterThan(widest, 2, "the header is solid: \(spreads)")
+        } else {
+            XCTAssertLessThanOrEqual(widest, 2, "rows show through the header: \(spreads)")
+        }
         XCTAssertLessThan(row.frame.minY, rowY - 30, "the category rows should scroll")
     }
 
