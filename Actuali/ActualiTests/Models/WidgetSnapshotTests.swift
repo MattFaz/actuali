@@ -2285,7 +2285,7 @@ struct WidgetSnapshotTests {
         #expect(roundedToZero.available == -47)
         #expect(roundedToZero.available < 0)
         #expect(stillOverspent.available == -63)
-        #expect(snapshot.overspentCategories.map(\\.id) == ["stillOverspent"])
+        #expect(snapshot.overspentCategories.map(\.id) == ["stillOverspent"])
         #expect(snapshot.overspentCategories.first?.amountTone == .overspent)
     }
 
