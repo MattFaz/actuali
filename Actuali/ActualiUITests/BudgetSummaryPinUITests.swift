@@ -413,13 +413,13 @@ final class BudgetSummaryPinUITests: XCTestCase {
             // Just below the filters, which are 32 pt high.
             let gap = all.frame.midY + 23
             drag(app, by: -240)
-            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Details for Utilities'")).firstMatch
-            XCTAssertLessThan(row.frame.minY, gap, "rows should go past the filters in \(style)")
             var spreads: [Int] = []
             for _ in 1...4 {
                 drag(app, by: -20)
                 try spreads.append(colorSpread(aboveSummaryFrom: gap, in: app))
             }
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Details for Groceries'")).firstMatch
+            XCTAssertLessThan(row.frame.minY, gap, "rows should have gone past the filters in \(style)")
             XCTAssertLessThanOrEqual(try XCTUnwrap(spreads.max()), 4, "rows show above the summary in \(style): \(spreads)")
         }
     }
