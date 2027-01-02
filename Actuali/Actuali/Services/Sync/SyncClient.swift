@@ -1800,7 +1800,7 @@ actor SyncClient {
         }
         if let monthNoteLine {
             let noteId = EntityNote.monthNoteId(month)
-            let note = try await database.fetchNote(id: noteId)
+            let note = try database.noteForWrite(id: noteId)
             // A file without the `notes` table still gets its money moved.
             if note.supported {
                 messages += try await messageGenerator.messages(

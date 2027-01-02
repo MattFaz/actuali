@@ -11456,6 +11456,7 @@ final class BudgetStore: ObservableObject {
         )
         if notedMove != nil {
             dataVersion += 1
+            await refreshGoalProgress()
         }
         await fetchBudgetMonth(month)
     }
