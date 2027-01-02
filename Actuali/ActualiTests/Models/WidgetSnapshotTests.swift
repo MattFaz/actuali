@@ -2266,7 +2266,7 @@ struct WidgetSnapshotTests {
     /// OverspentAlertsWidget's Medium row cap, from the table it reads.
     private let overspentMediumLimit = WidgetRowLimits.overspentAlerts.medium
 
-    @Test func overspentAlertsRespectTheRoundedDisplayTone() throws {
+    @Test func overspentAlertsRespectTheRoundedDisplayTone() {
         let roundedToZero = rankedBudget("roundedToZero", order: 0, budgeted: 10000, spent: -4000, carryover: -6047)
         let stillOverspent = rankedBudget("stillOverspent", order: 1, budgeted: 10000, spent: -4000, carryover: -6063)
         let snapshot = WidgetSnapshot.make(
@@ -2283,7 +2283,6 @@ struct WidgetSnapshotTests {
         )
 
         #expect(roundedToZero.available == -47)
-        #expect(roundedToZero.available < 0)
         #expect(stillOverspent.available == -63)
         #expect(snapshot.overspentCategories.map(\.id) == ["stillOverspent"])
         #expect(snapshot.overspentCategories.first?.amountTone == .overspent)
@@ -2369,8 +2368,8 @@ struct WidgetSnapshotTests {
         budgetStore.publishWidgetSnapshot()
 
         let snapshot = try #require(store.read())
-        #expect(month.overspentCount == overspentCount)
-        #expect(snapshot.overspentCategories.count == month.overspentCount)
+        #expect(month.overspentCount() == overspentCount)
+        #expect(snapshot.overspentCategories.count == month.overspentCount())
     }
 
     /// The mask still lists the first `fitted` in budget order, never the

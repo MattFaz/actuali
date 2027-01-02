@@ -324,10 +324,10 @@ struct SignatureWidgetModelTests {
     }
 
     @Test func wholeUnitsRoundHalfUpOnceAtDisplay() {
-        #expect(SignatureMoney.roundedToWholeUnits(128_450) == 128_500)
-        #expect(SignatureMoney.roundedToWholeUnits(128_449) == 128_400)
-        #expect(SignatureMoney.roundedToWholeUnits(-150) == -200)
-        #expect(SignatureMoney.roundedToWholeUnits(-149) == -100)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(128_450) == 128_500)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(128_449) == 128_400)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(-150) == -200)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(-149) == -100)
         let money = SignatureMoney(
             format: WidgetAmountFormat(currencyCode: "USD", numberFormat: "comma-dot", hideDecimalPlaces: false),
             hidden: false, locale: Locale(identifier: "en_US")

@@ -1660,7 +1660,7 @@ final class BudgetStore: ObservableObject {
     /// Count the Budget tab badge displays: the current month's overspent
     /// categories, or 0 when the badge is turned off in Settings.
     var overspentBadgeCount: Int {
-        showOverspentBadge ? (currentBudgetMonth?.overspentCount ?? 0) : 0
+        showOverspentBadge ? (currentBudgetMonth?.overspentCount(hidingDecimalPlaces: hideDecimalPlaces) ?? 0) : 0
     }
 
     // MARK: - User Preferences (per-budget, stored in UserDefaults)

@@ -1532,7 +1532,9 @@ struct BudgetView: View {
                 // without changing the user's normal-table visibility setting.
                 let base = isReordering || categoryFilter == .all
                     ? budgetStore.visibleCategoryBudgets(items, includeSpent: isReordering)
-                    : items.filter(categoryFilter.includes)
+                    : items.filter {
+                        categoryFilter.includes($0, hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+                    }
                 let visible = base
                     .sorted { $0.categorySortOrder < $1.categorySortOrder }
                 // A group whose rows are all hidden drops out entirely rather
@@ -1620,6 +1622,7 @@ private struct TwoLineName: View {
 /// Status filters above the category list, so checking the month never
 /// requires opening a menu or scrolling past a large card.
 struct BudgetCheckInStrip: View {
+    @EnvironmentObject private var budgetStore: BudgetStore
     let budget: BudgetMonth
     @Binding var selection: BudgetCategoryFilter
     @Environment(\.locale) private var locale
@@ -1655,7 +1658,9 @@ struct BudgetCheckInStrip: View {
     }
 
     private func count(for filter: BudgetCategoryFilter) -> Int {
-        budget.categoryBudgets.count(where: filter.includes)
+        budget.categoryBudgets.count {
+            filter.includes($0, hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+        }
     }
 }
 
@@ -1943,8 +1948,13 @@ extension BudgetStore {
         visible && !hideBalances ? balanceColor(for: amount, accent: accent) : neutral
     }
 
+    /// The amount as shown, so a total that reads "0" isn't colored by its hidden cents.
+    func displayedCents(_ cents: Int) -> Int {
+        hideDecimalPlaces ? CurrencyAmountFormat.roundedToWholeUnits(cents) : cents
+    }
+
     func compactBalanceColor(_ amount: Int) -> Color {
-        switch CompactBalanceTone(amount: amount, isMasked: hideBalances) {
+        switch CompactBalanceTone(amount: displayedCents(amount), isMasked: hideBalances) {
         case .negative, .positive: balanceColor(for: amount, accent: accent)
         case .zero: .secondary
         case .masked: .primary
@@ -2278,7 +2288,7 @@ struct BudgetGroupHeader: View {
             } else if let balanceTotal {
                 Text(budgetStore.displayBalance(balanceTotal))
                     .font(.headline.weight(.regular))
-                    .foregroundStyle(budgetStore.signedAmountColor(balanceTotal, when: balanceTotal < 0))
+                    .foregroundStyle(budgetStore.signedAmountColor(balanceTotal, when: budgetStore.displayedCents(balanceTotal) < 0))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }

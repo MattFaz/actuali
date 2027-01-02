@@ -222,7 +222,8 @@ enum ActualNumberFormat: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum CurrencyAmountFormat {
-    /// Half-up (away from zero) in integer cents, shared by every whole-unit display.
+    /// Rounds half away from zero, as Actual does, staying in cents. Display only;
+    /// shared by amounts and their status colors so the two agree.
     /// Quotient and remainder avoid overflowing on Int.min.
     static func roundedToWholeUnits(_ cents: Int) -> Int {
         let units = cents / 100
@@ -254,8 +255,7 @@ enum CurrencyAmountFormat {
         numberFormat: ActualNumberFormat = .commaDot,
         locale: Locale = .autoupdatingCurrent
     ) -> String {
-        // Use Actual's half-away-from-zero rounding at every whole-unit boundary.
-        // ponytail: keep displayed amounts and their status colors on one rounding rule.
+        // Rounded before formatting, so -47 cents reads "0" and not "-0".
         let amount = Double(wholeUnits ? roundedToWholeUnits(cents) : cents) / 100.0
 
         guard !currencyCode.isEmpty else {
