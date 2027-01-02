@@ -1,18 +1,18 @@
 import Combine
 import SwiftUI
 
-/// The summary and every group header are rounded cards. Where a pinned header
-/// docks against the summary, the edge they share goes square so no gap shows
-/// between them (the summary draws the single divider there).
+/// The summary is a rounded card, and before iOS 26 so is every group header.
+/// Where a pinned one docks against the summary, the edge they share goes square
+/// so no gap shows between them (the summary draws the single divider there).
 enum CompactBudgetCard {
     static let cornerRadius: CGFloat = 12
     static let morph = Animation.easeOut(duration: 0.15)
     /// The summary's fill before iOS 26, and the category rows' on every
     /// version: white on the gray page in light mode.
     static let fill = UIColor.secondarySystemGroupedBackground
-    /// The group headers' fill before iOS 26: the page's own gray, which sets
-    /// them apart from the rows they pin over. Docked too: in the summary's
-    /// white, a header would blend into the rows scrolling under it.
+    /// The group headers' fill: the page's own gray, which sets them apart from
+    /// their rows. Docked too: in the summary's white, a header would blend into
+    /// the rows scrolling under it.
     static let headerFill = UIColor.systemGroupedBackground
 
     static func shape(topSquare: Bool = false, bottomSquare: Bool = false) -> UnevenRoundedRectangle {
@@ -323,9 +323,9 @@ struct CompactBudgetGroupHeader: View {
         let actions = menuActions
         headerContent
             .foregroundStyle(.primary)
-            .glassSurface(
-                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary),
-                fill: Color(CompactBudgetCard.headerFill)
+            .background(
+                Color(CompactBudgetCard.headerFill),
+                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary)
             )
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
@@ -744,9 +744,9 @@ struct CompactIncomeGroupHeader: View {
         let actions = menuActions
         headerContent
             .foregroundStyle(.primary)
-            .glassSurface(
-                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary),
-                fill: Color(CompactBudgetCard.headerFill)
+            .background(
+                Color(CompactBudgetCard.headerFill),
+                in: CompactBudgetCard.shape(topSquare: isConnectedToSummary)
             )
             .animation(CompactBudgetCard.morph, value: isConnectedToSummary)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {

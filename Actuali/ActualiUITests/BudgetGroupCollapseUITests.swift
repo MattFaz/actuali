@@ -46,7 +46,10 @@ final class BudgetGroupCollapseUITests: XCTestCase {
     }
 
     @MainActor
-    func testCompactIncomingHeaderTogglesWhilePushingTheCurrentOne() {
+    func testCompactIncomingHeaderTogglesWhilePushingTheCurrentOne() throws {
+        if #available(iOS 26, *) {
+            throw XCTSkip("Compact only pins a group header before iOS 26")
+        }
         assertIncomingHeaderToggles(displayStyle: "compact")
     }
 
@@ -68,8 +71,7 @@ final class BudgetGroupCollapseUITests: XCTestCase {
         let incoming = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Transport, "))
         let window = app.windows.firstMatch
         let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-        // The header folds up first (Compact's from iOS 26), so the bar ends
-        // higher from then on.
+        // Clean's header folds up first, so the bar ends higher from then on.
         start.press(
             forDuration: 0.02,
             thenDragTo: start.withOffset(CGVector(dx: 0, dy: -200)),
@@ -258,12 +260,14 @@ final class BudgetGroupCollapseUITests: XCTestCase {
     }
 
     @MainActor
-    func testCompactGroupHeaderStaysPinnedWhileCategoriesScroll() {
+    func testCompactGroupHeaderPinsOnlyBeforeIOS26() {
         let app = XCUIApplication()
         app.launchArguments = [
             "-loadDemoData", "-budgetDisplayStyle", "compact",
             "-hideZeroBudgetCategories", "NO", "-showCompactBudgetOverview", "NO",
             "-showBudgetCheckInStrip", "NO", "-initialTab", "1",
+            // Another test may have left the groups collapsed, too short to scroll.
+            "-collapsedBudgetGroups", "",
         ]
         app.launch()
 
@@ -271,9 +275,6 @@ final class BudgetGroupCollapseUITests: XCTestCase {
             NSPredicate(format: "label BEGINSWITH %@", "Essentials, ")
         ).firstMatch
         XCTAssertTrue(essentials.waitForExistence(timeout: 10))
-        if essentials.label.contains("collapsed") {
-            essentials.tap()
-        }
         XCTAssertEqual(
             essentials.frame.minX,
             app.frame.minX,
@@ -294,18 +295,25 @@ final class BudgetGroupCollapseUITests: XCTestCase {
 
         let headerY = essentials.frame.minY
         let rowY = category.frame.minY
-        let start = category.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        // Stop before lifting so momentum cannot scroll past the entire group.
-        start.press(
-            forDuration: 0.05,
-            thenDragTo: start.withOffset(CGVector(dx: 0, dy: -70)),
-            withVelocity: .slow,
-            thenHoldForDuration: 0.2
-        )
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        // The simulator can lose the first short drag after a launch.
+        for _ in 1...3 where category.frame.minY == rowY {
+            // Stop before lifting so momentum cannot scroll past the entire group.
+            start.press(
+                forDuration: 0.05,
+                thenDragTo: start.withOffset(CGVector(dx: 0, dy: -70)),
+                withVelocity: .slow,
+                thenHoldForDuration: 0.2
+            )
+        }
 
         let headerTravel = headerY - essentials.frame.minY
         let rowTravel = rowY - category.frame.minY
         XCTAssertGreaterThan(rowTravel, 30, "the category rows should scroll")
+        if #available(iOS 26, *) {
+            XCTAssertEqual(headerTravel, rowTravel, accuracy: 1, "the group header should go along with its rows")
+            return
+        }
         XCTAssertGreaterThan(
             rowTravel,
             headerTravel + 30,
