@@ -1712,7 +1712,9 @@ struct CleanCategoryBudgetRow: View {
                 } label: {
                     HStack(spacing: 6) {
                         if budgetStore.showCategoryStatusDots {
-                            CompactCategoryStatusDot(state: category.statusState)
+                            CompactCategoryStatusDot(
+                                state: category.statusState(hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+                            )
                         }
                         CategoryIcon(id: category.categoryId)
                         Text(category.categoryName)
@@ -1912,9 +1914,14 @@ func balanceColor(
     _ category: CategoryBudget,
     goalsEnabled: Bool,
     isMasked: Bool,
+    hideDecimalPlaces: Bool = false,
     statusColor: (CategoryProgressState) -> Color
 ) -> Color {
-    let tone = balanceTone(category, goalsEnabled: goalsEnabled)
+    let tone = balanceTone(
+        category,
+        goalsEnabled: goalsEnabled,
+        hideDecimalPlaces: hideDecimalPlaces
+    )
     if isMasked {
         return .primary
     }
@@ -1923,7 +1930,11 @@ func balanceColor(
     case .overspent: return statusColor(.overspent)
     case .warning: return statusColor(.goalInProgress)
     case .overfunded: return statusColor(.goalOverfunded)
-    case .positive: return statusColor(goalsEnabled ? category.balancePillState : category.progressState)
+    case .positive:
+        let state = goalsEnabled
+            ? category.balancePillState(hidingDecimalPlaces: hideDecimalPlaces)
+            : category.progressState(hidingDecimalPlaces: hideDecimalPlaces)
+        return statusColor(state)
     }
 }
 
@@ -1943,23 +1954,29 @@ extension BudgetStore {
     func categoryBalanceColor(for category: CategoryBudget) -> Color {
         balanceColor(
             category, goalsEnabled: goalTemplatesEnabled, isMasked: hideBalances,
-            statusColor: categoryStatusDotColor(for:)
+            hideDecimalPlaces: hideDecimalPlaces, statusColor: categoryStatusDotColor(for:)
         )
     }
 }
 
 /// What the balance shows, as a tone rather than a color, so the widgets
 /// can be sent the same answer and follow the Budget tab.
-func balanceTone(_ category: CategoryBudget, goalsEnabled: Bool) -> CategoryBalanceTone {
-    if category.isOverspent {
-        return .overspent
-    }
-    switch goalsEnabled ? category.balancePillState : category.progressState {
+func balanceTone(
+    _ category: CategoryBudget,
+    goalsEnabled: Bool,
+    hideDecimalPlaces: Bool = false
+) -> CategoryBalanceTone {
+    let available = category.displayedAvailable(hidingDecimalPlaces: hideDecimalPlaces)
+    let state = goalsEnabled
+        ? category.balancePillState(hidingDecimalPlaces: hideDecimalPlaces)
+        : category.progressState(hidingDecimalPlaces: hideDecimalPlaces)
+    switch state {
+    case .overspent: return .overspent
     case .goalInProgress: return .warning
     case .goalOverfunded: return .overfunded
     // A funded goal stays green at zero, as on the web (GH #909).
     case .goalReached: return .positive
-    default: return CategoryBalanceTone(available: category.available)
+    default: return CategoryBalanceTone(available: available)
     }
 }
 
@@ -2455,12 +2472,19 @@ struct CategoryProgressBar: View {
         category.progressFraction(inverted: budgetStore.showInverseBudgetProgressBars)
     }
 
+    private var statusState: CategoryProgressState {
+        category.statusState(hidingDecimalPlaces: budgetStore.hideDecimalPlaces)
+    }
+
     private var statusColor: Color {
-        budgetStore.categoryStatusDotColor(for: category.statusState)
+        budgetStore.categoryStatusDotColor(for: statusState)
     }
 
     private var trackTint: Color {
-        category.statusState.trackColor(status: statusColor, inverted: budgetStore.showInverseBudgetProgressBars)
+        statusState.trackColor(
+            status: statusColor,
+            inverted: budgetStore.showInverseBudgetProgressBars
+        )
     }
 
     var body: some View {

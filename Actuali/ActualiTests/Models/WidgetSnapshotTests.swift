@@ -835,6 +835,25 @@ struct WidgetSnapshotTests {
         #expect(amount.availableColor(hidden: true) == .primary)
     }
 
+    @Test func makeUsesWholeUnitPrecisionForCategoryStatus() {
+        let category = CategoryBudget(
+            month: "2026-08", categoryId: "fractional", categoryName: "Fractional",
+            groupId: "g1", groupName: "Everyday", groupSortOrder: 0, categorySortOrder: 0,
+            budgeted: 10000, spent: -10047, available: -47, carryover: 0
+        )
+        let snapshot = WidgetSnapshot.make(
+            from: [category],
+            month: "2026-08",
+            balancesHidden: false,
+            generatedAt: Date(timeIntervalSince1970: 1_750_000_000),
+            format: { "$\($0)" },
+            amountFormat: WidgetAmountFormat(currencyCode: "EUR", numberFormat: "comma-dot", hideDecimalPlaces: true)
+        )
+
+        #expect(snapshot.categories.first?.amountTone == .muted)
+        #expect(snapshot.categories.first?.progress?.state == .spent)
+    }
+
     // MARK: - Category progress bars
 
     /// One of each bar status, plus a category with nothing budgeted or spent

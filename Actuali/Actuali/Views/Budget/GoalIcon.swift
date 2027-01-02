@@ -13,9 +13,14 @@ struct GoalBadge: Equatable {
     let glyph: Glyph
     let label: LocalizedStringResource
 
-    static func make(for category: CategoryBudget, targetSymbol: String?, isMasked: Bool = false) -> GoalBadge? {
+    static func make(
+        for category: CategoryBudget,
+        targetSymbol: String?,
+        isMasked: Bool = false,
+        hideDecimalPlaces: Bool = false
+    ) -> GoalBadge? {
         // Progress would show what a masked balance hides.
-        if !isMasked, let progress = category.balanceGoalProgress {
+        if !isMasked, let progress = category.balanceGoalProgress(hidingDecimalPlaces: hideDecimalPlaces) {
             switch progress.status {
             case .goalReached:
                 return GoalBadge(glyph: .symbol("checkmark.circle"), label: "Goal reached")
@@ -100,6 +105,11 @@ struct GoalIcon: View {
 extension BudgetStore {
     func goalBadge(for category: CategoryBudget, targetSymbol: String?) -> GoalBadge? {
         guard showGoalIcons, goalTemplatesEnabled else { return nil }
-        return GoalBadge.make(for: category, targetSymbol: targetSymbol, isMasked: hideBalances)
+        return GoalBadge.make(
+            for: category,
+            targetSymbol: targetSymbol,
+            isMasked: hideBalances,
+            hideDecimalPlaces: hideDecimalPlaces
+        )
     }
 }

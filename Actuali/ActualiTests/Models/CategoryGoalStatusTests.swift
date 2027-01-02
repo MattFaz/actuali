@@ -62,6 +62,14 @@ struct CategoryGoalStatusTests {
         #expect(category(both, budgeted: 12000, available: 40000, goal: 10000).statusState == .goalOverfunded)
     }
 
+    @Test func hiddenDecimalsUseDisplayedPrecisionForGoalStatus() {
+        let byDate = target([template(.by, amount: 100.40)])
+        let almostFunded = category(byDate, budgeted: 10049, available: 5000, goal: 10040)
+        #expect(almostFunded.statusState == .goalOverfunded)
+        #expect(almostFunded.statusState(hidingDecimalPlaces: true) == .goalReached)
+        #expect(almostFunded.balancePillState(hidingDecimalPlaces: true) == .goalReached)
+    }
+
     @Test func missingMonthlyRequestUsesTheBalanceTarget() {
         let byDate = target([template(.by, amount: 300)])
         for request: Int? in [nil, 0] {

@@ -292,11 +292,9 @@ struct SignatureMoney {
     /// BudgetStore.hiddenBalanceText, the mask every shipped widget shows.
     static let mask = "\u{2022}\u{2022}\u{2022}\u{2022}"
 
-    /// Rounds half-up (away from zero) to whole currency units, still in
-    /// cents. Display only; nothing feeds this back into a calculation.
+    /// Uses the same half-up whole-unit rounding as every currency display.
     static func roundedToWholeUnits(_ cents: Int) -> Int {
-        let units = (abs(cents) + 50) / 100
-        return (cents < 0 ? -units : units) * 100
+        CurrencyAmountFormat.roundedToWholeUnits(cents)
     }
 
     /// Heroes, rows and panels: with cents, unless the budget hides them.

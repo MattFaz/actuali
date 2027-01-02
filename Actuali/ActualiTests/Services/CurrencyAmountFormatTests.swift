@@ -44,6 +44,26 @@ struct CurrencyAmountFormatTests {
         #expect(formatted == "$1,052")
     }
 
+    @Test func wholeUnitAmountsNormalizeNegativeZero() {
+        #expect(CurrencyAmountFormat.string(
+            cents: -47, currencyCode: "USD", narrowSymbol: true, wholeUnits: true, locale: enUS
+        ) == "$0")
+        #expect(CurrencyAmountFormat.string(
+            cents: 47, currencyCode: "", narrowSymbol: false, wholeUnits: true, locale: enUS
+        ) == "0")
+        #expect(CurrencyAmountFormat.string(
+            cents: -47, currencyCode: "", narrowSymbol: false, wholeUnits: true, locale: enUS
+        ) == "0")
+        #expect(CurrencyAmountFormat.string(
+            cents: -50, currencyCode: "", narrowSymbol: false, wholeUnits: true, locale: enUS
+        ) == "-1")
+    }
+
+    @Test func wholeUnitRoundingHandlesIntegerExtremesWithoutOverflow() {
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(Int.min) == (Int.min / 100) * 100)
+        #expect(CurrencyAmountFormat.roundedToWholeUnits(Int.max) == (Int.max / 100) * 100)
+    }
+
     @Test func wholeUnitsRoundPlainNumbersWithoutCurrency() {
         let formatted = CurrencyAmountFormat.string(
             cents: 105_150, currencyCode: "", narrowSymbol: false, wholeUnits: true,
