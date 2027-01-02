@@ -93,17 +93,14 @@ struct SignatureWidgetModelTests {
         #expect(figures(unformatted) == nil)
     }
 
-    /// Earlier builds wrote snapshotID and amountFormat.narrowSymbol; a
-    /// snapshot still carrying them must decode and render.
+    /// Earlier builds wrote snapshotID; a snapshot still carrying it must
+    /// decode and render.
     @Test func snapshotWithRetiredFieldsStillDecodes() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("SignatureTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let store = WidgetSnapshotStore(containerURL: dir)
         try store.write(snapshot())
         var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: store.fileURL)) as? [String: Any])
-        var format = try #require(object["amountFormat"] as? [String: Any])
-        format["narrowSymbol"] = true
-        object["amountFormat"] = format
         object["snapshotID"] = "v1"
         try JSONSerialization.data(withJSONObject: object).write(to: store.fileURL)
 

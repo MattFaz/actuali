@@ -14,6 +14,8 @@ struct SpendingSummaryEntry: TimelineEntry {
     /// The budget's first categories in budget order, capped per family.
     let categories: [WidgetCategoryBalance]
     let hasSnapshot: Bool
+    /// The one picked group's name, for the header; nil otherwise.
+    var groupName: String?
 
     static let sample = SpendingSummaryEntry(
         date: .now,
@@ -30,7 +32,8 @@ struct SpendingSummaryEntry: TimelineEntry {
 }
 
 extension SpendingSummaryEntry {
-    static func current(for family: WidgetFamily) -> SpendingSummaryEntry {
+    /// `groupIds` is the edit sheet's Category Groups choice.
+    static func current(for family: WidgetFamily, groupIds: [String] = []) -> SpendingSummaryEntry {
         // Small and Medium show totals only.
         let limit = WidgetRowLimits.spendingSummary.rows(for: family)
         guard let snapshot = WidgetSnapshotStore.standard()?.read(),
@@ -46,6 +49,34 @@ extension SpendingSummaryEntry {
                 formattedTotalIncome: nil,
                 categories: [],
                 hasSnapshot: false
+            )
+        }
+        // The snapshot's preformatted totals cover the whole budget, so a
+        // group-filtered widget sums raw cents and formats them here.
+        // Income isn't group-scoped, so that block drops. A selection
+        // matching nothing, or no amount format to format a sum with,
+        // falls through to the whole-budget figures below.
+        if snapshot.hasCategories(inGroupIds: groupIds), let amountFormat = snapshot.amountFormat {
+            let totals = snapshot.totals(forGroupIds: groupIds)
+            let categories = snapshot.categories(inGroupIds: groupIds, limit: limit)
+            return SpendingSummaryEntry(
+                date: snapshot.generatedAt,
+                balancesHidden: snapshot.balancesHidden,
+                spentFraction: totals.spentFraction,
+                isOverbudget: totals.isOverbudget,
+                formattedTotalSpent: amountFormat.formatted(
+                    totals.spent, hidden: snapshot.balancesHidden, locale: .autoupdatingCurrent
+                ),
+                formattedTotalBudgeted: amountFormat.formatted(
+                    totals.budgeted, hidden: snapshot.balancesHidden, locale: .autoupdatingCurrent
+                ),
+                formattedTotalBudgetedWholeUnits: amountFormat.formattedWholeUnits(
+                    totals.budgeted, hidden: snapshot.balancesHidden, locale: .autoupdatingCurrent
+                ),
+                formattedTotalIncome: nil,
+                categories: categories,
+                hasSnapshot: true,
+                groupName: groupIds.count == 1 ? categories.first?.groupName : nil
             )
         }
         return SpendingSummaryEntry(
@@ -111,7 +142,7 @@ struct SpendingSummaryWidgetView: View {
     /// Small.
     private var header: some View {
         WidgetHeader(
-            title: String(localized: "Monthly Spending"),
+            title: entry.groupName ?? String(localized: "Monthly Spending"),
             icon: "creditcard",
             figure: entry.formattedTotalSpent ?? "—",
             figureColor: spendingColor

@@ -32,7 +32,8 @@ extension BudgetStore {
             hiddenProgressCategoryIds: hiddenBudgetProgressCategoryIDs,
             categoryStatusColors: customCategoryStatusColors,
             amountFormat: WidgetAmountFormat(
-                currencyCode: currencyCode, numberFormat: numberFormat.rawValue, hideDecimalPlaces: hideDecimalPlaces
+                currencyCode: currencyCode, numberFormat: numberFormat.rawValue,
+                hideDecimalPlaces: hideDecimalPlaces, narrowSymbol: useNarrowCurrencySymbol
             )
         )
         // Keep the footer's refresh time current without reloading unchanged balances.
@@ -129,7 +130,9 @@ extension WidgetSnapshot {
                             state: $0.statusState,
                             accessibilityLabel: $0.progressAccessibilityLabel(locale: locale)
                         )
-                        : nil
+                        : nil,
+                    groupId: $0.groupId,
+                    groupName: $0.groupName
                 )
             }
 
