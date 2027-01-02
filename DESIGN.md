@@ -28,7 +28,7 @@ Glass is for what floats: it stays put while content scrolls under it. Content i
 
 - Every page is `systemGroupedBackground` (gray in light mode). A `List` or `Form` does this itself; a `ScrollView` needs `.background(Color(.systemGroupedBackground))`. So do loading and empty states. The welcome page is the exception: it is plain white, like iOS's own.
 - Every card is `.card()` (`Views/Components/Card.swift`): white in light mode, 24 pt corners.
-- The Compact budget is an edge-to-edge table, so its rows are white (`CompactBudgetCard.fill`) across the full width instead of in cards.
+- The Compact budget is an edge-to-edge table, so its rows are white (`CompactBudgetCard.fill`) across the full width instead of in cards, and its summary and group headers have 12 pt corners.
 - Use `.card` as the shape wherever a card needs its outline, such as `contentShape`. Don't write a card's corner size by hand. Small things inside a card, such as chips, badges and calendar tiles, keep their own smaller corners.
 - Check light mode. In dark mode, the plain and grouped colors are nearly the same, so a wrong page color doesn't show there.
 
@@ -52,5 +52,6 @@ Glass is for what floats: it stays put while content scrolls under it. Content i
 
 Screens that don't follow this file yet. Remove a line when you fix it.
 
+- The filter chips on Bills, the spending page of Insights and Credit Cards settings are glass, but they scroll with the page.
 - Titles differ between tabs: centered on Bills, leading on Scheduled Transactions, none on Accounts and Reports. There is no rule for this yet.
 - The widgets other than Signature haven't been compared side by side.

@@ -279,7 +279,7 @@ struct BudgetSummarySheet: View {
             }
         }
         .padding(22)
-        .floatingGlass(in: .card, fallback: .ultraThinMaterial)
+        .floatingGlass(in: .card)
     }
 
     private func summaryRow(
